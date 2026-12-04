@@ -127,25 +127,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('role')
       .eq('user_id', userId)
       .eq('is_active', true)
-      .then(({ data, error }) => {
-        if (!active) return
-        window.clearTimeout(timeoutId)
-        if (error) {
+      .then(
+        ({ data, error }) => {
+          if (!active) return
+          window.clearTimeout(timeoutId)
+          if (error) {
+            setRoles([])
+            setRolesError('No se pudieron verificar los permisos de esta cuenta. Intenta cerrar sesión y volver a ingresar.')
+          } else {
+            setRoles((data ?? []).map(item => String(item.role)))
+            setRolesError('')
+          }
+          setRolesLoading(false)
+        },
+        (cause: unknown) => {
+          if (!active) return
+          window.clearTimeout(timeoutId)
           setRoles([])
-          setRolesError('No se pudieron verificar los permisos de esta cuenta. Intenta cerrar sesión y volver a ingresar.')
-        } else {
-          setRoles((data ?? []).map(item => String(item.role)))
-          setRolesError('')
-        }
-        setRolesLoading(false)
-      })
-      .catch((cause: unknown) => {
-        if (!active) return
-        window.clearTimeout(timeoutId)
-        setRoles([])
-        setRolesError(cause instanceof Error ? cause.message : 'No se pudo completar la verificación de permisos.')
-        setRolesLoading(false)
-      })
+          setRolesError(cause instanceof Error ? cause.message : 'No se pudo completar la verificación de permisos.')
+          setRolesLoading(false)
+        },
+      )
 
     return () => {
       active = false
