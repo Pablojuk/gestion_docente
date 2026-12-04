@@ -39,7 +39,7 @@ export function LoginPage() {
       <section className="login-layout">
         <div className="login-story">
           <div className="login-brand">
-            <img className="brand-crest" src="/assets/ueeh-logo.webp" alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
+            <img className="brand-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
             <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
           </div>
           <div className="story-copy">
@@ -47,7 +47,7 @@ export function LoginPage() {
             <h1>La gestión académica, en un solo lugar.</h1>
             <p>Una plataforma integrada para organizar procesos educativos, acompañar el aprendizaje y gestionar documentos institucionales.</p>
           </div>
-          <div className="story-foot"><ShieldCheck size={17} /> Acceso protegido para usuarios autorizados</div><img className="ministry-logo login-ministry-logo" src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
+          <div className="story-foot"><ShieldCheck size={17} /> Acceso protegido para usuarios autorizados</div><img className="ministry-logo login-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
         </div>
 
         <div className="login-panel-wrap">
@@ -55,7 +55,7 @@ export function LoginPage() {
             <div className="login-panel-icon"><LockKeyhole size={21} /></div>
             <span className="eyebrow">BIENVENIDO</span>
             <h2>{recoverMode ? 'Recuperar acceso' : 'Iniciar sesión'}</h2>
-            <p>{recoverMode ? 'Te enviaremos un enlace para restablecer tu contraseña.' : 'Ingresa tus credenciales institucionales para continuar.'}</p>
+            <p>{recoverMode ? 'Si es la primera vez que ingresas o necesitas recuperar el acceso, te enviaremos un enlace seguro para crear una contraseña.' : 'Ingresa tus credenciales institucionales para continuar.'}</p>
 
             <label className="field-label" htmlFor="email">Correo electrónico</label>
             <div className="input-wrap"><Mail size={17} /><input id="email" type="email" autoComplete="email" placeholder="nombre@institucion.edu" value={email} onChange={event => setEmail(event.target.value)} required /></div>
@@ -73,7 +73,7 @@ export function LoginPage() {
               {!busy && <ArrowRight size={16} />}
             </button>
             <button className="text-button" type="button" onClick={() => { setRecoverMode(value => !value); setError(''); setSuccess('') }}>
-              {recoverMode ? 'Volver al inicio de sesión' : '¿Olvidaste tu contraseña?'}
+              {recoverMode ? 'Volver al inicio de sesión' : '¿Primera vez o olvidaste tu contraseña?'}
             </button>
             <div className="login-security"><ShieldCheck size={15} /> Tus credenciales se gestionan mediante Supabase Auth.</div>
           </form>

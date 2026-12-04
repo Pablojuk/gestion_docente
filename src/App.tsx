@@ -1,11 +1,24 @@
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { AppShell } from './components/AppShell'
+import { AccessDeniedPage } from './components/AccessDeniedPage'
 import { LoginPage } from './components/LoginPage'
+import { ResetPasswordPage } from './components/ResetPasswordPage'
 import { SetupPage } from './components/SetupPage'
 import { isSupabaseConfigured } from './lib/supabase'
 
 function AppContent() {
-  const { user, loading, signOut } = useAuth()
+  const {
+    user,
+    loading,
+    signOut,
+    roles,
+    rolesLoading,
+    rolesError,
+    passwordRecovery,
+    passwordUpdated,
+    finishPasswordRecovery,
+    dismissPasswordRecovery,
+  } = useAuth()
 
   if (!isSupabaseConfigured) return <SetupPage />
 
@@ -13,9 +26,27 @@ function AppContent() {
     return <main className="loading-screen"><div className="loading-mark"><span /></div><p>Preparando tu espacio académico…</p></main>
   }
 
+  const isPasswordRoute = new URLSearchParams(window.location.search).get('auth') === 'reset-password'
+  if (passwordRecovery || passwordUpdated || isPasswordRoute) {
+    return <ResetPasswordPage onBackToLogin={dismissPasswordRecovery} onFinish={finishPasswordRecovery} />
+  }
+
   if (!user) return <LoginPage />
 
-  return <AppShell user={user} onSignOut={signOut} />
+  if (rolesLoading) {
+    return <main className="loading-screen"><div className="loading-mark"><span /></div><p>Verificando tus permisos institucionales…</p></main>
+  }
+
+  if (rolesError || roles.length === 0) {
+    return (
+      <AccessDeniedPage
+        message={rolesError || 'Esta cuenta todavía no tiene un rol institucional activo. Solicita al administrador que revise tus permisos.'}
+        onSignOut={signOut}
+      />
+    )
+  }
+
+  return <AppShell user={user} roles={roles} onSignOut={signOut} />
 }
 
 export default function App() {

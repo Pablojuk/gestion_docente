@@ -21,7 +21,7 @@ export function SetupPage() {
     <main className="setup-screen">
       <section className="setup-card">
         <div className="setup-brand">
-          <img className="brand-crest setup-crest" src="/assets/ueeh-logo.webp" alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
+          <img className="brand-crest setup-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
           <div>
             <strong>Gestión Docente</strong>
             <span>PLATAFORMA ACADÉMICA</span>
@@ -67,7 +67,7 @@ export function SetupPage() {
             <span>3</span>
             <div>
               <strong>Reinicia el servidor de desarrollo</strong>
-              <p>Ejecuta <code>npm run dev</code> para cargar las variables.</p>
+              <p>Ejecuta <code>npm run dev</code> y abre <code>http://localhost:5173/gestion_docente/</code> para cargar las variables.</p>
             </div>
           </div>
         </div>
@@ -79,7 +79,7 @@ export function SetupPage() {
             una clave secreta o <code>service_role</code> en archivos <code>VITE_*</code>.
           </p>
         </div>
-        <div className="setup-footer"><img className="ministry-logo setup-ministry-logo" src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /><span>Unidad Educativa Emiliano Hinostroza · AMIE 01H01289</span><span>Proyecto Supabase · pvfmyvymhwrwaqtzmmho</span></div>
+        <div className="setup-footer"><img className="ministry-logo setup-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /><span>Unidad Educativa Emiliano Hinostroza · AMIE 01H01289</span><span>Proyecto Supabase · pvfmyvymhwrwaqtzmmho</span></div>
       </section>
     </main>
   )

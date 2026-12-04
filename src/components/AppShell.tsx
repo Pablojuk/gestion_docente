@@ -29,23 +29,25 @@ const navigation: NavItem[] = [
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
 ]
 
-export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }) {
+export function AppShell({ user, roles, onSignOut }: { user: User; roles: string[]; onSignOut: () => Promise<void> }) {
   const [activeKey, setActiveKey] = useState<ModuleKey>('inicio')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
-  const activeItem = navigation.find(item => item.key === activeKey) ?? navigation[0]
+  const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
+  const visibleNavigation = useMemo(() => navigation.filter(item => item.key !== 'configuracion' || isAdmin), [isAdmin])
+  const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
   const grouped = useMemo(() => {
     const groups = new Map<string, NavItem[]>()
-    navigation.filter(item => item.key !== 'inicio').forEach(item => {
+    visibleNavigation.filter(item => item.key !== 'inicio').forEach(item => {
       groups.set(item.group, [...(groups.get(item.group) ?? []), item])
     })
     return [...groups.entries()]
-  }, [])
-  const filtered = navigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
+  }, [visibleNavigation])
+  const filtered = visibleNavigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
 
   useEffect(() => {
     if (!supabase) return
@@ -81,7 +83,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
       <button className={sidebarOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'} aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />
       <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'}>
         <div className="brand">
-          <img className="brand-crest sidebar-crest" src="/assets/ueeh-logo.webp" alt="Escudo UEEH" />
+          <img className="brand-crest sidebar-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo UEEH" />
           <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
@@ -110,7 +112,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-label"><ShieldCheck size={16} /><span>Entorno protegido</span></div><img className="ministry-logo sidebar-ministry-logo" src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura" />
+          <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? "Administración institucional" : "Acceso docente"}</span></div><img className="ministry-logo sidebar-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
             <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
             <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>

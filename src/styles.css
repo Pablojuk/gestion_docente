@@ -90,3 +90,16 @@
 .settings-access-error button{border:0;background:#f4e9e9;color:#934e4e;border-radius:6px;padding:7px 10px;font-size:9px;font-weight:700;cursor:pointer}
 @media(max-width:900px){.settings-fields-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.settings-heading{flex-direction:column}.settings-secure{white-space:normal}.settings-section{padding:17px 15px}.settings-fields-grid,.settings-fields-grid.two{grid-template-columns:1fr}.settings-field.wide{grid-column:span 1}.settings-brand-assets{grid-template-columns:1fr}.settings-form-footer{align-items:stretch;flex-direction:column}.settings-save-button{width:100%}.settings-section-heading{align-items:flex-start}.settings-section-index{margin-top:6px}}
+
+
+/* Flujos de recuperación de contraseña y control de acceso */
+.password-layout .login-panel{width:min(360px,100%)}
+.password-success-icon{background:#edf8f1;color:#43805d}
+.auth-status-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 12% 10%,#e7edff 0,transparent 34%),#f4f6fb}
+.auth-status-card{width:min(460px,100%);padding:34px;background:#fff;border:1px solid #e7ebf2;border-radius:16px;box-shadow:0 24px 65px #1b2a4810;text-align:center}
+.auth-status-icon{width:54px;height:54px;margin:0 auto 17px;border-radius:15px;display:grid;place-items:center;background:#fff2e9;color:#b36a36}
+.auth-status-card h1{font:800 24px Manrope,sans-serif;color:#1c2942;margin:10px 0 8px}
+.auth-status-card p{font-size:11px;line-height:1.7;color:#8491a6;margin:0 0 22px}
+.auth-status-card .primary-button{width:100%;cursor:pointer}
+.auth-status-card .primary-button:disabled,.password-layout .primary-button:disabled{opacity:.65;cursor:wait}
+@media(max-width:760px){.password-layout .login-panel{width:100%}.auth-status-card{padding:25px 19px}}
