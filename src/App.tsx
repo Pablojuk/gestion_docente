@@ -20,6 +20,8 @@ function AppContent() {
     passwordRecovery,
     passwordUpdated,
     securityLoading,
+    securityError,
+    retrySecurityStatus,
     mustChangePassword,
     completeRequiredPasswordChange,
     finishPasswordRecovery,
@@ -38,6 +40,8 @@ function AppContent() {
   }
 
   if (!user) return <LoginPage />
+
+  if (securityError) return <AccessDeniedPage message={securityError} onSignOut={signOut} onRetryRoles={retrySecurityStatus} />
 
   if (mustChangePassword) return <RequiredPasswordPage onSubmit={completeRequiredPasswordChange} onSignOut={signOut} />
 
