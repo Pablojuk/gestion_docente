@@ -420,7 +420,7 @@ function Dashboard({ onNavigate, institution, isAdmin }: { onNavigate: (key: Mod
         <div className="dashboard-panel platform-panel">
           <div className="dashboard-panel-heading">
             <div><h2>Estado de la plataforma</h2><p>Componentes verificados del proyecto</p></div>
-            <span className="live-indicator"><i /> En línea</span>
+            <span className="live-indicator"><i /> Estado del proyecto</span>
           </div>
           <div className="platform-status-list">
             {platformStatus.map(item => (
