@@ -179,3 +179,8 @@
 .teachers-modal-footer .teachers-primary-button{padding:10px 14px}
 @media(max-width:900px){.teachers-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.teachers-directory-header{align-items:flex-start;flex-direction:column}.teachers-search{width:100%}}
 @media(max-width:560px){.teachers-heading{align-items:flex-start;flex-direction:column}.teachers-heading .teachers-primary-button{width:100%}.teachers-stats{gap:8px}.teachers-stat{padding:13px}.teachers-stat strong{font-size:22px}.teachers-modal{padding:18px}.teachers-form-grid{grid-template-columns:1fr}}
+
+
+/* Recuperación de verificación de permisos */
+.auth-status-card .retry-button{width:100%;height:40px;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 10px;border:1px solid #dce5f8;border-radius:8px;background:#f4f7ff;color:#4966bd;font-size:10px;font-weight:700;cursor:pointer}
+.auth-status-card .retry-button:hover{background:#eaf0ff;border-color:#cbd8fb}

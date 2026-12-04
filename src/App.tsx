@@ -14,6 +14,7 @@ function AppContent() {
     roles,
     rolesLoading,
     rolesError,
+    retryRoles,
     passwordRecovery,
     passwordUpdated,
     finishPasswordRecovery,
@@ -42,6 +43,7 @@ function AppContent() {
       <AccessDeniedPage
         message={rolesError || 'Esta cuenta todavía no tiene un rol institucional activo. Solicita al administrador que revise tus permisos.'}
         onSignOut={signOut}
+        onRetryRoles={rolesError ? retryRoles : undefined}
       />
     )
   }

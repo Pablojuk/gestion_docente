@@ -17,6 +17,7 @@ type AuthContextValue = {
   roles: string[]
   rolesLoading: boolean
   rolesError: string
+  retryRoles: () => void
   passwordRecovery: boolean
   passwordUpdated: boolean
   signIn: (email: string, password: string) => Promise<void>
@@ -42,9 +43,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [roles, setRoles] = useState<string[]>([])
   const [rolesLoading, setRolesLoading] = useState(false)
   const [rolesError, setRolesError] = useState('')
+  const [rolesAttempt, setRolesAttempt] = useState(0)
   const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [passwordUpdated, setPasswordUpdated] = useState(false)
   const authEventSeen = useRef(false)
+  const currentUserIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     const client = supabase
@@ -61,13 +64,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authEventSeen.current = true
       if (!mounted) return
 
+      const nextUserId = nextSession?.user.id ?? null
+      const previousUserId = currentUserIdRef.current
+      currentUserIdRef.current = nextUserId
       setSession(nextSession)
       if (event === 'PASSWORD_RECOVERY') {
         setPasswordRecovery(true)
         setPasswordUpdated(false)
       }
-      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
-        setRolesLoading(Boolean(nextSession?.user.id))
+      if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && nextUserId && nextUserId !== previousUserId) {
+        setRolesLoading(true)
       }
       if (event === 'SIGNED_OUT') {
         setPasswordRecovery(false)
@@ -83,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!mounted) return
       if (error) console.error('No se pudo recuperar la sesión:', error.message)
       if (!authEventSeen.current) {
+        currentUserIdRef.current = data.session?.user.id ?? null
         setSession(data.session)
         setRolesLoading(Boolean(data.session?.user.id))
       }
@@ -109,6 +116,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true
     setRolesLoading(true)
     setRolesError('')
+    const timeoutId = window.setTimeout(() => {
+      if (!active) return
+      setRolesError('La verificación de permisos está tardando más de lo esperado. Comprueba tu conexión e inténtalo nuevamente.')
+      setRolesLoading(false)
+    }, 15000)
 
     void client
       .from('my_roles')
@@ -117,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('is_active', true)
       .then(({ data, error }) => {
         if (!active) return
+        window.clearTimeout(timeoutId)
         if (error) {
           setRoles([])
           setRolesError('No se pudieron verificar los permisos de esta cuenta. Intenta cerrar sesión y volver a ingresar.')
@@ -126,11 +139,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setRolesLoading(false)
       })
+      .catch((cause: unknown) => {
+        if (!active) return
+        window.clearTimeout(timeoutId)
+        setRoles([])
+        setRolesError(cause instanceof Error ? cause.message : 'No se pudo completar la verificación de permisos.')
+        setRolesLoading(false)
+      })
 
     return () => {
       active = false
+      window.clearTimeout(timeoutId)
     }
-  }, [userId])
+  }, [userId, rolesAttempt])
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -140,6 +161,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roles,
       rolesLoading,
       rolesError,
+      retryRoles() {
+        setRolesAttempt(current => current + 1)
+      },
       passwordRecovery,
       passwordUpdated,
       async signIn(email, password) {
