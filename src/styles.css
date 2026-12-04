@@ -103,3 +103,79 @@
 .auth-status-card .primary-button{width:100%;cursor:pointer}
 .auth-status-card .primary-button:disabled,.password-layout .primary-button:disabled{opacity:.65;cursor:wait}
 @media(max-width:760px){.password-layout .login-panel{width:100%}.auth-status-card{padding:25px 19px}}
+
+
+/* Gestión de docentes */
+.teachers-page{display:flex;flex-direction:column;gap:20px;max-width:1440px;margin:0 auto}
+.teachers-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px}
+.teachers-heading h1{font:800 27px Manrope,sans-serif;letter-spacing:-.7px;color:#172744;margin:7px 0}
+.teachers-heading p{font-size:12px;color:#8290a7;margin:0;line-height:1.6}
+.teachers-primary-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:9px;background:#4265d8;color:#fff;padding:12px 16px;font:700 11px Manrope,sans-serif;cursor:pointer;box-shadow:0 7px 18px #4265d82b}
+.teachers-primary-button:hover{background:#3456c5}
+.teachers-primary-button:disabled{opacity:.6;cursor:wait}
+.teachers-security-note,.teachers-next-step{display:flex;align-items:center;gap:12px;border:1px solid #dce6ff;background:#f0f5ff;border-radius:11px;padding:13px 15px;color:#4164c6}
+.teachers-security-note div{display:flex;flex-direction:column;gap:3px}
+.teachers-security-note strong{font-size:11px;color:#294b9b}
+.teachers-security-note span,.teachers-next-step p{font-size:10px;line-height:1.55;color:#6e7f9e;margin:0}
+.teachers-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.teachers-stat{display:flex;flex-direction:column;gap:7px;background:#fff;border:1px solid #e5eaf2;border-radius:12px;padding:16px 17px;box-shadow:0 4px 16px #1b2a4805}
+.teachers-stat span{font-size:10px;color:#8290a7}
+.teachers-stat strong{font:800 25px Manrope,sans-serif;color:#1b2b49}
+.teachers-stat small{font-size:9px;color:#98a4b7}
+.teachers-directory{background:#fff;border:1px solid #e5eaf2;border-radius:13px;overflow:hidden;box-shadow:0 4px 16px #1b2a4805}
+.teachers-directory-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:19px 20px;border-bottom:1px solid #edf0f5}
+.teachers-directory-header h2{font:800 15px Manrope,sans-serif;color:#1c2d4b;margin:0 0 5px}
+.teachers-directory-header p{font-size:10px;color:#8b98ad;margin:0}
+.teachers-search{display:flex;align-items:center;gap:8px;width:min(340px,100%);height:38px;padding:0 11px;border:1px solid #e1e7f0;border-radius:8px;color:#8492aa}
+.teachers-search input{border:0;outline:0;width:100%;font:500 10px Manrope,sans-serif;color:#243550;background:transparent}
+.teachers-table-wrap{overflow-x:auto}
+.teachers-table{width:100%;border-collapse:collapse;min-width:780px}
+.teachers-table th{padding:12px 15px;text-align:left;background:#f8faff;color:#8190a8;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid #edf0f5}
+.teachers-table td{padding:12px 15px;border-bottom:1px solid #f0f2f6;color:#4d5c75;font-size:10px;vertical-align:middle}
+.teachers-table tbody tr:last-child td{border-bottom:0}
+.teachers-person{display:flex;align-items:center;gap:10px}
+.teachers-avatar{width:32px;height:32px;border-radius:9px;background:#edf2ff;color:#4968c6;display:grid;place-items:center;font:800 10px Manrope,sans-serif;flex:none}
+.teachers-person div{display:flex;flex-direction:column;gap:3px}
+.teachers-person strong{font-size:10px;color:#263854}
+.teachers-person small{font-size:8px;color:#9aa5b6}
+.teachers-id{font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.teachers-muted{color:#a2adbd}
+.teachers-account,.teachers-status{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:5px 8px;font-size:9px;font-weight:700;white-space:nowrap}
+.teachers-account.linked,.teachers-status.active{background:#edf8f1;color:#43805d}
+.teachers-account.pending{background:#fff6e8;color:#a87934}
+.teachers-status.inactive{background:#f1f3f6;color:#7f8999}
+.teachers-actions{display:flex;align-items:center;gap:6px}
+.teachers-actions button{width:29px;height:29px;display:grid;place-items:center;border:1px solid #e8edf4;border-radius:7px;background:#fff;color:#71819b;cursor:pointer}
+.teachers-actions button:hover{background:#f3f6ff;color:#4565ce;border-color:#dbe4ff}
+.teachers-empty{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:24px;text-align:center;color:#91a0b6}
+.teachers-empty strong{font:700 12px Manrope,sans-serif;color:#30415d}
+.teachers-empty p{font-size:10px;color:#8d9ab0;max-width:420px;line-height:1.6;margin:0}
+.teachers-empty button{display:inline-flex;align-items:center;gap:7px;border:1px solid #dce5ff;border-radius:8px;background:#f3f6ff;color:#4162c7;padding:9px 12px;font:700 10px Manrope,sans-serif;cursor:pointer;margin-top:5px}
+.teachers-empty.error{color:#bb645b}
+.teachers-empty.error button{color:#4162c7}
+.teachers-feedback{display:flex;align-items:center;gap:8px;margin:12px 18px;padding:10px 12px;border-radius:8px;font-size:10px;line-height:1.5}
+.teachers-feedback.success{background:#eff9f2;color:#427a57}
+.teachers-feedback.error{background:#fff1ef;color:#ae554e}
+.teachers-next-step{align-items:flex-start;background:#fbfcff;border-color:#e6ebf5;color:#7889a7}
+.teachers-next-step strong{color:#465e93}
+.teachers-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0c1934a8;backdrop-filter:blur(3px)}
+.teachers-modal{width:min(600px,100%);max-height:min(90vh,760px);overflow:auto;background:#fff;border-radius:15px;padding:23px;box-shadow:0 28px 90px #0c193455}
+.teachers-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
+.teachers-modal-heading h2{font:800 20px Manrope,sans-serif;color:#1c2d4b;margin:7px 0 5px}
+.teachers-modal-heading p{font-size:10px;color:#8a97aa;margin:0}
+.teachers-modal-heading>button{width:31px;height:31px;border:1px solid #e8edf4;border-radius:8px;background:#fff;color:#78869a;display:grid;place-items:center;cursor:pointer}
+.teachers-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.teachers-form-grid label{display:flex;flex-direction:column;gap:7px}
+.teachers-form-grid label span{font-size:10px;font-weight:700;color:#5c6a80}
+.teachers-form-grid input{height:40px;border:1px solid #e0e6ef;border-radius:8px;padding:0 11px;font:500 11px Manrope,sans-serif;color:#253650;outline:0}
+.teachers-form-grid input:focus,.teachers-search:focus-within{border-color:#8ba5f4;box-shadow:0 0 0 3px #4265d812}
+.teachers-active-check{display:flex;align-items:center;gap:10px;margin-top:18px;padding:12px;border-radius:9px;background:#f7f9fc}
+.teachers-active-check input{accent-color:#4265d8}
+.teachers-active-check span{display:flex;flex-direction:column;gap:3px}
+.teachers-active-check strong{font-size:10px;color:#3c4d68}
+.teachers-active-check small{font-size:9px;color:#8a97aa}
+.teachers-modal-footer{display:flex;justify-content:flex-end;gap:9px;margin-top:22px;padding-top:17px;border-top:1px solid #edf0f5}
+.teachers-secondary-button{border:1px solid #e1e6ef;background:#fff;color:#687790;border-radius:8px;padding:10px 14px;font:700 10px Manrope,sans-serif;cursor:pointer}
+.teachers-modal-footer .teachers-primary-button{padding:10px 14px}
+@media(max-width:900px){.teachers-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.teachers-directory-header{align-items:flex-start;flex-direction:column}.teachers-search{width:100%}}
+@media(max-width:560px){.teachers-heading{align-items:flex-start;flex-direction:column}.teachers-heading .teachers-primary-button{width:100%}.teachers-stats{gap:8px}.teachers-stat{padding:13px}.teachers-stat strong{font-size:22px}.teachers-modal{padding:18px}.teachers-form-grid{grid-template-columns:1fr}}
