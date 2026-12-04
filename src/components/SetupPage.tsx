@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Clipboard, Database, ExternalLink, GraduationCap, ShieldCheck } from 'lucide-react'
+import { Check, Clipboard, Database, ExternalLink, ShieldCheck } from 'lucide-react'
 
 const envSnippet = `VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE`
