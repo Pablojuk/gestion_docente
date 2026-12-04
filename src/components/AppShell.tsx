@@ -8,6 +8,7 @@ import {
 import type { User } from '@supabase/supabase-js'
 import { ConfiguracionPage } from './ConfiguracionPage'
 import { DocentesPage } from './DocentesPage'
+import { StudentsPage } from './StudentsPage'
 import { AccountManagementPage } from './AccountManagementPage'
 import { supabase } from '../lib/supabase'
 
@@ -293,6 +294,8 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <Dashboard onNavigate={goTo} institution={institutionSummary} isAdmin={isAdmin} />
           ) : activeKey === 'docentes' ? (
             <DocentesPage />
+          ) : activeKey === 'estudiantes' ? (
+            <StudentsPage canManage={isAdmin} />
           ) : activeKey === 'cuentas' ? (
             <AccountManagementPage />
           ) : activeKey === 'configuracion' ? (
