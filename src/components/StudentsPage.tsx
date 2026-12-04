@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Edit3,
+  GraduationCap,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  UserRound,
+  UserRoundCheck,
+  UserRoundX,
+  X,
+} from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import './students.css'
+
+type Student = {
+  id_estudiante: string
+  codigo: string
+  apellidos: string
+  nombres: string
+  identificacion: string | null
+  activo: boolean
+}
+
+type StudentForm = {
+  codigo: string
+  nombres: string
+  apellidos: string
+  identificacion: string
+  activo: boolean
+}
+
+type Feedback = { type: 'success' | 'error'; text: string }
+type StatusFilter = 'todos' | 'activos' | 'inactivos'
+
+const PAGE_SIZE = 20
+
+const emptyForm: StudentForm = {
+  codigo: '',
+  nombres: '',
+  apellidos: '',
+  identificacion: '',
+  activo: true,
+}
+
+function safeSearchTerm(value: string) {
+  return value
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function errorMessage(error: unknown) {
+  if (error && typeof error === 'object') {
+    const candidate = error as { code?: string; message?: string }
+    if (candidate.code === '23505' || candidate.message?.includes('estudiantes_codigo_key')) {
+      return 'Ya existe un estudiante con ese código institucional.'
+    }
+    if (candidate.code === '42501' || candidate.message?.toLowerCase().includes('row-level security')) {
+      return 'Tu cuenta no tiene permisos para realizar esta operación.'
+    }
+  }
+  return 'No se pudo completar la operación. Verifica los datos e inténtalo nuevamente.'
+}
+
+export function StudentsPage({ canManage }: { canManage: boolean }) {
+  const [students, setStudents] = useState<Student[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos')
+  const [page, setPage] = useState(1)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 })
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<Student | null>(null)
+  const [form, setForm] = useState<StudentForm>(emptyForm)
+  const [saving, setSaving] = useState(false)
+  const [pendingStatus, setPendingStatus] = useState<Student | null>(null)
+  const [statusSaving, setStatusSaving] = useState(false)
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadStudents() {
+      if (!supabase) {
+        setLoadError('La conexión con Supabase no está configurada.')
+        setLoading(false)
+        return
+      }
+
+      setLoading(true)
+      setLoadError('')
+
+      const term = safeSearchTerm(search)
+      let listQuery = supabase
+        .from('estudiantes')
+        .select('id_estudiante,codigo,apellidos,nombres,identificacion,activo', { count: 'exact' })
+        .order('apellidos', { ascending: true })
+        .order('nombres', { ascending: true })
+        .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+
+      if (term) {
+        listQuery = listQuery.or(
+          'codigo.ilike.%' + term + '%,apellidos.ilike.%' + term + '%,nombres.ilike.%' + term + '%,identificacion.ilike.%' + term + '%',
+        )
+      }
+      if (statusFilter === 'activos') listQuery = listQuery.eq('activo', true)
+      if (statusFilter === 'inactivos') listQuery = listQuery.eq('activo', false)
+
+      const totalQuery = supabase.from('estudiantes').select('id_estudiante', { count: 'exact', head: true })
+      const activeQuery = supabase.from('estudiantes').select('id_estudiante', { count: 'exact', head: true }).eq('activo', true)
+      const inactiveQuery = supabase.from('estudiantes').select('id_estudiante', { count: 'exact', head: true }).eq('activo', false)
+
+      try {
+        const [listResult, totalResult, activeResult, inactiveResult] = await Promise.all([
+          listQuery,
+          totalQuery,
+          activeQuery,
+          inactiveQuery,
+        ])
+
+        if (cancelled) return
+        if (listResult.error) throw listResult.error
+        if (totalResult.error) throw totalResult.error
+        if (activeResult.error) throw activeResult.error
+        if (inactiveResult.error) throw inactiveResult.error
+
+        setStudents((listResult.data ?? []) as Student[])
+        setStats({
+          total: totalResult.count ?? 0,
+          active: activeResult.count ?? 0,
+          inactive: inactiveResult.count ?? 0,
+        })
+        const totalPages = Math.max(1, Math.ceil((listResult.count ?? 0) / PAGE_SIZE))
+        if (page > totalPages) setPage(totalPages)
+      } catch {
+        if (cancelled) return
+        setStudents([])
+        setLoadError('No se pudo consultar el padrón de estudiantes. Verifica tu conexión y tus permisos institucionales.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    void loadStudents()
+    return () => { cancelled = true }
+  }, [page, search, statusFilter, refreshKey])
+
+  const totalPages = Math.max(1, Math.ceil((statusFilter === 'todos' ? stats.total : statusFilter === 'activos' ? stats.active : stats.inactive) / PAGE_SIZE))
+  const visibleCount = statusFilter === 'todos' ? stats.total : statusFilter === 'activos' ? stats.active : stats.inactive
+  const firstRecord = visibleCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const lastRecord = Math.min(page * PAGE_SIZE, visibleCount)
+
+  const searchDescription = useMemo(() => {
+    const term = search.trim()
+    return term ? 'Resultados para “' + term + '”' : 'Listado general de estudiantes'
+  }, [search])
+
+  function openNew() {
+    setEditing(null)
+    setForm(emptyForm)
+    setFeedback(null)
+    setModalOpen(true)
+  }
+
+  function openEdit(student: Student) {
+    setEditing(student)
+    setForm({
+      codigo: student.codigo,
+      nombres: student.nombres,
+      apellidos: student.apellidos,
+      identificacion: student.identificacion ?? '',
+      activo: student.activo,
+    })
+    setFeedback(null)
+    setModalOpen(true)
+  }
+
+  function closeModal() {
+    if (saving) return
+    setModalOpen(false)
+    setEditing(null)
+    setForm(emptyForm)
+  }
+
+  async function saveStudent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase) return
+
+    const payload = {
+      codigo: form.codigo.trim(),
+      nombres: form.nombres.trim(),
+      apellidos: form.apellidos.trim(),
+      identificacion: form.identificacion.trim() || null,
+      activo: form.activo,
+      updated_at: new Date().toISOString(),
+    }
+
+    if (!payload.codigo || !payload.nombres || !payload.apellidos) {
+      setFeedback({ type: 'error', text: 'Código institucional, nombres y apellidos son obligatorios.' })
+      return
+    }
+
+    setSaving(true)
+    setFeedback(null)
+
+    try {
+      if (editing) {
+        const { data, error } = await supabase
+          .from('estudiantes')
+          .update(payload)
+          .eq('id_estudiante', editing.id_estudiante)
+          .select('id_estudiante')
+          .maybeSingle()
+        if (error) throw error
+        if (!data) throw new Error('No se encontró el registro o no tienes permisos para modificarlo.')
+        setFeedback({ type: 'success', text: 'La información del estudiante se actualizó correctamente.' })
+      } else {
+        const { error } = await supabase.from('estudiantes').insert(payload)
+        if (error) throw error
+        setFeedback({ type: 'success', text: 'El estudiante se registró correctamente.' })
+      }
+
+      setModalOpen(false)
+      setEditing(null)
+      setForm(emptyForm)
+      setPage(1)
+      setRefreshKey(value => value + 1)
+    } catch (error) {
+      setFeedback({ type: 'error', text: errorMessage(error) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function confirmStatusChange() {
+    if (!supabase || !pendingStatus) return
+
+    setStatusSaving(true)
+    const nextActive = !pendingStatus.activo
+
+    try {
+      const { data, error } = await supabase
+        .from('estudiantes')
+        .update({ activo: nextActive, updated_at: new Date().toISOString() })
+        .eq('id_estudiante', pendingStatus.id_estudiante)
+        .select('id_estudiante')
+        .maybeSingle()
+
+      if (error) throw error
+      if (!data) throw new Error('No se encontró el registro o no tienes permisos para modificarlo.')
+
+      setPendingStatus(null)
+      setFeedback({
+        type: 'success',
+        text: nextActive
+          ? 'Estudiante reactivado. Su historial académico se conserva.'
+          : 'Estudiante desactivado. Su historial académico se conserva.',
+      })
+      setPage(1)
+      setRefreshKey(value => value + 1)
+    } catch (error) {
+      setFeedback({ type: 'error', text: errorMessage(error) })
+    } finally {
+      setStatusSaving(false)
+    }
+  }
+
+  return (
+    <section className="students-page">
+      <div className="students-heading">
+        <div>
+          <span className="eyebrow">UEEH · GESTIÓN ACADÉMICA</span>
+          <h1>Gestión de estudiantes</h1>
+          <p>Administra el padrón institucional y consulta la información básica de cada estudiante.</p>
+        </div>
+        <div className="students-heading-actions">
+          <button className="students-secondary-button" type="button" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}>
+            <RefreshCw size={15} /> Actualizar
+          </button>
+          {canManage && (
+            <button className="students-primary-button" type="button" onClick={openNew}>
+              <Plus size={17} /> Registrar estudiante
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="students-security-note">
+        <ShieldCheck size={19} />
+        <div>
+          <strong>Padrón institucional protegido</strong>
+          <span>Los datos se consultan desde Supabase. Las altas, modificaciones y cambios de estado están reservados a la administración institucional.</span>
+        </div>
+      </div>
+
+      <div className="students-stats">
+        <article className="students-stat">
+          <div><span>Total de estudiantes</span><i><GraduationCap size={19} /></i></div>
+          <strong>{stats.total.toLocaleString('es-EC')}</strong>
+          <small>Registros del padrón institucional</small>
+        </article>
+        <article className="students-stat">
+          <div><span>Estudiantes activos</span><i className="green"><UserRoundCheck size={19} /></i></div>
+          <strong>{stats.active.toLocaleString('es-EC')}</strong>
+          <small>Habilitados en el padrón</small>
+        </article>
+        <article className="students-stat">
+          <div><span>Estudiantes inactivos</span><i className="amber"><UserRoundX size={19} /></i></div>
+          <strong>{stats.inactive.toLocaleString('es-EC')}</strong>
+          <small>Registros conservados</small>
+        </article>
+      </div>
+
+      <div className="students-directory">
+        <div className="students-directory-header">
+          <div>
+            <h2>Directorio institucional</h2>
+            <p>{searchDescription}. Busca por nombres, apellidos, código o identificación.</p>
+          </div>
+          <div className="students-controls">
+            <label className="students-search">
+              <Search size={16} />
+              <input
+                value={search}
+                onChange={event => { setSearch(event.target.value); setPage(1) }}
+                placeholder="Buscar estudiante…"
+                aria-label="Buscar estudiante por nombre, código o identificación"
+              />
+            </label>
+            <select
+              className="students-filter"
+              value={statusFilter}
+              onChange={event => { setStatusFilter(event.target.value as StatusFilter); setPage(1) }}
+              aria-label="Filtrar estudiantes por estado"
+            >
+              <option value="todos">Todos los estados</option>
+              <option value="activos">Activos</option>
+              <option value="inactivos">Inactivos</option>
+            </select>
+          </div>
+        </div>
+
+        {feedback && !modalOpen && (
+          <div className={feedback.type === 'success' ? 'students-feedback success' : 'students-feedback error'}>
+            {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+            {feedback.text}
+            <button type="button" onClick={() => setFeedback(null)} aria-label="Cerrar aviso"><X size={14} /></button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="students-empty"><span className="students-spinner" /><p>Cargando padrón de estudiantes…</p></div>
+        ) : loadError ? (
+          <div className="students-empty error">
+            <AlertCircle size={25} />
+            <strong>No se pudo cargar el padrón</strong>
+            <p>{loadError}</p>
+            <button type="button" onClick={() => setRefreshKey(value => value + 1)}>Reintentar</button>
+          </div>
+        ) : students.length === 0 ? (
+          <div className="students-empty">
+            <UserRound size={29} />
+            <strong>{search || statusFilter !== 'todos' ? 'No se encontraron estudiantes' : canManage ? 'Todavía no hay estudiantes registrados' : 'No hay estudiantes asociados a tu acceso'}</strong>
+            <p>
+              {search || statusFilter !== 'todos'
+                ? 'Modifica la búsqueda o el filtro para consultar otros registros.'
+                : canManage
+                  ? 'Registra el primer estudiante para comenzar a construir el padrón institucional.'
+                  : 'Los estudiantes aparecerán aquí cuando exista una matrícula y una asignación docente vigente.'}
+            </p>
+            {canManage && !search && statusFilter === 'todos' && (
+              <button type="button" onClick={openNew}><Plus size={16} /> Registrar primer estudiante</button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="students-table-wrap">
+              <table className="students-table">
+                <thead>
+                  <tr><th>Estudiante</th><th>Código institucional</th><th>Identificación</th><th>Estado</th>{canManage && <th>Acciones</th>}</tr>
+                </thead>
+                <tbody>
+                  {students.map(student => (
+                    <tr key={student.id_estudiante}>
+                      <td>
+                        <div className="students-person">
+                          <span className="students-avatar">{(student.nombres[0] ?? 'E').toUpperCase()}{(student.apellidos[0] ?? '').toUpperCase()}</span>
+                          <div><strong>{student.apellidos}, {student.nombres}</strong><small>Registro estudiantil</small></div>
+                        </div>
+                      </td>
+                      <td className="students-code">{student.codigo}</td>
+                      <td>{student.identificacion || <span className="students-muted">No registrada</span>}</td>
+                      <td><span className={student.activo ? 'students-status active' : 'students-status inactive'}>{student.activo ? 'Activo' : 'Inactivo'}</span></td>
+                      {canManage && (
+                        <td>
+                          <div className="students-actions">
+                            <button type="button" onClick={() => openEdit(student)} title="Editar estudiante" aria-label={'Editar a ' + student.nombres + ' ' + student.apellidos}><Edit3 size={15} /></button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingStatus(student)}
+                              title={student.activo ? 'Desactivar estudiante' : 'Reactivar estudiante'}
+                              aria-label={student.activo ? 'Desactivar estudiante' : 'Reactivar estudiante'}
+                            >
+                              {student.activo ? <UserRoundX size={15} /> : <UserRoundCheck size={15} />}
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="students-pagination">
+              <span>Mostrando {firstRecord}–{lastRecord} de {visibleCount.toLocaleString('es-EC')} estudiantes</span>
+              <div>
+                <button type="button" onClick={() => setPage(value => Math.max(1, value - 1))} disabled={page <= 1} aria-label="Página anterior"><ChevronLeft size={16} /></button>
+                <span>Página {page} de {totalPages}</span>
+                <button type="button" onClick={() => setPage(value => Math.min(totalPages, value + 1))} disabled={page >= totalPages} aria-label="Página siguiente"><ChevronRight size={16} /></button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="students-next-step">
+        <ShieldCheck size={18} />
+        <p><strong>Integridad académica.</strong> Los registros no se eliminan desde este módulo: se desactivan para conservar su historial. La matrícula, el curso y el paralelo se gestionarán en la siguiente etapa.</p>
+      </div>
+
+      {modalOpen && (
+        <div className="students-modal-backdrop" role="presentation">
+          <form className="students-modal" role="dialog" aria-modal="true" aria-labelledby="students-modal-title" onSubmit={saveStudent}>
+            <div className="students-modal-heading">
+              <div>
+                <span className="eyebrow">PADRÓN INSTITUCIONAL</span>
+                <h2 id="students-modal-title">{editing ? 'Editar estudiante' : 'Registrar estudiante'}</h2>
+                <p>Completa la información básica del registro estudiantil.</p>
+              </div>
+              <button type="button" onClick={closeModal} disabled={saving} aria-label="Cerrar formulario"><X size={19} /></button>
+            </div>
+            <div className="students-form-grid">
+              <label><span>Código institucional *</span><input value={form.codigo} onChange={event => setForm(current => ({ ...current, codigo: event.target.value }))} required maxLength={30} autoComplete="off" placeholder="Ej. EST-0001" /></label>
+              <label><span>Identificación</span><input value={form.identificacion} onChange={event => setForm(current => ({ ...current, identificacion: event.target.value }))} maxLength={20} autoComplete="off" placeholder="Cédula o identificación" /></label>
+              <label><span>Nombres *</span><input value={form.nombres} onChange={event => setForm(current => ({ ...current, nombres: event.target.value }))} required maxLength={100} autoComplete="given-name" /></label>
+              <label><span>Apellidos *</span><input value={form.apellidos} onChange={event => setForm(current => ({ ...current, apellidos: event.target.value }))} required maxLength={100} autoComplete="family-name" /></label>
+            </div>
+            <label className="students-active-check">
+              <input type="checkbox" checked={form.activo} onChange={event => setForm(current => ({ ...current, activo: event.target.checked }))} />
+              <span><strong>Estudiante activo</strong><small>Los registros inactivos se conservan y no se eliminan del historial institucional.</small></span>
+            </label>
+            {feedback && (
+              <div className={feedback.type === 'success' ? 'students-feedback success' : 'students-feedback error'}>
+                {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                {feedback.text}
+              </div>
+            )}
+            <div className="students-modal-footer">
+              <button className="students-secondary-button" type="button" onClick={closeModal} disabled={saving}>Cancelar</button>
+              <button className="students-primary-button" type="submit" disabled={saving}>
+                {saving ? 'Guardando…' : <><CheckCircle2 size={16} /> {editing ? 'Guardar cambios' : 'Registrar estudiante'}</>}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {pendingStatus && (
+        <div className="students-modal-backdrop" role="presentation">
+          <div className="students-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="students-confirm-title">
+            <div className="students-modal-heading">
+              <div>
+                <span className="eyebrow">GESTIÓN SEGURA DEL PADRÓN</span>
+                <h2 id="students-confirm-title">{pendingStatus.activo ? 'Desactivar estudiante' : 'Reactivar estudiante'}</h2>
+                <p>{pendingStatus.apellidos}, {pendingStatus.nombres}</p>
+              </div>
+              <button type="button" onClick={() => setPendingStatus(null)} disabled={statusSaving} aria-label="Cerrar confirmación"><X size={19} /></button>
+            </div>
+            <div className="students-confirm-note">
+              <ShieldCheck size={18} />
+              <p>{pendingStatus.activo
+                ? 'El estudiante dejará de figurar como activo. No se eliminarán sus matrículas ni su historial académico.'
+                : 'El estudiante volverá a figurar como activo y podrá considerarse en futuras matrículas.'}</p>
+            </div>
+            <div className="students-modal-footer">
+              <button className="students-secondary-button" type="button" onClick={() => setPendingStatus(null)} disabled={statusSaving}>Cancelar</button>
+              <button className="students-primary-button" type="button" onClick={() => void confirmStatusChange()} disabled={statusSaving}>
+                {statusSaving ? 'Procesando…' : 'Confirmar operación'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
