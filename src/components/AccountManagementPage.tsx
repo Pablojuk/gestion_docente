@@ -39,6 +39,7 @@ export function AccountManagementPage() {
   const [temporaryPassword, setTemporaryPassword] = useState('')
   const [history, setHistory] = useState<Audit[]>([])
   const [copied, setCopied] = useState(false)
+  const [identityVerified, setIdentityVerified] = useState(false)
 
   const invoke = useCallback(async (payload: Record<string, unknown>) => {
     if (!supabase) throw new Error('No se pudo conectar con Supabase.')
@@ -86,6 +87,7 @@ export function AccountManagementPage() {
     setTemporaryPassword('')
     setHistory([])
     setCopied(false)
+    setIdentityVerified(false)
     if (nextAction === 'history') {
       setBusy(true)
       void invoke({ action: 'history', user_id: account.user_id, reason: 'Consulta del historial de seguridad.' })
@@ -97,6 +99,7 @@ export function AccountManagementPage() {
 
   async function submitAction() {
     if (!selected || !action || action === 'history') return
+    if (!identityVerified) { setError('Confirma que verificaste la identidad del docente antes de continuar.'); return }
     if (reason.trim().length < 8) { setError('Escribe un motivo de al menos 8 caracteres.'); return }
     setBusy(true)
     setError('')
@@ -166,6 +169,7 @@ export function AccountManagementPage() {
 
           {action === 'history' ? <div className="account-history">{busy ? <div className="teachers-empty"><LoaderCircle size={20}/><strong>Cargando historial…</strong></div> : history.length ? history.map(item => <article key={item.id}><div><strong>{actionLabels[item.action] ?? item.action}</strong><small>{new Date(item.created_at).toLocaleString('es-EC')}</small></div><p>{item.reason}</p></article>) : <div className="teachers-empty"><Clock3 size={22}/><strong>Sin eventos registrados</strong></div>}</div> : temporaryPassword ? <div className="account-temporary"><div className="account-temp-icon"><KeyRound size={23}/></div><h3>Contraseña temporal generada</h3><p>Entrégala al docente mediante un canal privado. Solo se muestra ahora; no podrás volver a consultarla. El docente deberá cambiarla al ingresar.</p><div className="account-password-value"><code>{temporaryPassword}</code><button onClick={() => void copyPassword()}><Copy size={14}/>{copied ? 'Copiada' : 'Copiar'}</button></div><div className="account-warning"><AlertTriangle size={15}/> No la envíes por un grupo ni la incluyas en el historial institucional.</div></div> : (
             <>
+              <label className="account-identity-check"><input type="checkbox" checked={identityVerified} onChange={event => setIdentityVerified(event.target.checked)}/><span>Confirmo que verifiqué la identidad del docente por un canal institucional.</span></label>
               {action === 'change_email' && <div className="teachers-form-grid account-single-field"><label><span>Nuevo correo electrónico</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="docente@correo.com"/></label></div>}
               <div className="teachers-form-grid account-single-field"><label><span>Motivo de la operación (obligatorio)</span><input value={reason} onChange={event => setReason(event.target.value)} placeholder="Ej. El docente perdió acceso a su correo personal"/></label></div>
               {action === 'reset_password' && <div className="account-warning"><AlertTriangle size={15}/> Se reemplazará la contraseña actual y se exigirá una nueva al docente en su siguiente acceso.</div>}
