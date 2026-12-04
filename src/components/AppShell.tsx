@@ -138,7 +138,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
           {activeKey === 'inicio' ? (
             <Dashboard onNavigate={goTo} institution={institutionSummary} />
           ) : activeKey === 'configuracion' ? (
-            <ConfiguracionPage />
+            <ConfiguracionPage onInstitutionUpdated={setInstitutionSummary} />
           ) : (
             <section className="module-page">
               <div className="page-heading">

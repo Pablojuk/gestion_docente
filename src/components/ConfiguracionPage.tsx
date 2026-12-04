@@ -66,7 +66,7 @@ function errorMessage(error: unknown) {
   return 'Ocurrió un error inesperado. Intenta nuevamente.'
 }
 
-export function ConfiguracionPage() {
+export function ConfiguracionPage({ onInstitutionUpdated }: { onInstitutionUpdated?: (institution: { nombre: string; codigo_amie: string }) => void }) {
   const [institution, setInstitution] = useState<InstitutionForm>(emptyInstitution)
   const [system, setSystem] = useState<SystemForm>(emptySystem)
   const [loading, setLoading] = useState(true)
@@ -167,6 +167,7 @@ export function ConfiguracionPage() {
     if (error) {
       setInstitutionFeedback({ type: 'error', text: errorMessage(error) })
     } else {
+      onInstitutionUpdated?.({ nombre: institution.nombre, codigo_amie: institution.codigo_amie })
       setInstitutionFeedback({ type: 'success', text: 'Los datos institucionales se guardaron correctamente.' })
     }
     setSavingInstitution(false)
