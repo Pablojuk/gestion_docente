@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Check, Clock3, Copy, KeyRound, LoaderCircle, Mail, RefreshCw, Search, Shield, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-react'
+import { AlertTriangle, Check, Clock3, Copy, KeyRound, LoaderCircle, Mail, RefreshCw, Search, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import '../styles/account-management.css'
 
