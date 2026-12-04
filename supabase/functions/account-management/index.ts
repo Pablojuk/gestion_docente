@@ -15,7 +15,8 @@ function response(status: number, body: Record<string, unknown>) {
 function makeTemporaryPassword() {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
-  const raw = Array.from(bytes, byte => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-"[byte % 69]).join("");
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-";
+  const raw = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
   return `T9!${raw}a`;
 }
 
@@ -95,11 +96,17 @@ Deno.serve(async (req: Request) => {
     if (targetError || !targetAuth.user) return response(404, { error: "No se encontró la cuenta de autenticación." });
 
     if (action === "reset_password") {
+      const { data: currentState } = await admin.from("account_security_state").select("is_suspended").eq("user_id", targetId).maybeSingle();
+      if (currentState?.is_suspended) return response(409, { error: "La cuenta está suspendida. Reactívala antes de restablecer su contraseña." });
       const temporaryPassword = makeTemporaryPassword();
+      // Ban briefly before replacing credentials, then clear the ban only after the
+      // forced-change state and audit entry are persisted.
+      const { error: banError } = await admin.auth.admin.updateUserById(targetId, { ban_duration: "876000h" });
+      if (banError) throw banError;
       const { error } = await admin.auth.admin.updateUserById(targetId, { password: temporaryPassword });
       if (error) throw error;
       const { error: stateError } = await admin.from("account_security_state").upsert({
-        user_id: targetId, is_suspended: false, must_change_password: true, updated_by: callerId, updated_at: new Date().toISOString(),
+        user_id: targetId, must_change_password: true, updated_by: callerId, updated_at: new Date().toISOString(),
       }, { onConflict: "user_id" });
       if (stateError) throw stateError;
       const { error: auditError } = await admin.from("account_security_audit").insert({
@@ -107,6 +114,8 @@ Deno.serve(async (req: Request) => {
         details: { docente_id: teacherLink.id_docente },
       });
       if (auditError) throw auditError;
+      const { error: unbanError } = await admin.auth.admin.updateUserById(targetId, { ban_duration: "none" });
+      if (unbanError) throw unbanError;
       return response(200, { message: "Contraseña temporal generada. Entrégala al docente por un canal seguro.", temporary_password: temporaryPassword });
     }
 
