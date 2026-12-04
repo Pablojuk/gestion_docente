@@ -169,7 +169,7 @@ Deno.serve(async (req: Request) => {
       });
       if (authUpdateError) throw authUpdateError;
       const { error: stateError } = await admin.from("account_security_state").upsert({
-        user_id: targetId, is_suspended: suspended, must_change_password: false,
+        user_id: targetId, is_suspended: suspended,
         updated_by: callerId, updated_at: new Date().toISOString(),
       }, { onConflict: "user_id" });
       if (stateError) throw stateError;
