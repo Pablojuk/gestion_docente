@@ -43,12 +43,39 @@ Deno.serve(async (req: Request) => {
     const { data: callerData, error: callerError } = await callerClient.auth.getUser(token);
     if (callerError || !callerData.user) return response(401, { error: "La sesión no es válida o expiró." });
     const callerId = callerData.user.id;
+    const payload = await req.json();
+    const action = String(payload.action ?? "");
+
+    if (action === "complete_password_change") {
+      const password = String(payload.password ?? "");
+      const callerEmail = callerData.user.email;
+      if (!callerEmail || password.length < 10) return response(400, { error: "La nueva contraseña no es válida." });
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!anonKey) return response(500, { error: "Falta configurar la clave pública de Supabase." });
+      const verifier = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
+      const { data: verified, error: verifyError } = await verifier.auth.signInWithPassword({ email: callerEmail, password });
+      if (verifyError || verified.user?.id !== callerId) return response(401, { error: "La nueva contraseña aún no se ha verificado. Inténtalo nuevamente." });
+      const { data: state, error: stateReadError } = await admin.from("account_security_state")
+        .select("is_suspended,must_change_password").eq("user_id", callerId).maybeSingle();
+      if (stateReadError) throw stateReadError;
+      if (!state || state.is_suspended || !state.must_change_password) return response(409, { error: "La cuenta no tiene un cambio obligatorio pendiente." });
+      const { error: stateError } = await admin.from("account_security_state")
+        .update({ must_change_password: false, updated_by: callerId, updated_at: new Date().toISOString() })
+        .eq("user_id", callerId);
+      if (stateError) throw stateError;
+      const { error: auditError } = await admin.from("account_security_audit").insert({
+        actor_user_id: callerId, target_user_id: callerId,
+        action: "password_changed_by_user",
+        reason: "El docente verificó su nueva contraseña y completó el cambio obligatorio.",
+        details: { source: "required_first_login" },
+      });
+      if (auditError) throw auditError;
+      return response(200, { message: "Contraseña actualizada y verificada correctamente." });
+    }
 
     const { data: isAdmin, error: adminCheckError } = await admin.rpc("account_management_is_admin", { _user_id: callerId });
     if (adminCheckError || isAdmin !== true) return response(403, { error: "Solo un administrador institucional puede gestionar cuentas." });
 
-    const payload = await req.json();
-    const action = String(payload.action ?? "");
     const reason = String(payload.reason ?? "").trim();
     if (reason.length < 8 || reason.length > 500) return response(400, { error: "Indica un motivo de al menos 8 caracteres." });
 
