@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   UserRound,
   UserRoundCheck,
   UserRoundX,
@@ -19,6 +20,8 @@ import {
 import { supabase } from '../lib/supabase'
 import { StudentImportDialog } from './StudentImportDialog'
 import './students.css'
+
+const StudentListDeleteDialog = lazy(() => import('./StudentListDeleteDialog'))
 
 type Enrollment = { curso_id: string; paralelo_id: string; estado: 'activa' | 'retirada' | 'trasladada' | 'finalizada' }
 type Course = { id_curso: string; nombre: string; activo: boolean }
@@ -105,12 +108,24 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   const [filteredCount, setFilteredCount] = useState(0)
   const [modalOpen, setModalOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [deleteListOpen, setDeleteListOpen] = useState(false)
+  const [nextCode, setNextCode] = useState('')
   const [editing, setEditing] = useState<Student | null>(null)
   const [form, setForm] = useState<StudentForm>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [pendingStatus, setPendingStatus] = useState<Student | null>(null)
   const [statusSaving, setStatusSaving] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !canManage || !modalOpen || editing) return
+    let current = true
+    void client.rpc('proximo_codigo_estudiante').then(({ data, error }) => {
+      if (current && !error && typeof data === 'string') setNextCode(data)
+    }, () => {})
+    return () => { current = false }
+  }, [canManage, modalOpen, editing])
 
   useEffect(() => {
     const client = supabase
@@ -240,6 +255,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
 
   function openNew() {
     setEditing(null)
+    setNextCode('')
     setForm({ ...emptyForm, curso_id: openPeriod && selectedCourse?.activo ? selectedCourse.id_curso : '' })
     setFeedback(null)
     setModalOpen(true)
@@ -271,7 +287,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
     if (!supabase) return
 
     const payload = {
-      codigo: form.codigo.trim(),
+      codigo: form.codigo.trim() || null,
       nombres: form.nombres.trim(),
       apellidos: form.apellidos.trim(),
       identificacion: form.identificacion.trim() || null,
@@ -280,19 +296,14 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
     }
 
     const enroll = Boolean(form.curso_id)
-    if (!payload.nombres || !payload.apellidos || (!payload.codigo && (!enroll || editing))) {
-      setFeedback({ type: 'error', text: 'Código institucional, nombres y apellidos son obligatorios.' })
+    if (!payload.nombres || !payload.apellidos || (!payload.codigo && editing)) {
+      setFeedback({ type: 'error', text: editing ? 'Código institucional, nombres y apellidos son obligatorios.' : 'Nombres y apellidos son obligatorios.' })
       return
     }
     if (enroll && (!canEnroll || !form.paralelo_id || !payload.activo)) {
       setFeedback({ type: 'error', text: 'Para matricular, selecciona un curso y paralelo de un período abierto y marca al estudiante como activo.' })
       return
     }
-    if (enroll && !payload.codigo && !payload.identificacion) {
-      setFeedback({ type: 'error', text: 'Ingresa la identificación o un código institucional para registrar la matrícula.' })
-      return
-    }
-
     setSaving(true)
     setFeedback(null)
 
@@ -467,6 +478,11 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               {courses.map(item => <option key={item.id_curso} value={item.id_curso}>{item.nombre}</option>)}
             </select>
           </label>
+          {canManage && openPeriod && (
+            <button type="button" className="students-secondary-button students-delete-trigger" onClick={() => setDeleteListOpen(true)}>
+              <Trash2 size={15} /> Eliminar lista del período
+            </button>
+          )}
           {catalogError && <p role="alert">No se pudieron actualizar los períodos o cursos. Pulsa Actualizar para reintentar.</p>}
         </div>
 
@@ -583,6 +599,21 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
           }} />
       )}
 
+      {canManage && deleteListOpen && period && (
+        <Suspense fallback={<p role="status">Abriendo revisión de la lista…</p>}>
+          <StudentListDeleteDialog periodId={periodId} periodLabel={periodLabel(period)} onClose={() => setDeleteListOpen(false)}
+            onDeleted={message => {
+              setDeleteListOpen(false)
+              setPage(1)
+              setCourseFilter('')
+              setSearch('')
+              setStatusFilter('todos')
+              setFeedback({ type: 'success', text: message })
+              setRefreshKey(value => value + 1)
+            }} />
+        </Suspense>
+      )}
+
       {modalOpen && (
         <div className="students-modal-backdrop" role="presentation">
           <form className="students-modal" role="dialog" aria-modal="true" aria-labelledby="students-modal-title" onSubmit={saveStudent}>
@@ -595,7 +626,9 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               <button type="button" onClick={closeModal} disabled={saving} aria-label="Cerrar formulario"><X size={19} /></button>
             </div>
             <div className="students-form-grid">
-              <label><span>{!editing && form.curso_id ? 'Código institucional (opcional)' : 'Código institucional *'}</span><input value={form.codigo} onChange={event => setForm(current => ({ ...current, codigo: event.target.value }))} required={Boolean(editing || !form.curso_id)} maxLength={30} autoComplete="off" placeholder={!editing && form.curso_id ? 'Se genera si lo dejas vacío' : 'Ej. EST-0001'} /></label>
+              <label><span>{editing ? 'Código institucional *' : 'Código institucional'}</span><input value={form.codigo}
+                onChange={event => setForm(current => ({ ...current, codigo: event.target.value }))}
+                required={Boolean(editing)} maxLength={30} autoComplete="off" placeholder={nextCode || 'Automático al guardar'} /></label>
               <label><span>Identificación</span><input value={form.identificacion} onChange={event => setForm(current => ({ ...current, identificacion: event.target.value }))} maxLength={20} autoComplete="off" placeholder="Cédula o identificación" /></label>
               <label><span>Nombres *</span><input value={form.nombres} onChange={event => setForm(current => ({ ...current, nombres: event.target.value }))} required maxLength={100} autoComplete="given-name" /></label>
               <label><span>Apellidos *</span><input value={form.apellidos} onChange={event => setForm(current => ({ ...current, apellidos: event.target.value }))} required maxLength={100} autoComplete="family-name" /></label>

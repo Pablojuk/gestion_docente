@@ -141,3 +141,25 @@
 @media (max-width:480px) {
   .students-academic-controls { align-items:stretch; flex-direction:column; }
 }
+
+.students-delete-modal { border:1px solid var(--border-subtle); color:var(--text-main); }
+.students-delete-modal::backdrop { background:#0c1934a8; }
+.students-delete-modal .students-modal-footer { flex-wrap:wrap; }
+.students-delete-confirmation { grid-template-columns:1fr; margin-top:14px; }
+.students-danger-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding:10px 13px;
+  border:1px solid #a92b3b;
+  border-radius:8px;
+  background:#a92b3b;
+  color:#fff;
+  font:700 11px Manrope,sans-serif;
+  cursor:pointer;
+}
+.students-danger-button:disabled { opacity:.45; cursor:default; }
+.students-danger-button:not(:disabled):hover { background:#8e1e31; }
+.students-delete-trigger { color:#932c3e; }
+.app-shell[data-theme="dark"] .students-delete-trigger { color:#f4a8b1; }
