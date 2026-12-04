@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { KeyRound, ShieldCheck, AlertCircle, LoaderCircle } from 'lucide-react'
 
 export function RequiredPasswordPage({ onSubmit, onSignOut }: { onSubmit: (password: string) => Promise<void>; onSignOut: () => Promise<void> }) {
@@ -6,7 +6,7 @@ export function RequiredPasswordPage({ onSubmit, onSignOut }: { onSubmit: (passw
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  async function submit(event: React.FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     setError('')
     if (password.length < 10) { setError('La contraseña debe tener al menos 10 caracteres.'); return }
