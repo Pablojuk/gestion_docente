@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
+  FileSpreadsheet,
   GraduationCap,
   Plus,
   RefreshCw,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { StudentImportDialog } from './StudentImportDialog'
 import './students.css'
 
 type Student = {
@@ -69,7 +71,7 @@ function errorMessage(error: unknown) {
   return 'No se pudo completar la operación. Verifica los datos e inténtalo nuevamente.'
 }
 
-export function StudentsPage({ canManage }: { canManage: boolean }) {
+export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: boolean; onConfigurePeriod: () => void }) {
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -80,6 +82,7 @@ export function StudentsPage({ canManage }: { canManage: boolean }) {
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 })
   const [filteredCount, setFilteredCount] = useState(0)
   const [modalOpen, setModalOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState<Student | null>(null)
   const [form, setForm] = useState<StudentForm>(emptyForm)
   const [saving, setSaving] = useState(false)
@@ -289,9 +292,14 @@ export function StudentsPage({ canManage }: { canManage: boolean }) {
             <RefreshCw size={15} /> Actualizar
           </button>
           {canManage && (
-            <button className="students-primary-button" type="button" onClick={openNew}>
-              <Plus size={17} /> Registrar estudiante
-            </button>
+            <>
+              <button className="students-secondary-button" type="button" onClick={() => setImportOpen(true)}>
+                <FileSpreadsheet size={17} /> Importar Excel
+              </button>
+              <button className="students-primary-button" type="button" onClick={openNew}>
+                <Plus size={17} /> Registrar estudiante
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -438,6 +446,18 @@ export function StudentsPage({ canManage }: { canManage: boolean }) {
         <ShieldCheck size={18} />
         <p><strong>Integridad académica.</strong> Los registros no se eliminan desde este módulo: se desactivan para conservar su historial. La matrícula, el curso y el paralelo se gestionarán en la siguiente etapa.</p>
       </div>
+
+      {canManage && importOpen && (
+        <StudentImportDialog onClose={() => setImportOpen(false)} onConfigurePeriod={onConfigurePeriod}
+          onImported={message => {
+            setImportOpen(false)
+            setPage(1)
+            setSearch('')
+            setStatusFilter('todos')
+            setFeedback({ type: 'success', text: message })
+            setRefreshKey(value => value + 1)
+          }} />
+      )}
 
       {modalOpen && (
         <div className="students-modal-backdrop" role="presentation">

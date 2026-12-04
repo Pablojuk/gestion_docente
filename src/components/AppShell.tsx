@@ -314,7 +314,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
           ) : activeKey === 'docentes' ? (
             <DocentesPage />
           ) : activeKey === 'estudiantes' ? (
-            <StudentsPage canManage={isAdmin} />
+            <StudentsPage canManage={isAdmin} onConfigurePeriod={() => goTo('distributivo')} />
           ) : activeKey === 'distributivo' && (isAdmin || isTeacher) ? (
             <DistributivoPage canManage={isAdmin} onPeriodChanged={() => setPeriodRefresh(value => value + 1)} />
           ) : activeKey === 'cuentas' ? (
