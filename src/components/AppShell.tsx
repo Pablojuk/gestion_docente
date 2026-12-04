@@ -25,8 +25,6 @@ const navigation: NavItem[] = [
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
 ]
 
-const shortcuts: ModuleKey[] = ['estudiantes', 'asistencia', 'boletines', 'importar']
-
 export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }) {
   const [activeKey, setActiveKey] = useState<ModuleKey>('inicio')
   const [sidebarOpen, setSidebarOpen] = useState(false)
