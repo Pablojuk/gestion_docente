@@ -1,15 +1,19 @@
-import { useMemo, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   Activity, Bell, BookOpen, CalendarDays, ChevronDown, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
   LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, Users, X,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
+import { ConfiguracionPage } from './ConfiguracionPage'
+import { supabase } from '../lib/supabase'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
 type ModuleKey = 'inicio' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
+type InstitutionSummary = { nombre: string; codigo_amie: string }
+const defaultInstitution: InstitutionSummary = { nombre: 'Unidad Educativa Emiliano Hinostroza', codigo_amie: '01H01289' }
 
 const navigation: NavItem[] = [
   { key: 'inicio', label: 'Panel de control', icon: LayoutDashboard, group: 'General', description: 'Resumen general de la actividad académica.' },
@@ -31,6 +35,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
   const [search, setSearch] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
   const activeItem = navigation.find(item => item.key === activeKey) ?? navigation[0]
   const ActiveIcon = activeItem.icon
   const grouped = useMemo(() => {
@@ -41,6 +46,19 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
     return [...groups.entries()]
   }, [])
   const filtered = navigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    void supabase.from('institucion').select('nombre, codigo_amie').eq('singleton', true).maybeSingle().then(({ data, error }) => {
+      if (!active || error || !data) return
+      setInstitutionSummary({
+        nombre: data.nombre || defaultInstitution.nombre,
+        codigo_amie: data.codigo_amie || '',
+      })
+    })
+    return () => { active = false }
+  }, [])
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -70,7 +88,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
 
         <div className="institution-switcher">
           <div className="institution-avatar">UE</div>
-          <div><strong>Unidad Educativa</strong><span>Emiliano Hinostroza · AMIE 01H01289</span></div>
+          <div><strong>{institutionSummary.nombre}</strong><span>{institutionSummary.codigo_amie ? `AMIE ${institutionSummary.codigo_amie}` : 'Información institucional'}</span></div>
           <ChevronDown size={15} />
         </div>
 
@@ -118,7 +136,9 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
 
         <div className="page-content">
           {activeKey === 'inicio' ? (
-            <Dashboard onNavigate={goTo} />
+            <Dashboard onNavigate={goTo} institution={institutionSummary} />
+          ) : activeKey === 'configuracion' ? (
+            <ConfiguracionPage />
           ) : (
             <section className="module-page">
               <div className="page-heading">
@@ -141,7 +161,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
   )
 }
 
-function Dashboard({ onNavigate }: { onNavigate: (key: ModuleKey) => void }) {
+function Dashboard({ onNavigate, institution }: { onNavigate: (key: ModuleKey) => void; institution: InstitutionSummary }) {
   const indicators = [
     { label: 'Estudiantes registrados', icon: Users, detail: 'Padrón institucional' },
     { label: 'Matrículas activas', icon: GraduationCap, detail: 'Período lectivo' },
@@ -158,7 +178,7 @@ function Dashboard({ onNavigate }: { onNavigate: (key: ModuleKey) => void }) {
   return (
     <>
       <section className="welcome-heading">
-        <div><span className="eyebrow"><i /> UNIDAD EDUCATIVA EMILIANO HINOSTROZA · AMIE 01H01289</span><h1>Panel de control</h1><p>Vista general de la gestión académica institucional.</p></div>
+        <div><span className="eyebrow"><i /> {institution.nombre.toUpperCase()}{institution.codigo_amie ? ` · AMIE ${institution.codigo_amie}` : ''}</span><h1>Panel de control</h1><p>Vista general de la gestión académica institucional.</p></div>
         <div className="period-chip"><CalendarDays size={16} /><span>Período lectivo</span><strong>Por configurar</strong></div>
       </section>
 
