@@ -78,6 +78,7 @@ export function StudentsPage({ canManage }: { canManage: boolean }) {
   const [page, setPage] = useState(1)
   const [refreshKey, setRefreshKey] = useState(0)
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 })
+  const [filteredCount, setFilteredCount] = useState(0)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Student | null>(null)
   const [form, setForm] = useState<StudentForm>(emptyForm)
@@ -134,6 +135,7 @@ export function StudentsPage({ canManage }: { canManage: boolean }) {
         if (inactiveResult.error) throw inactiveResult.error
 
         setStudents((listResult.data ?? []) as Student[])
+        setFilteredCount(listResult.count ?? 0)
         setStats({
           total: totalResult.count ?? 0,
           active: activeResult.count ?? 0,
@@ -154,8 +156,8 @@ export function StudentsPage({ canManage }: { canManage: boolean }) {
     return () => { cancelled = true }
   }, [page, search, statusFilter, refreshKey])
 
-  const totalPages = Math.max(1, Math.ceil((statusFilter === 'todos' ? stats.total : statusFilter === 'activos' ? stats.active : stats.inactive) / PAGE_SIZE))
-  const visibleCount = statusFilter === 'todos' ? stats.total : statusFilter === 'activos' ? stats.active : stats.inactive
+  const totalPages = Math.max(1, Math.ceil(filteredCount / PAGE_SIZE))
+  const visibleCount = filteredCount
   const firstRecord = visibleCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
   const lastRecord = Math.min(page * PAGE_SIZE, visibleCount)
 
