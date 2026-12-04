@@ -110,7 +110,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-label"><ShieldCheck size={16} /><span>Entorno protegido</span></div><img className="ministry-logo sidebar-ministry-logo" src="/assets/ministerio-logo.webp" alt="Ministerio de Educación, Deporte y Cultura" />
+          <div className="secure-label"><ShieldCheck size={16} /><span>Entorno protegido</span></div><img className="ministry-logo sidebar-ministry-logo" src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
             <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
             <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>
@@ -216,7 +216,7 @@ function Dashboard({ onNavigate, institution }: { onNavigate: (key: ModuleKey) =
           <div className="panel-heading"><div><h2>Estado del proyecto</h2><p>Preparación de la plataforma</p></div><span className="status-pill">Inicial</span></div>
           <div className="status-line"><div><span>Interfaz web</span><strong>Base creada</strong></div><div className="status-track"><i style={{ width: '100%' }} /></div></div>
           <div className="status-line"><div><span>Autenticación</span><strong>Integración preparada</strong></div><div className="status-track"><i style={{ width: '65%' }} /></div></div>
-          <div className="status-line"><div><span>Modelo PostgreSQL y RLS</span><strong>Pendiente</strong></div><div className="status-track"><i style={{ width: '0%' }} /></div></div>
+          <div className="status-line"><div><span>Modelo PostgreSQL y RLS</span><strong>Esquema creado · RLS activo</strong></div><div className="status-track"><i style={{ width: '100%' }} /></div></div>
           <div className="status-line"><div><span>Módulos académicos</span><strong>Por implementar</strong></div><div className="status-track"><i style={{ width: '0%' }} /></div></div>
         </div>
       </section>
@@ -225,7 +225,7 @@ function Dashboard({ onNavigate, institution }: { onNavigate: (key: ModuleKey) =
         <div className="panel-heading"><div><h2>Ruta de implementación</h2><p>Secuencia de trabajo propuesta</p></div><span>Plan de trabajo</span></div>
         <div className="roadmap-list">
           <div className="roadmap-row"><span className="roadmap-number done">01</span><div><strong>Fundación web y autenticación</strong><span>React, navegación, acceso seguro y conexión Supabase.</span></div><span className="roadmap-badge done">En curso</span></div>
-          <div className="roadmap-row"><span className="roadmap-number">02</span><div><strong>Modelo de datos institucional</strong><span>Institución, usuarios, docentes, estudiantes, cursos y matrículas.</span></div><span className="roadmap-badge">Siguiente</span></div>
+          <div className="roadmap-row"><span className="roadmap-number">02</span><div><strong>Configuración institucional y validación de roles</strong><span>Parámetros institucionales, escala de evaluación y permisos RLS.</span></div><span className="roadmap-badge done">En curso</span></div>
           <div className="roadmap-row"><span className="roadmap-number">03</span><div><strong>Calificaciones y asistencia</strong><span>Reglas originales UEEH, validaciones y reportes.</span></div><span className="roadmap-badge">Pendiente</span></div>
           <div className="roadmap-row"><span className="roadmap-number">04</span><div><strong>Boletines y certificados</strong><span>Importación Excel, consolidación y generación PDF.</span></div><span className="roadmap-badge">Pendiente</span></div>
         </div>

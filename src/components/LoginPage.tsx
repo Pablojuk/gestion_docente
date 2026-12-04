@@ -47,7 +47,7 @@ export function LoginPage() {
             <h1>La gestión académica, en un solo lugar.</h1>
             <p>Una plataforma integrada para organizar procesos educativos, acompañar el aprendizaje y gestionar documentos institucionales.</p>
           </div>
-          <div className="story-foot"><ShieldCheck size={17} /> Acceso protegido para usuarios autorizados</div><img className="ministry-logo login-ministry-logo" src="/assets/ministerio-logo.webp" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
+          <div className="story-foot"><ShieldCheck size={17} /> Acceso protegido para usuarios autorizados</div><img className="ministry-logo login-ministry-logo" src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
         </div>
 
         <div className="login-panel-wrap">

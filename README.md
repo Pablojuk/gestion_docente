@@ -103,7 +103,7 @@ Consulta [docs/domain-rules.md](docs/domain-rules.md) para las reglas verificada
 ## Identidad visual institucional
 
 - Escudo oficial de la Unidad Educativa Emiliano Hinostroza: `public/assets/ueeh-logo.webp`.
-- Logotipo del Ministerio de Educación, Deporte y Cultura del Ecuador: `public/assets/ministerio-logo.webp`.
+- Logotipo del Ministerio de Educación, Deporte y Cultura del Ecuador: `public/assets/ministerio-logo.png`.
 - El escudo UEEH identifica la plataforma; el logotipo ministerial se utiliza como identidad complementaria en pantallas institucionales y documentos.
 - Los archivos se conservan como recursos estáticos del frontend y no se guardan en Storage ni en tablas de PostgreSQL.
 

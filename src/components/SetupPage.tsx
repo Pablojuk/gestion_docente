@@ -79,7 +79,7 @@ export function SetupPage() {
             una clave secreta o <code>service_role</code> en archivos <code>VITE_*</code>.
           </p>
         </div>
-        <div className="setup-footer"><img className="ministry-logo setup-ministry-logo" src="/assets/ministerio-logo.webp" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /><span>Unidad Educativa Emiliano Hinostroza · AMIE 01H01289</span><span>Proyecto Supabase · pvfmyvymhwrwaqtzmmho</span></div>
+        <div className="setup-footer"><img className="ministry-logo setup-ministry-logo" src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /><span>Unidad Educativa Emiliano Hinostroza · AMIE 01H01289</span><span>Proyecto Supabase · pvfmyvymhwrwaqtzmmho</span></div>
       </section>
     </main>
   )

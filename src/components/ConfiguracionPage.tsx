@@ -274,7 +274,7 @@ export function ConfiguracionPage() {
             </div>
             <div className="settings-brand-assets">
               <div className="settings-brand-asset"><div className="settings-logo-frame"><img src="/assets/ueeh-logo.webp" alt="Escudo de la Unidad Educativa Emiliano Hinostroza" /></div><div><strong>Escudo UEEH</strong><span>Identidad institucional principal</span><small>Aplicado en acceso y navegación</small></div></div>
-              <div className="settings-brand-asset"><div className="settings-logo-frame"><img src="/assets/ministerio-logo.webp" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /></div><div><strong>Ministerio de Educación</strong><span>Identidad complementaria</span><small>Aplicado en acceso y navegación</small></div></div>
+              <div className="settings-brand-asset"><div className="settings-logo-frame"><img src="/assets/ministerio-logo.png" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /></div><div><strong>Ministerio de Educación</strong><span>Identidad complementaria</span><small>Aplicado en acceso y navegación</small></div></div>
             </div>
             <p className="settings-help-note">Los archivos gráficos están publicados como recursos estáticos del proyecto. La carga y sustitución desde esta pantalla se habilitará al configurar el almacenamiento seguro de archivos.</p>
           </section>
