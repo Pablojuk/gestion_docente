@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   Activity, Bell, BookOpen, CalendarDays, ChevronDown, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
-  LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, Users, X,
+  LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, PanelLeft, Search,
+  Settings, ShieldCheck, Sun, Users, X, ArrowUpRight,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { ConfiguracionPage } from './ConfiguracionPage'
@@ -15,10 +16,14 @@ type ModuleKey = 'inicio' | 'docentes' | 'cuentas' | 'estudiantes' | 'matriculas
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
-const defaultInstitution: InstitutionSummary = { nombre: 'Unidad Educativa Emiliano Hinostroza', codigo_amie: '01H01289' }
+
+const defaultInstitution: InstitutionSummary = {
+  nombre: 'Unidad Educativa Emiliano Hinostroza',
+  codigo_amie: '01H01289',
+}
 
 const navigation: NavItem[] = [
-  { key: 'inicio', label: 'Panel de control', icon: LayoutDashboard, group: 'General', description: 'Resumen general de la actividad académica.' },
+  { key: 'inicio', label: 'Panel principal', icon: LayoutDashboard, group: 'Principal', description: 'Resumen general de la actividad académica.' },
   { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'UEEH · Gestión académica', description: 'Consulta y administra la nómina institucional.' },
   { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
   { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Registra y consulta el rendimiento por trimestre.' },
@@ -29,21 +34,41 @@ const navigation: NavItem[] = [
   { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'CERTI_UEEH · Documentos', description: 'Carga archivos con validación previa y trazabilidad.' },
   { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'CERTI_UEEH · Documentos', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
-  { key: 'cuentas', label: 'Administración y recuperación de cuentas', icon: ShieldCheck, group: 'Administración', description: 'Restablece contraseñas, actualiza correos y controla el acceso docente.' },
+  { key: 'cuentas', label: 'Administración de cuentas', icon: ShieldCheck, group: 'Administración', description: 'Restablece contraseñas, actualiza correos y controla el acceso docente.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
 ]
 
 export function AppShell({ user, roles, onSignOut }: { user: User; roles: string[]; onSignOut: () => Promise<void> }) {
   const [activeKey, setActiveKey] = useState<ModuleKey>('inicio')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [search, setSearch] = useState('')
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
+    'UEEH · Gestión académica': true,
+    'CERTI_UEEH · Documentos': true,
+    Administración: true,
+  })
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
+
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
-  const visibleNavigation = useMemo(() => navigation.filter(item => !['configuracion', 'docentes', 'cuentas'].includes(item.key) || isAdmin), [isAdmin])
+  const roleLabel = roles.includes('admin_general')
+    ? 'Administrador general'
+    : roles.includes('admin_institucional')
+      ? 'Administrador institucional'
+      : 'Docente'
+  const userInitial = (user.email?.[0] ?? 'U').toUpperCase()
+
+  const visibleNavigation = useMemo(
+    () => navigation.filter(item => !['configuracion', 'docentes', 'cuentas'].includes(item.key) || isAdmin),
+    [isAdmin],
+  )
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
+
   const grouped = useMemo(() => {
     const groups = new Map<string, NavItem[]>()
     visibleNavigation.filter(item => item.key !== 'inicio').forEach(item => {
@@ -51,7 +76,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
     })
     return [...groups.entries()]
   }, [visibleNavigation])
-  const filtered = visibleNavigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
+
+  const filtered = visibleNavigation.filter(item =>
+    item.label.toLowerCase().includes(search.trim().toLowerCase()),
+  )
 
   useEffect(() => {
     if (!supabase) return
@@ -80,47 +108,108 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   function goTo(key: ModuleKey) {
     setActiveKey(key)
     setSidebarOpen(false)
+    setSearch('')
+    setNotificationsOpen(false)
+  }
+
+  function toggleGroup(group: string) {
+    setExpandedGroups(current => ({ ...current, [group]: !(current[group] ?? true) }))
+  }
+
+  function selectSearchResult(key: ModuleKey) {
+    goTo(key)
   }
 
   return (
-    <div className="app-shell">
-      <button className={sidebarOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'} aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />
-      <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'}>
+    <div className={'app-shell' + (sidebarCollapsed ? ' sidebar-collapsed' : '')} data-theme={theme}>
+      <button
+        className={sidebarOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'}
+        aria-label="Cerrar menú"
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'} aria-label="Navegación principal">
         <div className="brand">
-          <img className="brand-crest sidebar-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo UEEH" />
-          <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
+          <img className="brand-crest sidebar-crest" src={import.meta.env.BASE_URL + 'assets/ueeh-logo.webp'} alt="Escudo UEEH" />
+          <div className="brand-copy">
+            <strong>Gestión Docente</strong>
+            <span>PLATAFORMA ACADÉMICA</span>
+          </div>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
 
-        <div className="institution-switcher">
+        <div className="institution-switcher" title={institutionSummary.nombre}>
           <div className="institution-avatar">UE</div>
-          <div><strong>{institutionSummary.nombre}</strong><span>{institutionSummary.codigo_amie ? `AMIE ${institutionSummary.codigo_amie}` : 'Información institucional'}</span></div>
+          <div className="institution-copy">
+            <strong>{institutionSummary.nombre}</strong>
+            <span>{institutionSummary.codigo_amie ? 'AMIE ' + institutionSummary.codigo_amie : 'Información institucional'}</span>
+          </div>
           <ChevronDown size={15} />
         </div>
 
-        <nav className="sidebar-nav" aria-label="Navegación principal">
-          <button className={activeKey === 'inicio' ? 'nav-link active' : 'nav-link'} onClick={() => goTo('inicio')}>
-            <LayoutDashboard size={17} /><span>Panel de control</span>
-          </button>
-          {grouped.map(([group, items]) => (
-            <div className="nav-group" key={group}>
-              <p>{group}</p>
-              {items.map(item => {
-                const ItemIcon = item.icon
-                return <button key={item.key} className={activeKey === item.key ? 'nav-link active' : 'nav-link'} onClick={() => goTo(item.key)}>
-                  <ItemIcon size={17} /><span>{item.label}</span>{activeKey === item.key && <i />}
+        <nav className="sidebar-nav" aria-label="Secciones de la plataforma">
+          <div className="nav-group nav-group-principal">
+            <span className="nav-group-label">Principal</span>
+            <button
+              className={activeKey === 'inicio' ? 'nav-link active' : 'nav-link'}
+              onClick={() => goTo('inicio')}
+              title="Panel principal"
+            >
+              <LayoutDashboard size={18} />
+              <span>Panel principal</span>
+              {activeKey === 'inicio' && <i aria-hidden="true" />}
+            </button>
+          </div>
+
+          {grouped.map(([group, items]) => {
+            const expanded = expandedGroups[group] ?? true
+            return (
+              <div className="nav-group" key={group}>
+                <button
+                  type="button"
+                  className="nav-group-toggle"
+                  onClick={() => toggleGroup(group)}
+                  aria-expanded={expanded}
+                >
+                  <span>{group}</span>
+                  <ChevronDown size={14} className={expanded ? 'group-chevron expanded' : 'group-chevron'} />
                 </button>
-              })}
-            </div>
-          ))}
+                <div className={expanded ? 'nav-group-items expanded' : 'nav-group-items'}>
+                  {items.map(item => {
+                    const ItemIcon = item.icon
+                    return (
+                      <button
+                        key={item.key}
+                        className={activeKey === item.key ? 'nav-link active' : 'nav-link'}
+                        onClick={() => goTo(item.key)}
+                        title={item.label}
+                        aria-current={activeKey === item.key ? 'page' : undefined}
+                      >
+                        <ItemIcon size={18} />
+                        <span>{item.label}</span>
+                        {activeKey === item.key && <i aria-hidden="true" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? "Administración institucional" : "Acceso docente"}</span></div><img className="ministry-logo sidebar-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura" />
+          <div className="sidebar-status-card">
+            <div className="sidebar-status-top"><span>Entorno institucional</span><span className="status-dot" /></div>
+            <strong>Acceso protegido</strong>
+            <span className="sidebar-status-caption">{isAdmin ? 'Administración institucional' : 'Espacio docente autorizado'}</span>
+          </div>
+          <img className="ministry-logo sidebar-ministry-logo" src={import.meta.env.BASE_URL + 'assets/ministerio-logo.png'} alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
-            <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
-            <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>
-            <button className="logout-icon" onClick={handleSignOut} disabled={signingOut} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={16} /></button>
+            <div className="user-avatar">{userInitial}</div>
+            <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>{roleLabel}</span></div>
+            <button className="logout-icon" onClick={handleSignOut} disabled={signingOut} title="Cerrar sesión" aria-label="Cerrar sesión">
+              <LogOut size={16} />
+            </button>
           </div>
           {signOutError && <p className="sidebar-error">{signOutError}</p>}
         </div>
@@ -129,20 +218,79 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left">
+            <button className="sidebar-toggle" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'} title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}>
+              <PanelLeft size={18} />
+            </button>
             <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Abrir menú"><Menu size={20} /></button>
-            <div className="breadcrumbs"><span>Plataforma</span><ChevronRight size={14} /><strong>{activeItem.label}</strong></div>
+            <nav className="breadcrumbs" aria-label="Ruta de navegación">
+              <span>U.E.E.H.</span><ChevronRight size={14} /><strong>{activeItem.label}</strong>
+            </nav>
           </div>
+
           <div className="topbar-actions">
-            <label className="top-search"><Search size={16} /><input aria-label="Buscar módulo" placeholder="Buscar módulo…" value={search} onChange={event => setSearch(event.target.value)} /></label>
-            {search && <div className="search-results">{filtered.slice(0, 5).map(item => <button key={item.key} onClick={() => { goTo(item.key); setSearch('') }}>{item.label}<ChevronRight size={14} /></button>)}</div>}
-            <button className="top-icon-button" aria-label="Notificaciones"><Bell size={18} /><i /></button>
-            <div className="top-user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
+            <div className="global-search-wrap">
+              <label className="top-search">
+                <Search size={17} />
+                <input
+                  aria-label="Buscar módulo"
+                  placeholder="Buscar un módulo…"
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && filtered[0]) selectSearchResult(filtered[0].key)
+                    if (event.key === 'Escape') setSearch('')
+                  }}
+                />
+                <kbd>Ctrl K</kbd>
+              </label>
+              {search.trim() && (
+                <div className="search-results" role="listbox">
+                  {filtered.length ? filtered.slice(0, 6).map(item => (
+                    <button key={item.key} role="option" aria-selected="false" onClick={() => selectSearchResult(item.key)}>
+                      <span>{item.label}</span><ChevronRight size={14} />
+                    </button>
+                  )) : <p>No se encontraron módulos.</p>}
+                </div>
+              )}
+            </div>
+
+            <div className="period-pill">
+              <CalendarDays size={16} />
+              <span>Período lectivo</span>
+              <strong>Por configurar</strong>
+            </div>
+
+            <div className="notification-wrap">
+              <button className="top-icon-button" aria-label="Avisos institucionales" title="Avisos institucionales" onClick={() => setNotificationsOpen(value => !value)}>
+                <Bell size={18} />
+              </button>
+              {notificationsOpen && (
+                <div className="notification-popover">
+                  <div className="notification-heading"><strong>Avisos institucionales</strong><span>Información</span></div>
+                  <div className="notification-empty"><Bell size={19} /><p>Los avisos académicos aparecerán aquí cuando se habilite el módulo de notificaciones.</p></div>
+                </div>
+              )}
+            </div>
+
+            <button
+              className="theme-toggle"
+              onClick={() => setTheme(value => value === 'light' ? 'dark' : 'light')}
+              aria-label={theme === 'light' ? 'Activar tema oscuro' : 'Activar tema claro'}
+              title={theme === 'light' ? 'Activar tema oscuro' : 'Activar tema claro'}
+            >
+              {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+            </button>
+
+            <div className="top-profile">
+              <div className="top-user-avatar">{userInitial}</div>
+              <div className="top-user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>{roleLabel}</span></div>
+            </div>
           </div>
         </header>
 
         <div className="page-content">
           {activeKey === 'inicio' ? (
-            <Dashboard onNavigate={goTo} institution={institutionSummary} />
+            <Dashboard onNavigate={goTo} institution={institutionSummary} isAdmin={isAdmin} />
           ) : activeKey === 'docentes' ? (
             <DocentesPage />
           ) : activeKey === 'cuentas' ? (
@@ -171,75 +319,136 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   )
 }
 
-function Dashboard({ onNavigate, institution }: { onNavigate: (key: ModuleKey) => void; institution: InstitutionSummary }) {
+function Dashboard({ onNavigate, institution, isAdmin }: { onNavigate: (key: ModuleKey) => void; institution: InstitutionSummary; isAdmin: boolean }) {
   const indicators = [
-    { label: 'Estudiantes registrados', icon: Users, detail: 'Padrón institucional' },
-    { label: 'Matrículas activas', icon: GraduationCap, detail: 'Período lectivo' },
-    { label: 'Registros de calificaciones', icon: BookOpen, detail: 'Tres trimestres' },
-    { label: 'Documentos generados', icon: FileBadge, detail: 'Boletines y certificados' },
+    { label: 'Docentes registrados', icon: Users, detail: 'Directorio institucional', tone: 'primary' },
+    { label: 'Estudiantes registrados', icon: GraduationCap, detail: 'Padrón institucional', tone: 'secondary' },
+    { label: 'Matrículas activas', icon: BookOpen, detail: 'Período lectivo', tone: 'accent' },
+    { label: 'Documentos generados', icon: FileBadge, detail: 'Boletines y certificados', tone: 'heritage' },
   ]
-  const operations = [
-    { key: 'estudiantes' as ModuleKey, title: 'Gestión de estudiantes', description: 'Nómina, matrículas y datos académicos.', icon: Users, tone: 'blue' },
-    { key: 'asistencia' as ModuleKey, title: 'Control de asistencia', description: 'Registro diario y resumen trimestral.', icon: CalendarDays, tone: 'violet' },
-    { key: 'boletines' as ModuleKey, title: 'Boletines y certificados', description: 'Consolidación y documentos PDF.', icon: FileBadge, tone: 'amber' },
-    { key: 'importar' as ModuleKey, title: 'Importación de Excel', description: 'Carga, validación y reporte de errores.', icon: FileSpreadsheet, tone: 'green' },
+
+  const operations = isAdmin
+    ? [
+        { key: 'docentes' as ModuleKey, title: 'Gestión de docentes', description: 'Directorio, perfiles y vinculación institucional.', icon: Users, tone: 'primary' },
+        { key: 'cuentas' as ModuleKey, title: 'Seguridad de cuentas', description: 'Recuperación, suspensión y auditoría de accesos.', icon: ShieldCheck, tone: 'secondary' },
+        { key: 'estudiantes' as ModuleKey, title: 'Gestión de estudiantes', description: 'Nómina, matrículas y datos académicos.', icon: GraduationCap, tone: 'accent' },
+        { key: 'asistencia' as ModuleKey, title: 'Control de asistencia', description: 'Registro diario y resumen institucional.', icon: CalendarDays, tone: 'heritage' },
+      ]
+    : [
+        { key: 'calificaciones' as ModuleKey, title: 'Calificaciones', description: 'Consulta y registro del rendimiento académico.', icon: BookOpen, tone: 'primary' },
+        { key: 'asistencia' as ModuleKey, title: 'Control de asistencia', description: 'Registro y consulta de asistencia.', icon: CalendarDays, tone: 'secondary' },
+        { key: 'boletines' as ModuleKey, title: 'Boletines PDF', description: 'Documentación del período académico.', icon: FileText, tone: 'accent' },
+        { key: 'certificados' as ModuleKey, title: 'Certificados', description: 'Documentos institucionales.', icon: FileBadge, tone: 'heritage' },
+      ]
+
+  const platformStatus = [
+    { label: 'Autenticación institucional', detail: 'Inicio de sesión y recuperación', status: 'Validada', tone: 'success' },
+    { label: 'Administración de cuentas', detail: 'Contraseña temporal, suspensión y auditoría', status: 'Validada', tone: 'success' },
+    { label: 'Directorio docente', detail: 'Perfiles y cuentas vinculadas', status: 'Disponible', tone: 'info' },
+    { label: 'Módulos académicos', detail: 'UEEH y CERTI_UEEH', status: 'En implementación', tone: 'warning' },
+  ]
+
+  const roadmap = [
+    { number: '01', title: 'Fundación web y autenticación', detail: 'React, navegación, acceso seguro y conexión Supabase.', status: 'Validada', done: true },
+    { number: '02', title: 'Administración y seguridad de cuentas', detail: 'Recuperación, cambio obligatorio, suspensión y reactivación.', status: 'Validada', done: true },
+    { number: '03', title: 'Módulos académicos UEEH', detail: 'Estudiantes, matrículas, calificaciones y asistencia.', status: 'Siguiente etapa', done: false },
+    { number: '04', title: 'CERTI_UEEH y documentos', detail: 'Importación Excel, boletines PDF y certificados.', status: 'Planificado', done: false },
   ]
 
   return (
-    <>
-      <section className="welcome-heading">
-        <div><span className="eyebrow"><i /> {institution.nombre.toUpperCase()}{institution.codigo_amie ? ` · AMIE ${institution.codigo_amie}` : ''}</span><h1>Panel de control</h1><p>Vista general de la gestión académica institucional.</p></div>
-        <div className="period-chip"><CalendarDays size={16} /><span>Período lectivo</span><strong>Por configurar</strong></div>
-      </section>
-
-      <div className="setup-banner">
-        <div className="banner-mark"><ShieldCheck size={19} /></div>
-        <div><strong>Plataforma conectada al inicio de sesión</strong><span>El acceso está protegido. El modelo de datos institucional y los módulos operativos se habilitarán por etapas.</span></div>
-      </div>
-
-      <section className="section-block">
-        <div className="section-title"><div><h2>Indicadores institucionales</h2><p>Los valores aparecerán cuando se configure la base académica.</p></div><span className="data-status">Sin datos cargados</span></div>
-        <div className="stats-grid">
-          {indicators.map(item => {
-            const ItemIcon = item.icon
-            return <article className="stat-card" key={item.label}><div className="stat-card-top"><span>{item.label}</span><div><ItemIcon size={18} /></div></div><strong>—</strong><small>{item.detail}</small></article>
-          })}
+    <div className="dashboard-page">
+      <section className="hero-banner">
+        <div className="hero-copy">
+          <div className="hero-kicker"><ShieldCheck size={15} /><span>{institution.nombre}{institution.codigo_amie ? ' · AMIE ' + institution.codigo_amie : ''}</span></div>
+          <h1>Gestión académica y docente centralizada</h1>
+          <p>Un entorno institucional unificado para organizar la gestión docente, la actividad académica y la documentación de la Unidad Educativa Emiliano Hinostroza.</p>
+          <div className="hero-actions">
+            {isAdmin ? (
+              <>
+                <button className="hero-button hero-button-accent" onClick={() => onNavigate('docentes')}><Users size={16} /> Gestionar docentes</button>
+                <button className="hero-button hero-button-glass" onClick={() => onNavigate('cuentas')}><ShieldCheck size={16} /> Seguridad de cuentas</button>
+              </>
+            ) : (
+              <>
+                <button className="hero-button hero-button-accent" onClick={() => onNavigate('calificaciones')}><BookOpen size={16} /> Consultar calificaciones</button>
+                <button className="hero-button hero-button-glass" onClick={() => onNavigate('asistencia')}><CalendarDays size={16} /> Control de asistencia</button>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="hero-visual" aria-hidden="true">
+          <div className="hero-orbit hero-orbit-one" />
+          <div className="hero-orbit hero-orbit-two" />
+          <div className="hero-crest-frame"><img src={import.meta.env.BASE_URL + 'assets/ueeh-logo.webp'} alt="" /></div>
+          <div className="hero-float-card"><LockKeyhole size={16} /><span>Acceso institucional protegido</span></div>
         </div>
       </section>
 
-      <section className="dashboard-columns">
-        <div className="content-panel operations-panel">
-          <div className="panel-heading"><div><h2>Accesos principales</h2><p>Procesos de uso frecuente</p></div><span>4 módulos</span></div>
-          <div className="operation-grid">
+      <section className="kpi-grid" aria-label="Indicadores institucionales">
+        {indicators.map(item => {
+          const ItemIcon = item.icon
+          return (
+            <article className="kpi-card" key={item.label}>
+              <div className="kpi-card-heading"><span>{item.label}</span><div className={'kpi-icon ' + item.tone}><ItemIcon size={19} /></div></div>
+              <strong className="kpi-value">—</strong>
+              <div className="kpi-card-footer"><span>{item.detail}</span><span className="kpi-placeholder">Por integrar</span></div>
+            </article>
+          )
+        })}
+      </section>
+
+      <section className="dashboard-grid">
+        <div className="dashboard-panel shortcuts-panel">
+          <div className="dashboard-panel-heading">
+            <div><h2>Accesos principales</h2><p>Atajos a las secciones de uso frecuente</p></div>
+            <span className="panel-caption">{operations.length} accesos</span>
+          </div>
+          <div className="shortcut-grid">
             {operations.map(item => {
               const ItemIcon = item.icon
-              return <button className="operation-card" key={item.key} onClick={() => onNavigate(item.key)}>
-                <div className={`operation-icon ${item.tone}`}><ItemIcon size={19} /></div>
-                <div><strong>{item.title}</strong><span>{item.description}</span></div>
-                <ChevronRight size={17} />
-              </button>
+              return (
+                <button className="shortcut-card" key={item.key} onClick={() => onNavigate(item.key)}>
+                  <div className={'shortcut-icon ' + item.tone}><ItemIcon size={19} /></div>
+                  <div className="shortcut-copy"><strong>{item.title}</strong><span>{item.description}</span></div>
+                  <ArrowUpRight size={17} className="shortcut-arrow" />
+                </button>
+              )
             })}
           </div>
         </div>
 
-        <div className="content-panel status-panel">
-          <div className="panel-heading"><div><h2>Estado del proyecto</h2><p>Preparación de la plataforma</p></div><span className="status-pill">Inicial</span></div>
-          <div className="status-line"><div><span>Interfaz web</span><strong>Base creada</strong></div><div className="status-track"><i style={{ width: '100%' }} /></div></div>
-          <div className="status-line"><div><span>Autenticación</span><strong>Integración preparada</strong></div><div className="status-track"><i style={{ width: '65%' }} /></div></div>
-          <div className="status-line"><div><span>Modelo PostgreSQL y RLS</span><strong>Esquema creado · RLS activo</strong></div><div className="status-track"><i style={{ width: '100%' }} /></div></div>
-          <div className="status-line"><div><span>Módulos académicos</span><strong>Por implementar</strong></div><div className="status-track"><i style={{ width: '0%' }} /></div></div>
+        <div className="dashboard-panel platform-panel">
+          <div className="dashboard-panel-heading">
+            <div><h2>Estado de la plataforma</h2><p>Componentes verificados del proyecto</p></div>
+            <span className="live-indicator"><i /> En línea</span>
+          </div>
+          <div className="platform-status-list">
+            {platformStatus.map(item => (
+              <div className="platform-status-row" key={item.label}>
+                <div className="platform-status-icon"><ShieldCheck size={17} /></div>
+                <div className="platform-status-copy"><strong>{item.label}</strong><span>{item.detail}</span></div>
+                <span className={'status-badge ' + item.tone}>{item.status}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section className="content-panel roadmap-panel">
-        <div className="panel-heading"><div><h2>Ruta de implementación</h2><p>Secuencia de trabajo propuesta</p></div><span>Plan de trabajo</span></div>
+      <section className="dashboard-panel roadmap-panel">
+        <div className="dashboard-panel-heading">
+          <div><h2>Ruta de implementación</h2><p>Etapas de evolución de Gestión Docente</p></div>
+          <span className="panel-caption">Plan del proyecto</span>
+        </div>
         <div className="roadmap-list">
-          <div className="roadmap-row"><span className="roadmap-number done">01</span><div><strong>Fundación web y autenticación</strong><span>React, navegación, acceso seguro y conexión Supabase.</span></div><span className="roadmap-badge done">En curso</span></div>
-          <div className="roadmap-row"><span className="roadmap-number">02</span><div><strong>Configuración institucional y validación de roles</strong><span>Parámetros institucionales, escala de evaluación y permisos RLS.</span></div><span className="roadmap-badge done">En curso</span></div>
-          <div className="roadmap-row"><span className="roadmap-number">03</span><div><strong>Calificaciones y asistencia</strong><span>Reglas originales UEEH, validaciones y reportes.</span></div><span className="roadmap-badge">Pendiente</span></div>
-          <div className="roadmap-row"><span className="roadmap-number">04</span><div><strong>Boletines y certificados</strong><span>Importación Excel, consolidación y generación PDF.</span></div><span className="roadmap-badge">Pendiente</span></div>
+          {roadmap.map(item => (
+            <div className="roadmap-row" key={item.number}>
+              <span className={item.done ? 'roadmap-number done' : 'roadmap-number'}>{item.number}</span>
+              <div className="roadmap-copy"><strong>{item.title}</strong><span>{item.detail}</span></div>
+              <span className={item.done ? 'roadmap-badge done' : 'roadmap-badge'}>{item.status}</span>
+            </div>
+          ))}
         </div>
       </section>
-    </>
+    </div>
   )
 }
