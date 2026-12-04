@@ -20,6 +20,11 @@ import { supabase } from '../lib/supabase'
 import { StudentImportDialog } from './StudentImportDialog'
 import './students.css'
 
+type Enrollment = { curso_id: string; paralelo_id: string; estado: 'activa' | 'retirada' | 'trasladada' | 'finalizada' }
+type Course = { id_curso: string; nombre: string; activo: boolean }
+type Parallel = { id_paralelo: string; nombre: string; activo: boolean }
+type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+
 type Student = {
   id_estudiante: string
   codigo: string
@@ -27,6 +32,7 @@ type Student = {
   nombres: string
   identificacion: string | null
   activo: boolean
+  matriculas?: Enrollment[]
 }
 
 type StudentForm = {
@@ -35,6 +41,8 @@ type StudentForm = {
   apellidos: string
   identificacion: string
   activo: boolean
+  curso_id: string
+  paralelo_id: string
 }
 
 type Feedback = { type: 'success' | 'error'; text: string }
@@ -48,7 +56,12 @@ const emptyForm: StudentForm = {
   apellidos: '',
   identificacion: '',
   activo: true,
+  curso_id: '',
+  paralelo_id: '',
 }
+
+const enrollmentStates = { activa: 'Activa', retirada: 'Retirada', trasladada: 'Trasladada', finalizada: 'Finalizada' }
+const periodLabel = (period: Period) => period.anio_inicio + '–' + period.anio_fin
 
 function safeSearchTerm(value: string) {
   return value
@@ -67,6 +80,7 @@ function errorMessage(error: unknown) {
     if (candidate.code === '42501' || candidate.message?.toLowerCase().includes('row-level security')) {
       return 'Tu cuenta no tiene permisos para realizar esta operación.'
     }
+    if (candidate.code === 'P0001' && candidate.message) return candidate.message
   }
   return 'No se pudo completar la operación. Verifica los datos e inténtalo nuevamente.'
 }
@@ -77,6 +91,14 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos')
+  const [courseFilter, setCourseFilter] = useState('')
+  const [periodId, setPeriodId] = useState('')
+  const [periods, setPeriods] = useState<Period[]>([])
+  const [courses, setCourses] = useState<Course[]>([])
+  const [parallels, setParallels] = useState<Parallel[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogError, setCatalogError] = useState(false)
+  const [catalogRefresh, setCatalogRefresh] = useState(0)
   const [page, setPage] = useState(1)
   const [refreshKey, setRefreshKey] = useState(0)
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 })
@@ -91,6 +113,34 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   const [feedback, setFeedback] = useState<Feedback | null>(null)
 
   useEffect(() => {
+    const client = supabase
+    if (!client) { setCatalogLoading(false); return }
+    let current = true
+    setCatalogLoading(true)
+    setCatalogError(false)
+    void Promise.all([
+      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
+        .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
+      client.from('cursos').select('id_curso,nombre,activo').order('nombre'),
+      client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
+    ]).then(([years, courseResult, parallelResult]) => {
+      if (!current) return
+      if (years.error || courseResult.error || parallelResult.error) throw new Error('Catálogos no disponibles')
+      const available = years.data ?? []
+      const fallback = available.find(period => period.estado === 'activo')
+        ?? available.find(period => period.estado === 'planificado') ?? available[0]
+      setPeriods(available)
+      setPeriodId(value => available.some(period => period.id_periodo === value) ? value : (fallback?.id_periodo ?? ''))
+      setCourses(courseResult.data ?? [])
+      setCourseFilter(value => courseResult.data?.some(course => course.id_curso === value) ? value : '')
+      setParallels(parallelResult.data ?? [])
+    }).catch(() => { if (current) setCatalogError(true) })
+      .finally(() => { if (current) setCatalogLoading(false) })
+    return () => { current = false }
+  }, [catalogRefresh])
+
+  useEffect(() => {
+    if (catalogLoading) return
     let cancelled = false
 
     async function loadStudents() {
@@ -104,13 +154,18 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       setLoadError('')
 
       const term = safeSearchTerm(search)
+      const fields = 'id_estudiante,codigo,apellidos,nombres,identificacion,activo'
+      const enrollmentFields = periodId ? ',matriculas' + (courseFilter ? '!inner' : '') + '(curso_id,paralelo_id,estado)' : ''
       let listQuery = supabase
         .from('estudiantes')
-        .select('id_estudiante,codigo,apellidos,nombres,identificacion,activo', { count: 'exact' })
+        .select(fields + enrollmentFields, { count: 'exact' })
         .order('apellidos', { ascending: true })
         .order('nombres', { ascending: true })
+        .order('id_estudiante', { ascending: true })
         .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
 
+      if (periodId) listQuery = listQuery.eq('matriculas.periodo_id', periodId)
+      if (periodId && courseFilter) listQuery = listQuery.eq('matriculas.curso_id', courseFilter)
       if (term) {
         listQuery = listQuery.or(
           'codigo.ilike.%' + term + '%,apellidos.ilike.%' + term + '%,nombres.ilike.%' + term + '%,identificacion.ilike.%' + term + '%',
@@ -125,7 +180,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
 
       try {
         const [listResult, totalResult, activeResult, inactiveResult] = await Promise.all([
-          listQuery,
+          listQuery.overrideTypes<Student[], { merge: false }>(),
           totalQuery,
           activeQuery,
           inactiveQuery,
@@ -137,7 +192,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
         if (activeResult.error) throw activeResult.error
         if (inactiveResult.error) throw inactiveResult.error
 
-        setStudents((listResult.data ?? []) as Student[])
+        setStudents(listResult.data ?? [])
         setFilteredCount(listResult.count ?? 0)
         setStats({
           total: totalResult.count ?? 0,
@@ -157,21 +212,35 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
 
     void loadStudents()
     return () => { cancelled = true }
-  }, [page, search, statusFilter, refreshKey])
+  }, [page, search, statusFilter, refreshKey, periodId, courseFilter, catalogLoading])
 
   const totalPages = Math.max(1, Math.ceil(filteredCount / PAGE_SIZE))
   const visibleCount = filteredCount
   const firstRecord = visibleCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
   const lastRecord = Math.min(page * PAGE_SIZE, visibleCount)
+  const period = periods.find(item => item.id_periodo === periodId)
+  const openPeriod = period?.estado === 'activo' || period?.estado === 'planificado'
+  const currentEnrollment = editing?.matriculas?.[0]
+  const canEnroll = openPeriod && !currentEnrollment && !catalogError && !catalogLoading
+  const selectedCourse = courses.find(item => item.id_curso === courseFilter)
+  const activeCourses = courses.filter(item => item.activo)
+  const activeParallels = parallels.filter(item => item.activo)
+  const hasFilters = Boolean(search || statusFilter !== 'todos' || courseFilter)
+
+  function groupName(enrollment: Enrollment) {
+    const course = courses.find(item => item.id_curso === enrollment.curso_id)?.nombre ?? enrollment.curso_id
+    const parallel = parallels.find(item => item.id_paralelo === enrollment.paralelo_id)?.nombre ?? enrollment.paralelo_id
+    return course + ' · ' + parallel
+  }
 
   const searchDescription = useMemo(() => {
     const term = search.trim()
-    return term ? 'Resultados para “' + term + '”' : 'Listado general de estudiantes'
-  }, [search])
+    return term ? 'Resultados para “' + term + '”' : selectedCourse ? 'Estudiantes de ' + selectedCourse.nombre : 'Listado general de estudiantes'
+  }, [search, selectedCourse])
 
   function openNew() {
     setEditing(null)
-    setForm(emptyForm)
+    setForm({ ...emptyForm, curso_id: openPeriod && selectedCourse?.activo ? selectedCourse.id_curso : '' })
     setFeedback(null)
     setModalOpen(true)
   }
@@ -179,6 +248,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   function openEdit(student: Student) {
     setEditing(student)
     setForm({
+      ...emptyForm,
       codigo: student.codigo,
       nombres: student.nombres,
       apellidos: student.apellidos,
@@ -209,8 +279,17 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       updated_at: new Date().toISOString(),
     }
 
-    if (!payload.codigo || !payload.nombres || !payload.apellidos) {
+    const enroll = Boolean(form.curso_id)
+    if (!payload.nombres || !payload.apellidos || (!payload.codigo && (!enroll || editing))) {
       setFeedback({ type: 'error', text: 'Código institucional, nombres y apellidos son obligatorios.' })
+      return
+    }
+    if (enroll && (!canEnroll || !form.paralelo_id || !payload.activo)) {
+      setFeedback({ type: 'error', text: 'Para matricular, selecciona un curso y paralelo de un período abierto y marca al estudiante como activo.' })
+      return
+    }
+    if (enroll && !payload.codigo && !payload.identificacion) {
+      setFeedback({ type: 'error', text: 'Ingresa la identificación o un código institucional para registrar la matrícula.' })
       return
     }
 
@@ -218,7 +297,19 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
     setFeedback(null)
 
     try {
-      if (editing) {
+      if (enroll) {
+        const { error } = await supabase.rpc('registrar_matricula_individual', {
+          p_estudiante: editing?.id_estudiante ?? null, p_periodo: periodId,
+          p_curso: form.curso_id, p_paralelo: form.paralelo_id,
+          p_codigo: payload.codigo, p_nombres: payload.nombres,
+          p_apellidos: payload.apellidos, p_identificacion: payload.identificacion,
+        })
+        if (error) throw error
+        setFeedback({ type: 'success', text: 'La matrícula quedó registrada en el período seleccionado.' })
+        if (courseFilter) setCourseFilter(form.curso_id)
+        setSearch('')
+        setStatusFilter('todos')
+      } else if (editing) {
         const { data, error } = await supabase
           .from('estudiantes')
           .update(payload)
@@ -288,7 +379,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
           <p>Administra el padrón institucional y consulta la información básica de cada estudiante.</p>
         </div>
         <div className="students-heading-actions">
-          <button className="students-secondary-button" type="button" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}>
+          <button className="students-secondary-button" type="button" onClick={() => setCatalogRefresh(value => value + 1)} disabled={loading || catalogLoading}>
             <RefreshCw size={15} /> Actualizar
           </button>
           {canManage && (
@@ -359,6 +450,26 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
           </div>
         </div>
 
+        <div className="students-academic-controls">
+          <label>
+            <span>Período lectivo</span>
+            <select className="students-filter" value={periodId} disabled={!periods.length || catalogLoading}
+              onChange={event => { setPeriodId(event.target.value); setPage(1) }} aria-label="Período lectivo del directorio">
+              {!periods.length && <option value="">Por configurar</option>}
+              {periods.map(item => <option key={item.id_periodo} value={item.id_periodo}>{periodLabel(item)} · {item.estado}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Curso</span>
+            <select className="students-filter" value={courseFilter} disabled={!periodId || !courses.length || catalogLoading}
+              onChange={event => { setCourseFilter(event.target.value); setPage(1) }} aria-label="Filtrar estudiantes por curso">
+              <option value="">Todos los cursos</option>
+              {courses.map(item => <option key={item.id_curso} value={item.id_curso}>{item.nombre}</option>)}
+            </select>
+          </label>
+          {catalogError && <p role="alert">No se pudieron actualizar los períodos o cursos. Pulsa Actualizar para reintentar.</p>}
+        </div>
+
         {feedback && !modalOpen && (
           <div className={feedback.type === 'success' ? 'students-feedback success' : 'students-feedback error'}>
             {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
@@ -379,15 +490,15 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
         ) : students.length === 0 ? (
           <div className="students-empty">
             <UserRound size={29} />
-            <strong>{search || statusFilter !== 'todos' ? 'No se encontraron estudiantes' : canManage ? 'Todavía no hay estudiantes registrados' : 'No hay estudiantes asociados a tu acceso'}</strong>
+            <strong>{hasFilters ? 'No se encontraron estudiantes' : canManage ? 'Todavía no hay estudiantes registrados' : 'No hay estudiantes asociados a tu acceso'}</strong>
             <p>
-              {search || statusFilter !== 'todos'
+              {hasFilters
                 ? 'Modifica la búsqueda o el filtro para consultar otros registros.'
                 : canManage
                   ? 'Registra el primer estudiante para comenzar a construir el padrón institucional.'
                   : 'Los estudiantes aparecerán aquí cuando exista una matrícula y una asignación docente vigente.'}
             </p>
-            {canManage && !search && statusFilter === 'todos' && (
+            {canManage && !hasFilters && (
               <button type="button" onClick={openNew}><Plus size={16} /> Registrar primer estudiante</button>
             )}
           </div>
@@ -396,16 +507,26 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
             <div className="students-table-wrap">
               <table className="students-table">
                 <thead>
-                  <tr><th>Estudiante</th><th>Código institucional</th><th>Identificación</th><th>Estado</th>{canManage && <th>Acciones</th>}</tr>
+                  <tr><th>Estudiante</th><th>Curso</th><th>Código institucional</th><th>Identificación</th><th>Estado</th>{canManage && <th>Acciones</th>}</tr>
                 </thead>
                 <tbody>
-                  {students.map(student => (
+                  {students.map(student => {
+                    const enrollment = student.matriculas?.[0]
+                    return (
                     <tr key={student.id_estudiante}>
                       <td>
                         <div className="students-person">
                           <span className="students-avatar">{(student.nombres[0] ?? 'E').toUpperCase()}{(student.apellidos[0] ?? '').toUpperCase()}</span>
                           <div><strong>{student.apellidos}, {student.nombres}</strong><small>Registro estudiantil</small></div>
                         </div>
+                      </td>
+                      <td className="students-course">
+                        {enrollment ? (
+                          <>
+                            <span>{groupName(enrollment)}</span>
+                            {enrollment.estado !== 'activa' && <small>{enrollmentStates[enrollment.estado]}</small>}
+                          </>
+                        ) : <span className="students-muted">Sin matrícula</span>}
                       </td>
                       <td className="students-code">{student.codigo}</td>
                       <td>{student.identificacion || <span className="students-muted">No registrada</span>}</td>
@@ -426,7 +547,8 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
                         </td>
                       )}
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -444,18 +566,20 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
 
       <div className="students-next-step">
         <ShieldCheck size={18} />
-        <p><strong>Integridad académica.</strong> Los registros no se eliminan desde este módulo: se desactivan para conservar su historial. La matrícula, el curso y el paralelo se gestionarán en la siguiente etapa.</p>
+        <p><strong>Historial académico.</strong> El curso y el paralelo se consultan por período lectivo. Al desactivar una ficha, se conserva su historial de matrículas.</p>
       </div>
 
       {canManage && importOpen && (
         <StudentImportDialog onClose={() => setImportOpen(false)} onConfigurePeriod={onConfigurePeriod}
-          onImported={message => {
+          onImported={(message, importedPeriod) => {
             setImportOpen(false)
             setPage(1)
+            setPeriodId(importedPeriod)
+            setCourseFilter('')
             setSearch('')
             setStatusFilter('todos')
             setFeedback({ type: 'success', text: message })
-            setRefreshKey(value => value + 1)
+            setCatalogRefresh(value => value + 1)
           }} />
       )}
 
@@ -471,11 +595,33 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               <button type="button" onClick={closeModal} disabled={saving} aria-label="Cerrar formulario"><X size={19} /></button>
             </div>
             <div className="students-form-grid">
-              <label><span>Código institucional *</span><input value={form.codigo} onChange={event => setForm(current => ({ ...current, codigo: event.target.value }))} required maxLength={30} autoComplete="off" placeholder="Ej. EST-0001" /></label>
+              <label><span>{!editing && form.curso_id ? 'Código institucional (opcional)' : 'Código institucional *'}</span><input value={form.codigo} onChange={event => setForm(current => ({ ...current, codigo: event.target.value }))} required={Boolean(editing || !form.curso_id)} maxLength={30} autoComplete="off" placeholder={!editing && form.curso_id ? 'Se genera si lo dejas vacío' : 'Ej. EST-0001'} /></label>
               <label><span>Identificación</span><input value={form.identificacion} onChange={event => setForm(current => ({ ...current, identificacion: event.target.value }))} maxLength={20} autoComplete="off" placeholder="Cédula o identificación" /></label>
               <label><span>Nombres *</span><input value={form.nombres} onChange={event => setForm(current => ({ ...current, nombres: event.target.value }))} required maxLength={100} autoComplete="given-name" /></label>
               <label><span>Apellidos *</span><input value={form.apellidos} onChange={event => setForm(current => ({ ...current, apellidos: event.target.value }))} required maxLength={100} autoComplete="family-name" /></label>
             </div>
+            {period && (canEnroll || currentEnrollment) && (
+              <fieldset className="students-enrollment" disabled={saving}>
+                <legend>Matrícula · {periodLabel(period)}</legend>
+                {currentEnrollment ? (
+                  <p>{groupName(currentEnrollment)} · {enrollmentStates[currentEnrollment.estado]}</p>
+                ) : (
+                  <div className="students-form-grid">
+                    <label><span>Curso de matrícula</span><select className="students-filter" value={form.curso_id}
+                      onChange={event => setForm(current => ({ ...current, curso_id: event.target.value, paralelo_id: '' }))}>
+                      <option value="">Guardar solo la ficha</option>
+                      {activeCourses.map(item => <option key={item.id_curso} value={item.id_curso}>{item.nombre}</option>)}
+                    </select></label>
+                    <label><span>Paralelo de matrícula</span><select className="students-filter" value={form.paralelo_id} required={Boolean(form.curso_id)} disabled={!form.curso_id}
+                      onChange={event => setForm(current => ({ ...current, paralelo_id: event.target.value }))}>
+                      <option value="">Selecciona un paralelo</option>
+                      {activeParallels.map(item => <option key={item.id_paralelo} value={item.id_paralelo}>{item.nombre}</option>)}
+                    </select></label>
+                  </div>
+                )}
+              </fieldset>
+            )}
+            {period?.estado === 'cerrado' && !currentEnrollment && <p className="students-muted">Selecciona un período abierto para agregar una matrícula.</p>}
             <label className="students-active-check">
               <input type="checkbox" checked={form.activo} onChange={event => setForm(current => ({ ...current, activo: event.target.checked }))} />
               <span><strong>Estudiante activo</strong><small>Los registros inactivos se conservan y no se eliminan del historial institucional.</small></span>
@@ -489,7 +635,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
             <div className="students-modal-footer">
               <button className="students-secondary-button" type="button" onClick={closeModal} disabled={saving}>Cancelar</button>
               <button className="students-primary-button" type="submit" disabled={saving}>
-                {saving ? 'Guardando…' : <><CheckCircle2 size={16} /> {editing ? 'Guardar cambios' : 'Registrar estudiante'}</>}
+                {saving ? 'Guardando…' : <><CheckCircle2 size={16} /> {form.curso_id ? 'Guardar matrícula' : editing ? 'Guardar cambios' : 'Registrar estudiante'}</>}
               </button>
             </div>
           </form>

@@ -26,7 +26,7 @@ const periodLabel = (period: Periodo) => period.anio_inicio + '–' + period.ani
 
 export function StudentImportDialog({
   onClose, onConfigurePeriod, onImported,
-}: { onClose: () => void; onConfigurePeriod: () => void; onImported: (message: string) => void }) {
+}: { onClose: () => void; onConfigurePeriod: () => void; onImported: (message: string, periodId: string) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [periodos, setPeriodos] = useState<Periodo[]>([])
   const [cursos, setCursos] = useState<CatalogOption[]>([])
@@ -166,7 +166,7 @@ export function StudentImportDialog({
       if (response.confirmada) {
         const { estudiantes_nuevos, matriculas_nuevas, matriculas_existentes } = response.resumen
         onImported('Período ' + periodLabel(selectedPeriod) + ' · Estudiantes nuevos: ' + estudiantes_nuevos
-          + ' · Matrículas nuevas: ' + matriculas_nuevas + ' · Matrículas que ya existían: ' + matriculas_existentes + '.')
+          + ' · Matrículas nuevas: ' + matriculas_nuevas + ' · Matrículas que ya existían: ' + matriculas_existentes + '.', selectedPeriod.id_periodo)
         return
       }
       setResult(response)
