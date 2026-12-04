@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
-  Activity, Bell, BookOpen, CalendarDays, ChevronDown, ChevronRight,
+  Activity, Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronDown, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
   LayoutDashboard, LockKeyhole, LogOut, Menu, Moon, PanelLeft, Search,
   Settings, ShieldCheck, Sun, Users, X, ArrowUpRight,
@@ -8,12 +8,13 @@ import {
 import type { User } from '@supabase/supabase-js'
 import { ConfiguracionPage } from './ConfiguracionPage'
 import { DocentesPage } from './DocentesPage'
+import { DistributivoPage } from './DistributivoPage'
 import { StudentsPage } from './StudentsPage'
 import { AccountManagementPage } from './AccountManagementPage'
 import { supabase } from '../lib/supabase'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'cuentas' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'distributivo' | 'cuentas' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -27,6 +28,7 @@ const navigation: NavItem[] = [
   { key: 'inicio', label: 'Panel principal', icon: LayoutDashboard, group: 'Principal', description: 'Resumen general de la actividad académica.' },
   { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'UEEH · Gestión académica', description: 'Consulta y administra la nómina institucional.' },
   { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
+  { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Registra y consulta el rendimiento por trimestre.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
   { key: 'acompanamiento', label: 'Acompañamiento', icon: Activity, group: 'UEEH · Gestión académica', description: 'Da seguimiento al desarrollo integral del estudiante.' },
@@ -54,8 +56,11 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
+  const [periodLabel, setPeriodLabel] = useState('Por configurar')
+  const [periodRefresh, setPeriodRefresh] = useState(0)
 
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
+  const isTeacher = roles.includes('docente')
   const roleLabel = roles.includes('admin_general')
     ? 'Administrador general'
     : roles.includes('admin_institucional')
@@ -63,10 +68,13 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
       : 'Docente'
   const userInitial = (user.email?.[0] ?? 'U').toUpperCase()
 
-  const visibleNavigation = useMemo(
-    () => navigation.filter(item => !['configuracion', 'docentes', 'cuentas'].includes(item.key) || isAdmin),
-    [isAdmin],
-  )
+  const visibleNavigation = useMemo(() => navigation.flatMap(item => {
+    if (item.key === 'distributivo' && !isAdmin) {
+      return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
+    }
+    if (['configuracion', 'docentes', 'cuentas'].includes(item.key) && !isAdmin) return []
+    return [item]
+  }), [isAdmin, isTeacher])
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
 
@@ -94,6 +102,17 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
     })
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    void supabase.from('periodos_lectivos').select('anio_inicio,anio_fin').eq('estado', 'activo')
+      .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }).limit(1).maybeSingle()
+      .then(({ data, error }) => {
+        if (active && !error) setPeriodLabel(data ? data.anio_inicio + '–' + data.anio_fin : 'Por configurar')
+      })
+    return () => { active = false }
+  }, [periodRefresh])
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -258,7 +277,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <div className="period-pill">
               <CalendarDays size={16} />
               <span>Período lectivo</span>
-              <strong>Por configurar</strong>
+              <strong>{periodLabel}</strong>
             </div>
 
             <div className="notification-wrap">
@@ -296,6 +315,8 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <DocentesPage />
           ) : activeKey === 'estudiantes' ? (
             <StudentsPage canManage={isAdmin} />
+          ) : activeKey === 'distributivo' && (isAdmin || isTeacher) ? (
+            <DistributivoPage canManage={isAdmin} onPeriodChanged={() => setPeriodRefresh(value => value + 1)} />
           ) : activeKey === 'cuentas' ? (
             <AccountManagementPage />
           ) : activeKey === 'configuracion' ? (
