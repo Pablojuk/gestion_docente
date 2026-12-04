@@ -7,10 +7,11 @@ import {
 import type { User } from '@supabase/supabase-js'
 import { ConfiguracionPage } from './ConfiguracionPage'
 import { DocentesPage } from './DocentesPage'
+import { AccountManagementPage } from './AccountManagementPage'
 import { supabase } from '../lib/supabase'
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'cuentas' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -28,6 +29,7 @@ const navigation: NavItem[] = [
   { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'CERTI_UEEH · Documentos', description: 'Carga archivos con validación previa y trazabilidad.' },
   { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'CERTI_UEEH · Documentos', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
+  { key: 'cuentas', label: 'Administración y recuperación de cuentas', icon: ShieldCheck, group: 'Administración', description: 'Restablece contraseñas, actualiza correos y controla el acceso docente.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
 ]
 
@@ -39,7 +41,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
-  const visibleNavigation = useMemo(() => navigation.filter(item => !['configuracion', 'docentes'].includes(item.key) || isAdmin), [isAdmin])
+  const visibleNavigation = useMemo(() => navigation.filter(item => !['configuracion', 'docentes', 'cuentas'].includes(item.key) || isAdmin), [isAdmin])
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
   const grouped = useMemo(() => {
@@ -143,6 +145,8 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <Dashboard onNavigate={goTo} institution={institutionSummary} />
           ) : activeKey === 'docentes' ? (
             <DocentesPage />
+          ) : activeKey === 'cuentas' ? (
+            <AccountManagementPage />
           ) : activeKey === 'configuracion' ? (
             <ConfiguracionPage onInstitutionUpdated={setInstitutionSummary} />
           ) : (
