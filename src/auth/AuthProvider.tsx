@@ -199,7 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase) throw new Error('La conexión con Supabase no está configurada.')
         const { error: updateError } = await supabase.auth.updateUser({ password })
         if (updateError) throw updateError
-        const { error: completeError } = await supabase.rpc('complete_required_password_change')
+        const { error: completeError } = await supabase.functions.invoke('account-management', { body: { action: 'complete_password_change', password } })
         if (completeError) throw completeError
         setMustChangePassword(false)
         setRolesAttempt(current => current + 1)
