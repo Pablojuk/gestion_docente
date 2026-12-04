@@ -63,14 +63,14 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
       <button className={sidebarOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'} aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />
       <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'}>
         <div className="brand">
-          <div className="brand-symbol"><GraduationCap size={23} /></div>
+          <img className="brand-crest sidebar-crest" src="/assets/ueeh-logo.webp" alt="Escudo UEEH" />
           <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
 
         <div className="institution-switcher">
           <div className="institution-avatar">UE</div>
-          <div><strong>Espacio institucional</strong><span>Institución por configurar</span></div>
+          <div><strong>Unidad Educativa</strong><span>Emiliano Hinostroza · AMIE 01H01289</span></div>
           <ChevronDown size={15} />
         </div>
 
@@ -92,7 +92,7 @@ export function AppShell({ user, onSignOut }: { user: User; onSignOut: () => Pro
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-label"><ShieldCheck size={16} /><span>Entorno protegido</span></div>
+          <div className="secure-label"><ShieldCheck size={16} /><span>Entorno protegido</span></div><img className="ministry-logo sidebar-ministry-logo" src="/assets/ministerio-logo.webp" alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
             <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
             <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>
@@ -158,7 +158,7 @@ function Dashboard({ onNavigate }: { onNavigate: (key: ModuleKey) => void }) {
   return (
     <>
       <section className="welcome-heading">
-        <div><span className="eyebrow"><i /> SISTEMA INTEGRADO UEEH + CERTI_UEEH</span><h1>Panel de control</h1><p>Vista general de la gestión académica institucional.</p></div>
+        <div><span className="eyebrow"><i /> UNIDAD EDUCATIVA EMILIANO HINOSTROZA · AMIE 01H01289</span><h1>Panel de control</h1><p>Vista general de la gestión académica institucional.</p></div>
         <div className="period-chip"><CalendarDays size={16} /><span>Período lectivo</span><strong>Por configurar</strong></div>
       </section>
 

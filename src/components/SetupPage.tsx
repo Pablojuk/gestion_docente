@@ -21,7 +21,7 @@ export function SetupPage() {
     <main className="setup-screen">
       <section className="setup-card">
         <div className="setup-brand">
-          <div className="brand-symbol"><GraduationCap size={25} /></div>
+          <img className="brand-crest setup-crest" src="/assets/ueeh-logo.webp" alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
           <div>
             <strong>Gestión Docente</strong>
             <span>PLATAFORMA ACADÉMICA</span>
@@ -79,7 +79,7 @@ export function SetupPage() {
             una clave secreta o <code>service_role</code> en archivos <code>VITE_*</code>.
           </p>
         </div>
-        <div className="setup-footer">Proyecto Supabase · pvfmyvymhwrwaqtzmmho</div>
+        <div className="setup-footer"><img className="ministry-logo setup-ministry-logo" src="/assets/ministerio-logo.webp" alt="Ministerio de Educación, Deporte y Cultura del Ecuador" /><span>Unidad Educativa Emiliano Hinostroza · AMIE 01H01289</span><span>Proyecto Supabase · pvfmyvymhwrwaqtzmmho</span></div>
       </section>
     </main>
   )

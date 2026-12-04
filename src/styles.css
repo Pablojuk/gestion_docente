@@ -17,3 +17,17 @@
 .mobile-backdrop{display:none}
 @media(max-width:1120px){.sidebar{width:230px}.main-area{margin-left:230px}.page-content{padding:29px 25px}.topbar{padding:0 25px}.stats-grid{grid-template-columns:repeat(2,1fr)}.dashboard-columns{grid-template-columns:1fr}}
 @media(max-width:760px){.sidebar{width:264px;transform:translateX(-100%);transition:transform .22s ease;padding:20px 16px 16px}.sidebar.open{transform:translateX(0)}.sidebar-close{display:grid;place-items:center;margin-left:auto;border:0;background:transparent;color:#9eacc3;padding:6px}.mobile-backdrop.visible{display:block;position:fixed;inset:0;background:#08122580;border:0;z-index:9}.main-area{margin-left:0}.topbar{height:60px;padding:0 14px}.mobile-menu{display:grid;place-items:center;width:33px;height:33px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#62728d;margin-right:10px}.top-search{width:36px;padding:0 9px}.top-search input{display:none}.topbar-actions{gap:8px}.page-content{padding:23px 14px}.welcome-heading{align-items:flex-start;flex-direction:column}.period-chip{padding:8px 10px}.operation-grid{grid-template-columns:1fr}.stats-grid{gap:8px}.stat-card{padding:12px}.stat-card-top{font-size:8px}.stat-card>strong{font-size:21px}.setup-banner span{line-height:1.5}.login-screen{padding:14px}.login-layout{grid-template-columns:1fr;min-height:auto}.login-story{padding:25px;min-height:260px}.story-copy h1{font-size:30px}.story-copy p{font-size:11px}.story-foot{margin-top:24px}.login-panel-wrap{padding:30px 24px}.setup-screen{padding:14px}.setup-card{padding:23px 19px}.setup-card h1{font-size:22px}.roadmap-row{gap:8px}.roadmap-row>div span{line-height:1.4}}
+
+/* Identidad visual oficial UEEH */
+.brand-crest{width:43px;height:48px;object-fit:contain;flex-shrink:0;background:#fff;border-radius:7px;padding:2px}
+.sidebar-crest{width:42px;height:46px;object-fit:contain;background:#fff;border-radius:7px;padding:2px;flex-shrink:0}
+.ministry-logo{object-fit:contain;display:block}
+.login-ministry-logo{width:190px;max-height:74px;object-position:left center;margin-top:-18px;background:#fff;border-radius:7px;padding:5px 8px}
+.sidebar-ministry-logo{width:145px;max-height:56px;background:#fff;border-radius:6px;padding:4px 7px;margin:9px auto 12px}
+.setup-crest{width:54px;height:60px}
+.setup-footer{display:flex;flex-direction:column;align-items:center;gap:8px}
+.setup-ministry-logo{width:180px;max-height:70px}
+.login-brand .brand-crest{width:54px;height:60px}
+.login-story{position:relative}
+.institution-switcher .institution-avatar{background:#fff;color:#1c3973;font-weight:800;border:1px solid #d6dfef}
+:root{--navy:#102d63;--blue:#214b9b}
