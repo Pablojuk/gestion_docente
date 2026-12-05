@@ -197,6 +197,50 @@
   gap: 6px;
 }
 
+.grades-register-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 18px 12px;
+  color: var(--grade-muted);
+  font-size: 12px;
+}
+
+.grades-register-tools p {
+  margin: 0;
+}
+
+.grades-register-tools > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.grades-save {
+  color: #fff;
+  background: #305bc4;
+  border-color: #305bc4;
+}
+
+.grades-feedback.ok {
+  color: #226749;
+}
+
+.grades-feedback.error {
+  color: #962f38;
+}
+
+.grades-qualitative {
+  min-width: 480px;
+}
+
+.grades-value-select {
+  max-width: 260px;
+  font-size: 12px;
+}
+
 @media (max-width: 480px) {
   .grades-heading,
   .grades-directory-header {

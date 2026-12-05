@@ -40,6 +40,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
+  const [unsavedGrades, setUnsavedGrades] = useState(false)
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
   const canViewGrades = isAdmin || roles.includes('docente')
   const visibleNavigation = useMemo(() => navigation.filter(item => {
@@ -71,7 +72,18 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (!unsavedGrades) return
+    function confirmPageExit(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', confirmPageExit)
+    return () => { window.removeEventListener('beforeunload', confirmPageExit) }
+  }, [unsavedGrades])
+
   async function handleSignOut() {
+    if (unsavedGrades && !window.confirm('Hay valoraciones sin guardar. ¿Quieres cerrar sesión de todos modos?')) return
     setSigningOut(true)
     setSignOutError('')
     try {
@@ -83,6 +95,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   }
 
   function goTo(key: ModuleKey) {
+    if (unsavedGrades && key !== activeKey && !window.confirm('Hay valoraciones sin guardar. ¿Quieres salir del cuaderno?')) return
     setActiveKey(key)
     setSidebarOpen(false)
   }
@@ -154,7 +167,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <ConfiguracionPage onInstitutionUpdated={setInstitutionSummary} />
           ) : activeKey === 'calificaciones' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Calificaciones…</p>}>
-              <CalificacionesPage canManage={isAdmin} />
+              <CalificacionesPage canManage={isAdmin} draftDirty={unsavedGrades} onDraftChange={setUnsavedGrades} />
             </Suspense>
           ) : (
             <section className="module-page">

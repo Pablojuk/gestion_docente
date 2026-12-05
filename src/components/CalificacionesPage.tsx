@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { RegistroCualitativo, type EstudianteDelCuaderno } from './RegistroCualitativo'
 import './calificaciones.css'
 
 type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
@@ -11,9 +12,10 @@ type Assignment = {
   subject: { id_asignatura: string; nombre: string }
 }
 type Term = { id_trimestre: string; numero: number; nombre: string }
-type PeriodData = { assignments: Assignment[]; terms: Term[] }
+type Cuaderno = { id_cuaderno: string; curso_id: string; paralelo_id: string; asignatura_id: string }
+type PeriodData = { assignments: Assignment[]; terms: Term[]; cuadernos: Cuaderno[]; errorCuadernos: boolean }
 type Load<T> = { status: 'loading' | 'error' } | { status: 'ready'; value: T }
-type Student = { id_estudiante: string; codigo: string; apellidos: string; nombres: string }
+type DraftControls = { draftDirty: boolean; onDraftChange: (dirty: boolean) => void }
 
 const PAGE_SIZE = 20
 const periodLabel = (item: Period) => `${item.anio_inicio}–${item.anio_fin}`
@@ -29,8 +31,9 @@ function optionValue(options: Option[], selected: string) {
   return options.find(item => item.id === selected) ?? (options.length === 1 ? options[0] : undefined)
 }
 
-function SelectField({ label, options, value, onChange, placeholder }: {
+function SelectField({ label, options, value, onChange, placeholder, disabled = false, allowBlank = true }: {
   label: string; options: Option[]; value: string; onChange: (value: string) => void; placeholder: string
+  disabled?: boolean; allowBlank?: boolean
 }) {
   return (
     <label>
@@ -39,9 +42,9 @@ function SelectField({ label, options, value, onChange, placeholder }: {
         <span className="grades-select-value" aria-hidden="true">
           {options.find(item => item.id === value)?.name ?? placeholder}
         </span>
-        <select className="grades-filter" aria-label={label} value={value} disabled={options.length === 0}
+        <select className="grades-filter" aria-label={label} value={value} disabled={disabled || options.length === 0}
           onChange={event => onChange(event.target.value)}>
-          {options.length !== 1 && <option value="">{placeholder}</option>}
+          {(options.length === 0 || (allowBlank && options.length !== 1)) && <option value="">{placeholder}</option>}
           {options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
         <ChevronDown size={15} aria-hidden="true" />
@@ -50,12 +53,12 @@ function SelectField({ label, options, value, onChange, placeholder }: {
   )
 }
 
-function GradeRoster({ period, course, parallel, subject, term }: {
-  period: Period; course: Option; parallel: Option; subject: Option; term?: Option
-}) {
+function GradeRoster({ period, course, parallel, subject, term, cuaderno, draftDirty, onDraftChange }: {
+  period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno
+} & DraftControls) {
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
-  const [result, setResult] = useState<Load<{ rows: Student[]; total: number }>>({ status: 'loading' })
+  const [result, setResult] = useState<Load<{ rows: EstudianteDelCuaderno[]; total: number }>>({ status: 'loading' })
   const periodId = period.id_periodo
   const courseId = course.id
   const parallelId = parallel.id
@@ -71,7 +74,7 @@ function GradeRoster({ period, course, parallel, subject, term }: {
       .eq('matriculas.periodo_id', periodId).eq('matriculas.curso_id', courseId).eq('matriculas.paralelo_id', parallelId)
       .order('apellidos').order('nombres').order('id_estudiante')
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
-      .overrideTypes<Student[], { merge: false }>().then(({ data, count, error }) => {
+      .overrideTypes<EstudianteDelCuaderno[], { merge: false }>().then(({ data, count, error }) => {
         if (current) setResult(error ? { status: 'error' } : { status: 'ready', value: { rows: data ?? [], total: count ?? 0 } })
       }, () => { if (current) setResult({ status: 'error' }) })
     return () => { current = false }
@@ -87,7 +90,7 @@ function GradeRoster({ period, course, parallel, subject, term }: {
           <h2>{subject.name}</h2>
           <p>{course.name} {parallel.name} · {periodLabel(period)}{term ? ' · ' + term.name : ''}</p>
         </div>
-        <button type="button" className="grades-secondary-button" disabled={result.status === 'loading'}
+        <button type="button" className="grades-secondary-button" disabled={draftDirty || result.status === 'loading'}
           onClick={() => { setPage(0); setVersion(value => value + 1) }}>
           <RefreshCw size={15} /> Actualizar nómina
         </button>
@@ -97,7 +100,11 @@ function GradeRoster({ period, course, parallel, subject, term }: {
         : total === 0 ? <p className="grades-message">No hay estudiantes con matrícula y ficha activas en este grupo.</p>
         : <>
           <p className="grades-message">{total} {total === 1 ? 'estudiante matriculado' : 'estudiantes matriculados'}</p>
-          {rows.length > 0 && (
+          {rows.length > 0 && (cuaderno && term ? (
+            <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
+              cuadernoId={cuaderno.id_cuaderno} trimestreId={term.id} estudiantes={rows}
+              editable={['planificado', 'activo'].includes(period.estado)} onDraftChange={onDraftChange} />
+          ) : (
             <div className="grades-table-wrap">
               <table className="grades-table" aria-label="Nómina del cuaderno">
                 <thead><tr><th scope="col">Estudiante</th><th scope="col">Código institucional</th></tr></thead>
@@ -108,14 +115,14 @@ function GradeRoster({ period, course, parallel, subject, term }: {
                 ))}</tbody>
               </table>
             </div>
-          )}
+          ))}
           {(lastPage > 0 || page > lastPage) && (
             <div className="grades-pagination">
               <span>Página {Math.min(page, lastPage) + 1} de {lastPage + 1}</span>
               <div>
-                <button type="button" aria-label="Página anterior" disabled={page === 0}
+                <button type="button" aria-label="Página anterior" disabled={draftDirty || page === 0}
                   onClick={() => setPage(Math.min(page - 1, lastPage))}><ChevronLeft size={16} /></button>
-                <button type="button" aria-label="Página siguiente" disabled={page >= lastPage}
+                <button type="button" aria-label="Página siguiente" disabled={draftDirty || page >= lastPage}
                   onClick={() => setPage(page + 1)}><ChevronRight size={16} /></button>
               </div>
             </div>
@@ -125,9 +132,9 @@ function GradeRoster({ period, course, parallel, subject, term }: {
   )
 }
 
-function GradePeriod({ period, canManage }: {
+function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
   period: Period; canManage: boolean
-}) {
+} & DraftControls) {
   const [result, setResult] = useState<Load<PeriodData>>({ status: 'loading' })
   const [version, setVersion] = useState(0)
   const [courseId, setCourseId] = useState('')
@@ -150,10 +157,15 @@ function GradePeriod({ period, canManage }: {
         .overrideTypes<Assignment[], { merge: false }>(),
       client.from('trimestres').select('id_trimestre,numero,nombre').eq('periodo_id', periodId)
         .order('numero').overrideTypes<Term[], { merge: false }>(),
-    ]).then(([assignments, terms]) => {
+      client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
+        .overrideTypes<Cuaderno[], { merge: false }>(),
+    ]).then(([assignments, terms, cuadernos]) => {
       if (!current) return
       if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
-      setResult({ status: 'ready', value: { assignments: assignments.data ?? [], terms: terms.data ?? [] } })
+      setResult({ status: 'ready', value: {
+        assignments: assignments.data ?? [], terms: terms.data ?? [],
+        cuadernos: cuadernos.data ?? [], errorCuadernos: Boolean(cuadernos.error),
+      } })
     }, () => { if (current) setResult({ status: 'error' }) })
     return () => { current = false }
   }, [periodId, version])
@@ -166,7 +178,7 @@ function GradePeriod({ period, canManage }: {
     </div>
   )
 
-  const { assignments, terms } = result.value
+  const { assignments, terms, cuadernos, errorCuadernos } = result.value
   const courses = sortOptions(assignments.map(({ course }) => ({ id: course.id_curso, name: course.nombre })))
   const course = optionValue(courses, courseId)
   const forCourse = assignments.filter(item => item.course.id_curso === course?.id)
@@ -175,20 +187,22 @@ function GradePeriod({ period, canManage }: {
   const forGroup = forCourse.filter(item => item.parallel.id_paralelo === parallel?.id)
   const subjects = sortOptions(forGroup.map(({ subject }) => ({ id: subject.id_asignatura, name: subject.nombre })))
   const subject = optionValue(subjects, subjectId)
+  const cuaderno = cuadernos.find(item => item.curso_id === course?.id
+    && item.paralelo_id === parallel?.id && item.asignatura_id === subject?.id)
   const termOptions = terms.map(item => ({ id: item.id_trimestre, name: item.nombre || `Trimestre ${item.numero}` }))
-  const term = optionValue(termOptions, termId)
+  const term = optionValue(termOptions, termId) ?? (cuaderno ? termOptions[0] : undefined)
 
   return (
     <>
       <section className="grades-directory" aria-label="Selección del cuaderno">
         <div className="grades-filters">
-          <SelectField label="Curso" options={courses} value={course?.id ?? ''}
+          <SelectField label="Curso" options={courses} value={course?.id ?? ''} disabled={draftDirty}
             onChange={id => { setCourseId(id); setParallelId(''); setSubjectId('') }} placeholder="Selecciona un curso" />
-          <SelectField label="Paralelo" options={parallels} value={parallel?.id ?? ''}
+          <SelectField label="Paralelo" options={parallels} value={parallel?.id ?? ''} disabled={draftDirty}
             onChange={id => { setParallelId(id); setSubjectId('') }} placeholder="Selecciona un paralelo" />
-          <SelectField label="Materia" options={subjects} value={subject?.id ?? ''}
+          <SelectField label="Materia" options={subjects} value={subject?.id ?? ''} disabled={draftDirty}
             onChange={setSubjectId} placeholder="Selecciona una materia" />
-          <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''}
+          <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
             onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />
         </div>
         {courses.length === 0 && (
@@ -199,16 +213,18 @@ function GradePeriod({ period, canManage }: {
         {courses.length > 0 && terms.length === 0 && (
           <p className="grades-message">Puedes consultar la nómina. El período aún no tiene trimestres configurados.</p>
         )}
+        {errorCuadernos && <p className="grades-message" role="alert">No se pudo comprobar si hay un cuaderno habilitado para este período.</p>}
       </section>
       {course && parallel && subject && (
         <GradeRoster key={JSON.stringify([course.id, parallel.id])} period={period}
-          course={course} parallel={parallel} subject={subject} term={term} />
+          course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno}
+          draftDirty={draftDirty} onDraftChange={onDraftChange} />
       )}
     </>
   )
 }
 
-export default function CalificacionesPage({ canManage }: { canManage: boolean }) {
+export default function CalificacionesPage({ canManage, draftDirty, onDraftChange }: { canManage: boolean } & DraftControls) {
   const [result, setResult] = useState<Load<Period[]>>({ status: 'loading' })
   const [periodId, setPeriodId] = useState('')
   const [version, setVersion] = useState(0)
@@ -236,7 +252,7 @@ export default function CalificacionesPage({ canManage }: { canManage: boolean }
     <section className="grades-page">
       <header className="grades-heading">
         <div><h1>Calificaciones</h1><p>Consulta el cuaderno y los estudiantes matriculados en cada grupo.</p></div>
-        <span className="grades-mode">Consulta de nómina</span>
+        <span className="grades-mode">Consulta de nómina y registro piloto</span>
       </header>
       <section className="grades-directory" aria-label="Período lectivo del cuaderno">
         {result.status === 'loading' ? <p className="grades-message" role="status">Cargando períodos lectivos…</p>
@@ -248,13 +264,14 @@ export default function CalificacionesPage({ canManage }: { canManage: boolean }
             <p>Todavía no hay períodos lectivos configurados.</p>
           </div>
           : <div className="grades-filters">
-            <SelectField label="Período lectivo" value={period?.id_periodo ?? ''} onChange={setPeriodId}
+            <SelectField label="Período lectivo" value={period?.id_periodo ?? ''} onChange={setPeriodId} disabled={draftDirty}
               placeholder="Selecciona un período lectivo" options={periods.map(item => ({
                 id: item.id_periodo, name: periodLabel(item) + ' · ' + (periodStatuses[item.estado] ?? item.estado),
               }))} />
           </div>}
       </section>
-      {period && <GradePeriod key={period.id_periodo} period={period} canManage={canManage} />}
+      {period && <GradePeriod key={period.id_periodo} period={period} canManage={canManage}
+        draftDirty={draftDirty} onDraftChange={onDraftChange} />}
     </section>
   )
 }
