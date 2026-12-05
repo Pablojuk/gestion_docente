@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   Activity, Bell, BookOpen, CalendarDays, ChevronDown, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
@@ -8,6 +8,8 @@ import type { User } from '@supabase/supabase-js'
 import { ConfiguracionPage } from './ConfiguracionPage'
 import { DocentesPage } from './DocentesPage'
 import { supabase } from '../lib/supabase'
+
+const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
 type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
@@ -20,7 +22,7 @@ const navigation: NavItem[] = [
   { key: 'inicio', label: 'Panel de control', icon: LayoutDashboard, group: 'General', description: 'Resumen general de la actividad académica.' },
   { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'UEEH · Gestión académica', description: 'Consulta y administra la nómina institucional.' },
   { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
-  { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Registra y consulta el rendimiento por trimestre.' },
+  { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
   { key: 'acompanamiento', label: 'Acompañamiento', icon: Activity, group: 'UEEH · Gestión académica', description: 'Da seguimiento al desarrollo integral del estudiante.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'CERTI_UEEH · Documentos', description: 'Prepara boletines trimestrales y anuales.' },
@@ -39,7 +41,12 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
-  const visibleNavigation = useMemo(() => navigation.filter(item => !['configuracion', 'docentes'].includes(item.key) || isAdmin), [isAdmin])
+  const canViewGrades = isAdmin || roles.includes('docente')
+  const visibleNavigation = useMemo(() => navigation.filter(item => {
+    if (item.key === 'calificaciones') return canViewGrades
+    if (item.key === 'configuracion' || item.key === 'docentes') return isAdmin
+    return true
+  }), [isAdmin, canViewGrades])
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
   const grouped = useMemo(() => {
@@ -145,6 +152,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <DocentesPage />
           ) : activeKey === 'configuracion' ? (
             <ConfiguracionPage onInstitutionUpdated={setInstitutionSummary} />
+          ) : activeKey === 'calificaciones' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Calificaciones…</p>}>
+              <CalificacionesPage canManage={isAdmin} />
+            </Suspense>
           ) : (
             <section className="module-page">
               <div className="page-heading">
