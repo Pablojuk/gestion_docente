@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { studentSearchFilter } from '../lib/student-search'
 import { StudentImportDialog } from './StudentImportDialog'
 import './students.css'
 
@@ -65,14 +66,6 @@ const emptyForm: StudentForm = {
 
 const enrollmentStates = { activa: 'Activa', retirada: 'Retirada', trasladada: 'Trasladada', finalizada: 'Finalizada' }
 const periodLabel = (period: Period) => period.anio_inicio + '–' + period.anio_fin
-
-function safeSearchTerm(value: string) {
-  return value
-    .trim()
-    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
 
 function errorMessage(error: unknown) {
   if (error && typeof error === 'object') {
@@ -168,7 +161,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       setLoading(true)
       setLoadError('')
 
-      const term = safeSearchTerm(search)
+      const searchFilter = studentSearchFilter(search)
       const fields = 'id_estudiante,codigo,apellidos,nombres,identificacion,activo'
       const enrollmentFields = periodId ? ',matriculas' + (courseFilter ? '!inner' : '') + '(curso_id,paralelo_id,estado)' : ''
       let listQuery = supabase
@@ -181,11 +174,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
 
       if (periodId) listQuery = listQuery.eq('matriculas.periodo_id', periodId)
       if (periodId && courseFilter) listQuery = listQuery.eq('matriculas.curso_id', courseFilter)
-      if (term) {
-        listQuery = listQuery.or(
-          'codigo.ilike.%' + term + '%,apellidos.ilike.%' + term + '%,nombres.ilike.%' + term + '%,identificacion.ilike.%' + term + '%',
-        )
-      }
+      if (searchFilter) listQuery = listQuery.or(searchFilter)
       if (statusFilter === 'activos') listQuery = listQuery.eq('activo', true)
       if (statusFilter === 'inactivos') listQuery = listQuery.eq('activo', false)
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   Activity, Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronDown, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
@@ -12,6 +12,8 @@ import { DistributivoPage } from './DistributivoPage'
 import { StudentsPage } from './StudentsPage'
 import { AccountManagementPage } from './AccountManagementPage'
 import { supabase } from '../lib/supabase'
+
+const MatriculasPage = lazy(() => import('./MatriculasPage'))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
 type ModuleKey = 'inicio' | 'docentes' | 'distributivo' | 'cuentas' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
@@ -61,6 +63,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
 
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
   const isTeacher = roles.includes('docente')
+  const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const roleLabel = roles.includes('admin_general')
     ? 'Administrador general'
     : roles.includes('admin_institucional')
@@ -315,6 +318,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <DocentesPage />
           ) : activeKey === 'estudiantes' ? (
             <StudentsPage canManage={isAdmin} onConfigurePeriod={() => goTo('distributivo')} />
+          ) : activeKey === 'matriculas' ? (
+            <Suspense fallback={<p role="status">Abriendo Matrículas…</p>}>
+              <MatriculasPage canManage={isAdmin} viewAll={canViewAllGroups} onConfigurePeriod={() => goTo('distributivo')} />
+            </Suspense>
           ) : activeKey === 'distributivo' && (isAdmin || isTeacher) ? (
             <DistributivoPage canManage={isAdmin} onPeriodChanged={() => setPeriodRefresh(value => value + 1)} />
           ) : activeKey === 'cuentas' ? (
