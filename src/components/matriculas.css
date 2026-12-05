@@ -13,15 +13,16 @@
 .matriculas-dialog { border:1px solid var(--border-subtle); color:var(--text-main); }
 .matriculas-dialog::backdrop { background:#0c1934a8; }
 .matriculas-dialog .students-search { flex:1 1 210px; }
-.matriculas-options {
-  margin:12px 0 0; padding:6px 12px; min-width:0; max-height:44vh; overflow:auto;
-  border:1px solid var(--border-subtle); border-radius:8px;
-}
-.matriculas-options legend { padding:0 5px; font-size:11px; color:var(--text-secondary); }
-.matriculas-options label { display:flex; align-items:center; gap:7px; padding:8px 0; font-size:12px; }
-.matriculas-options label + label { border-top:1px solid var(--border-subtle); }
-.matriculas-options small { margin-left:auto; color:var(--text-secondary); white-space:nowrap; }
+.matriculas-inline-picker { padding:16px 20px; border-bottom:1px solid var(--border-subtle); }
+.matriculas-inline-picker h3, .matriculas-roster-title { margin:0 0 10px; color:var(--text-main); font-size:13px; }
+.matriculas-roster-title { margin:14px 20px 10px; }
+.matriculas-available-table { margin-top:12px; max-height:min(44vh, 360px); overflow:auto; border:1px solid var(--border-subtle); border-radius:8px; }
+.matriculas-available-table th { position:sticky; inset-block-start:0; }
+.matriculas-table .matriculas-checkbox-cell { width:82px; text-align:center; }
+.matriculas-checkbox-cell input { width:16px; height:16px; margin:0; vertical-align:middle; accent-color:#4265d8; }
+.matriculas-picker-footer { margin-top:12px; }
+.matriculas-inline-picker > .matriculas-message { padding:10px 0 0; }
 @media (max-width:480px) {
   .matriculas-filters label { flex:none; max-width:none; }
-  .matriculas-dialog .students-modal-footer { flex-wrap:wrap; }
+  .matriculas-picker-footer { flex-wrap:wrap; }
 }

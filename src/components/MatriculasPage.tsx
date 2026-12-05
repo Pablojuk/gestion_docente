@@ -58,8 +58,9 @@ function Pagination({ total, page, onPage }: { total: number; page: number; onPa
   )
 }
 
-function EnrollDialog({ period, group, label, onClose, onEnroll }: {
-  period: Period; group: Group; label: string; onClose: () => void; onEnroll: (inserted: number) => void
+function EnrollmentPicker({ period, group, label, dialogOpen, refreshVersion, onClose, onEnroll }: {
+  period: Period; group: Group; label: string; dialogOpen: boolean; refreshVersion: number
+  onClose: () => void; onEnroll: (inserted: number) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [selected, setSelected] = useState(new Set<string>())
@@ -68,19 +69,32 @@ function EnrollDialog({ period, group, label, onClose, onEnroll }: {
   const [version, setVersion] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const list = useRoster(period.id_periodo, '', '', page, search, version)
+  const list = useRoster(period.id_periodo, '', '', page, search, version + refreshVersion)
+  const pageSelected = list.rows.filter(student => selected.has(student.id_estudiante)).length
+  const allOnPage = list.rows.length > 0 && pageSelected === list.rows.length
 
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
     return () => { if (element?.open) element.close() }
-  }, [])
+  }, [dialogOpen])
 
   function toggle(id: string) {
     setSelected(previous => {
       const next = new Set(previous)
       if (next.has(id)) next.delete(id)
       else next.add(id)
+      return next
+    })
+  }
+
+  function togglePage() {
+    setSelected(previous => {
+      const next = new Set(previous)
+      for (const student of list.rows) {
+        if (allOnPage) next.delete(student.id_estudiante)
+        else next.add(student.id_estudiante)
+      }
       return next
     })
   }
@@ -99,6 +113,8 @@ function EnrollDialog({ period, group, label, onClose, onEnroll }: {
         setError(resultError?.code === 'P0001' ? resultError.message : 'No se pudo confirmar la matrícula. Actualiza la lista para reintentar.')
         return
       }
+      setSelected(new Set())
+      setPage(0)
       onEnroll(data)
     } catch {
       setError('No se pudo confirmar la matrícula. Actualiza la lista para reintentar.')
@@ -107,14 +123,15 @@ function EnrollDialog({ period, group, label, onClose, onEnroll }: {
     }
   }
 
-  return (
-    <dialog ref={dialog} className="students-modal matriculas-dialog" aria-labelledby="matriculas-dialog-title"
-      onCancel={event => { event.preventDefault(); if (!saving) onClose() }}>
-      <form onSubmit={submit}>
+  const form = (
+    <form onSubmit={submit} className={dialogOpen ? undefined : 'matriculas-inline-picker'} aria-label="Seleccionar estudiantes para matricular">
+      {dialogOpen ? (
         <header className="students-modal-heading">
           <div><h2 id="matriculas-dialog-title">Matricular estudiantes</h2><p>{label} · {periodLabel(period)}</p></div>
           <button type="button" aria-label="Cerrar matrícula" disabled={saving} onClick={onClose}><X size={19} /></button>
         </header>
+      ) : <h3>Estudiantes por matricular</h3>}
+      {(dialogOpen || list.loading || list.error || list.total > 0 || search || selected.size > 0) && (
         <div className="matriculas-picker-tools">
           <label className="students-search">
             <Search size={16} /><input value={search} onChange={event => { setSearch(event.target.value); setPage(0) }}
@@ -123,28 +140,50 @@ function EnrollDialog({ period, group, label, onClose, onEnroll }: {
           <button type="button" className="students-secondary-button" disabled={saving || list.loading}
             onClick={() => { setSelected(new Set()); setPage(0); setError(''); setVersion(value => value + 1) }}>Actualizar lista</button>
         </div>
-        {error && <p role="alert" className="students-feedback error">{error}</p>}
-        {list.loading ? <p className="matriculas-message" role="status">Cargando estudiantes…</p>
-          : list.error ? <p className="matriculas-message" role="alert">No se pudieron consultar las fichas disponibles.</p>
-          : list.rows.length ? (
-            <fieldset className="matriculas-options" disabled={saving}>
-              <legend>Estudiantes sin matrícula en este período</legend>
-              {list.rows.map(student => <label key={student.id_estudiante}>
-                <input type="checkbox" checked={selected.has(student.id_estudiante)} onChange={() => toggle(student.id_estudiante)} />
-                <span>{studentName(student)}</span><small>{student.codigo}</small>
-              </label>)}
-            </fieldset>
-          ) : <p className="matriculas-message">{search.trim() ? 'No se encontraron estudiantes disponibles con esa búsqueda.' : 'No hay fichas activas sin matrícula en este período.'}</p>}
-        {!list.loading && !list.error && <Pagination total={list.total} page={page} onPage={setPage} />}
-        <footer className="students-modal-footer">
-          <button type="button" className="students-secondary-button" disabled={saving} onClick={onClose}>Cancelar</button>
+      )}
+      {error && <p role="alert" className="students-feedback error">{error}</p>}
+      {list.loading ? <p className="matriculas-message" role="status">Cargando estudiantes…</p>
+        : list.error ? <p className="matriculas-message" role="alert">No se pudieron consultar las fichas disponibles.</p>
+        : list.rows.length ? (
+          <div className="students-table-wrap matriculas-available-table">
+            <table className="students-table matriculas-table" aria-label="Estudiantes sin matrícula en este período">
+              <thead><tr>
+                <th scope="col" className="matriculas-checkbox-cell"><input type="checkbox" checked={allOnPage} disabled={saving}
+                  aria-label="Seleccionar estudiantes de esta página" title="Seleccionar estudiantes de esta página"
+                  ref={input => { if (input) input.indeterminate = pageSelected > 0 && !allOnPage }}
+                  onChange={togglePage} /></th>
+                <th scope="col">Estudiante</th><th scope="col">Código institucional</th>
+              </tr></thead>
+              <tbody>{list.rows.map(student => (
+                <tr key={student.id_estudiante}>
+                  <td className="matriculas-checkbox-cell"><input type="checkbox" checked={selected.has(student.id_estudiante)}
+                    disabled={saving} aria-label={'Seleccionar a ' + studentName(student)} onChange={() => toggle(student.id_estudiante)} /></td>
+                  <td>{studentName(student)}</td><td className="students-code">{student.codigo}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p className="matriculas-message">{search.trim() ? 'No se encontraron estudiantes disponibles con esa búsqueda.' : 'No hay fichas activas sin matrícula en este período.'}</p>}
+      {!list.loading && !list.error && <Pagination total={list.total} page={page} onPage={setPage} />}
+      {(dialogOpen || list.total > 0 || selected.size > 0) && (
+        <footer className="students-modal-footer matriculas-picker-footer">
+          {dialogOpen && <button type="button" className="students-secondary-button" disabled={saving} onClick={onClose}>Cancelar</button>}
+          {!dialogOpen && selected.size > 0 && <button type="button" className="students-secondary-button" disabled={saving}
+            onClick={() => setSelected(new Set())}>Limpiar selección</button>}
           <button type="submit" className="students-primary-button" disabled={saving || !selected.size}>
-            {saving ? 'Guardando…' : 'Confirmar matrícula (' + selected.size + ')'}
+            {saving ? 'Guardando…' : (dialogOpen ? 'Confirmar matrícula (' : 'Matricular seleccionados (') + selected.size + ')'}
           </button>
         </footer>
-      </form>
-    </dialog>
+      )}
+    </form>
   )
+
+  return dialogOpen ? (
+    <dialog ref={dialog} className="students-modal matriculas-dialog" aria-labelledby="matriculas-dialog-title"
+      onCancel={event => { event.preventDefault(); if (!saving) onClose() }}>
+      {form}
+    </dialog>
+  ) : form
 }
 
 function GroupRoster({ period, course, parallel, canManage, viewAll }: {
@@ -193,13 +232,27 @@ function GroupRoster({ period, course, parallel, canManage, viewAll }: {
           </div>
         </header>
         {feedback && <p className="students-feedback success" role="status">{feedback}</p>}
+        {canEnroll && (
+          <EnrollmentPicker period={period} group={{ curso_id: course.id_curso, paralelo_id: parallel.id_paralelo }} label={label}
+            dialogOpen={dialogOpen} refreshVersion={version} onClose={() => setDialogOpen(false)} onEnroll={inserted => {
+              setDialogOpen(false)
+              setPage(0)
+              setVersion(value => value + 1)
+              setFeedback(inserted ? 'Matrículas nuevas: ' + inserted + '.' : 'La selección ya estaba matriculada en este grupo.')
+            }} />
+        )}
+        {canEnroll && <h3 className="matriculas-roster-title">Estudiantes matriculados</h3>}
         {list.loading ? <p className="matriculas-message" role="status">Cargando la lista del grupo…</p>
           : list.error ? <p className="matriculas-message" role="alert">No se pudo cargar la lista del grupo.</p>
           : list.rows.length > 0 ? (
             <div className="students-table-wrap">
               <table className="students-table matriculas-table">
-                <thead><tr><th scope="col">Estudiante</th><th scope="col">Código institucional</th></tr></thead>
-                <tbody>{list.rows.map(item => <tr key={item.id_estudiante}><td>{studentName(item)}</td><td className="students-code">{item.codigo}</td></tr>)}</tbody>
+                <thead><tr>{canEnroll && <th scope="col" className="matriculas-checkbox-cell">Matrícula</th>}<th scope="col">Estudiante</th><th scope="col">Código institucional</th></tr></thead>
+                <tbody>{list.rows.map(item => <tr key={item.id_estudiante}>
+                  {canEnroll && <td className="matriculas-checkbox-cell"><input type="checkbox" checked readOnly disabled
+                    aria-label={studentName(item) + ' ya tiene matrícula en este grupo'} /></td>}
+                  <td>{studentName(item)}</td><td className="students-code">{item.codigo}</td>
+                </tr>)}</tbody>
               </table>
             </div>
           ) : <p className="matriculas-message">El grupo todavía no tiene estudiantes matriculados.</p>}
@@ -214,15 +267,6 @@ function GroupRoster({ period, course, parallel, canManage, viewAll }: {
           : subjects.length ? <ul>{subjects.map(subject => <li key={subject}>{subject}</li>)}</ul>
           : <p className="matriculas-message">Todavía no hay materias registradas para este grupo.</p>}
       </section>
-      {dialogOpen && canEnroll && (
-        <EnrollDialog period={period} group={{ curso_id: course.id_curso, paralelo_id: parallel.id_paralelo }} label={label}
-          onClose={() => setDialogOpen(false)} onEnroll={inserted => {
-            setDialogOpen(false)
-            setPage(0)
-            setVersion(value => value + 1)
-            setFeedback(inserted ? 'Matrículas nuevas: ' + inserted + '.' : 'La selección ya estaba matriculada en este grupo.')
-          }} />
-      )}
     </>
   )
 }
