@@ -26,3 +26,11 @@
   .matriculas-filters label { flex:none; max-width:none; }
   .matriculas-picker-footer { flex-wrap:wrap; }
 }
+
+.matriculas-roster-toolbar {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  padding:12px 20px;
+}
+.matriculas-roster-toolbar .matriculas-roster-title { margin:0; }
+.matriculas-roster-toolbar .students-filter { width:auto; }
+.matriculas-inactive-note { display:block; margin-top:4px; color:var(--text-secondary); }
