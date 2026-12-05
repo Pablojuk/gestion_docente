@@ -14,6 +14,7 @@ import { AccountManagementPage } from './AccountManagementPage'
 import { supabase } from '../lib/supabase'
 
 const MatriculasPage = lazy(() => import('./MatriculasPage'))
+const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
 type ModuleKey = 'inicio' | 'docentes' | 'distributivo' | 'cuentas' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
@@ -31,7 +32,7 @@ const navigation: NavItem[] = [
   { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'UEEH · Gestión académica', description: 'Consulta y administra la nómina institucional.' },
   { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
   { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
-  { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Registra y consulta el rendimiento por trimestre.' },
+  { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta los cuadernos de cada curso y materia.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
   { key: 'acompanamiento', label: 'Acompañamiento', icon: Activity, group: 'UEEH · Gestión académica', description: 'Da seguimiento al desarrollo integral del estudiante.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'CERTI_UEEH · Documentos', description: 'Prepara boletines trimestrales y anuales.' },
@@ -63,6 +64,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
 
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
   const isTeacher = roles.includes('docente')
+  const canViewGrades = isAdmin || isTeacher
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const roleLabel = roles.includes('admin_general')
     ? 'Administrador general'
@@ -76,8 +78,9 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
       return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
     }
     if (['configuracion', 'docentes', 'cuentas'].includes(item.key) && !isAdmin) return []
+    if (item.key === 'calificaciones' && !canViewGrades) return []
     return [item]
-  }), [isAdmin, isTeacher])
+  }), [isAdmin, isTeacher, canViewGrades])
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
 
@@ -313,7 +316,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
 
         <div className="page-content">
           {activeKey === 'inicio' ? (
-            <Dashboard onNavigate={goTo} institution={institutionSummary} isAdmin={isAdmin} />
+            <Dashboard onNavigate={goTo} institution={institutionSummary} isAdmin={isAdmin} canViewGrades={canViewGrades} />
           ) : activeKey === 'docentes' ? (
             <DocentesPage />
           ) : activeKey === 'estudiantes' ? (
@@ -321,6 +324,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
           ) : activeKey === 'matriculas' ? (
             <Suspense fallback={<p role="status">Abriendo Matrículas…</p>}>
               <MatriculasPage canManage={isAdmin} viewAll={canViewAllGroups} onConfigurePeriod={() => goTo('distributivo')} />
+            </Suspense>
+          ) : activeKey === 'calificaciones' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Calificaciones…</p>}>
+              <CalificacionesPage canManage={isAdmin} onOpenAssignments={() => goTo('distributivo')} />
             </Suspense>
           ) : activeKey === 'distributivo' && (isAdmin || isTeacher) ? (
             <DistributivoPage canManage={isAdmin} onPeriodChanged={() => setPeriodRefresh(value => value + 1)} />
@@ -350,7 +357,9 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   )
 }
 
-function Dashboard({ onNavigate, institution, isAdmin }: { onNavigate: (key: ModuleKey) => void; institution: InstitutionSummary; isAdmin: boolean }) {
+function Dashboard({ onNavigate, institution, isAdmin, canViewGrades }: {
+  onNavigate: (key: ModuleKey) => void; institution: InstitutionSummary; isAdmin: boolean; canViewGrades: boolean
+}) {
   const indicators = [
     { label: 'Docentes registrados', icon: Users, detail: 'Directorio institucional', tone: 'primary' },
     { label: 'Estudiantes registrados', icon: GraduationCap, detail: 'Padrón institucional', tone: 'secondary' },
@@ -366,7 +375,7 @@ function Dashboard({ onNavigate, institution, isAdmin }: { onNavigate: (key: Mod
         { key: 'asistencia' as ModuleKey, title: 'Control de asistencia', description: 'Registro diario y resumen institucional.', icon: CalendarDays, tone: 'heritage' },
       ]
     : [
-        { key: 'calificaciones' as ModuleKey, title: 'Calificaciones', description: 'Consulta y registro del rendimiento académico.', icon: BookOpen, tone: 'primary' },
+        ...(canViewGrades ? [{ key: 'calificaciones' as ModuleKey, title: 'Calificaciones', description: 'Consulta los cuadernos de tus materias.', icon: BookOpen, tone: 'primary' }] : []),
         { key: 'asistencia' as ModuleKey, title: 'Control de asistencia', description: 'Registro y consulta de asistencia.', icon: CalendarDays, tone: 'secondary' },
         { key: 'boletines' as ModuleKey, title: 'Boletines PDF', description: 'Documentación del período académico.', icon: FileText, tone: 'accent' },
         { key: 'certificados' as ModuleKey, title: 'Certificados', description: 'Documentos institucionales.', icon: FileBadge, tone: 'heritage' },
@@ -401,7 +410,7 @@ function Dashboard({ onNavigate, institution, isAdmin }: { onNavigate: (key: Mod
               </>
             ) : (
               <>
-                <button className="hero-button hero-button-accent" onClick={() => onNavigate('calificaciones')}><BookOpen size={16} /> Consultar calificaciones</button>
+                {canViewGrades && <button className="hero-button hero-button-accent" onClick={() => onNavigate('calificaciones')}><BookOpen size={16} /> Consultar calificaciones</button>}
                 <button className="hero-button hero-button-glass" onClick={() => onNavigate('asistencia')}><CalendarDays size={16} /> Control de asistencia</button>
               </>
             )}

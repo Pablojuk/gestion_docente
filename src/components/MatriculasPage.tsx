@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, X } from 'lucide-react'
-import { studentSearchFilter } from '../lib/student-search'
+import { ROSTER_PAGE_SIZE as PAGE_SIZE, rosterStudentName as studentName, useEnrollmentRoster as useRoster, type EnrollmentState, type RosterStudent as Student } from '../lib/enrollment-roster'
 import { supabase } from '../lib/supabase'
 import './students.css'
 import './matriculas.css'
@@ -9,47 +9,8 @@ type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estad
 type Course = { id_curso: string; nombre: string; activo: boolean }
 type Parallel = { id_paralelo: string; nombre: string; activo: boolean }
 type Group = { curso_id: string; paralelo_id: string }
-type EnrollmentState = 'activa' | 'retirada'
-type Student = {
-  id_estudiante: string; codigo: string; apellidos: string; nombres: string; activo: boolean
-  matriculas?: { id_matricula: string }[]
-}
 type Catalog = { periods: Period[]; courses: Course[]; parallels: Parallel[] }
-const PAGE_SIZE = 20
 const periodLabel = (item: Period) => item.anio_inicio + '–' + item.anio_fin
-const studentName = (item: Student) => item.apellidos + ', ' + item.nombres
-
-function useRoster(periodId: string, courseId: string, parallelId: string, page: number, search: string, version: number,
-  enrollmentState: EnrollmentState = 'activa', includeInactive = false,
-) {
-  const [list, setList] = useState({ rows: [] as Student[], total: 0, error: false, loading: true })
-  useEffect(() => {
-    const client = supabase
-    if (!client) {
-      setList({ rows: [], total: 0, error: true, loading: false })
-      return
-    }
-    let current = true
-    const common = 'id_estudiante,codigo,apellidos,nombres,activo'
-    let request = client.from('estudiantes')
-      .select(common + (courseId ? ',matriculas!inner(id_matricula)' : ',matriculas()'), { count: 'exact' })
-      .eq('matriculas.periodo_id', periodId)
-      .order('apellidos').order('nombres').order('id_estudiante')
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
-    if (!includeInactive) request = request.eq('activo', true)
-    request = courseId
-      ? request.eq('matriculas.curso_id', courseId).eq('matriculas.paralelo_id', parallelId).eq('matriculas.estado', enrollmentState)
-      : request.is('matriculas', null)
-    const searchFilter = studentSearchFilter(search)
-    if (searchFilter) request = request.or(searchFilter)
-    setList(previous => ({ ...previous, loading: true }))
-    void request.overrideTypes<Student[], { merge: false }>().then(({ data, count, error }) => {
-      if (current) setList({ rows: data ?? [], total: count ?? 0, error: Boolean(error), loading: false })
-    }, () => { if (current) setList({ rows: [], total: 0, error: true, loading: false }) })
-    return () => { current = false }
-  }, [periodId, courseId, parallelId, page, search, version, enrollmentState, includeInactive])
-  return list
-}
 
 function Pagination({ total, page, onPage }: { total: number; page: number; onPage: (n: number) => void }) {
   const pages = Math.ceil(total / PAGE_SIZE)
