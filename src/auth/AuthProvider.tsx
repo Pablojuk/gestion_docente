@@ -17,6 +17,11 @@ type AuthContextValue = {
   roles: string[]
   rolesLoading: boolean
   rolesError: string
+  securityLoading: boolean
+  securityError: string
+  mustChangePassword: boolean
+  retrySecurityStatus: () => void
+  completeRequiredPasswordChange: (password: string) => Promise<void>
   retryRoles: () => void
   passwordRecovery: boolean
   passwordUpdated: boolean
@@ -44,6 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [rolesLoading, setRolesLoading] = useState(false)
   const [rolesError, setRolesError] = useState('')
   const [rolesAttempt, setRolesAttempt] = useState(0)
+  const [securityLoading, setSecurityLoading] = useState(false)
+  const [securityError, setSecurityError] = useState('')
+  const [securityAttempt, setSecurityAttempt] = useState(0)
+  const [mustChangePassword, setMustChangePassword] = useState(false)
   const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [passwordUpdated, setPasswordUpdated] = useState(false)
   const authEventSeen = useRef(false)
@@ -79,6 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPasswordRecovery(false)
         setPasswordUpdated(false)
         setRoles([])
+        setMustChangePassword(false)
+        setSecurityLoading(false)
+        setSecurityError('')
         setRolesError('')
         setRolesLoading(false)
       }
@@ -103,6 +115,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const userId = session?.user.id
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !userId) {
+      setMustChangePassword(false)
+      setSecurityError('')
+      setSecurityLoading(false)
+      return
+    }
+    let active = true
+    setSecurityLoading(true)
+    setSecurityError('')
+    void client.rpc('get_current_account_security_status').then(({ data, error }) => {
+      if (!active) return
+      if (error) {
+        console.error('No se pudo verificar el estado de seguridad:', error.message)
+        setMustChangePassword(false)
+        setSecurityError('No se pudo verificar el estado de seguridad de tu cuenta. Cierra sesión e inténtalo nuevamente; el acceso permanecerá bloqueado hasta completar la verificación.')
+      } else {
+        const status = Array.isArray(data) ? data[0] : data
+        setMustChangePassword(Boolean(status?.must_change_password))
+        setSecurityError('')
+      }
+      setSecurityLoading(false)
+    })
+    return () => { active = false }
+  }, [userId, securityAttempt])
 
   useEffect(() => {
     const client = supabase
@@ -163,6 +202,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roles,
       rolesLoading,
       rolesError,
+      securityLoading,
+      securityError,
+      mustChangePassword,
+      retrySecurityStatus() {
+        setSecurityAttempt(current => current + 1)
+      },
+      async completeRequiredPasswordChange(password) {
+        if (!supabase) throw new Error('La conexión con Supabase no está configurada.')
+        const { error: updateError } = await supabase.auth.updateUser({ password })
+        if (updateError) throw updateError
+        const { error: completeError } = await supabase.functions.invoke('account-management', { body: { action: 'complete_password_change', password } })
+        if (completeError) throw completeError
+        setMustChangePassword(false)
+        setRolesAttempt(current => current + 1)
+      },
       retryRoles() {
         setRolesAttempt(current => current + 1)
       },
@@ -216,7 +270,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearAuthReturnUrl()
       },
     }),
-    [session, loading, roles, rolesLoading, rolesError, passwordRecovery, passwordUpdated],
+    [session, loading, roles, rolesLoading, rolesError, securityLoading, securityError, mustChangePassword, passwordRecovery, passwordUpdated],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

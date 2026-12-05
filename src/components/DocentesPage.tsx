@@ -11,6 +11,7 @@ type Docente = {
   apellidos: string
   identificacion: string
   titulo: string | null
+  correo_contacto: string | null
   activo: boolean
   user_id: string | null
 }
@@ -20,6 +21,7 @@ type DocenteForm = {
   apellidos: string
   identificacion: string
   titulo: string
+  correo_contacto: string
   activo: boolean
 }
 
@@ -28,14 +30,20 @@ const emptyForm: DocenteForm = {
   apellidos: '',
   identificacion: '',
   titulo: '',
+  correo_contacto: '',
   activo: true,
 }
+
+const contactEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function messageFrom(error: unknown) {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = String(error.message)
     if (message.toLowerCase().includes('duplicate') || message.includes('docentes_identificacion')) {
       return 'Ya existe un docente registrado con esa identificación.'
+    }
+    if (message.includes('docentes_correo_contacto_valido')) {
+      return 'Ingresa un correo de contacto válido.'
     }
     return message
   }
@@ -63,7 +71,7 @@ export function DocentesPage() {
     setLoadError('')
     const { data, error } = await supabase
       .from('docentes')
-      .select('id_docente,nombres,apellidos,identificacion,titulo,activo,user_id')
+      .select('id_docente,nombres,apellidos,identificacion,titulo,correo_contacto,activo,user_id')
       .order('apellidos', { ascending: true })
       .order('nombres', { ascending: true })
 
@@ -84,7 +92,7 @@ export function DocentesPage() {
     const term = search.trim().toLocaleLowerCase()
     if (!term) return docentes
     return docentes.filter(item =>
-      `${item.apellidos} ${item.nombres} ${item.identificacion} ${item.titulo ?? ''}`
+      `${item.apellidos} ${item.nombres} ${item.identificacion} ${item.titulo ?? ''} ${item.correo_contacto ?? ''}`
         .toLocaleLowerCase()
         .includes(term),
     )
@@ -108,6 +116,7 @@ export function DocentesPage() {
       apellidos: item.apellidos,
       identificacion: item.identificacion,
       titulo: item.titulo ?? '',
+      correo_contacto: item.correo_contacto ?? '',
       activo: item.activo,
     })
     setFeedback(null)
@@ -130,12 +139,18 @@ export function DocentesPage() {
       apellidos: form.apellidos.trim(),
       identificacion: form.identificacion.trim(),
       titulo: form.titulo.trim() || null,
+      correo_contacto: form.correo_contacto.trim() || null,
       activo: form.activo,
       updated_at: new Date().toISOString(),
     }
 
     if (!payload.nombres || !payload.apellidos || !payload.identificacion) {
       setFeedback({ type: 'error', text: 'Nombres, apellidos e identificación son obligatorios.' })
+      return
+    }
+
+    if (payload.correo_contacto && (payload.correo_contacto.length > 254 || !contactEmailPattern.test(payload.correo_contacto))) {
+      setFeedback({ type: 'error', text: 'Ingresa un correo de contacto válido.' })
       return
     }
 
@@ -147,6 +162,8 @@ export function DocentesPage() {
           .from('docentes')
           .update(payload)
           .eq('id_docente', editing.id_docente)
+          .select('id_docente')
+          .single()
         if (error) throw error
         setFeedback({ type: 'success', text: 'Los datos del docente se actualizaron correctamente.' })
       } else {
@@ -215,7 +232,7 @@ export function DocentesPage() {
       <div className="teachers-directory">
         <div className="teachers-directory-header">
           <div><h2>Directorio institucional</h2><p>Consulta, registra y actualiza la información del personal docente.</p></div>
-          <label className="teachers-search"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por nombre o identificación…" /></label>
+          <label className="teachers-search"><Search size={16} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por nombre, identificación o correo…" aria-label="Buscar docente" /></label>
         </div>
 
         {feedback && !modalOpen && <div className={feedback.type === 'success' ? 'teachers-feedback success' : 'teachers-feedback error'}>{feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}{feedback.text}</div>}
@@ -238,7 +255,7 @@ export function DocentesPage() {
               <tbody>
                 {filtered.map(item => (
                   <tr key={item.id_docente}>
-                    <td><div className="teachers-person"><span className="teachers-avatar">{(item.nombres[0] ?? 'D').toUpperCase()}{(item.apellidos[0] ?? '').toUpperCase()}</span><div><strong>{item.apellidos}, {item.nombres}</strong><small>Registro docente</small></div></div></td>
+                    <td><div className="teachers-person"><span className="teachers-avatar">{(item.nombres[0] ?? 'D').toUpperCase()}{(item.apellidos[0] ?? '').toUpperCase()}</span><div><strong>{item.apellidos}, {item.nombres}</strong><small>{item.correo_contacto ?? 'Sin correo de contacto'}</small></div></div></td>
                     <td className="teachers-id">{item.identificacion}</td>
                     <td>{item.titulo || <span className="teachers-muted">No especificado</span>}</td>
                     <td>{item.user_id ? <span className="teachers-account linked"><UserRoundCheck size={14} /> Vinculada</span> : <span className="teachers-account pending"><UserRoundX size={14} /> Pendiente</span>}</td>
@@ -254,7 +271,7 @@ export function DocentesPage() {
 
       <div className="teachers-next-step">
         <ShieldCheck size={18} />
-        <p><strong>Siguiente etapa: cuentas individuales.</strong> La vinculación de cada correo con Supabase Auth se realizará mediante un proceso seguro de invitación. No se guardarán contraseñas en esta tabla ni en GitHub.</p>
+        <p><strong>Correo de contacto.</strong> Puedes completarlo cuando el docente lo entregue. El correo de inicio de sesión se gestiona desde Administración de cuentas.</p>
       </div>
 
       {modalOpen && (
@@ -269,6 +286,7 @@ export function DocentesPage() {
               <label><span>Apellidos *</span><input value={form.apellidos} onChange={event => setForm(current => ({ ...current, apellidos: event.target.value }))} required autoComplete="family-name" /></label>
               <label><span>Identificación *</span><input value={form.identificacion} onChange={event => setForm(current => ({ ...current, identificacion: event.target.value.replace(/\s/g, '') }))} required inputMode="numeric" maxLength={20} /></label>
               <label><span>Título profesional</span><input value={form.titulo} onChange={event => setForm(current => ({ ...current, titulo: event.target.value }))} placeholder="Ej. Lic., MSc., Ing." /></label>
+              <label><span>Correo de contacto (opcional)</span><input type="email" value={form.correo_contacto} onChange={event => setForm(current => ({ ...current, correo_contacto: event.target.value }))} autoComplete="email" maxLength={254} /></label>
             </div>
             <label className="teachers-active-check"><input type="checkbox" checked={form.activo} onChange={event => setForm(current => ({ ...current, activo: event.target.checked }))} /><span><strong>Docente activo</strong><small>Los docentes inactivos no podrán recibir nuevas asignaciones.</small></span></label>
             {feedback && <div className={feedback.type === 'success' ? 'teachers-feedback success' : 'teachers-feedback error'}>{feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}{feedback.text}</div>}
