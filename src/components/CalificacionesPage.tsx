@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { RegistroCualitativo, type EstudianteDelCuaderno } from './RegistroCualitativo'
+import { EditorPonderacionSumativa } from './EditorPonderacionSumativa'
 import { CuadernoPorInsumos } from './CuadernoPorInsumos'
 import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosConCuadernoCompleto } from '../lib/cuaderno-elemental'
 import './calificaciones.css'
 
-type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+type Period = {
+  id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; porcentaje_proyecto: number | null
+}
 type Option = { id: string; name: string }
 type Assignment = {
   course: { id_curso: string; nombre: string }
@@ -124,7 +127,8 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
             <CuadernoPorInsumos key={JSON.stringify([subject.id, term.id, page, version])}
               contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId,
                 asignatura: perfil === 'comportamiento' ? CIVICA : subject.id }}
-              perfil={perfil} estudiantes={rows} editable={editable} onDraftChange={onDraftChange} abrirCivica={abrirCivica} />
+              perfil={perfil} estudiantes={rows} editable={editable} pesoProyecto={period.porcentaje_proyecto ?? null}
+              onDraftChange={onDraftChange} abrirCivica={abrirCivica} />
           ) : cuaderno && term ? (
             <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
               cuadernoId={cuaderno.id_cuaderno} trimestreId={term.id} estudiantes={rows}
@@ -157,8 +161,9 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
   )
 }
 
-function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDirty, onDraftChange }: {
+function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDirty, onDraftChange, onPonderacion, onReload }: {
   period: Period; periodOptions: Option[]; onPeriodChange: (id: string) => void; canManage: boolean
+  onPonderacion: (id: string, valor: number) => void; onReload: () => void
 } & DraftControls) {
   const [result, setResult] = useState<Load<PeriodData>>({ status: 'loading' })
   const [version, setVersion] = useState(0)
@@ -166,6 +171,8 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   const [parallelId, setParallelId] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [termId, setTermId] = useState('')
+  const [editorPonderacion, setEditorPonderacion] = useState(false)
+  const [ponderacionGuardada, setPonderacionGuardada] = useState(false)
   const periodId = period.id_periodo
 
   useEffect(() => {
@@ -233,11 +240,22 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
     setParallelId('')
     setSubjectId('')
     setTermId('')
+    setPonderacionGuardada(false)
     onPeriodChange(id)
   }
 
+  const puedeEditarPonderacion = canManage && ['planificado', 'activo'].includes(period.estado)
+  const pestañasTrimestre = Boolean(perfil && termOptions.length > 0)
+
   return (
     <>
+      {editorPonderacion && <EditorPonderacionSumativa idPeriodo={periodId} nombrePeriodo={periodLabel(period)}
+        actual={period.porcentaje_proyecto ?? null} onCerrar={() => setEditorPonderacion(false)}
+        onRecargar={onReload}
+        onGuardar={valor => {
+          onPonderacion(periodId, valor)
+          setPonderacionGuardada(true)
+        }} />}
       <section className="grades-directory" aria-label="Selección del cuaderno">
         <div className="grades-filters">
           <SelectField label="Período lectivo" value={periodId} onChange={changePeriod} disabled={draftDirty}
@@ -253,9 +271,16 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
           <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
             onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />
         </div>}
-        {perfil && termOptions.length > 0 && <div className="cuaderno-trimestres" role="group" aria-label="Trimestre">
-          {termOptions.map(opcion => <button type="button" key={opcion.id} className="grades-secondary-button"
-            disabled={draftDirty} aria-pressed={term?.id === opcion.id} onClick={() => setTermId(opcion.id)}>{opcion.name}</button>)}
+        {(pestañasTrimestre || puedeEditarPonderacion) && <div className="grades-period-tools">
+          {pestañasTrimestre && <div className="cuaderno-trimestres" role="group" aria-label="Trimestre">
+            {termOptions.map(opcion => <button type="button" key={opcion.id} className="grades-secondary-button"
+              disabled={draftDirty} aria-pressed={term?.id === opcion.id} onClick={() => setTermId(opcion.id)}>{opcion.name}</button>)}
+          </div>}
+          {puedeEditarPonderacion && <button type="button" className="grades-secondary-button"
+            disabled={draftDirty} onClick={() => { setPonderacionGuardada(false); setEditorPonderacion(true) }}>
+            <SlidersHorizontal size={15} aria-hidden="true" /> Configurar ponderación sumativa
+          </button>}
+          {ponderacionGuardada && <span className="grades-feedback ok" role="status">Ponderación guardada.</span>}
         </div>}
         {result.status === 'loading' && <p className="grades-message" role="status">Cargando cuadernos y trimestres…</p>}
         {result.status === 'error' && <div className="grades-message" role="alert">
@@ -296,7 +321,7 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
     if (!client) { setResult({ status: 'error' }); return }
     let current = true
     setResult({ status: 'loading' })
-    void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
+    void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto')
       .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false })
       .overrideTypes<Period[], { merge: false }>().then(({ data, error }) => {
         if (current) setResult(error ? { status: 'error' } : { status: 'ready', value: data ?? [] })
@@ -316,6 +341,10 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
         <div><h1>Calificaciones</h1><p>Consulta el cuaderno y los estudiantes matriculados en cada grupo.</p></div>
       </header>
       {period ? <GradePeriod period={period} canManage={canManage} onPeriodChange={setPeriodId}
+        onReload={() => { setResult({ status: 'loading' }); setVersion(value => value + 1) }}
+        onPonderacion={(id, valor) => setResult(prev => prev.status === 'ready' ? {
+          status: 'ready', value: prev.value.map(item => item.id_periodo === id ? { ...item, porcentaje_proyecto: valor } : item),
+        } : prev)}
         periodOptions={periods.map(item => ({
           id: item.id_periodo, name: periodLabel(item) + ' · ' + (periodStatuses[item.estado] ?? item.estado),
         }))}

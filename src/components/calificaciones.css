@@ -254,3 +254,49 @@
     flex-direction: column;
   }
 }
+
+.grades-period-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 14px;
+  padding: 0 18px 12px;
+  font-size: 12px;
+}
+
+.grades-period-tools .cuaderno-trimestres { padding: 0; }
+
+.grades-ponderacion-dialogo {
+  width: min(480px, calc(100% - 28px));
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1px solid var(--grade-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--grade-ink);
+}
+
+.grades-ponderacion-dialogo::backdrop { background: #142b49a0; }
+.grades-ponderacion-dialogo h3 { margin: 0 0 12px; }
+.grades-ponderacion-dialogo p { margin: 0 0 12px; font-size: 13px; }
+
+.grades-ponderacion-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+
+.grades-ponderacion-campos input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--grade-border);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+
+.grades-ponderacion-campos input[aria-invalid="true"] { border-color: #962f38; }
