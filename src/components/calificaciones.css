@@ -45,18 +45,24 @@
 }
 
 .grades-filters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: 12px;
   padding: 14px 18px;
 }
 
-.grades-filters label {
+.grades-term-filter {
+  padding: 0 18px 14px;
+}
+
+.grades-term-filter label {
+  max-width: 280px;
+}
+
+.grades-directory :is(.grades-filters, .grades-term-filter) label {
   display: grid;
   gap: 5px;
-  flex: 1 1 160px;
   min-width: 0;
-  max-width: 280px;
   color: var(--grade-ink);
   font-size: 12px;
 }
@@ -246,10 +252,5 @@
   .grades-directory-header {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .grades-filters label {
-    flex-basis: 100%;
-    max-width: none;
   }
 }
