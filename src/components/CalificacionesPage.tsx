@@ -3,6 +3,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } 
 import { supabase } from '../lib/supabase'
 import { RegistroCualitativo, type EstudianteDelCuaderno } from './RegistroCualitativo'
 import { EditorPonderacionSumativa } from './EditorPonderacionSumativa'
+import { CuadernoDesarrollo } from './CuadernoDesarrollo'
+import { perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { CuadernoPorInsumos } from './CuadernoPorInsumos'
 import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosConCuadernoCompleto } from '../lib/cuaderno-elemental'
@@ -25,6 +27,7 @@ type Term = { id_trimestre: string; numero: number; nombre: string }
 type Cuaderno = { id_cuaderno: string; curso_id: string; paralelo_id: string; asignatura_id: string }
 type PeriodData = { choices: Assignment[]; terms: Term[]; cuadernos: Cuaderno[]; errorCuadernos: boolean; errorPlantillas: boolean }
 type Load<T> = { status: 'loading' | 'error' } | { status: 'ready'; value: T }
+type PerfilDeRegistro = Perfil | 'desarrollo'
 type DraftControls = { draftDirty: boolean; onDraftChange: (dirty: boolean) => void }
 
 const PAGE_SIZE = 20
@@ -64,7 +67,7 @@ function SelectField({ label, options, value, onChange, placeholder, disabled = 
 }
 
 function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil, draftDirty, onDraftChange, abrirCivica }: {
-  period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno; perfil?: Perfil
+  period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno; perfil?: PerfilDeRegistro
   abrirCivica: () => void
 } & DraftControls) {
   const [page, setPage] = useState(0)
@@ -123,7 +126,11 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
           {(!porInsumos || (directa && cuaderno)) && <p className="grades-message">
             {total} {total === 1 ? 'estudiante matriculado' : 'estudiantes matriculados'}
           </p>}
-          {(rows.length > 0 || perfil === 'civica') && (perfil && term && !(directa && cuaderno) ? (
+          {(rows.length > 0 || perfil === 'civica') && (perfil === 'desarrollo' && term ? (
+            <CuadernoDesarrollo key={JSON.stringify([subject.id, term.id, page, version])}
+              contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId, asignatura: subject.id }}
+              estudiantes={rows} editable={editable} onDraftChange={onDraftChange} />
+          ) : perfil && perfil !== 'desarrollo' && term && !(directa && cuaderno) ? (
             <CuadernoPorInsumos key={JSON.stringify([subject.id, term.id, page, version])}
               contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId,
                 asignatura: perfil === 'comportamiento' ? CIVICA : subject.id }}
@@ -229,7 +236,9 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   const subject = optionValue(subjectOptions, subjectId)
   const cuaderno = cuadernos.find(item => item.curso_id === course?.id
     && item.paralelo_id === parallel?.id && item.asignatura_id === subject?.id)
-  const perfil = course && subject ? perfilDelCuaderno(course.id, subject.id) : undefined
+  const perfil: PerfilDeRegistro | undefined = course && subject
+    ? perfilDeDesarrollo(course.id, subject.id) ? 'desarrollo' : perfilDelCuaderno(course.id, subject.id)
+    : undefined
   const termOptions = terms.map(item => ({ id: item.id_trimestre, name: item.nombre || `Trimestre ${item.numero}` }))
   const term = optionValue(termOptions, termId) ?? (cuaderno || perfil ? termOptions[0] : undefined)
 
