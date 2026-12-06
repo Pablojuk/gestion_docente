@@ -1,8 +1,10 @@
 import {
-  CIVICA, COMPORTAMIENTO, LECTURA, cursosConCuadernoCompleto, cursosElementales, perteneceAComportamiento,
+  CIVICA, COMPORTAMIENTO, LECTURA, OVP, cursosConCuadernoCompleto, cursosElementales, cursosSuperior,
+  perteneceAComportamiento,
 } from './cuaderno-elemental'
+import { puntajeOvp } from './cuaderno-ovp'
 
-export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comportamiento'
+export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comportamiento' | 'ovp'
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
 export type Insumo = { id: string; titulo: string; tipo: TipoInsumo }
 export type Notas = Record<string, Record<string, number>>
@@ -35,6 +37,7 @@ export function perfilDelCuaderno(inicio: number, fin: number, curso: string, ma
     if (materia === CIVICA) return 'civica'
     if (materia === COMPORTAMIENTO) return 'comportamiento'
     if (materia === LECTURA) return 'lectura'
+    if (materia === OVP && cursosSuperior.has(curso)) return 'ovp'
     if (materias.has(materia)) return cursosElementales.has(curso) ? 'elemental' : 'numerico'
   }
   if (inicio === 2027 && fin === 2028 && numerico.has(curso) && materias.has(materia)) return 'numerico'
@@ -84,6 +87,10 @@ export function promedio(notas: number[]): number | null {
 }
 
 export function resultadoDeFila(perfil: Perfil, insumos: Insumo[], fila: Record<string, number>) {
+  if (perfil === 'ovp') {
+    const resultado = puntajeOvp(insumos.map(insumo => fila[insumo.id]))
+    return { promAportes: null, completo: resultado !== null, resultado }
+  }
   if (esSocioemocional(perfil)) {
     const enUso = perfil === 'comportamiento' ? insumos.filter(i => perteneceAComportamiento(i.id)) : insumos
     const valores = enUso.map(i => fila[i.id])

@@ -1,10 +1,13 @@
+export const OVP = 'ASIG-000'
 export const CIVICA = 'ASIG-00A'
 export const LECTURA = 'ASIG-00B'
 export const COMPORTAMIENTO = 'ASIG-00C'
 export const NOMBRE_CIVICA = 'Cívica y Acompañamiento Integral en el Aula'
 export const cursosElementales = new Set(['CUR-000', 'CUR-00A', 'CUR-00B'])
 export const cursosMedia = new Set(['CUR-001', 'CUR-002', 'CUR-003'])
-export const cursosConCuadernoCompleto = new Set([...cursosElementales, ...cursosMedia])
+export const cursosSuperior = new Set(['CUR-004', 'CUR-005', 'CUR-006'])
+export const cursosCuantitativosCompletos = new Set([...cursosMedia, ...cursosSuperior])
+export const cursosConCuadernoCompleto = new Set([...cursosElementales, ...cursosCuantitativosCompletos])
 
 export const gruposHabilidades = [
   { id: 'cognitivas', nombre: 'Cognitivas', cupo: 4, habilidades: [
@@ -83,7 +86,41 @@ const gruposLecturaMedia = [
   ] },
 ]
 
-export const lecturaDelCurso = (curso: string) => cursosMedia.has(curso) ? gruposLecturaMedia : gruposLectura
+// Rúbrica de Básica Superior del cuaderno de Animación a la Lectura de UEEH.
+const gruposLecturaSuperior = [
+  { id: 'preferencias', nombre: 'Desarrollo de preferencias, gustos e intereses lectores', indicadores: [
+    { id: 'lectura-superior-1', titulo: 'Conoce y es capaz de describir sus propias preferencias lectoras' },
+    { id: 'lectura-superior-2', titulo: 'Aplica criterios para seleccionar textos para el ocio' },
+    { id: 'lectura-superior-3', titulo: 'Aplica criterios para seleccionar textos para la investigación' },
+    { id: 'lectura-superior-4', titulo: 'Aplica criterios para seleccionar textos para la reflexión' },
+  ] },
+  { id: 'conocimiento', nombre: 'Uso de la lectura para ampliar conocimiento', indicadores: [
+    { id: 'lectura-superior-5', titulo: 'Utiliza la lectura para conocer cualquier temática de interés' },
+    { id: 'lectura-superior-6', titulo: 'Utiliza la lectura para satisfacer necesidades de conocimiento académico' },
+  ] },
+  { id: 'comprension', nombre: 'Desempeño en comprensión lectora literal, inferencial y crítica', indicadores: [
+    { id: 'lectura-superior-7', titulo: 'Demuestra mejora en interpretación literal' },
+    { id: 'lectura-superior-8', titulo: 'Demuestra mejora en interpretación inferencial' },
+    { id: 'lectura-superior-9', titulo: 'Demuestra mejora en el desarrollo de una postura crítica' },
+  ] },
+  { id: 'expresion', nombre: 'Participación en escritura y expresión oral sobre problemáticas', indicadores: [
+    { id: 'lectura-superior-10', titulo: 'Participa en escritura creativa para problemáticas personales' },
+    { id: 'lectura-superior-11', titulo: 'Participa en escritura creativa para problemáticas de su comunidad' },
+    { id: 'lectura-superior-12', titulo: 'Participa en expresión oral para problemáticas personales' },
+    { id: 'lectura-superior-13', titulo: 'Participa en expresión oral para problemáticas de su comunidad' },
+  ] },
+  { id: 'interpretacion', nombre: 'Interés, comprensión integral e interpretación personal del texto', indicadores: [
+    { id: 'lectura-superior-14', titulo: 'Demuestra interés por el texto mediante preguntas o comentarios' },
+    { id: 'lectura-superior-15', titulo: 'Logra una comprensión integral de lo leído' },
+    { id: 'lectura-superior-16', titulo: 'Demuestra el desarrollo de una interpretación personal' },
+    { id: 'lectura-superior-17', titulo: 'Fortalece su frecuencia de lectura' },
+  ] },
+]
+
+export function lecturaDelCurso(curso: string) {
+  if (cursosSuperior.has(curso)) return gruposLecturaSuperior
+  return cursosMedia.has(curso) ? gruposLecturaMedia : gruposLectura
+}
 
 export const frecuencias = [
   { id: 'N', nombre: 'Nunca', valor: 100 },
