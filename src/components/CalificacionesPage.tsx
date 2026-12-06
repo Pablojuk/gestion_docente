@@ -273,7 +273,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         )}
         {errorCuadernos && <p className="grades-message" role="alert">No se pudo comprobar si hay un cuaderno habilitado para este período.</p>}
         {errorPlantillas && <div className="grades-message" role="alert">
-          <p>No se pudieron cargar las plantillas de los grupos matriculados de Elemental y Media.</p>
+          <p>No se pudieron cargar las plantillas de los grupos matriculados de Elemental, Media y Superior.</p>
           <button className="grades-secondary-button" type="button" disabled={draftDirty} onClick={() => setVersion(value => value + 1)}>Reintentar</button>
         </div>}
       </section>
