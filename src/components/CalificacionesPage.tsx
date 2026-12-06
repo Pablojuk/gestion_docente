@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { RegistroCualitativo, type EstudianteDelCuaderno } from './RegistroCualitativo'
 import { CuadernoPorInsumos } from './CuadernoPorInsumos'
 import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
+import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosElementales } from '../lib/cuaderno-elemental'
 import './calificaciones.css'
 
 type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
@@ -55,8 +56,9 @@ function SelectField({ label, options, value, onChange, placeholder, disabled = 
   )
 }
 
-function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil, draftDirty, onDraftChange }: {
+function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil, draftDirty, onDraftChange, abrirCivica }: {
   period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno; perfil?: Perfil
+  abrirCivica: () => void
 } & DraftControls) {
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
@@ -109,15 +111,16 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
       </header>
       {result.status === 'loading' ? <p className="grades-message" role="status">Cargando estudiantes matriculados…</p>
         : result.status === 'error' ? <p className="grades-message" role="alert">No se pudo cargar la nómina del grupo.</p>
-        : total === 0 ? <p className="grades-message">No hay estudiantes con matrícula y ficha activas en este grupo.</p>
+        : total === 0 && !(perfil === 'civica' && term) ? <p className="grades-message">No hay estudiantes con matrícula y ficha activas en este grupo.</p>
         : <>
           {(!porInsumos || (directa && cuaderno)) && <p className="grades-message">
             {total} {total === 1 ? 'estudiante matriculado' : 'estudiantes matriculados'}
           </p>}
-          {rows.length > 0 && (perfil && term && !(directa && cuaderno) ? (
+          {(rows.length > 0 || perfil === 'civica') && (perfil && term && !(directa && cuaderno) ? (
             <CuadernoPorInsumos key={JSON.stringify([subject.id, term.id, page, version])}
-              contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId, asignatura: subject.id }}
-              perfil={perfil} estudiantes={rows} editable={editable} onDraftChange={onDraftChange} />
+              contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId,
+                asignatura: perfil === 'comportamiento' ? CIVICA : subject.id }}
+              perfil={perfil} estudiantes={rows} editable={editable} onDraftChange={onDraftChange} abrirCivica={abrirCivica} />
           ) : cuaderno && term ? (
             <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
               cuadernoId={cuaderno.id_cuaderno} trimestreId={term.id} estudiantes={rows}
@@ -203,8 +206,15 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
   const parallels = sortOptions(forCourse.map(({ parallel }) => ({ id: parallel.id_paralelo, name: parallel.nombre })))
   const parallel = optionValue(parallels, parallelId)
   const forGroup = forCourse.filter(item => item.parallel.id_paralelo === parallel?.id)
-  const subjects = sortOptions(forGroup.map(({ subject }) => ({ id: subject.id_asignatura, name: subject.nombre })))
-  const subject = optionValue(subjects, subjectId)
+  const elemental = course !== undefined && cursosElementales.has(course.id)
+  const subjects = forGroup.filter(({ subject }) => !elemental || subject.id_asignatura !== COMPORTAMIENTO)
+    .map(({ subject }) => ({ id: subject.id_asignatura,
+      name: elemental && subject.id_asignatura === CIVICA ? NOMBRE_CIVICA : subject.nombre }))
+  if (elemental && subjects.some(item => item.id === CIVICA)) {
+    subjects.push({ id: COMPORTAMIENTO, name: 'Comportamiento' })
+  }
+  const subjectOptions = sortOptions(subjects)
+  const subject = optionValue(subjectOptions, subjectId)
   const cuaderno = cuadernos.find(item => item.curso_id === course?.id
     && item.paralelo_id === parallel?.id && item.asignatura_id === subject?.id)
   const perfil = course && subject ? perfilDelCuaderno(period.anio_inicio, period.anio_fin, course.id, subject.id) : undefined
@@ -219,7 +229,7 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
             onChange={id => { setCourseId(id); setParallelId(''); setSubjectId('') }} placeholder="Selecciona un curso" />
           <SelectField label="Paralelo" options={parallels} value={parallel?.id ?? ''} disabled={draftDirty}
             onChange={id => { setParallelId(id); setSubjectId('') }} placeholder="Selecciona un paralelo" />
-          <SelectField label="Materia" options={subjects} value={subject?.id ?? ''} disabled={draftDirty}
+          <SelectField label="Materia" options={subjectOptions} value={subject?.id ?? ''} disabled={draftDirty}
             onChange={setSubjectId} placeholder="Selecciona una materia" />
           {(!perfil || !termOptions.length) && <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
             onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />}
@@ -241,7 +251,7 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
       {course && parallel && subject && (
         <GradeRoster key={JSON.stringify([course.id, parallel.id, subject.id])} period={period}
           course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno} perfil={perfil}
-          draftDirty={draftDirty} onDraftChange={onDraftChange} />
+          draftDirty={draftDirty} onDraftChange={onDraftChange} abrirCivica={() => setSubjectId(CIVICA)} />
       )}
     </>
   )

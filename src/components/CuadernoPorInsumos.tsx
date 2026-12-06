@@ -2,16 +2,23 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEve
 import { Download, Pencil, Plus, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
-  aLetra, conNota, csvCelda, escalaElemental, leerNota, notaVisible, promedio, resultadoDeFila, tipos,
+  aLetra, conNota, csvCelda, escalaElemental, esSocioemocional, leerNota, notaVisible, promedio, resultadoDeFila, tipos,
   type Hoja, type Insumo, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
+import {
+  frecuenciaVisible, gruposHabilidades, gruposLectura, leerFrecuencia, leyendaFrecuencias,
+  perteneceAComportamiento, resultadoSocioemocional,
+} from '../lib/cuaderno-elemental'
 import type { EstudianteDelCuaderno } from './RegistroCualitativo'
 import './cuaderno-por-insumos.css'
 
 type Contexto = { periodo: string; trimestre: string; curso: string; paralelo: string; asignatura: string }
 const sinHoja: Hoja = { insumos: [], notas: {}, revision: 0 }
+const comoInsumo = (item: { id: string; titulo: string }): Insumo => ({ id: item.id, titulo: item.titulo, tipo: 'aporte' })
 
 function plantilla(perfil: Perfil): Hoja {
+  if (perfil === 'lectura') return { ...sinHoja, insumos: gruposLectura.flatMap(g => g.indicadores.map(comoInsumo)) }
+  if (esSocioemocional(perfil)) return sinHoja
   const insumos: Insumo[] = [{ id: 'aporte-1', titulo: 'Aporte 1', tipo: 'aporte' }]
   if (perfil === 'numerico') insumos.push(
     { id: 'proyecto-1', titulo: 'Proyecto 1', tipo: 'proyecto' },
@@ -21,12 +28,12 @@ function plantilla(perfil: Perfil): Hoja {
 }
 
 const tono = (n: number | undefined, perfil: Perfil) => n === undefined ? ''
-  : (perfil === 'elemental' ? n >= 650 : n >= 900) ? 'marca-alta'
-    : (perfil === 'elemental' ? n >= 450 : n >= 700) ? 'marca-media' : 'marca-baja'
+  : (esSocioemocional(perfil) ? n >= 400 : perfil === 'numerico' ? n >= 900 : n >= 650) ? 'marca-alta'
+    : (esSocioemocional(perfil) ? n >= 300 : perfil === 'numerico' ? n >= 700 : n >= 450) ? 'marca-media' : 'marca-baja'
 
-export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange }: {
+export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica }: {
   contexto: Contexto; perfil: Perfil; estudiantes: EstudianteDelCuaderno[];
-  editable: boolean; onDraftChange: (dirty: boolean) => void
+  editable: boolean; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
 }) {
   const { periodo, trimestre, curso, paralelo, asignatura } = contexto
   const [base, setBase] = useState<Hoja>(sinHoja)
@@ -37,14 +44,31 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const [version, setVersion] = useState(0)
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   const [editorColumna, setEditorColumna] = useState<Insumo | null>(null)
+  const [seleccion, setSeleccion] = useState<string[] | null>(null)
   const grid = useRef<HTMLTableElement>(null)
   const filas = estudiantes.flatMap(e => e.matriculas.slice(0, 1).map(m => ({ id: m.id_matricula, nombre: e.apellidos + ', ' + e.nombres, codigo: e.codigo })))
-  const grupos = tipos.map(tipo => ({ ...tipo, columnas: borrador.insumos.filter(i => i.tipo === tipo.id) }))
-    .filter(grupo => grupo.columnas.length)
+  const socioemocional = esSocioemocional(perfil)
+  const comportamiento = perfil === 'comportamiento'
+  const editableInsumos = perfil === 'elemental' || perfil === 'numerico'
+  const mostrarPromedio = perfil === 'elemental' || perfil === 'lectura'
+  const grupos = (socioemocional ? gruposHabilidades.map(g => ({
+    id: g.id, nombre: g.nombre, columnas: g.habilidades
+      .filter(h => (!comportamiento || perteneceAComportamiento(h.id)) && borrador.insumos.some(i => i.id === h.id))
+      .map(comoInsumo),
+  })) : perfil === 'lectura' ? gruposLectura.map(g => ({ ...g, columnas: g.indicadores.map(comoInsumo) }))
+    : tipos.map(tipo => ({ ...tipo, columnas: borrador.insumos.filter(i => i.tipo === tipo.id) })))
+    .filter(grupo => grupo.columnas.length > 0)
   const columnas = grupos.flatMap(grupo => grupo.columnas)
-  const invalidas = Object.values(edicion).some(valor => leerNota(valor) === undefined)
+  const parsear = socioemocional ? leerFrecuencia : leerNota
+  const mostrarNota = socioemocional ? frecuenciaVisible : notaVisible
+  const invalidas = Object.values(edicion).some(valor => parsear(valor) === undefined)
   const cambios = JSON.stringify(base) !== JSON.stringify(borrador)
-  const dirty = cambios || invalidas || editorColumna !== null
+  const dirty = cambios || invalidas || editorColumna !== null || seleccion !== null
+  const cierreSeleccionValido = seleccion !== null && gruposHabilidades.every(g =>
+    g.habilidades.filter(h => seleccion.includes(h.id)).length === g.cupo)
+  const nombreResultado = comportamiento ? 'Descripción cualitativa' : perfil === 'numerico' ? 'Resultado provisional' : 'Valoración estimada'
+  const mostrarResultado = (valor: number) => socioemocional ? resultadoSocioemocional(valor, comportamiento)
+    : mostrarPromedio ? aLetra(valor) : notaVisible(valor)
 
   useEffect(() => {
     onDraftChange(dirty)
@@ -62,7 +86,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       .overrideTypes<Hoja, { merge: false }>().then(({ data, error }) => {
         if (!vigente) return
         if (error) { setCarga('error'); return }
-        const hoja = data ?? (editable ? plantilla(perfil) : sinHoja)
+        const hoja = data ?? (editable || perfil === 'lectura' ? plantilla(perfil) : sinHoja)
         setBase(hoja); setBorrador(hoja); setCarga('lista')
       }, () => { if (vigente) setCarga('error') })
     return () => { vigente = false }
@@ -76,7 +100,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const alcanzan = resultados.filter(nota => nota >= 700).length
 
   function cambiarNota(id: string, columna: string, texto: string) {
-    const valor = leerNota(texto)
+    const valor = parsear(texto)
     setEdicion(prev => ({ ...prev, [id + ':' + columna]: texto }))
     if (valor !== undefined) setBorrador(prev => ({ ...prev, notas: conNota(prev.notas, id, columna, valor) }))
     setAviso(null)
@@ -85,7 +109,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   function terminarCelda(id: string, columna: string) {
     const clave = id + ':' + columna
     setEdicion(prev => {
-      if (!Object.hasOwn(prev, clave) || leerNota(prev[clave]) === undefined) return prev
+      if (!Object.hasOwn(prev, clave) || parsear(prev[clave]) === undefined) return prev
       const copia = { ...prev }
       delete copia[clave]
       return copia
@@ -109,10 +133,12 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     event.preventDefault()
     const texto = event.clipboardData.getData('text').replace(/\r\n?/g, '\n').replace(/\n$/, '')
     const celdas = texto.split('\n').flatMap((linea, f) => linea.split('\t').map((valor, c) => ({
-      id: filas[fila + f]?.id, columna: columnas[columna + c]?.id, valor: leerNota(valor),
+      id: filas[fila + f]?.id, columna: columnas[columna + c]?.id, valor: parsear(valor),
     })))
     if (celdas.some(c => !c.id || !c.columna || c.valor === undefined)) {
-      setAviso({ tipo: 'error', texto: 'Revisa que el bloque quepa en la tabla y contenga notas de 1,00 a 10,00 o celdas vacías.' })
+      setAviso({ tipo: 'error', texto: socioemocional
+        ? 'Revisa que el bloque quepa en la tabla y use S, F, O, N, valores del 1 al 4 o celdas vacías.'
+        : 'Revisa que el bloque quepa en la tabla y contenga notas de 1,00 a 10,00 o celdas vacías.' })
       return
     }
     setBorrador(prev => {
@@ -146,11 +172,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   }
 
   function descartar() {
-    setEdicion({}); setAviso(null); setEditorColumna(null); setVersion(v => v + 1)
+    setEdicion({}); setAviso(null); setEditorColumna(null); setSeleccion(null); setVersion(v => v + 1)
   }
 
   async function guardar() {
-    if (!supabase || !editable || guardando || invalidas || !cambios || editorColumna) return
+    if (!supabase || !editable || guardando || invalidas || !cambios || editorColumna || seleccion) return
     setGuardando(true)
     setAviso(null)
     try {
@@ -175,17 +201,17 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   }
 
   function exportar() {
-    const lineas = [['Estudiante', 'Código', ...columnas.map(i => i.titulo), perfil === 'elemental' ? 'Valoración estimada' : 'Resultado provisional'],
+    const lineas = [['Estudiante', 'Código', ...columnas.map(i => i.titulo), nombreResultado],
       ...filas.map((fila, pos) => {
         const valor = resumen[pos].resultado
         return [fila.nombre, fila.codigo, ...columnas.map(i => {
           const nota = borrador.notas[fila.id]?.[i.id]
-          return nota === undefined ? '' : notaVisible(nota)
-        }), valor === null ? '' : perfil === 'elemental' ? aLetra(valor) : notaVisible(valor)]
+          return nota === undefined ? '' : mostrarNota(nota)
+        }), valor === null ? '' : mostrarResultado(valor) ?? '']
       })]
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob(['\uFEFF', lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-    link.download = 'Calificaciones-' + curso + '-' + asignatura + '-' + trimestre + '.csv'
+    link.download = 'Calificaciones-' + curso + '-' + (comportamiento ? 'Comportamiento' : asignatura) + '-' + trimestre + '.csv'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
@@ -199,18 +225,57 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   return (
     <div className="cuaderno">
       <div className="cuaderno-barra">
-        <div><strong>{perfil === 'elemental' ? 'Registro por insumos' : 'Borrador trimestral'}</strong>
-          <p>{editable ? 'Ingresa notas de 1 a 10. Usa Enter, flechas o pega un rango desde Excel.' : 'Consulta de insumos y notas guardadas.'}</p></div>
+        <div><strong>{comportamiento ? 'Evaluación del comportamiento' : perfil === 'civica' ? 'Observación de habilidades'
+          : perfil === 'lectura' ? 'Registro por indicadores de lectura' : perfil === 'elemental' ? 'Registro por insumos' : 'Borrador trimestral'}</strong>
+          <p>{!editable ? 'Consulta las valoraciones guardadas.' : socioemocional ? leyendaFrecuencias
+            : 'Ingresa notas de 1 a 10. Usa Enter, flechas o pega un rango desde Excel.'}</p></div>
         <div className="cuaderno-acciones">
-          {editable && <button type="button" className="grades-secondary-button" disabled={guardando || columnas.length >= 40}
+          {editable && editableInsumos && <button type="button" className="grades-secondary-button" disabled={guardando || columnas.length >= 40}
             onClick={() => setEditorColumna({ id: crypto.randomUUID(), titulo: '', tipo: 'aporte' })}><Plus size={16} /> Nuevo insumo</button>}
-          <button type="button" className="grades-secondary-button" disabled={invalidas} onClick={exportar}><Download size={15} /> Exportar CSV</button>
+          {editable && perfil === 'civica' && <button type="button" className="grades-secondary-button"
+            disabled={guardando || seleccion !== null || invalidas} onClick={() => setSeleccion(gruposHabilidades
+              .flatMap(g => g.habilidades).filter(h => h.obligatoria || borrador.insumos.some(i => i.id === h.id)).map(h => h.id))}>
+            <Pencil size={15} /> Elegir habilidades</button>}
+          {comportamiento && <button type="button" className="grades-secondary-button" disabled={dirty}
+            onClick={abrirCivica}>Ir a la selección de Cívica</button>}
+          <button type="button" className="grades-secondary-button" disabled={invalidas || !columnas.length} onClick={exportar}>
+            <Download size={15} /> Exportar CSV</button>
           {editable && dirty && <button type="button" className="grades-secondary-button" disabled={guardando} onClick={descartar}>Descartar y recargar</button>}
           {editable && <button type="button" className="grades-secondary-button grades-save"
-            disabled={guardando || invalidas || !cambios || !!editorColumna} onClick={() => void guardar()}>
+            disabled={guardando || invalidas || !cambios || !!editorColumna || seleccion !== null} onClick={() => void guardar()}>
             <Save size={15} /> {guardando ? 'Guardando…' : 'Guardar borrador'}</button>}
         </div>
       </div>
+      {seleccion && <form className="cuaderno-seleccion" onSubmit={event => {
+        event.preventDefault()
+        if (!cierreSeleccionValido) return
+        const insumos = gruposHabilidades.flatMap(g => g.habilidades.filter(h => seleccion.includes(h.id)).map(comoInsumo))
+        setBorrador(prev => ({ ...prev, insumos }))
+        setSeleccion(null)
+        setAviso(null)
+      }}>
+        <p>Selecciona las nueve habilidades acordadas por la institución. Las cuatro obligatorias ya están marcadas.</p>
+        <div className="cuaderno-categorias">
+          {gruposHabilidades.map(grupo => {
+            const elegidas = grupo.habilidades.filter(h => seleccion.includes(h.id)).length
+            return <fieldset key={grupo.id}>
+              <legend>{grupo.nombre} · {elegidas}/{grupo.cupo}</legend>
+              {grupo.habilidades.map(h => {
+                const marcada = seleccion.includes(h.id)
+                const registrada = tieneNotas(comoInsumo(h))
+                return <label key={h.id}><input type="checkbox" checked={marcada}
+                  disabled={h.obligatoria || registrada || (!marcada && elegidas >= grupo.cupo)}
+                  onChange={e => setSeleccion(e.target.checked ? [...seleccion, h.id] : seleccion.filter(id => id !== h.id))} />
+                  <span>{h.titulo}{h.obligatoria ? ' (obligatoria)' : registrada ? ' (con observaciones)' : ''}</span></label>
+              })}
+            </fieldset>
+          })}
+        </div>
+        <div className="cuaderno-acciones">
+          <button type="submit" className="grades-secondary-button grades-save" disabled={!cierreSeleccionValido}>Aplicar selección</button>
+          <button type="button" className="grades-secondary-button" onClick={() => setSeleccion(null)}>Cancelar</button>
+        </div>
+      </form>}
       {editorColumna && <form className="cuaderno-form" onSubmit={guardarColumna}>
         <label>Nombre del insumo<input value={editorColumna.titulo} maxLength={80} autoFocus required
           onChange={event => setEditorColumna({ ...editorColumna, titulo: event.target.value })} /></label>
@@ -222,10 +287,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         <button type="button" className="grades-secondary-button" onClick={() => setEditorColumna(null)}>Cancelar</button>
       </form>}
       {aviso && <p className={'grades-message grades-feedback ' + aviso.tipo} role={aviso.tipo === 'error' ? 'alert' : 'status'}>{aviso.texto}</p>}
-      {invalidas && <p className="grades-message grades-feedback error" role="alert">Corrige las celdas marcadas. Se aceptan hasta dos decimales.</p>}
+      {invalidas && <p className="grades-message grades-feedback error" role="alert">Corrige las celdas marcadas. {socioemocional
+        ? 'Usa S, F, O, N o del 1 al 4.' : 'Se aceptan hasta dos decimales.'}</p>}
       <div className="cuaderno-resumen">
         <span>Estudiantes <strong>{filas.length}</strong></span>
-        <span>{perfil === 'elemental' ? 'Valoraciones completas' : 'Resultados completos'} <strong>{resultados.length}</strong></span>
+        <span>{perfil === 'numerico' ? 'Resultados completos' : 'Valoraciones completas'} <strong>{resultados.length}</strong></span>
         {promGrupo !== null && perfil === 'numerico' && <>
           <span>Promedio del grupo <strong>{notaVisible(promGrupo)}</strong></span>
           <span>Alcanzan 7,00 <strong>{alcanzan}</strong></span>
@@ -233,19 +299,23 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         </>}
         {perfil === 'numerico' && <span>70 % formativa y 30 % sumativa · proyecto y evaluaciones con el mismo peso dentro de la sumativa.</span>}
       </div>
-      {perfil === 'elemental' && <details className="cuaderno-escala">
+      {mostrarPromedio && <details className="cuaderno-escala">
         <summary>Ver equivalencias de referencia</summary>
         <p>La letra se obtiene del promedio de los insumos, aproximado al entero más cercano. Ejemplo: 8,60 → A−.</p>
         <p>{[...escalaElemental].reverse().map((letra, i) => `${10 - i} → ${letra}`).join('  ·  ')}</p>
       </details>}
-      <div className="cuaderno-scroll" tabIndex={0} role="region" aria-label="Cuadrícula del cuaderno">
+      {comportamiento && <p className="grades-message">Usa las tres habilidades sociales elegidas en Cívica y la emocional. Las observaciones que guardes aquí también aparecerán en Cívica.</p>}
+      {columnas.length === 0 ? <p className="grades-message">{comportamiento
+        ? 'Para comenzar, aplica y guarda las nueve habilidades en Cívica.'
+        : 'Elige las nueve habilidades de este trimestre para abrir la cuadrícula.'}</p>
+        : <div className="cuaderno-scroll" tabIndex={0} role="region" aria-label="Cuadrícula del cuaderno">
         <table ref={grid} className="cuaderno-tabla" aria-label="Insumos y calificaciones">
           <thead>
             <tr><th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
               {grupos.map(g => <th key={g.id} scope="colgroup" colSpan={g.columnas.length} className={'grupo-' + g.id}>{g.nombre}</th>)}
-              <th rowSpan={2} scope="col">{perfil === 'elemental' ? 'Valoración estimada' : 'Resultado provisional'}</th></tr>
+              <th rowSpan={2} scope="col" className={comportamiento ? 'cuaderno-descripcion' : undefined}>{nombreResultado}</th></tr>
             <tr>{columnas.map(insumo => <th key={insumo.id} scope="col">
-              <div className="cuaderno-columna"><span>{insumo.titulo}</span>{editable && <div>
+              <div className="cuaderno-columna"><span>{insumo.titulo}</span>{editable && editableInsumos && <div>
                 <button type="button" aria-label={'Editar ' + insumo.titulo} disabled={bloqueado} onClick={() => setEditorColumna(insumo)}><Pencil size={13} /></button>
                 <button type="button" aria-label={'Quitar ' + insumo.titulo}
                   title={tieneNotas(insumo) ? 'Solo puedes quitar insumos sin notas guardadas' : 'Quitar insumo'}
@@ -260,28 +330,28 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
               <th scope="row" className="cuaderno-fijo"><span>{fila.nombre}</span><small>{fila.codigo}</small></th>
               {columnas.map((insumo, c) => {
                 const guardado = borrador.notas[fila.id]?.[insumo.id]
-                const texto = edicion[fila.id + ':' + insumo.id] ?? (guardado === undefined ? '' : notaVisible(guardado))
+                const texto = edicion[fila.id + ':' + insumo.id] ?? (guardado === undefined ? '' : mostrarNota(guardado))
                 return <td key={insumo.id} className={tono(guardado, perfil)}>{editable
-                  ? <input aria-label={`${insumo.titulo} de ${fila.nombre}`} inputMode="decimal" value={texto}
-                    data-fila={n} data-columna={c} disabled={bloqueado || !!editorColumna} aria-invalid={leerNota(texto) === undefined}
+                  ? <input aria-label={`${insumo.titulo} de ${fila.nombre}`} inputMode={socioemocional ? 'text' : 'decimal'} value={texto}
+                    data-fila={n} data-columna={c} disabled={bloqueado || !!editorColumna || seleccion !== null} aria-invalid={parsear(texto) === undefined}
                     onChange={e => cambiarNota(fila.id, insumo.id, e.target.value)} onBlur={() => terminarCelda(fila.id, insumo.id)}
                     onKeyDown={e => mover(e, n, c)} onPaste={e => pegar(e, n, c)} />
                   : texto || '—'}</td>
               })}
-              <td className={tono(resultado ?? undefined, perfil)}><strong>{resultado === null ? 'Pendiente'
-                : perfil === 'elemental' ? aLetra(resultado) : notaVisible(resultado)}</strong>
-                {resultado !== null && perfil === 'elemental' && <small>{notaVisible(resultado)} / 10{resumen[n].completo ? '' : ' · parcial'}</small>}</td>
+              <td className={socioemocional ? undefined : tono(resultado ?? undefined, perfil)}><strong>{resultado === null ? 'Pendiente'
+                : mostrarResultado(resultado)}</strong>
+                {resultado !== null && mostrarPromedio && <small>{notaVisible(resultado)} / 10{resumen[n].completo ? '' : ' · parcial'}</small>}</td>
             </tr>
           })}</tbody>
-          <tfoot><tr><th scope="row" className="cuaderno-fijo">Promedio por insumo</th>{columnas.map(insumo => {
+          {!socioemocional && <tfoot><tr><th scope="row" className="cuaderno-fijo">Promedio por insumo</th>{columnas.map(insumo => {
             const media = promedio(filas.flatMap(fila => {
               const nota = borrador.notas[fila.id]?.[insumo.id]
               return nota === undefined ? [] : [nota]
             }))
             return <td key={insumo.id}>{media === null ? '—' : notaVisible(media)}</td>
-          })}<td>{promGrupo === null || perfil === 'elemental' ? '—' : notaVisible(promGrupo)}</td></tr></tfoot>
+          })}<td>{promGrupo === null || mostrarPromedio ? '—' : notaVisible(promGrupo)}</td></tr></tfoot>}
         </table>
-      </div>
+      </div>}
     </div>
   )
 }
