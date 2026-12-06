@@ -6,7 +6,26 @@ export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comporta
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
 export type Insumo = { id: string; titulo: string; tipo: TipoInsumo }
 export type Notas = Record<string, Record<string, number>>
-export type Hoja = { insumos: Insumo[]; notas: Notas; revision: number }
+export type Hoja = { insumos: Insumo[]; notas: Notas; mejoras: Notas; revision: number }
+
+export function reglaDeMejora(tipo: TipoInsumo, base: number | undefined) {
+  if (base === undefined) return
+  if (tipo === 'aporte') return base < 700 ? { nombre: 'Refuerzo formativo', tope: 1000 } : undefined
+  if (base < 700) return { nombre: 'Mejora con refuerzo pedagógico', tope: 700 }
+  if (base > 700 && base < 900) return { nombre: 'Mejora directa', tope: 900 }
+}
+
+export const notaConMejora = (base: number, adicional: number, tope: number) =>
+  Math.min(tope, Math.floor((base + adicional) / 2))
+
+export function notasAplicadas(insumos: Insumo[], notas: Record<string, number>, mejoras: Record<string, number>) {
+  const aplicadas = { ...notas }
+  for (const { id, tipo } of insumos) {
+    const regla = reglaDeMejora(tipo, notas[id])
+    if (regla && mejoras[id] !== undefined) aplicadas[id] = notaConMejora(notas[id], mejoras[id], regla.tope)
+  }
+  return aplicadas
+}
 
 const numerico = new Set(Array.from({ length: 9 }, (_, i) => 'CUR-00' + (i + 1)))
 const materias = new Set(['ASIG-EPC', ...Array.from({ length: 13 }, (_, i) => 'ASIG-' + String(i + 1).padStart(3, '0'))])
