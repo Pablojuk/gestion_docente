@@ -3,7 +3,7 @@ import { Download, Pencil, Plus, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import {
   aLetra, conNota, csvCelda, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental,
-  esSocioemocional, leerNota, notasAplicadas, notaVisible, promedio, reglaDeMejora, resultadoDeFila, tipos,
+  esSocioemocional, leerNota, notasAplicadas, notaVisible, pesoSumativa, promedio, reglaDeMejora, resultadoDeFila, tipos,
   type Hoja, type Insumo, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
 import {
@@ -51,9 +51,9 @@ const tono = (n: number | undefined, perfil: Perfil) => n === undefined ? ''
   : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 400 : perfil === 'numerico' ? n >= 900 : n >= 650) ? 'marca-alta'
     : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 300 : perfil === 'numerico' ? n >= 700 : n >= 450) ? 'marca-media' : 'marca-baja'
 
-export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica }: {
+export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto }: {
   contexto: Contexto; perfil: Perfil; estudiantes: EstudianteDelCuaderno[];
-  editable: boolean; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
+  editable: boolean; pesoProyecto: number | null; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
 }) {
   const { periodo, trimestre, curso, paralelo, asignatura } = contexto
   const [base, setBase] = useState<Hoja>(sinHoja)
@@ -76,6 +76,13 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const editableInsumos = perfil === 'elemental' || perfil === 'numerico'
   const mostrarPromedio = perfil === 'elemental' || perfil === 'lectura'
   const resumenCuantitativo = perfil === 'numerico' && cursosCuantitativosCompletos.has(curso)
+  const pesoAplicado = resumenCuantitativo ? pesoProyecto : null
+  const nombreDelGrupo = (grupo: { id: string; nombre: string }) => {
+    if (pesoAplicado === null) return grupo.nombre
+    if (grupo.id === 'proyecto') return `${grupo.nombre} · ${pesoAplicado} %`
+    if (grupo.id === 'evaluacion') return `${grupo.nombre} · ${pesoSumativa - pesoAplicado} %`
+    return grupo.nombre
+  }
   const grupos = (socioemocional ? gruposHabilidades.map(g => ({
     id: g.id, nombre: g.nombre, columnas: g.habilidades
       .filter(h => (!comportamiento || perteneceAComportamiento(h.id)) && borrador.insumos.some(i => i.id === h.id))
@@ -118,7 +125,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const aplicadas = useMemo(() => Object.fromEntries(Object.entries(borrador.notas).map(([id, notas]) => [
     id, resumenCuantitativo ? notasAplicadas(borrador.insumos, notas, borrador.mejoras[id] ?? {}) : notas,
   ])), [borrador, resumenCuantitativo])
-  const resumen = filas.map(fila => resultadoDeFila(perfil, borrador.insumos, aplicadas[fila.id] ?? {}))
+  const resumen = filas.map(fila => resultadoDeFila(perfil, borrador.insumos, aplicadas[fila.id] ?? {}, pesoAplicado))
   const resultados = resumen.flatMap(r => r.completo && r.resultado !== null ? [r.resultado] : [])
   const promGrupo = promedio(resultados)
   const alcanzan = resultados.filter(nota => nota >= 700).length
@@ -349,7 +356,9 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
           <span>Alcanzan 7,00 <strong>{alcanzan}</strong></span>
           <span>Por debajo de 7,00 <strong>{resultados.length - alcanzan}</strong></span>
         </>}
-        {perfil === 'numerico' && <span>70 % formativa y 30 % sumativa · proyecto y evaluaciones con el mismo peso dentro de la sumativa.</span>}
+        {perfil === 'numerico' && <span>70 % formativa y 30 % sumativa · {pesoAplicado === null
+          ? 'Promedio de todos los insumos sumativos'
+          : `Proyecto ${pesoAplicado} % · Evaluaciones ${pesoSumativa - pesoAplicado} %`}.</span>}
       </div>
       {mostrarPromedio && <details className="cuaderno-escala">
         <summary>Ver equivalencias de referencia</summary>
@@ -359,6 +368,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       {resumenCuantitativo && <details className="cuaderno-escala">
         <summary>Ver ponderación y equivalencias</summary>
         <p>Formativa aporta hasta 7 puntos y sumativa hasta 3. La nota trimestral se trunca a dos decimales después de sumar ambos aportes con toda su precisión.</p>
+        {pesoAplicado !== null && <p>Se promedian los insumos de proyecto y las evaluaciones por separado. A cada promedio se le aplica su porcentaje.</p>}
         <p>Cualitativo indica la letra correspondiente al entero más cercano. Ejemplo: 8,09 → B+.</p>
         {equivalenciasAcademicas.map(e => <p key={e.codigo}><strong>{e.codigo}</strong> · {e.descripcion} ({e.rango})</p>)}
       </details>}
@@ -370,7 +380,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         <table ref={grid} className="cuaderno-tabla" aria-label="Insumos y calificaciones">
           <thead>
             <tr><th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
-              {grupos.map(g => <th key={g.id} scope="colgroup" colSpan={g.columnas.length} className={'grupo-' + g.id}>{g.nombre}</th>)}
+              {grupos.map(g => <th key={g.id} scope="colgroup" colSpan={g.columnas.length} className={'grupo-' + g.id}>{nombreDelGrupo(g)}</th>)}
               {resumenCuantitativo ? <th scope="colgroup" colSpan={encabezadosTrimestrales.length}>Resumen trimestral</th>
                 : <th rowSpan={2} scope="col" className={comportamiento ? 'cuaderno-descripcion' : undefined}>{nombreResultado}</th>}</tr>
             <tr>{columnas.map(insumo => <th key={insumo.id} scope="col">

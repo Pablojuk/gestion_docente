@@ -86,7 +86,13 @@ export function promedio(notas: number[]): number | null {
   return notas.length ? Math.floor(notas.reduce((sum, nota) => sum + nota, 0) / notas.length) : null
 }
 
-export function resultadoDeFila(perfil: Perfil, insumos: Insumo[], fila: Record<string, number>) {
+export const pesoFormativa = 70
+export const pesoSumativa = 30
+export const pesoProyectoPredeterminado = 15
+
+export function resultadoDeFila(
+  perfil: Perfil, insumos: Insumo[], fila: Record<string, number>, pesoProyecto: number | null = null,
+) {
   if (perfil === 'ovp') {
     const resultado = puntajeOvp(insumos.map(insumo => fila[insumo.id]))
     return { promAportes: null, completo: resultado !== null, resultado }
@@ -107,22 +113,31 @@ export function resultadoDeFila(perfil: Perfil, insumos: Insumo[], fila: Record<
   if (perfil === 'elemental' || perfil === 'lectura') return {
     promAportes, resultado: promAportes, completo: disponibles.length === insumos.length && insumos.length > 0,
   }
-  const sumativas = disponibles.filter(item => item.tipo !== 'aporte').map(item => fila[item.id])
+  const proyectos = disponibles.filter(item => item.tipo === 'proyecto')
+  const evaluaciones = disponibles.filter(item => item.tipo === 'evaluacion')
   const sumaAportes = aportes.reduce((sum, n) => sum + n, 0)
-  const sumaSumativas = sumativas.reduce((sum, n) => sum + n, 0)
+  const sumaProyectos = proyectos.reduce((sum, item) => sum + fila[item.id], 0)
+  const sumaEvaluaciones = evaluaciones.reduce((sum, item) => sum + fila[item.id], 0)
   const cantidadAportes = insumos.filter(item => item.tipo === 'aporte').length
+  const cantidadSumativas = proyectos.length + evaluaciones.length
   const formativaCompleta = aportes.length > 0 && aportes.length === cantidadAportes
-  const sumativaCompleta = sumativas.length === insumos.length - cantidadAportes
-    && insumos.some(item => item.tipo === 'proyecto') && insumos.some(item => item.tipo === 'evaluacion')
+  const sumativaCompleta = cantidadSumativas === insumos.length - cantidadAportes && proyectos.length > 0 && evaluaciones.length > 0
+
+  // Los períodos anteriores conservan su promedio por insumo hasta fijar los pesos por componente.
+  const denominadorSumativo = pesoProyecto === null ? cantidadSumativas : proyectos.length * evaluaciones.length
+  const numeradorSumativo = pesoProyecto === null ? pesoSumativa * (sumaProyectos + sumaEvaluaciones)
+    : pesoProyecto * sumaProyectos * evaluaciones.length
+      + (pesoSumativa - pesoProyecto) * sumaEvaluaciones * proyectos.length
+  const numeradorFormativo = pesoFormativa * sumaAportes
   const ponderacion = {
-    formativa: formativaCompleta ? Math.floor(70 * sumaAportes / (100 * aportes.length)) : null,
-    sumativa: sumativaCompleta ? Math.floor(30 * sumaSumativas / (100 * sumativas.length)) : null,
+    formativa: formativaCompleta ? Math.floor(numeradorFormativo / (100 * aportes.length)) : null,
+    sumativa: sumativaCompleta ? Math.floor(numeradorSumativo / (100 * denominadorSumativo)) : null,
   }
   if (!formativaCompleta || !sumativaCompleta) return { promAportes, ponderacion, resultado: null, completo: false }
 
   // Truncar la nota después de sumar los dos aportes sin truncar.
-  const resultado = Math.floor((70 * sumaAportes * sumativas.length + 30 * sumaSumativas * aportes.length)
-    / (100 * aportes.length * sumativas.length))
+  const resultado = Math.floor((numeradorFormativo * denominadorSumativo + numeradorSumativo * aportes.length)
+    / (100 * aportes.length * denominadorSumativo))
   return { promAportes, ponderacion, resultado, completo: true }
 }
 
