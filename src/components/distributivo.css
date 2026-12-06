@@ -1,0 +1,162 @@
+.distributivo-page {
+  display: grid;
+  gap: 18px;
+  color: var(--text-main);
+}
+
+.distributivo-page h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.distributivo-page p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.distributivo-panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-surface);
+}
+
+.distributivo-toolbar,
+.distributivo-fields,
+.distributivo-acciones,
+.distributivo-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.distributivo-fields,
+.distributivo-materias {
+  padding: 0;
+  margin: 0 0 16px;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.distributivo-materias {
+  display: grid;
+  gap: 10px;
+}
+
+.distributivo-materias-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.distributivo-page label {
+  display: grid;
+  gap: 6px;
+  font-size: .875rem;
+  color: var(--text-secondary);
+}
+
+.distributivo-fields > label,
+.distributivo-toolbar > label {
+  flex: 1 1 150px;
+  max-width: 290px;
+}
+
+.distributivo-page select,
+.distributivo-page input:not([type="checkbox"]),
+.distributivo-page textarea {
+  min-width: 0;
+  padding: 9px;
+  font: inherit;
+  color: var(--text-main);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.distributivo-page textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.distributivo-page .distributivo-check {
+  display: flex;
+  align-items: center;
+}
+
+.distributivo-periodo {
+  margin-top: 12px;
+}
+
+.distributivo-periodo summary {
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+
+.distributivo-filtro {
+  max-width: 300px;
+  margin-bottom: 10px;
+}
+
+.distributivo-tabla {
+  overflow: auto;
+}
+
+.distributivo-tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.distributivo-tabla th,
+.distributivo-tabla td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.distributivo-estado {
+  align-items: center;
+}
+
+.distributivo-solicitudes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.distributivo-solicitudes li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.distributivo-page .distributivo-aviso {
+  padding: 10px 14px;
+  color: var(--text-main);
+  background: var(--bg-surface-alt);
+  border-inline-start: 4px solid #288765;
+}
+
+.distributivo-aviso.error {
+  border-inline-start-color: #cc4a50;
+}
+
+@media (max-width: 640px) {
+  .distributivo-panel { padding: 14px; }
+  .distributivo-fields > label,
+  .distributivo-toolbar > label { max-width: none; }
+}
