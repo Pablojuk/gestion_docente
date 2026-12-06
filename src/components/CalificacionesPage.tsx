@@ -14,9 +14,13 @@ type Assignment = {
   parallel: { id_paralelo: string; nombre: string }
   subject: { id_asignatura: string; nombre: string }
 }
+type ElementalTemplate = {
+  curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
+  asignatura_id: string; asignatura_nombre: string
+}
 type Term = { id_trimestre: string; numero: number; nombre: string }
 type Cuaderno = { id_cuaderno: string; curso_id: string; paralelo_id: string; asignatura_id: string }
-type PeriodData = { assignments: Assignment[]; terms: Term[]; cuadernos: Cuaderno[]; errorCuadernos: boolean }
+type PeriodData = { choices: Assignment[]; terms: Term[]; cuadernos: Cuaderno[]; errorCuadernos: boolean; errorPlantillas: boolean }
 type Load<T> = { status: 'loading' | 'error' } | { status: 'ready'; value: T }
 type DraftControls = { draftDirty: boolean; onDraftChange: (dirty: boolean) => void }
 
@@ -169,7 +173,7 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
     if (!client) { setResult({ status: 'error' }); return }
     let current = true
     setResult({ status: 'loading' })
-    // RLS returns all institutional assignments for admins and only their own for teachers.
+    // Los docentes acceden desde su distributivo. Rectoría también puede abrir las plantillas de grupos matriculados.
     void Promise.all([
       client.from('asignaciones_docente').select(
         'course:cursos!inner(id_curso,nombre),parallel:paralelos!inner(id_paralelo,nombre),' +
@@ -180,18 +184,25 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
         .order('numero').overrideTypes<Term[], { merge: false }>(),
       client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
         .overrideTypes<Cuaderno[], { merge: false }>(),
-    ]).then(([assignments, terms, cuadernos]) => {
+      canManage ? client.rpc('listar_plantillas_elemental', { p_periodo: periodId }) : { data: [], error: null },
+    ]).then(([assignments, terms, cuadernos, plantillas]) => {
       if (!current) return
       if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
+      const malla = Array.isArray(plantillas.data) ? plantillas.data as ElementalTemplate[] : []
       setResult({ status: 'ready', value: {
-        assignments: assignments.data ?? [], terms: terms.data ?? [],
+        choices: [...(assignments.data ?? []), ...malla.map(p => ({
+          course: { id_curso: p.curso_id, nombre: p.curso_nombre },
+          parallel: { id_paralelo: p.paralelo_id, nombre: p.paralelo_nombre },
+          subject: { id_asignatura: p.asignatura_id, nombre: p.asignatura_nombre },
+        }))],
+        terms: terms.data ?? [], errorPlantillas: Boolean(plantillas.error),
         cuadernos: cuadernos.data ?? [], errorCuadernos: Boolean(cuadernos.error),
       } })
     }, () => { if (current) setResult({ status: 'error' }) })
     return () => { current = false }
-  }, [periodId, version])
+  }, [periodId, version, canManage])
 
-  if (result.status === 'loading') return <p className="grades-message" role="status">Cargando distributivo y trimestres…</p>
+  if (result.status === 'loading') return <p className="grades-message" role="status">Cargando cuadernos y trimestres…</p>
   if (result.status !== 'ready') return (
     <div className="grades-message" role="alert">
       <p>No se pudieron cargar los cuadernos del período.</p>
@@ -199,10 +210,10 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
     </div>
   )
 
-  const { assignments, terms, cuadernos, errorCuadernos } = result.value
-  const courses = sortOptions(assignments.map(({ course }) => ({ id: course.id_curso, name: course.nombre })))
+  const { choices, terms, cuadernos, errorCuadernos, errorPlantillas } = result.value
+  const courses = sortOptions(choices.map(({ course }) => ({ id: course.id_curso, name: course.nombre })))
   const course = optionValue(courses, courseId)
-  const forCourse = assignments.filter(item => item.course.id_curso === course?.id)
+  const forCourse = choices.filter(item => item.course.id_curso === course?.id)
   const parallels = sortOptions(forCourse.map(({ parallel }) => ({ id: parallel.id_paralelo, name: parallel.nombre })))
   const parallel = optionValue(parallels, parallelId)
   const forGroup = forCourse.filter(item => item.parallel.id_paralelo === parallel?.id)
@@ -240,13 +251,18 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
         </div>}
         {courses.length === 0 && (
           <div className="grades-message" role="status">
-            <p>{canManage ? 'No hay asignaciones docentes activas en este período.' : 'Todavía no tienes materias asignadas en este período.'}</p>
+            <p>{canManage ? 'Todavía no hay grupos de Elemental matriculados ni asignaciones docentes en este período.'
+              : 'Todavía no tienes materias asignadas en este período.'}</p>
           </div>
         )}
         {courses.length > 0 && terms.length === 0 && (
           <p className="grades-message">Puedes consultar la nómina. El período aún no tiene trimestres configurados.</p>
         )}
         {errorCuadernos && <p className="grades-message" role="alert">No se pudo comprobar si hay un cuaderno habilitado para este período.</p>}
+        {errorPlantillas && <div className="grades-message" role="alert">
+          <p>No se pudieron cargar las plantillas de Elemental de los grupos matriculados.</p>
+          <button className="grades-secondary-button" type="button" disabled={draftDirty} onClick={() => setVersion(value => value + 1)}>Reintentar</button>
+        </div>}
       </section>
       {course && parallel && subject && (
         <GradeRoster key={JSON.stringify([course.id, parallel.id, subject.id])} period={period}
