@@ -1,5 +1,5 @@
 import {
-  CIVICA, COMPORTAMIENTO, LECTURA, OVP, cursosConCuadernoCompleto, cursosElementales, cursosSuperior,
+  CIVICA, COMPORTAMIENTO, LECTURA, OVP, cursosBachillerato, cursosConCuadernoCompleto, cursosElementales, cursosSuperior,
   perteneceAComportamiento,
 } from './cuaderno-elemental'
 import { puntajeOvp } from './cuaderno-ovp'
@@ -29,18 +29,19 @@ export function notasAplicadas(insumos: Insumo[], notas: Record<string, number>,
   return aplicadas
 }
 
-const numerico = new Set(Array.from({ length: 9 }, (_, i) => 'CUR-00' + (i + 1)))
 const materias = new Set(['ASIG-EPC', ...Array.from({ length: 13 }, (_, i) => 'ASIG-' + String(i + 1).padStart(3, '0'))])
+const materiasAdicionalesBgu = new Set(['ASIG-CYT', 'ASIG-MATS', 'ASIG-PSI', 'ASIG-QUIS', 'ASIG-RC'])
 
-export function perfilDelCuaderno(inicio: number, fin: number, curso: string, materia: string): Perfil | undefined {
-  if (cursosConCuadernoCompleto.has(curso)) {
-    if (materia === CIVICA) return 'civica'
-    if (materia === COMPORTAMIENTO) return 'comportamiento'
-    if (materia === LECTURA) return 'lectura'
-    if (materia === OVP && cursosSuperior.has(curso)) return 'ovp'
-    if (materias.has(materia)) return cursosElementales.has(curso) ? 'elemental' : 'numerico'
+export function perfilDelCuaderno(curso: string, materia: string): Perfil | undefined {
+  if (!cursosConCuadernoCompleto.has(curso)) return
+  const esBachillerato = cursosBachillerato.has(curso)
+  if (materia === CIVICA) return 'civica'
+  if (materia === COMPORTAMIENTO) return 'comportamiento'
+  if (materia === LECTURA && !esBachillerato) return 'lectura'
+  if (materia === OVP && cursosSuperior.has(curso)) return 'ovp'
+  if (materias.has(materia) || (esBachillerato && materiasAdicionalesBgu.has(materia))) {
+    return cursosElementales.has(curso) ? 'elemental' : 'numerico'
   }
-  if (inicio === 2027 && fin === 2028 && numerico.has(curso) && materias.has(materia)) return 'numerico'
 }
 
 export const esSocioemocional = (perfil: Perfil) => perfil === 'civica' || perfil === 'comportamiento'

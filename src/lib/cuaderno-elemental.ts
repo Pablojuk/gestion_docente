@@ -6,7 +6,8 @@ export const NOMBRE_CIVICA = 'Cívica y Acompañamiento Integral en el Aula'
 export const cursosElementales = new Set(['CUR-000', 'CUR-00A', 'CUR-00B'])
 export const cursosMedia = new Set(['CUR-001', 'CUR-002', 'CUR-003'])
 export const cursosSuperior = new Set(['CUR-004', 'CUR-005', 'CUR-006'])
-export const cursosCuantitativosCompletos = new Set([...cursosMedia, ...cursosSuperior])
+export const cursosBachillerato = new Set(['CUR-007', 'CUR-008', 'CUR-009'])
+export const cursosCuantitativosCompletos = new Set([...cursosMedia, ...cursosSuperior, ...cursosBachillerato])
 export const cursosConCuadernoCompleto = new Set([...cursosElementales, ...cursosCuantitativosCompletos])
 
 export const gruposHabilidades = [

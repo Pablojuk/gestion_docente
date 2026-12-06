@@ -191,7 +191,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         .order('numero').overrideTypes<Term[], { merge: false }>(),
       client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
         .overrideTypes<Cuaderno[], { merge: false }>(),
-      canManage ? client.rpc('listar_plantillas_egb', { p_periodo: periodId }) : { data: [], error: null },
+      canManage ? client.rpc('listar_plantillas_calificaciones', { p_periodo: periodId }) : { data: [], error: null },
     ]).then(([assignments, terms, cuadernos, plantillas]) => {
       if (!current) return
       if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
@@ -229,7 +229,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   const subject = optionValue(subjectOptions, subjectId)
   const cuaderno = cuadernos.find(item => item.curso_id === course?.id
     && item.paralelo_id === parallel?.id && item.asignatura_id === subject?.id)
-  const perfil = course && subject ? perfilDelCuaderno(period.anio_inicio, period.anio_fin, course.id, subject.id) : undefined
+  const perfil = course && subject ? perfilDelCuaderno(course.id, subject.id) : undefined
   const termOptions = terms.map(item => ({ id: item.id_trimestre, name: item.nombre || `Trimestre ${item.numero}` }))
   const term = optionValue(termOptions, termId) ?? (cuaderno || perfil ? termOptions[0] : undefined)
 
@@ -289,7 +289,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         </div>}
         {loaded && courses.length === 0 && (
           <div className="grades-message" role="status">
-            <p>{canManage ? 'Todavía no hay grupos matriculados en Elemental o Media ni asignaciones docentes en este período.'
+            <p>{canManage ? 'Todavía no hay grupos matriculados ni asignaciones docentes para los niveles habilitados en este período.'
               : 'Todavía no tienes materias asignadas en este período.'}</p>
           </div>
         )}
@@ -298,7 +298,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         )}
         {errorCuadernos && <p className="grades-message" role="alert">No se pudo comprobar si hay un cuaderno habilitado para este período.</p>}
         {errorPlantillas && <div className="grades-message" role="alert">
-          <p>No se pudieron cargar las plantillas de los grupos matriculados de Elemental, Media y Superior.</p>
+          <p>No se pudieron cargar las plantillas de los grupos matriculados.</p>
           <button className="grades-secondary-button" type="button" disabled={draftDirty} onClick={() => setVersion(value => value + 1)}>Reintentar</button>
         </div>}
       </section>
