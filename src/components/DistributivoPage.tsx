@@ -404,18 +404,18 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                     </label>}
                     {filas.length > 0 ? (
                       <div className="distributivo-tabla">
-                        <table>
+                        <table className={canManage ? 'distributivo-tabla-gestion' : undefined}>
                           <thead><tr>{canManage && <th>Docente</th>}<th>Grupo</th><th>Asignatura</th>{canManage && <th>Estado</th>}</tr></thead>
                           <tbody>{filas.map(fila => <tr key={fila.id_asignacion}>
                             {canManage && <td>{docenteNombre(fila.docente_id)}</td>}
                             <td>{cursoNombre(fila.curso_id)} · {paraleloNombre(fila.paralelo_id)}</td>
                             <td>{materiaNombre(fila.asignatura_id)}</td>
-                            {canManage && <td className="distributivo-estado">
+                            {canManage && <td><div className="distributivo-estado">
                               <span>{fila.activo ? 'Activa' : 'Inactiva'}</span>
                               {permiteEdicion && <button type="button" className="teachers-secondary-button" disabled={guardando}
                                 aria-label={(fila.activo ? 'Desactivar ' : 'Reactivar ') + materiaNombre(fila.asignatura_id) + ' · ' + docenteNombre(fila.docente_id)}
                                 onClick={() => void cambiarEstado(fila)}>{fila.activo ? 'Desactivar' : 'Reactivar'}</button>}
-                            </td>}
+                            </div></td>}
                           </tr>)}</tbody>
                         </table>
                       </div>
