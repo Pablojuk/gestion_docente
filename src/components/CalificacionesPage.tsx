@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { RegistroCualitativo, type EstudianteDelCuaderno } from './RegistroCualitativo'
 import { CuadernoPorInsumos } from './CuadernoPorInsumos'
 import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
-import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosElementales } from '../lib/cuaderno-elemental'
+import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosConCuadernoCompleto } from '../lib/cuaderno-elemental'
 import './calificaciones.css'
 
 type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
@@ -14,7 +14,7 @@ type Assignment = {
   parallel: { id_paralelo: string; nombre: string }
   subject: { id_asignatura: string; nombre: string }
 }
-type ElementalTemplate = {
+type PlantillaDelGrupo = {
   curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
   asignatura_id: string; asignatura_nombre: string
 }
@@ -184,11 +184,11 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
         .order('numero').overrideTypes<Term[], { merge: false }>(),
       client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
         .overrideTypes<Cuaderno[], { merge: false }>(),
-      canManage ? client.rpc('listar_plantillas_elemental', { p_periodo: periodId }) : { data: [], error: null },
+      canManage ? client.rpc('listar_plantillas_egb', { p_periodo: periodId }) : { data: [], error: null },
     ]).then(([assignments, terms, cuadernos, plantillas]) => {
       if (!current) return
       if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
-      const malla = Array.isArray(plantillas.data) ? plantillas.data as ElementalTemplate[] : []
+      const malla = Array.isArray(plantillas.data) ? plantillas.data as PlantillaDelGrupo[] : []
       setResult({ status: 'ready', value: {
         choices: [...(assignments.data ?? []), ...malla.map(p => ({
           course: { id_curso: p.curso_id, nombre: p.curso_nombre },
@@ -217,11 +217,11 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
   const parallels = sortOptions(forCourse.map(({ parallel }) => ({ id: parallel.id_paralelo, name: parallel.nombre })))
   const parallel = optionValue(parallels, parallelId)
   const forGroup = forCourse.filter(item => item.parallel.id_paralelo === parallel?.id)
-  const elemental = course !== undefined && cursosElementales.has(course.id)
-  const subjects = forGroup.filter(({ subject }) => !elemental || subject.id_asignatura !== COMPORTAMIENTO)
+  const comparteComportamiento = course !== undefined && cursosConCuadernoCompleto.has(course.id)
+  const subjects = forGroup.filter(({ subject }) => !comparteComportamiento || subject.id_asignatura !== COMPORTAMIENTO)
     .map(({ subject }) => ({ id: subject.id_asignatura,
-      name: elemental && subject.id_asignatura === CIVICA ? NOMBRE_CIVICA : subject.nombre }))
-  if (elemental && subjects.some(item => item.id === CIVICA)) {
+      name: comparteComportamiento && subject.id_asignatura === CIVICA ? NOMBRE_CIVICA : subject.nombre }))
+  if (comparteComportamiento && subjects.some(item => item.id === CIVICA)) {
     subjects.push({ id: COMPORTAMIENTO, name: 'Comportamiento' })
   }
   const subjectOptions = sortOptions(subjects)
@@ -251,7 +251,7 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
         </div>}
         {courses.length === 0 && (
           <div className="grades-message" role="status">
-            <p>{canManage ? 'Todavía no hay grupos de Elemental matriculados ni asignaciones docentes en este período.'
+            <p>{canManage ? 'Todavía no hay grupos matriculados en Elemental o Media ni asignaciones docentes en este período.'
               : 'Todavía no tienes materias asignadas en este período.'}</p>
           </div>
         )}
@@ -260,7 +260,7 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
         )}
         {errorCuadernos && <p className="grades-message" role="alert">No se pudo comprobar si hay un cuaderno habilitado para este período.</p>}
         {errorPlantillas && <div className="grades-message" role="alert">
-          <p>No se pudieron cargar las plantillas de Elemental de los grupos matriculados.</p>
+          <p>No se pudieron cargar las plantillas de los grupos matriculados de Elemental y Media.</p>
           <button className="grades-secondary-button" type="button" disabled={draftDirty} onClick={() => setVersion(value => value + 1)}>Reintentar</button>
         </div>}
       </section>

@@ -6,7 +6,7 @@ import {
   type Hoja, type Insumo, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
 import {
-  abreviaturaFrecuencia, frecuencias, gruposHabilidades, gruposLectura, leerFrecuencia, nombreFrecuencia,
+  abreviaturaFrecuencia, frecuencias, gruposHabilidades, lecturaDelCurso, leerFrecuencia, nombreFrecuencia,
   perteneceAComportamiento, resultadoSocioemocional,
 } from '../lib/cuaderno-elemental'
 import type { EstudianteDelCuaderno } from './RegistroCualitativo'
@@ -16,8 +16,8 @@ type Contexto = { periodo: string; trimestre: string; curso: string; paralelo: s
 const sinHoja: Hoja = { insumos: [], notas: {}, revision: 0 }
 const comoInsumo = (item: { id: string; titulo: string }): Insumo => ({ id: item.id, titulo: item.titulo, tipo: 'aporte' })
 
-function plantilla(perfil: Perfil): Hoja {
-  if (perfil === 'lectura') return { ...sinHoja, insumos: gruposLectura.flatMap(g => g.indicadores.map(comoInsumo)) }
+function plantilla(perfil: Perfil, curso: string): Hoja {
+  if (perfil === 'lectura') return { ...sinHoja, insumos: lecturaDelCurso(curso).flatMap(g => g.indicadores.map(comoInsumo)) }
   if (esSocioemocional(perfil)) return sinHoja
   const insumos: Insumo[] = [{ id: 'aporte-1', titulo: 'Aporte 1', tipo: 'aporte' }]
   if (perfil === 'numerico') insumos.push(
@@ -55,7 +55,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     id: g.id, nombre: g.nombre, columnas: g.habilidades
       .filter(h => (!comportamiento || perteneceAComportamiento(h.id)) && borrador.insumos.some(i => i.id === h.id))
       .map(comoInsumo),
-  })) : perfil === 'lectura' ? gruposLectura.map(g => ({ ...g, columnas: g.indicadores.map(comoInsumo) }))
+  })) : perfil === 'lectura' ? lecturaDelCurso(curso).map(g => ({ ...g, columnas: g.indicadores.map(comoInsumo) }))
     : tipos.map(tipo => ({ ...tipo, columnas: borrador.insumos.filter(i => i.tipo === tipo.id) })))
     .filter(grupo => grupo.columnas.length > 0)
   const columnas = grupos.flatMap(grupo => grupo.columnas)
@@ -84,7 +84,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       .overrideTypes<Hoja, { merge: false }>().then(({ data, error }) => {
         if (!vigente) return
         if (error) { setCarga('error'); return }
-        const hoja = data ?? (editable || perfil === 'lectura' ? plantilla(perfil) : sinHoja)
+        const hoja = data ?? (editable || perfil === 'lectura' ? plantilla(perfil, curso) : sinHoja)
         setBase(hoja); setBorrador(hoja); setCarga('lista')
       }, () => { if (vigente) setCarga('error') })
     return () => { vigente = false }

@@ -1,4 +1,6 @@
-import { CIVICA, COMPORTAMIENTO, LECTURA, cursosElementales, perteneceAComportamiento } from './cuaderno-elemental'
+import {
+  CIVICA, COMPORTAMIENTO, LECTURA, cursosConCuadernoCompleto, cursosElementales, perteneceAComportamiento,
+} from './cuaderno-elemental'
 
 export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comportamiento'
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
@@ -10,11 +12,11 @@ const numerico = new Set(Array.from({ length: 9 }, (_, i) => 'CUR-00' + (i + 1))
 const materias = new Set(['ASIG-EPC', ...Array.from({ length: 13 }, (_, i) => 'ASIG-' + String(i + 1).padStart(3, '0'))])
 
 export function perfilDelCuaderno(inicio: number, fin: number, curso: string, materia: string): Perfil | undefined {
-  if (cursosElementales.has(curso)) {
+  if (cursosConCuadernoCompleto.has(curso)) {
     if (materia === CIVICA) return 'civica'
     if (materia === COMPORTAMIENTO) return 'comportamiento'
     if (materia === LECTURA) return 'lectura'
-    if (materias.has(materia)) return 'elemental'
+    if (materias.has(materia)) return cursosElementales.has(curso) ? 'elemental' : 'numerico'
   }
   if (inicio === 2027 && fin === 2028 && numerico.has(curso) && materias.has(materia)) return 'numerico'
 }
