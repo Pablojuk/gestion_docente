@@ -3,6 +3,8 @@ export const LECTURA = 'ASIG-00B'
 export const COMPORTAMIENTO = 'ASIG-00C'
 export const NOMBRE_CIVICA = 'Cívica y Acompañamiento Integral en el Aula'
 export const cursosElementales = new Set(['CUR-000', 'CUR-00A', 'CUR-00B'])
+export const cursosMedia = new Set(['CUR-001', 'CUR-002', 'CUR-003'])
+export const cursosConCuadernoCompleto = new Set([...cursosElementales, ...cursosMedia])
 
 export const gruposHabilidades = [
   { id: 'cognitivas', nombre: 'Cognitivas', cupo: 4, habilidades: [
@@ -52,6 +54,36 @@ export const gruposLectura = [
     { id: 'lectura-8', titulo: 'Expresa por escrito su opinión sobre la lectura' },
   ] },
 ]
+
+// Rúbrica de Básica Media del cuaderno de Animación a la Lectura de UEEH.
+const gruposLecturaMedia = [
+  { id: 'emociones', nombre: 'Expresión de emociones y sentimientos en torno a la lectura', indicadores: [
+    { id: 'lectura-media-1', titulo: 'Muestra seguridad al expresar sus emociones y sentimientos durante actividades lectoras' },
+    { id: 'lectura-media-2', titulo: 'Demuestra empatía y comprensión hacia sus pares' },
+    { id: 'lectura-media-3', titulo: 'Evidencia en comentarios conexión emocional con los textos' },
+  ] },
+  { id: 'fluidez', nombre: 'Lectura fluida, comprensión y expresividad', indicadores: [
+    { id: 'lectura-media-4', titulo: 'Lee con fluidez y entonación adecuada' },
+    { id: 'lectura-media-5', titulo: 'Demuestra comprensión y la expresa durante la lectura en voz alta' },
+    { id: 'lectura-media-6', titulo: 'Relaciona el lenguaje verbal y no verbal a través de la lectura' },
+  ] },
+  { id: 'narrativa', nombre: 'Reconocimiento y expresión de opiniones sobre la narrativa', indicadores: [
+    { id: 'lectura-media-7', titulo: 'Reconoce y expresa su opinión sobre el punto de vista del autor' },
+    { id: 'lectura-media-8', titulo: 'Desarrolla la conciencia narrativa y la capacidad de organizar sucesos' },
+  ] },
+  { id: 'comprension', nombre: 'Conocimientos lingüísticos y estrategias cognitivas', indicadores: [
+    { id: 'lectura-media-9', titulo: 'Aplica sus conocimientos lingüísticos para comprender el contenido literal' },
+    { id: 'lectura-media-10', titulo: 'Aplica sus conocimientos lingüísticos para generar inferencias' },
+  ] },
+  { id: 'gusto', nombre: 'Gusto personal, selección activa y recomendación de textos', indicadores: [
+    { id: 'lectura-media-11', titulo: 'Refleja un gusto personal y una selección activa de textos' },
+    { id: 'lectura-media-12', titulo: 'Lee en distintos momentos, lugares y formatos' },
+    { id: 'lectura-media-13', titulo: 'Es capaz de recordar las lecturas que más le gustaron' },
+    { id: 'lectura-media-14', titulo: 'Es capaz de recomendar textos a sus compañeras y compañeros' },
+  ] },
+]
+
+export const lecturaDelCurso = (curso: string) => cursosMedia.has(curso) ? gruposLecturaMedia : gruposLectura
 
 export const frecuencias = [
   { id: 'N', nombre: 'Nunca', valor: 100 },
