@@ -32,6 +32,15 @@ export const tipos: { id: TipoInsumo; nombre: string }[] = [
 export const escalaElemental = ['E-', 'E+', 'D-', 'D+', 'C-', 'C+', 'B-', 'B+', 'A-', 'A+'] as const
 export const aLetra = (centavos: number) => escalaElemental[Math.floor((centavos + 50) / 100) - 1]
 
+export const equivalenciasAcademicas = [
+  { minimo: 900, codigo: 'DA', descripcion: 'Domina los aprendizajes requeridos', rango: '9,00–10,00' },
+  { minimo: 700, codigo: 'AA', descripcion: 'Alcanza los aprendizajes requeridos', rango: '7,00–8,99' },
+  { minimo: 401, codigo: 'PA', descripcion: 'Está próximo a alcanzar los aprendizajes requeridos', rango: '4,01–6,99' },
+  { minimo: 100, codigo: 'NA', descripcion: 'No alcanza los aprendizajes requeridos', rango: 'Hasta 4,00' },
+] as const
+
+export const equivalenciaAcademica = (nota: number) => equivalenciasAcademicas.find(e => nota >= e.minimo)
+
 export function leerNota(texto: string): number | null | undefined {
   const limpio = texto.trim()
   if (limpio === '') return null
@@ -73,15 +82,22 @@ export function resultadoDeFila(perfil: Perfil, insumos: Insumo[], fila: Record<
     promAportes, resultado: promAportes, completo: disponibles.length === insumos.length && insumos.length > 0,
   }
   const sumativas = disponibles.filter(item => item.tipo !== 'aporte').map(item => fila[item.id])
-  if (disponibles.length !== insumos.length || !aportes.length || !sumativas.length
-    || !insumos.some(item => item.tipo === 'proyecto') || !insumos.some(item => item.tipo === 'evaluacion')) {
-    return { promAportes, resultado: null, completo: false }
-  }
   const sumaAportes = aportes.reduce((sum, n) => sum + n, 0)
   const sumaSumativas = sumativas.reduce((sum, n) => sum + n, 0)
+  const cantidadAportes = insumos.filter(item => item.tipo === 'aporte').length
+  const formativaCompleta = aportes.length > 0 && aportes.length === cantidadAportes
+  const sumativaCompleta = sumativas.length === insumos.length - cantidadAportes
+    && insumos.some(item => item.tipo === 'proyecto') && insumos.some(item => item.tipo === 'evaluacion')
+  const ponderacion = {
+    formativa: formativaCompleta ? Math.floor(70 * sumaAportes / (100 * aportes.length)) : null,
+    sumativa: sumativaCompleta ? Math.floor(30 * sumaSumativas / (100 * sumativas.length)) : null,
+  }
+  if (!formativaCompleta || !sumativaCompleta) return { promAportes, ponderacion, resultado: null, completo: false }
+
+  // Truncar la nota después de sumar los dos aportes sin truncar.
   const resultado = Math.floor((70 * sumaAportes * sumativas.length + 30 * sumaSumativas * aportes.length)
     / (100 * aportes.length * sumativas.length))
-  return { promAportes, resultado, completo: true }
+  return { promAportes, ponderacion, resultado, completo: true }
 }
 
 const decimal = new Intl.NumberFormat('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
