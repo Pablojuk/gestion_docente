@@ -40,7 +40,7 @@ export function EditorPonderacionSumativa({ idPeriodo, nombrePeriodo, actual, on
     onCancel={event => { if (guardando) event.preventDefault() }} onClose={onCerrar}>
     <form onSubmit={event => { event.preventDefault(); void guardar() }}>
       <h3 id="titulo-ponderacion">Ponderación sumativa · {nombrePeriodo}</h3>
-      <p>Aplica a las asignaturas cuantitativas de 5.º a 10.º de EGB. La evaluación formativa vale {pesoFormativa} %.</p>
+      <p>Aplica a las asignaturas cuantitativas de 5.º a 10.º de EGB y de 1.º a 3.º de BGU. La evaluación formativa vale {pesoFormativa} %.</p>
       {actual === null && <p>Actualmente se promedian todos los insumos sumativos. Al guardar, se aplicará un peso a cada componente.</p>}
       <div className="grades-ponderacion-campos">
         <label htmlFor="porcentaje-proyecto">Proyecto interdisciplinar (%)</label>
