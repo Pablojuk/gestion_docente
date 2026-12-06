@@ -1,18 +1,25 @@
-export type Perfil = 'elemental' | 'numerico'
+import { CIVICA, COMPORTAMIENTO, LECTURA, cursosElementales, perteneceAComportamiento } from './cuaderno-elemental'
+
+export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comportamiento'
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
 export type Insumo = { id: string; titulo: string; tipo: TipoInsumo }
 export type Notas = Record<string, Record<string, number>>
 export type Hoja = { insumos: Insumo[]; notas: Notas; revision: number }
 
-const elemental = new Set(['CUR-000', 'CUR-00A', 'CUR-00B'])
 const numerico = new Set(Array.from({ length: 9 }, (_, i) => 'CUR-00' + (i + 1)))
 const materias = new Set(['ASIG-EPC', ...Array.from({ length: 13 }, (_, i) => 'ASIG-' + String(i + 1).padStart(3, '0'))])
 
 export function perfilDelCuaderno(inicio: number, fin: number, curso: string, materia: string): Perfil | undefined {
-  if (inicio !== 2027 || fin !== 2028 || !materias.has(materia)) return
-  if (elemental.has(curso)) return 'elemental'
-  if (numerico.has(curso)) return 'numerico'
+  if (cursosElementales.has(curso)) {
+    if (materia === CIVICA) return 'civica'
+    if (materia === COMPORTAMIENTO) return 'comportamiento'
+    if (materia === LECTURA) return 'lectura'
+    if (materias.has(materia)) return 'elemental'
+  }
+  if (inicio === 2027 && fin === 2028 && numerico.has(curso) && materias.has(materia)) return 'numerico'
 }
+
+export const esSocioemocional = (perfil: Perfil) => perfil === 'civica' || perfil === 'comportamiento'
 
 export const tipos: { id: TipoInsumo; nombre: string }[] = [
   { id: 'aporte', nombre: 'Aportes formativos' },
@@ -47,10 +54,20 @@ export function promedio(notas: number[]): number | null {
 }
 
 export function resultadoDeFila(perfil: Perfil, insumos: Insumo[], fila: Record<string, number>) {
+  if (esSocioemocional(perfil)) {
+    const enUso = perfil === 'comportamiento' ? insumos.filter(i => perteneceAComportamiento(i.id)) : insumos
+    const valores = enUso.map(i => fila[i.id])
+    const completo = valores.length === (perfil === 'comportamiento' ? 4 : 9)
+      && valores.every(valor => [100, 200, 300, 400].includes(valor))
+    return {
+      promAportes: null, completo,
+      resultado: completo ? valores.reduce((suma, valor) => suma + valor / 100, 0) : null,
+    }
+  }
   const disponibles = insumos.filter(insumo => fila[insumo.id] !== undefined)
   const aportes = disponibles.filter(item => item.tipo === 'aporte').map(item => fila[item.id])
   const promAportes = promedio(aportes)
-  if (perfil === 'elemental') return {
+  if (perfil === 'elemental' || perfil === 'lectura') return {
     promAportes, resultado: promAportes, completo: disponibles.length === insumos.length && insumos.length > 0,
   }
   const sumativas = disponibles.filter(item => item.tipo !== 'aporte').map(item => fila[item.id])

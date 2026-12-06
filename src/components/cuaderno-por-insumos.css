@@ -28,6 +28,14 @@
   font: inherit;
 }
 
+.cuaderno-seleccion { padding: 12px 18px 16px; background: #eef4fa; font-size: 13px; }
+.cuaderno-seleccion p { margin: 0 0 12px; }
+.cuaderno-categorias { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 10px; margin-bottom: 12px; }
+.cuaderno-categorias fieldset { min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #bccce0; border-radius: 8px; }
+.cuaderno-categorias legend { padding-inline: 4px; font-weight: 700; }
+.cuaderno-categorias label { display: flex; align-items: baseline; gap: 6px; padding-block: 3px; }
+.cuaderno-categorias input { flex: none; accent-color: #2c55a4; }
+
 .cuaderno-resumen {
   gap: 6px 15px;
   padding: 8px 18px;
@@ -58,6 +66,8 @@
 .cuaderno-tabla thead .grupo-aporte { background: #dae7f8; }
 .cuaderno-tabla thead .grupo-proyecto { background: #e5e5f8; }
 .cuaderno-tabla thead .grupo-evaluacion { background: #f0e8d7; }
+.cuaderno-tabla thead th[scope="colgroup"]:not(.grupo-proyecto, .grupo-evaluacion) { background: #dae7f8; }
+.cuaderno-tabla .cuaderno-descripcion { min-width: 225px; }
 .cuaderno-tabla .cuaderno-fijo {
   position: sticky;
   left: 0;
