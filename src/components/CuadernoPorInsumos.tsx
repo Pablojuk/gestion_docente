@@ -386,10 +386,10 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
             <tr>{columnas.map(insumo => <th key={insumo.id} scope="col">
               <div className="cuaderno-columna"><span>{insumo.titulo}</span>{editable && editableInsumos && <div>
                 <button type="button" aria-label={'Editar ' + insumo.titulo} disabled={bloqueado} onClick={() => setEditorColumna(insumo)}><Pencil size={13} /></button>
-                <button type="button" aria-label={'Quitar ' + insumo.titulo}
+                {insumo.tipo === 'aporte' && <button type="button" aria-label={'Quitar ' + insumo.titulo}
                   title={tieneNotas(insumo) ? 'Solo puedes quitar insumos sin notas guardadas' : 'Quitar insumo'}
                   disabled={bloqueado || tieneNotas(insumo)} onClick={() =>
-                    setBorrador(prev => ({ ...prev, insumos: prev.insumos.filter(i => i.id !== insumo.id) }))}><X size={14} /></button>
+                    setBorrador(prev => ({ ...prev, insumos: prev.insumos.filter(i => i.id !== insumo.id) }))}><X size={14} /></button>}
               </div>}</div>
             </th>)}{resumenCuantitativo && encabezadosTrimestrales.map(nombre => <th key={nombre} scope="col" className="cuaderno-resultado">{nombre}</th>)}</tr>
           </thead>
