@@ -68,6 +68,7 @@
 .cuaderno-tabla thead .grupo-evaluacion { background: #f0e8d7; }
 .cuaderno-tabla thead th[scope="colgroup"]:not(.grupo-proyecto, .grupo-evaluacion) { background: #dae7f8; }
 .cuaderno-tabla .cuaderno-descripcion { min-width: 225px; }
+.cuaderno-tabla .cuaderno-resultado { min-width: 95px; }
 .cuaderno-tabla .cuaderno-fijo {
   position: sticky;
   left: 0;
