@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { RegistroCualitativo, type EstudianteDelCuaderno } from './RegistroCualitativo'
+import { CuadernoPorInsumos } from './CuadernoPorInsumos'
+import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
 import './calificaciones.css'
 
 type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
@@ -53,15 +55,18 @@ function SelectField({ label, options, value, onChange, placeholder, disabled = 
   )
 }
 
-function GradeRoster({ period, course, parallel, subject, term, cuaderno, draftDirty, onDraftChange }: {
-  period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno
+function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil, draftDirty, onDraftChange }: {
+  period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno; perfil?: Perfil
 } & DraftControls) {
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
+  const [directa, setDirecta] = useState(false)
   const [result, setResult] = useState<Load<{ rows: EstudianteDelCuaderno[]; total: number }>>({ status: 'loading' })
   const periodId = period.id_periodo
   const courseId = course.id
   const parallelId = parallel.id
+  const porInsumos = Boolean(perfil && term)
+  const pageSize = porInsumos ? 1000 : PAGE_SIZE
 
   useEffect(() => {
     const client = supabase
@@ -73,15 +78,16 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, draftD
       .eq('activo', true).eq('matriculas.estado', 'activa')
       .eq('matriculas.periodo_id', periodId).eq('matriculas.curso_id', courseId).eq('matriculas.paralelo_id', parallelId)
       .order('apellidos').order('nombres').order('id_estudiante')
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+      .range(page * pageSize, (page + 1) * pageSize - 1)
       .overrideTypes<EstudianteDelCuaderno[], { merge: false }>().then(({ data, count, error }) => {
         if (current) setResult(error ? { status: 'error' } : { status: 'ready', value: { rows: data ?? [], total: count ?? 0 } })
       }, () => { if (current) setResult({ status: 'error' }) })
     return () => { current = false }
-  }, [periodId, courseId, parallelId, page, version])
+  }, [periodId, courseId, parallelId, page, pageSize, version])
 
   const { rows, total } = result.status === 'ready' ? result.value : { rows: [], total: 0 }
-  const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)
+  const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1)
+  const editable = ['planificado', 'activo'].includes(period.estado)
 
   return (
     <section className="grades-directory">
@@ -90,20 +96,32 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, draftD
           <h2>{subject.name}</h2>
           <p>{course.name} {parallel.name} · {periodLabel(period)}{term ? ' · ' + term.name : ''}</p>
         </div>
-        <button type="button" className="grades-secondary-button" disabled={draftDirty || result.status === 'loading'}
-          onClick={() => { setPage(0); setVersion(value => value + 1) }}>
-          <RefreshCw size={15} /> Actualizar nómina
-        </button>
+        <div className="cuaderno-acciones">
+          {perfil && cuaderno && term && (
+            <button type="button" className="grades-secondary-button" disabled={draftDirty}
+              onClick={() => setDirecta(!directa)}>{directa ? 'Abrir cuaderno por insumos' : 'Abrir valoración directa'}</button>
+          )}
+          <button type="button" className="grades-secondary-button" disabled={draftDirty || result.status === 'loading'}
+            onClick={() => { setPage(0); setVersion(value => value + 1) }}>
+            <RefreshCw size={15} /> Actualizar nómina
+          </button>
+        </div>
       </header>
       {result.status === 'loading' ? <p className="grades-message" role="status">Cargando estudiantes matriculados…</p>
         : result.status === 'error' ? <p className="grades-message" role="alert">No se pudo cargar la nómina del grupo.</p>
         : total === 0 ? <p className="grades-message">No hay estudiantes con matrícula y ficha activas en este grupo.</p>
         : <>
-          <p className="grades-message">{total} {total === 1 ? 'estudiante matriculado' : 'estudiantes matriculados'}</p>
-          {rows.length > 0 && (cuaderno && term ? (
+          {(!porInsumos || (directa && cuaderno)) && <p className="grades-message">
+            {total} {total === 1 ? 'estudiante matriculado' : 'estudiantes matriculados'}
+          </p>}
+          {rows.length > 0 && (perfil && term && !(directa && cuaderno) ? (
+            <CuadernoPorInsumos key={JSON.stringify([subject.id, term.id, page, version])}
+              contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId, asignatura: subject.id }}
+              perfil={perfil} estudiantes={rows} editable={editable} onDraftChange={onDraftChange} />
+          ) : cuaderno && term ? (
             <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
               cuadernoId={cuaderno.id_cuaderno} trimestreId={term.id} estudiantes={rows}
-              editable={['planificado', 'activo'].includes(period.estado)} onDraftChange={onDraftChange} />
+              editable={editable} onDraftChange={onDraftChange} />
           ) : (
             <div className="grades-table-wrap">
               <table className="grades-table" aria-label="Nómina del cuaderno">
@@ -189,8 +207,9 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
   const subject = optionValue(subjects, subjectId)
   const cuaderno = cuadernos.find(item => item.curso_id === course?.id
     && item.paralelo_id === parallel?.id && item.asignatura_id === subject?.id)
+  const perfil = course && subject ? perfilDelCuaderno(period.anio_inicio, period.anio_fin, course.id, subject.id) : undefined
   const termOptions = terms.map(item => ({ id: item.id_trimestre, name: item.nombre || `Trimestre ${item.numero}` }))
-  const term = optionValue(termOptions, termId) ?? (cuaderno ? termOptions[0] : undefined)
+  const term = optionValue(termOptions, termId) ?? (cuaderno || perfil ? termOptions[0] : undefined)
 
   return (
     <>
@@ -202,9 +221,13 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
             onChange={id => { setParallelId(id); setSubjectId('') }} placeholder="Selecciona un paralelo" />
           <SelectField label="Materia" options={subjects} value={subject?.id ?? ''} disabled={draftDirty}
             onChange={setSubjectId} placeholder="Selecciona una materia" />
-          <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
-            onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />
+          {(!perfil || !termOptions.length) && <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
+            onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />}
         </div>
+        {perfil && termOptions.length > 0 && <div className="cuaderno-trimestres" role="group" aria-label="Trimestre">
+          {termOptions.map(opcion => <button type="button" key={opcion.id} className="grades-secondary-button"
+            disabled={draftDirty} aria-pressed={term?.id === opcion.id} onClick={() => setTermId(opcion.id)}>{opcion.name}</button>)}
+        </div>}
         {courses.length === 0 && (
           <div className="grades-message" role="status">
             <p>{canManage ? 'No hay asignaciones docentes activas en este período.' : 'Todavía no tienes materias asignadas en este período.'}</p>
@@ -216,8 +239,8 @@ function GradePeriod({ period, canManage, draftDirty, onDraftChange }: {
         {errorCuadernos && <p className="grades-message" role="alert">No se pudo comprobar si hay un cuaderno habilitado para este período.</p>}
       </section>
       {course && parallel && subject && (
-        <GradeRoster key={JSON.stringify([course.id, parallel.id])} period={period}
-          course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno}
+        <GradeRoster key={JSON.stringify([course.id, parallel.id, subject.id])} period={period}
+          course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno} perfil={perfil}
           draftDirty={draftDirty} onDraftChange={onDraftChange} />
       )}
     </>
@@ -252,7 +275,6 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
     <section className="grades-page">
       <header className="grades-heading">
         <div><h1>Calificaciones</h1><p>Consulta el cuaderno y los estudiantes matriculados en cada grupo.</p></div>
-        <span className="grades-mode">Consulta de nómina y registro piloto</span>
       </header>
       <section className="grades-directory" aria-label="Período lectivo del cuaderno">
         {result.status === 'loading' ? <p className="grades-message" role="status">Cargando períodos lectivos…</p>
