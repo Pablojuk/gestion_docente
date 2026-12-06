@@ -69,6 +69,40 @@
 .cuaderno-tabla thead th[scope="colgroup"]:not(.grupo-proyecto, .grupo-evaluacion) { background: #dae7f8; }
 .cuaderno-tabla .cuaderno-descripcion { min-width: 225px; }
 .cuaderno-tabla .cuaderno-resultado { min-width: 95px; }
+.cuaderno-accion-mejora {
+  display: block;
+  margin: 4px auto 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 5px;
+  background: #fff;
+  color: #244783;
+  font: inherit;
+  font-weight: 600;
+}
+.cuaderno-accion-mejora:disabled { opacity: .55; }
+.cuaderno-mejora-dialogo {
+  width: min(500px, calc(100vw - 28px));
+  box-sizing: border-box;
+  padding: 22px;
+  border: 1px solid #bccce0;
+  border-radius: 12px;
+  background: #fff;
+  color: #162b46;
+}
+.cuaderno-mejora-dialogo::backdrop { background: #142b49a0; }
+.cuaderno-mejora-dialogo :is(h3, p) { margin: 0 0 12px; }
+.cuaderno-mejora-campos { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+.cuaderno-mejora-campos :is(label, p) { margin: 0; display: grid; gap: 5px; flex: 1 1 110px; }
+.cuaderno-mejora-campos input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #bccce0;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+}
 .cuaderno-tabla .cuaderno-fijo {
   position: sticky;
   left: 0;
