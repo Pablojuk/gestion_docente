@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
-  Activity, Bell, BookOpen, CalendarDays, ChevronDown, ChevronRight,
+  Activity, Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronDown, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
   LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, Users, X,
 } from 'lucide-react'
@@ -10,9 +10,12 @@ import { DocentesPage } from './DocentesPage'
 import { supabase } from '../lib/supabase'
 
 const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
+const StudentsPage = lazy(() => import('./StudentsPage').then(module => ({ default: module.StudentsPage })))
+const MatriculasPage = lazy(() => import('./MatriculasPage'))
+const DistributivoPage = lazy(() => import('./DistributivoPage').then(module => ({ default: module.DistributivoPage })))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -22,6 +25,7 @@ const navigation: NavItem[] = [
   { key: 'inicio', label: 'Panel de control', icon: LayoutDashboard, group: 'General', description: 'Resumen general de la actividad académica.' },
   { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'UEEH · Gestión académica', description: 'Consulta y administra la nómina institucional.' },
   { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
+  { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
   { key: 'acompanamiento', label: 'Acompañamiento', icon: Activity, group: 'UEEH · Gestión académica', description: 'Da seguimiento al desarrollo integral del estudiante.' },
@@ -42,12 +46,17 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
   const [unsavedGrades, setUnsavedGrades] = useState(false)
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
-  const canViewGrades = isAdmin || roles.includes('docente')
-  const visibleNavigation = useMemo(() => navigation.filter(item => {
-    if (item.key === 'calificaciones') return canViewGrades
-    if (item.key === 'configuracion' || item.key === 'docentes') return isAdmin
-    return true
-  }), [isAdmin, canViewGrades])
+  const isTeacher = roles.includes('docente')
+  const canViewGrades = isAdmin || isTeacher
+  const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
+  const canViewAcademicLists = canViewAllGroups || isTeacher
+  const visibleNavigation = useMemo(() => navigation.flatMap(item => {
+    if (item.key === 'calificaciones' && !canViewGrades) return []
+    if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
+    if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
+    if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
+    return [item]
+  }), [isAdmin, isTeacher, canViewGrades, canViewAcademicLists])
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
   const ActiveIcon = activeItem.icon
   const grouped = useMemo(() => {
@@ -168,6 +177,18 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
           ) : activeKey === 'calificaciones' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Calificaciones…</p>}>
               <CalificacionesPage canManage={isAdmin} draftDirty={unsavedGrades} onDraftChange={setUnsavedGrades} />
+            </Suspense>
+          ) : activeKey === 'estudiantes' && canViewAcademicLists ? (
+            <Suspense fallback={<p role="status">Abriendo Estudiantes…</p>}>
+              <StudentsPage canManage={isAdmin} onConfigurePeriod={() => goTo('distributivo')} />
+            </Suspense>
+          ) : activeKey === 'matriculas' && canViewAcademicLists ? (
+            <Suspense fallback={<p role="status">Abriendo Matrículas…</p>}>
+              <MatriculasPage canManage={isAdmin} viewAll={canViewAllGroups} onConfigurePeriod={() => goTo('distributivo')} />
+            </Suspense>
+          ) : activeKey === 'distributivo' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Distributivo…</p>}>
+              <DistributivoPage canManage={isAdmin} />
             </Suspense>
           ) : (
             <section className="module-page">

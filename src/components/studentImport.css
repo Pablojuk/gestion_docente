@@ -1,0 +1,68 @@
+.students-modal.student-import-dialog {
+  width: min(1120px, calc(100% - 32px));
+  max-height: min(90vh, 840px);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  background: var(--bg-surface);
+  font-size: .875rem;
+}
+
+.student-import-dialog::backdrop { background: #0c1934a8; }
+.student-import-dialog p { margin: 4px 0; line-height: 1.5; }
+.student-import-dialog .students-modal-footer { flex-wrap: wrap; }
+
+.student-import-controls,
+.student-import-toolbar,
+.student-import-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.student-import-toolbar { justify-content: space-between; }
+.student-import-pages { justify-content: flex-end; margin: 12px 0; }
+.student-import-controls label { display: grid; gap: 5px; flex: 1 1 220px; min-width: 0; }
+.student-import-checkbox { display: flex; align-items: center; gap: 6px; }
+
+.student-import-dialog select,
+.student-import-dialog input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg-surface-alt);
+  color: var(--text-main);
+  font: inherit;
+}
+
+.student-import-table {
+  max-height: min(42vh, 375px);
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.student-import-table table { width: 100%; min-width: 800px; border-collapse: collapse; }
+.student-import-table th,
+.student-import-table td { padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); text-align: left; }
+.student-import-table thead { position: sticky; inset-block-start: 0; background: var(--bg-surface-alt); }
+.student-import-table td:nth-child(2) { width: 130px; }
+.student-import-table td:nth-child(5) { width: 165px; }
+.student-import-table td:nth-child(6) { width: 90px; }
+.student-import-table td:last-child { width: 25%; }
+.student-import-table small { display: block; line-height: 1.4; margin: 3px 0; }
+
+.student-import-summary,
+.student-import-warning {
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-alt);
+}
+
+.student-import-warning button { margin-top: 5px; }
+.student-import-dialog .students-modal-footer { flex-wrap: wrap; }
