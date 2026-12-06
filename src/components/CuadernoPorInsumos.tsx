@@ -6,7 +6,7 @@ import {
   type Hoja, type Insumo, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
 import {
-  frecuenciaVisible, gruposHabilidades, gruposLectura, leerFrecuencia, leyendaFrecuencias,
+  abreviaturaFrecuencia, frecuencias, gruposHabilidades, gruposLectura, leerFrecuencia, nombreFrecuencia,
   perteneceAComportamiento, resultadoSocioemocional,
 } from '../lib/cuaderno-elemental'
 import type { EstudianteDelCuaderno } from './RegistroCualitativo'
@@ -59,9 +59,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     : tipos.map(tipo => ({ ...tipo, columnas: borrador.insumos.filter(i => i.tipo === tipo.id) })))
     .filter(grupo => grupo.columnas.length > 0)
   const columnas = grupos.flatMap(grupo => grupo.columnas)
-  const parsear = socioemocional ? leerFrecuencia : leerNota
-  const mostrarNota = socioemocional ? frecuenciaVisible : notaVisible
-  const invalidas = Object.values(edicion).some(valor => parsear(valor) === undefined)
+  const invalidas = Object.values(edicion).some(valor => leerNota(valor) === undefined)
   const cambios = JSON.stringify(base) !== JSON.stringify(borrador)
   const dirty = cambios || invalidas || editorColumna !== null || seleccion !== null
   const cierreSeleccionValido = seleccion !== null && gruposHabilidades.every(g =>
@@ -100,16 +98,20 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const alcanzan = resultados.filter(nota => nota >= 700).length
 
   function cambiarNota(id: string, columna: string, texto: string) {
-    const valor = parsear(texto)
+    const valor = leerNota(texto)
     setEdicion(prev => ({ ...prev, [id + ':' + columna]: texto }))
-    if (valor !== undefined) setBorrador(prev => ({ ...prev, notas: conNota(prev.notas, id, columna, valor) }))
+    if (valor !== undefined) cambiarValor(id, columna, valor)
+  }
+
+  function cambiarValor(id: string, columna: string, valor: number | null) {
+    setBorrador(prev => ({ ...prev, notas: conNota(prev.notas, id, columna, valor) }))
     setAviso(null)
   }
 
   function terminarCelda(id: string, columna: string) {
     const clave = id + ':' + columna
     setEdicion(prev => {
-      if (!Object.hasOwn(prev, clave) || parsear(prev[clave]) === undefined) return prev
+      if (!Object.hasOwn(prev, clave) || leerNota(prev[clave]) === undefined) return prev
       const copia = { ...prev }
       delete copia[clave]
       return copia
@@ -129,15 +131,16 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     if (destino) { event.preventDefault(); destino.focus(); destino.select() }
   }
 
-  function pegar(event: ClipboardEvent<HTMLInputElement>, fila: number, columna: number) {
+  function pegar(event: ClipboardEvent<HTMLInputElement | HTMLSelectElement>, fila: number, columna: number) {
     event.preventDefault()
+    const parsear = socioemocional ? leerFrecuencia : leerNota
     const texto = event.clipboardData.getData('text').replace(/\r\n?/g, '\n').replace(/\n$/, '')
     const celdas = texto.split('\n').flatMap((linea, f) => linea.split('\t').map((valor, c) => ({
       id: filas[fila + f]?.id, columna: columnas[columna + c]?.id, valor: parsear(valor),
     })))
     if (celdas.some(c => !c.id || !c.columna || c.valor === undefined)) {
       setAviso({ tipo: 'error', texto: socioemocional
-        ? 'Revisa que el bloque quepa en la tabla y use S, F, O, N, valores del 1 al 4 o celdas vacías.'
+        ? 'Revisa que el bloque quepa en la tabla y contenga frecuencias válidas o celdas vacías.'
         : 'Revisa que el bloque quepa en la tabla y contenga notas de 1,00 a 10,00 o celdas vacías.' })
       return
     }
@@ -206,7 +209,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         const valor = resumen[pos].resultado
         return [fila.nombre, fila.codigo, ...columnas.map(i => {
           const nota = borrador.notas[fila.id]?.[i.id]
-          return nota === undefined ? '' : mostrarNota(nota)
+          return nota === undefined ? '' : socioemocional ? abreviaturaFrecuencia(nota) : notaVisible(nota)
         }), valor === null ? '' : mostrarResultado(valor) ?? '']
       })]
     const link = document.createElement('a')
@@ -227,7 +230,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       <div className="cuaderno-barra">
         <div><strong>{comportamiento ? 'Evaluación del comportamiento' : perfil === 'civica' ? 'Observación de habilidades'
           : perfil === 'lectura' ? 'Registro por indicadores de lectura' : perfil === 'elemental' ? 'Registro por insumos' : 'Borrador trimestral'}</strong>
-          <p>{!editable ? 'Consulta las valoraciones guardadas.' : socioemocional ? leyendaFrecuencias
+          <p>{!editable ? 'Consulta las valoraciones guardadas.' : socioemocional ? 'Elige una observación en cada casilla.'
             : 'Ingresa notas de 1 a 10. Usa Enter, flechas o pega un rango desde Excel.'}</p></div>
         <div className="cuaderno-acciones">
           {editable && editableInsumos && <button type="button" className="grades-secondary-button" disabled={guardando || columnas.length >= 40}
@@ -287,8 +290,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         <button type="button" className="grades-secondary-button" onClick={() => setEditorColumna(null)}>Cancelar</button>
       </form>}
       {aviso && <p className={'grades-message grades-feedback ' + aviso.tipo} role={aviso.tipo === 'error' ? 'alert' : 'status'}>{aviso.texto}</p>}
-      {invalidas && <p className="grades-message grades-feedback error" role="alert">Corrige las celdas marcadas. {socioemocional
-        ? 'Usa S, F, O, N o del 1 al 4.' : 'Se aceptan hasta dos decimales.'}</p>}
+      {invalidas && <p className="grades-message grades-feedback error" role="alert">Corrige las celdas marcadas. Se aceptan hasta dos decimales.</p>}
       <div className="cuaderno-resumen">
         <span>Estudiantes <strong>{filas.length}</strong></span>
         <span>{perfil === 'numerico' ? 'Resultados completos' : 'Valoraciones completas'} <strong>{resultados.length}</strong></span>
@@ -330,10 +332,19 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
               <th scope="row" className="cuaderno-fijo"><span>{fila.nombre}</span><small>{fila.codigo}</small></th>
               {columnas.map((insumo, c) => {
                 const guardado = borrador.notas[fila.id]?.[insumo.id]
-                const texto = edicion[fila.id + ':' + insumo.id] ?? (guardado === undefined ? '' : mostrarNota(guardado))
+                const etiqueta = `${insumo.titulo} de ${fila.nombre}`
+                if (socioemocional) return <td key={insumo.id} className={tono(guardado, perfil)}>{editable
+                  ? <select className="cuaderno-frecuencia" aria-label={etiqueta} value={guardado ?? ''}
+                    disabled={bloqueado || seleccion !== null} onPaste={e => pegar(e, n, c)}
+                    onChange={e => cambiarValor(fila.id, insumo.id, e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">Sin observación</option>
+                    {frecuencias.map(({ valor, nombre }) => <option key={valor} value={valor}>{nombre}</option>)}
+                  </select>
+                  : guardado === undefined ? '—' : nombreFrecuencia(guardado)}</td>
+                const texto = edicion[fila.id + ':' + insumo.id] ?? (guardado === undefined ? '' : notaVisible(guardado))
                 return <td key={insumo.id} className={tono(guardado, perfil)}>{editable
-                  ? <input aria-label={`${insumo.titulo} de ${fila.nombre}`} inputMode={socioemocional ? 'text' : 'decimal'} value={texto}
-                    data-fila={n} data-columna={c} disabled={bloqueado || !!editorColumna || seleccion !== null} aria-invalid={parsear(texto) === undefined}
+                  ? <input aria-label={etiqueta} inputMode="decimal" value={texto}
+                    data-fila={n} data-columna={c} disabled={bloqueado || !!editorColumna} aria-invalid={leerNota(texto) === undefined}
                     onChange={e => cambiarNota(fila.id, insumo.id, e.target.value)} onBlur={() => terminarCelda(fila.id, insumo.id)}
                     onKeyDown={e => mover(e, n, c)} onPaste={e => pegar(e, n, c)} />
                   : texto || '—'}</td>

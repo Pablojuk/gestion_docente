@@ -53,24 +53,21 @@ export const gruposLectura = [
   ] },
 ]
 
-const frecuencias = [
-  { id: 'N', nombre: 'Nunca' },
-  { id: 'O', nombre: 'Ocasionalmente' },
-  { id: 'F', nombre: 'Frecuentemente' },
-  { id: 'S', nombre: 'Siempre' },
+export const frecuencias = [
+  { id: 'N', nombre: 'Nunca', valor: 100 },
+  { id: 'O', nombre: 'Ocasionalmente', valor: 200 },
+  { id: 'F', nombre: 'Frecuentemente', valor: 300 },
+  { id: 'S', nombre: 'Siempre', valor: 400 },
 ]
 
-export const leyendaFrecuencias = frecuencias
-  .map(({ id, nombre }, i) => `${i + 1} o ${id} = ${nombre}`).reverse().join(' · ')
-
-export const frecuenciaVisible = (valor: number) => frecuencias[valor / 100 - 1]?.id ?? ''
+export const abreviaturaFrecuencia = (valor: number) => frecuencias.find(opcion => opcion.valor === valor)?.id ?? ''
+export const nombreFrecuencia = (valor: number) => frecuencias.find(opcion => opcion.valor === valor)?.nombre ?? ''
 
 export function leerFrecuencia(texto: string): number | null | undefined {
   const limpio = texto.trim().toLocaleUpperCase('es')
   if (!limpio) return null
-  const i = frecuencias.findIndex(({ id, nombre }, pos) =>
-    limpio === id || limpio === nombre.toLocaleUpperCase('es') || limpio === String(pos + 1))
-  return i < 0 ? undefined : (i + 1) * 100
+  return frecuencias.find(({ id, nombre, valor }) =>
+    limpio === id || limpio === nombre.toLocaleUpperCase('es') || limpio === String(valor / 100))?.valor
 }
 
 // Umbrales de la aplicación de escritorio UEEH, con las nueve observaciones completas.
