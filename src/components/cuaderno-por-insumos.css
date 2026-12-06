@@ -108,10 +108,23 @@
 }
 
 .cuaderno-tabla td input[aria-invalid="true"] { border-color: #a12e44; background: #fff1f3; }
-.cuaderno-tabla td input:focus, .cuaderno-form :is(input, select):focus {
+.cuaderno-tabla td :is(input, .cuaderno-frecuencia):focus, .cuaderno-form :is(input, select):focus {
   outline: 2px solid #3b67bb;
   outline-offset: 1px;
   background: white;
+}
+
+.cuaderno-tabla .cuaderno-frecuencia {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 132px;
+  min-height: 31px;
+  padding: 4px 6px;
+  border: 1px solid #a5b8d2;
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
 }
 
 .cuaderno-trimestres { padding: 0 18px 12px; display: flex; flex-wrap: wrap; gap: 5px; }
