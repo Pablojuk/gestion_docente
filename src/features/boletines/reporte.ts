@@ -122,6 +122,7 @@ function reporteNotas(config: Config, perfil: 'numerico' | 'elemental') {
     rows_html: filas.join('') || sinFilas(columnas), logros_rows_html: estadistica.filas,
     estadistica_rows_html: estadistica.filas, chart_svg: estadistica.grafico,
     promedio_general: general === null ? '—' : notaVisible(general),
+    ...!anual && { trimestre: `${trimestres[0].nombre} · ${nombrePeriodo(periodo)}` },
   }] }
 }
 

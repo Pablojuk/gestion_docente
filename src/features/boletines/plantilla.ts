@@ -162,6 +162,7 @@ export async function documento(archivo: string, hojas: Campos[], titulo: string
     table.principal col.c-cal-a, table.principal col.c-cal-s, table.principal col.c-cual { width: 8.5%; }
     table.principal col.c-nomina { width: 26%; }
     table.principal col.c-equiv { width: 12.6%; }
+    table.principal thead tr.head2 th { font-size: 5.6pt; letter-spacing: 0; }
   ` : ''
   const estilos = `<style>
     ${ajusteTrimestral}
