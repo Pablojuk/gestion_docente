@@ -223,6 +223,10 @@ export async function generarReporte(config: Config) {
   const fecha = new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date())
   const trimestre = anual ? 'Anual' : trimestres[0]?.nombre
   const titulo = `${tipo === 'asistencia' ? 'Asistencia' : asignatura} · ${curso} ${paralelo} · ${trimestre} · ${anio}`
+  const nombrePdf = [asignatura, `${curso} ${paralelo}`, `${a.docente.nombres} ${a.docente.apellidos}`]
+    .map(parte => parte.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, ''))
+    .filter(Boolean)
+    .join(' - ')
   const logoInst = new URL(`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`, window.location.origin).href
   const logoMin = new URL(`${import.meta.env.BASE_URL}assets/ministerio-logo.png`, window.location.origin).href
   const img = (src: string, alt: string) => `<img src="${escapar(src)}" class="logo-img" alt="${alt}">`
@@ -235,9 +239,9 @@ export async function generarReporte(config: Config) {
     logo_mineduc_src: logoMin, logo_ministerio: logoMin, logo_inst_html: img(logoInst, 'Escudo institucional'),
     logo_mineduc_html: img(logoMin, 'Ministerio de Educación'),
   }
-  const html = await documento(resultado.archivo, resultado.hojas.map(h => ({ ...campos, ...h })), titulo, {
+  const html = await documento(resultado.archivo, resultado.hojas.map(h => ({ ...campos, ...h })), nombrePdf, {
     comportamiento: perfil === 'comportamiento',
     provisional: tipo === 'notas' && (!anual || datos.cierre?.estado !== 'cerrado'),
   })
-  return { html, titulo, cerrado: datos.cierre?.estado === 'cerrado' }
+  return { html, titulo, nombrePdf, cerrado: datos.cierre?.estado === 'cerrado' }
 }

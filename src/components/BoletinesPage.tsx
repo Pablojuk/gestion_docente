@@ -173,6 +173,15 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
     return () => request.abort()
   }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, version])
 
+  const nombrePdf = carga.estado === 'lista' ? carga.datos.nombrePdf : null
+  useEffect(() => {
+    if (!nombrePdf) return
+    // El diálogo de impresión puede tomar el nombre del título de la pestaña.
+    const tituloAnterior = document.title
+    document.title = nombrePdf
+    return () => { document.title = tituloAnterior }
+  }, [nombrePdf])
+
   const actualizar = () => { setListo(false); setVersion(v => v + 1) }
   return <section className="grades-directory">
     <header className="grades-directory-header boletines-cabecera">
