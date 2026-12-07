@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
-  Activity, Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronDown, ChevronRight,
+  Activity, Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
   LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, Users, X,
 } from 'lucide-react'
@@ -44,6 +44,9 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary>(defaultInstitution)
+  const sidebarInstitutionName = institutionSummary.nombre.trim()
+    .replace(/^Unidad Educativa\s+/i, 'U.E. ')
+    .replace(/^(U\.E\. )["“](.+)["”]$/, '$1$2')
   const [unsavedGrades, setUnsavedGrades] = useState(false)
   const isAdmin = roles.includes('admin_general') || roles.includes('admin_institucional')
   const isTeacher = roles.includes('docente')
@@ -115,14 +118,8 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
       <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'}>
         <div className="brand">
           <img className="brand-crest sidebar-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo UEEH" />
-          <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
+          <div><strong>{sidebarInstitutionName}</strong><span>PLATAFORMA ACADÉMICA</span></div>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
-        </div>
-
-        <div className="institution-switcher">
-          <div className="institution-avatar">UE</div>
-          <div><strong>{institutionSummary.nombre}</strong><span>{institutionSummary.codigo_amie ? `AMIE ${institutionSummary.codigo_amie}` : 'Información institucional'}</span></div>
-          <ChevronDown size={15} />
         </div>
 
         <nav className="sidebar-nav" aria-label="Navegación principal">
