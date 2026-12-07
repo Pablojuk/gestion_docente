@@ -158,7 +158,14 @@ export async function documento(archivo: string, hojas: Campos[], titulo: string
     }
     return doc
   })
+  const ajusteTrimestral = archivo === 'reporte_trimestral' ? `
+    table.principal col.c-cal-a, table.principal col.c-cal-s, table.principal col.c-cual { width: 8.5%; }
+    table.principal col.c-nomina { width: 26%; }
+    table.principal col.c-equiv { width: 12.6%; }
+  ` : ''
   const estilos = `<style>
+    ${ajusteTrimestral}
+    table.principal thead th { white-space: normal; overflow-wrap: anywhere; }
     :root { color-scheme: light; }
     .boletin-grafico text { fill: #334155; }
     @media print {
