@@ -215,7 +215,7 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
   return <>
     {alumnos.length > 0 && <div className="grades-directory boletines-filtros">
       <Selector etiqueta="Estudiante" opciones={[...alumnos.map(a => ({ id: a.id, nombre: a.nombre })),
-        { id: GRUPO_COMPLETO, nombre: 'Grupo completo · un informe por estudiante' }]}
+        { id: GRUPO_COMPLETO, nombre: 'Grupo completo · consolidado del curso' }]}
         valor={seleccion.length ? estudiante : ''} cambiar={setEstudiante} />
     </div>}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando valoraciones de desarrollo…</p>
@@ -245,7 +245,7 @@ function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, a
     return () => { vigente = false }
   }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumnos, completo])
   const grupo = asignaciones[0]
-  return <PanelBoletin titulo="Informe de desarrollo y aprendizaje"
+  return <PanelBoletin titulo={completo ? "Consolidado de desarrollo y aprendizaje" : "Informe de desarrollo y aprendizaje"}
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre}`} carga={carga} actualizar={actualizar}
     estado="Valoraciones y observaciones guardadas por ámbito. El guion indica que no hay un registro para esa destreza en el trimestre." />
 }
