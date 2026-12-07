@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
-  Activity, Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronRight,
+  Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronRight,
   ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
   LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, Users, X,
 } from 'lucide-react'
@@ -16,7 +16,7 @@ const MatriculasPage = lazy(() => import('./MatriculasPage'))
 const DistributivoPage = lazy(() => import('./DistributivoPage').then(module => ({ default: module.DistributivoPage })))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'acompanamiento' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -29,7 +29,6 @@ const navigation: NavItem[] = [
   { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
-  { key: 'acompanamiento', label: 'Acompañamiento', icon: Activity, group: 'UEEH · Gestión académica', description: 'Da seguimiento al desarrollo integral del estudiante.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'CERTI_UEEH · Documentos', description: 'Prepara boletines trimestrales y anuales.' },
   { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'CERTI_UEEH · Documentos', description: 'Genera certificados según el nivel educativo.' },
   { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'CERTI_UEEH · Documentos', description: 'Carga archivos con validación previa y trazabilidad.' },
