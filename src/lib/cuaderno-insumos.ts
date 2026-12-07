@@ -134,12 +134,13 @@ export function resultadoDeFila(
     formativa: formativaCompleta ? Math.floor(numeradorFormativo / (100 * aportes.length)) : null,
     sumativa: sumativaCompleta ? Math.floor(numeradorSumativo / (100 * denominadorSumativo)) : null,
   }
-  if (!formativaCompleta || !sumativaCompleta) return { promAportes, ponderacion, resultado: null, completo: false }
+  const promSumativas = sumativaCompleta ? Math.floor(numeradorSumativo / (pesoSumativa * denominadorSumativo)) : null
+  if (!formativaCompleta || !sumativaCompleta) return { promAportes, promSumativas, ponderacion, resultado: null, completo: false }
 
   // Truncar la nota después de sumar los dos aportes sin truncar.
   const resultado = Math.floor((numeradorFormativo * denominadorSumativo + numeradorSumativo * aportes.length)
     / (100 * aportes.length * denominadorSumativo))
-  return { promAportes, ponderacion, resultado, completo: true }
+  return { promAportes, promSumativas, ponderacion, resultado, completo: true }
 }
 
 const decimal = new Intl.NumberFormat('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
