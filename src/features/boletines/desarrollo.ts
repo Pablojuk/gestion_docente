@@ -11,7 +11,7 @@ type Valoracion = DestrezaDesarrollo & { valores: (string | undefined)[] }
 
 function renderAmbito(
   alumno: Alumno, hojas: (DatosDesarrollo['cuadernos'][number] | undefined)[], columnas: number[],
-  grupo: string, nombre: string, destrezas: DestrezaDesarrollo[],
+  grupo: string, nombre: string, destrezas: DestrezaDesarrollo[], mostrarNombre: boolean,
 ) {
   const filas = new Map<string, Valoracion[]>()
   const observaciones: string[] = []
@@ -49,7 +49,8 @@ function renderAmbito(
     <thead><tr><th scope="col">Destreza</th>${columnas.map(n => `<th class="trimestre" scope="col"><abbr title="Trimestre ${n}">T${n}</abbr></th>`).join('')}</tr></thead>
     <tbody>${filasHtml}</tbody></table>` : ''
   return tabla || observaciones.length ? `<section class="ambito">
-    <h3>${escapar(nombre)}</h3>${tabla}${observaciones.length
+    ${mostrarNombre ? `<h3>${escapar(nombre)}</h3>` : ''}
+    ${tabla}${observaciones.length
       ? `<aside class="observaciones"><h4>Observaciones del ámbito</h4><ul>${observaciones.join('')}</ul></aside>` : ''}
     </section>` : ''
 }
@@ -69,25 +70,32 @@ export async function generarBoletinDesarrollo(
   }
   const curso = `${nombreCurso(grupo)} · ${grupo.paralelo.nombre}`
   const nombres = [...new Set(asignaciones.filter(a => a.docente_id !== SIN_DOCENTE).map(nombreCompletoDocente))]
-  const profesores = nombres.length > 1 ? 'Equipo docente' : nombres[0] ?? 'Sin docente asignado'
+  const profesores = nombres.length === 0 ? 'Sin docente asignado'
+    : nombres.length === 1 && asignaciones.every(a => a.docente_id !== SIN_DOCENTE) ? nombres[0]
+    : 'Equipo docente'
   const titulo = anual ? 'Informe anual de desarrollo y aprendizaje' : 'Informe de progreso de desarrollo y aprendizaje'
   const lapso = anual ? 'Anual' : trimestres[0]?.nombre
   const asignatura = materias.size === 1 ? nombreMateria(grupo) : 'Todos los ámbitos'
   const nombrePdf = nombreDePdf(asignatura, curso.replace(' · ', ' '), profesores, lapso ?? '',
     completo ? 'Grupo completo' : alumnos[0].nombre)
+  const gruposPorMateria = [...materias.values()].sort(([a], [b]) =>
+    Number(b.asignatura_id === 'ASIG-CIA') - Number(a.asignatura_id === 'ASIG-CIA'))
   const hojas = alumnos.map(alumno => {
-    const secciones = [...materias.values()].map(lista => {
+    const secciones = gruposPorMateria.map(lista => {
       const a = lista[0]
       const hojas = terminos.map(t => datos.cuadernos.find(c =>
         c.asignatura_id === a.asignatura_id && c.trimestre_id === t?.id_trimestre))
-      const bandas = bandasDeDesarrollo(a.curso_id, a.asignatura_id).map(banda => {
+      const catalogo = bandasDeDesarrollo(a.curso_id, a.asignatura_id)
+      const materia = nombreMateria(a)
+      const bandas = catalogo.map(banda => {
         const ambitos = banda.ambitos.map(ambito => renderAmbito(alumno, hojas, columnaNumero,
-          banda.id + '-' + ambito.id, ambito.nombre, ambito.destrezas)).join('')
-        return ambitos && `<div class="banda"><p class="edad">${escapar(banda.nombre)}</p>${ambitos}</div>`
+          banda.id + '-' + ambito.id, ambito.nombre, ambito.destrezas, ambito.nombre !== materia)).join('')
+        const edad = catalogo.length > 1 ? `<p class="edad">${escapar(banda.nombre)}</p>` : ''
+        return ambitos && `<div class="banda">${edad}${ambitos}</div>`
       }).join('')
       const docentes = [...new Set(lista.filter(m => m.docente_id !== SIN_DOCENTE).map(nombreCompletoDocente))]
       return bandas && `<section class="asignatura"><div class="materia">
-        <h2>${escapar(nombreMateria(a))}</h2>${docentes.length ? `<p>${escapar(docentes.join(' · '))}</p>` : ''}
+        <h2>${escapar(materia)}</h2>${docentes.length ? `<p>${escapar(docentes.join(' · '))}</p>` : ''}
         </div>${bandas}</section>`
     }).join('')
     return {
