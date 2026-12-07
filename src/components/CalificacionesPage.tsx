@@ -6,6 +6,7 @@ import { EditorPonderacionSumativa } from './EditorPonderacionSumativa'
 import { CuadernoDesarrollo } from './CuadernoDesarrollo'
 import { perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { CuadernoPorInsumos } from './CuadernoPorInsumos'
+import { CierreAnualPage } from './CierreAnualPage'
 import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosConCuadernoCompleto } from '../lib/cuaderno-elemental'
 import './calificaciones.css'
@@ -178,6 +179,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   const [parallelId, setParallelId] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [termId, setTermId] = useState('')
+  const [vistaAnual, setVistaAnual] = useState(false)
   const [editorPonderacion, setEditorPonderacion] = useState(false)
   const [ponderacionGuardada, setPonderacionGuardada] = useState(false)
   const periodId = period.id_periodo
@@ -241,6 +243,8 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
     : undefined
   const termOptions = terms.map(item => ({ id: item.id_trimestre, name: item.nombre || `Trimestre ${item.numero}` }))
   const term = optionValue(termOptions, termId) ?? (cuaderno || perfil ? termOptions[0] : undefined)
+  const admiteCierre = perfil === 'numerico' && subject !== undefined && /^ASIG-(00[1-9]|01[0-3]|EPC)$/.test(subject.id)
+  const abrirAnual = admiteCierre && vistaAnual
 
   function changePeriod(id: string) {
     if (id === periodId) return
@@ -249,6 +253,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
     setParallelId('')
     setSubjectId('')
     setTermId('')
+    setVistaAnual(false)
     setPonderacionGuardada(false)
     onPeriodChange(id)
   }
@@ -270,7 +275,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
           <SelectField label="Período lectivo" value={periodId} onChange={changePeriod} disabled={draftDirty}
             allowBlank={false} options={periodOptions} placeholder="Selecciona un período lectivo" />
           <SelectField label="Curso" options={courses} value={course?.id ?? ''} disabled={draftDirty}
-            onChange={id => { setCourseId(id); setParallelId(''); setSubjectId('') }} placeholder="Selecciona un curso" />
+            onChange={id => { setCourseId(id); setParallelId(''); setSubjectId(''); setVistaAnual(false) }} placeholder="Selecciona un curso" />
           <SelectField label="Paralelo" options={parallels} value={parallel?.id ?? ''} disabled={draftDirty}
             onChange={id => { setParallelId(id); setSubjectId('') }} placeholder="Selecciona un paralelo" />
           <SelectField label="Materia" options={subjectOptions} value={subject?.id ?? ''} disabled={draftDirty}
@@ -280,10 +285,13 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
           <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
             onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />
         </div>}
-        {(pestañasTrimestre || puedeEditarPonderacion) && <div className="grades-period-tools">
-          {pestañasTrimestre && <div className="cuaderno-trimestres" role="group" aria-label="Trimestre">
+        {(pestañasTrimestre || admiteCierre || puedeEditarPonderacion) && <div className="grades-period-tools">
+          {(pestañasTrimestre || admiteCierre) && <div className="cuaderno-trimestres" role="group" aria-label="Trimestres y cierre anual">
             {termOptions.map(opcion => <button type="button" key={opcion.id} className="grades-secondary-button"
-              disabled={draftDirty} aria-pressed={term?.id === opcion.id} onClick={() => setTermId(opcion.id)}>{opcion.name}</button>)}
+              disabled={draftDirty} aria-pressed={!abrirAnual && term?.id === opcion.id}
+              onClick={() => { setTermId(opcion.id); setVistaAnual(false) }}>{opcion.name}</button>)}
+            {admiteCierre && <button type="button" className="grades-secondary-button" disabled={draftDirty}
+              aria-pressed={abrirAnual} onClick={() => setVistaAnual(true)}>Cierre anual y supletorios</button>}
           </div>}
           {puedeEditarPonderacion && <button type="button" className="grades-secondary-button"
             disabled={draftDirty} onClick={() => { setPonderacionGuardada(false); setEditorPonderacion(true) }}>
@@ -311,11 +319,16 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
           <button className="grades-secondary-button" type="button" disabled={draftDirty} onClick={() => setVersion(value => value + 1)}>Reintentar</button>
         </div>}
       </section>
-      {course && parallel && subject && (
+      {course && parallel && subject && (abrirAnual ? (
+        <CierreAnualPage key={JSON.stringify([periodId,course.id,parallel.id,subject.id])}
+          periodo={periodId} curso={course.id} paralelo={parallel.id} asignatura={subject.id}
+          titulo={`${subject.name} · ${course.name} ${parallel.name} · ${periodLabel(period)}`}
+          canManage={canManage} onDraftChange={onDraftChange} />
+      ) : (
         <GradeRoster key={JSON.stringify([course.id, parallel.id, subject.id])} period={period}
           course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno} perfil={perfil}
           draftDirty={draftDirty} onDraftChange={onDraftChange} abrirCivica={() => setSubjectId(CIVICA)} />
-      )}
+      ))}
     </>
   )
 }
