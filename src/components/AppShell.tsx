@@ -9,6 +9,7 @@ import { ConfiguracionPage } from './ConfiguracionPage'
 import { DocentesPage } from './DocentesPage'
 import { supabase } from '../lib/supabase'
 
+const AsistenciaPage = lazy(() => import('./AsistenciaPage'))
 const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
 const StudentsPage = lazy(() => import('./StudentsPage').then(module => ({ default: module.StudentsPage })))
 const MatriculasPage = lazy(() => import('./MatriculasPage'))
@@ -54,7 +55,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const canViewAcademicLists = canViewAllGroups || isTeacher
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
-    if (item.key === 'calificaciones' && !canViewGrades) return []
+    if ((item.key === 'calificaciones' || item.key === 'asistencia') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
     if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
@@ -174,6 +175,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
           ) : activeKey === 'calificaciones' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Calificaciones…</p>}>
               <CalificacionesPage canManage={isAdmin} draftDirty={unsavedGrades} onDraftChange={setUnsavedGrades} />
+            </Suspense>
+          ) : activeKey === 'asistencia' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Asistencia…</p>}>
+              <AsistenciaPage canManage={isAdmin} />
             </Suspense>
           ) : activeKey === 'estudiantes' && canViewAcademicLists ? (
             <Suspense fallback={<p role="status">Abriendo Estudiantes…</p>}>

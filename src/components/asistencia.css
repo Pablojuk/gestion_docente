@@ -1,0 +1,59 @@
+.asistencia-filtros, .asistencia-herramientas, .asistencia-acciones, .asistencia-leyenda, .asistencia-trimestres {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 9px;
+}
+.asistencia-filtros, .asistencia-herramientas { padding: 13px 16px; gap: 12px 18px; }
+.asistencia-herramientas { justify-content: space-between; }
+.asistencia-filtros { align-items: end; }
+.asistencia-filtros label, .asistencia-dialogo label { display: grid; gap: 5px; font-size: 13px; }
+.asistencia-filtros label { min-width: 0; }
+.asistencia-filtros label:nth-child(2) { flex: 1 1 250px; }
+.asistencia :is(select,input,textarea) {
+  width: 100%; max-width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid #dbe4f2;
+  border-radius: 8px; background: #fff; color: #172744; font: inherit;
+}
+.asistencia button[aria-pressed=true] { background: #e9efff; border-color: #b6c7ee; color: #214580; }
+.asistencia-contexto { display: grid; gap: 3px; }
+.asistencia-contexto span, .asistencia-ayuda, .asistencia-leyenda { color: #546780; font-size: 12px; }
+.asistencia-indicadores { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); gap: 10px; color: #172744; }
+.asistencia-indicadores > div { background: white; border: 1px solid #dbe4f2; border-radius: 12px; padding: 14px; }
+.asistencia-indicadores span { display: block; color: #546780; font-size: 12px; }
+.asistencia-indicadores strong { display: inline-block; font-size: 24px; margin-top: 5px; }
+.asistencia-indicadores small { margin-inline-start: 6px; color: #546780; }
+.asistencia-verde { color: #087343; }
+.asistencia-rojo { color: #a11d45; }
+.asistencia-leyenda span, .asistencia-leyenda i { display: inline-flex; align-items: center; gap: 5px; }
+.asistencia-leyenda i { border-radius: 5px; padding: 4px; }
+.asistencia-ayuda { margin: -8px 0 0; }
+.asistencia-scroll { max-height: 68vh; overflow: auto; }
+.asistencia-tabla { border-spacing: 0; width: 100%; text-align: center; font-size: 12px; color: #172744; }
+.asistencia-tabla :is(th,td) { border-block-end: 1px solid #e4ebf5; border-inline-end: 1px solid #e4ebf5; min-width: 102px; }
+.asistencia-tabla thead { position: sticky; top: 0; z-index: 2; background: #eef2fa; }
+.asistencia-tabla th { padding: 8px; }
+.asistencia-tabla th small { display: block; font-weight: 400; margin: 3px 0; }
+.asistencia-tabla .asistencia-fijo { position: sticky; inset-inline-start: 0; z-index: 1; text-align: left; min-width: 164px; background: #f8faff; }
+.asistencia-tabla .asistencia-total { min-width: 46px; font-weight: 600; }
+.asistencia-tabla tfoot { background: #eef2fa; font-weight: 700; }
+.asistencia-col-acciones { display: flex; justify-content: center; gap: 4px; }
+.asistencia-col-acciones button { display: inline-flex; align-items: center; gap: 3px; border: 0; border-radius: 4px; padding: 3px; background: #fff; color: #294578; font-size: 10px; }
+.asistencia-celda { position: relative; display: grid; place-items: center; width: 100%; min-height: 35px; border: 0; background: transparent; color: inherit; }
+.asistencia-celda:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.asistencia-nota { position: absolute; top: 3px; right: 3px; }
+.asistencia-P { color: #087343; background: #dcf6e7; }
+.asistencia-FI { color: #a11d45; background: #ffe3ec; }
+.asistencia-AT { color: #875510; background: #fff1d0; }
+.asistencia-FJ { color: #075985; background: #ddf3ff; }
+.asistencia-dialogo { width: min(500px,calc(100vw - 28px)); border: 1px solid #dbe4f2; border-radius: 15px; padding: 18px; color: #172744; }
+.asistencia-dialogo::backdrop { background: #16274499; }
+.asistencia-dialogo h2 { margin: 0; font-size: 17px; }
+.asistencia-dialogo-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.asistencia-dialogo fieldset { margin: 0; padding: 0; border: 0; }
+.asistencia-dialogo form, .asistencia-dialogo fieldset { display: grid; gap: 10px; }
+.asistencia-dialogo .asistencia-casilla { display: flex; align-items: center; }
+.asistencia-casilla input { width: auto; min-height: auto; }
+.asistencia-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.asistencia-dialogo .asistencia-acciones { justify-content: flex-end; }
+.asistencia-eliminar { background: #a11d45; color: white; }
+.asistencia-estados { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.asistencia-estados label { display: flex; align-items: center; gap: 6px; border-radius: 8px; padding: 8px; }
+.asistencia-estados input { width: auto; min-height: auto; }
+.asistencia-estados span { display: inline-flex; align-items: center; gap: 4px; }
