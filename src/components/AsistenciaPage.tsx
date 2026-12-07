@@ -17,6 +17,7 @@ const estados = [
 ] as const
 type Estado = typeof estados[number]['id']
 type Marca = { estado: Estado; observacion: string }
+const presentePorDefecto: Marca = { estado: 'P', observacion: '' }
 type Sesion = { id: string; fecha: string; hora: number; tema: string; revision: number; marcas_asistencia: (Marca & { matricula_id: string })[] }
 const horarios = ['07:15', '08:00', '08:45', '09:50', '10:35', '11:20', '12:05']
 const fechaCorta = (fecha: string) => new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
@@ -233,7 +234,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   const [modoNota, setModoNota] = useState(false)
   const [mesElegido, setMesElegido] = useState('')
   const [verTrimestre, setVerTrimestre] = useState(false)
-  const [modal, setModal] = useState<{ tipo: 'nueva' | 'mes' | 'presentes' } | { tipo: 'detalle'; sesion: Sesion; id: string; nombre: string }
+  const [modal, setModal] = useState<{ tipo: 'nueva' | 'mes' } | { tipo: 'detalle'; sesion: Sesion; id: string; nombre: string }
     | { tipo: 'borrar'; sesion: Sesion } | null>(null)
   const { curso_id, paralelo_id, asignatura_id } = grupo
   const periodoId = periodo.id_periodo
@@ -321,30 +322,37 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   }))).filter(f => f.activa || sesiones.some(s => mapas.get(s.id)?.has(f.id)))
   const activas = filas.filter(f => f.activa)
   const editable = ['planificado', 'activo'].includes(periodo.estado)
-  const totales = contar(sesiones.flatMap(s => s.marcas_asistencia))
+  const marcasInforme = new Map(sesiones.map(s => {
+    const marcas = new Map<string, Marca>(mapas.get(s.id))
+    if (s.fecha <= hoy) {
+      for (const f of activas) {
+        if (!marcas.has(f.id)) marcas.set(f.id, presentePorDefecto)
+      }
+    }
+    return [s.id, marcas]
+  }))
+  const totales = contar([...marcasInforme.values()].flatMap(marcas => [...marcas.values()]))
   const res = filas.map(f => {
-    const registros = sesiones.flatMap(s => { const m = mapas.get(s.id)?.get(f.id); return m ? [m] : [] })
+    const registros = sesiones.flatMap(s => { const m = marcasInforme.get(s.id)?.get(f.id); return m ? [m] : [] })
     return contar(registros)
   })
   const totalAlertas = res.filter(r => r.total && r.FI / r.total > .10).length
-  const hayPendientes = sesiones.some(s => s.fecha <= hoy && activas.some(f => !mapas.get(s.id)?.has(f.id)))
-  const todos = (sesion?: Sesion): Record<string, Marca> => Object.fromEntries(activas.map(f => [
-    f.id, { estado: 'P', observacion: sesion ? mapas.get(sesion.id)?.get(f.id)?.observacion ?? '' : '' },
+  const todos = (sesion: Sesion): Record<string, Marca> => Object.fromEntries(activas.map(f => [
+    f.id, { estado: 'P', observacion: mapas.get(sesion.id)?.get(f.id)?.observacion ?? '' },
   ]))
 
-  function gestionarMes(accion: 'generar' | 'completar', fechas: string[] = [], hora: number | null = null) {
+  function generarFechas(fechas: string[], hora: number) {
     const client = supabase
     if (!client) return
     let cantidad = 0
     void aplicarCambio(async () => {
       const { data, error } = await client.rpc('gestionar_mes_asistencia', {
-        ...contexto, p_accion: accion, p_mes: inicioMes, p_fechas: fechas, p_hora: hora,
+        ...contexto, p_accion: 'generar', p_mes: inicioMes, p_fechas: fechas, p_hora: hora,
       })
       cantidad = Number(data ?? 0)
       return { error }
     }, () => {
       setMesElegido(mes)
-      if (accion === 'completar') return cantidad ? 'Se marcaron como presentes los registros pendientes hasta hoy.' : 'No hay registros pendientes hasta hoy.'
       return cantidad ? `Sesiones nuevas: ${cantidad}. Las fechas quedan listas para registrar asistencia.` : 'Ya existían sesiones para las fechas y la hora elegidas.'
     })
   }
@@ -354,7 +362,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
       `${s.fecha} · Hora ${s.hora}${s.tema ? ' · ' + s.tema : ''}`, `${s.fecha} · Hora ${s.hora} · Observación`,
     ]), 'P', 'FI', 'AT', 'FJ', '% sin FI'],
     ...filas.map((f, i) => [f.nombre, ...sesiones.flatMap(s => {
-      const marca = mapas.get(s.id)?.get(f.id)
+      const marca = marcasInforme.get(s.id)?.get(f.id)
       return [marca?.estado ?? '', marca?.observacion ?? '']
     }), ...estados.map(e => String(res[i][e.id])), porcentaje(res[i])])]
     const blob = new Blob(['\ufeff' + lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
@@ -368,9 +376,10 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     void guardar('crear', { id: crypto.randomUUID(), fecha: String(f.get('fecha')), hora: Number(f.get('hora')),
-      tema: String(f.get('tema')).trim(), revision: 0 }, f.has('presentes') ? todos() : {})
+      tema: String(f.get('tema')).trim(), revision: 0 })
   }
-  const detalle = modal?.tipo === 'detalle' ? mapas.get(modal.sesion.id)?.get(modal.id) : undefined
+  const detalle = modal?.tipo === 'detalle' ? mapas.get(modal.sesion.id)?.get(modal.id)
+    ?? (filas.some(f => f.id === modal.id && f.activa) ? presentePorDefecto : undefined) : undefined
   const cerrar = () => { if (!guardando) { setModal(null); setMensaje(null) } }
   const alerta = mensaje && <p role={mensaje.error ? 'alert' : 'status'} className={'grades-message grades-feedback ' + (mensaje.error ? 'error' : 'ok')}>
     {mensaje.texto}{mensaje.error && <button type="button" className="grades-secondary-button" onClick={() => { cerrar(); recargar() }}>Recargar</button>}
@@ -398,8 +407,6 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
             onClick={() => { setMensaje(null); setModal({ tipo: 'mes' }) }}><CalendarPlus size={16} />Preparar mes</button>}
           <button className="grades-secondary-button" type="button" disabled={guardando || !activas.length}
             onClick={() => { setMensaje(null); setModal({ tipo: 'nueva' }) }}><CalendarPlus size={16} />Nueva sesión / fecha</button>
-          {!verTrimestre && <button className="grades-secondary-button" type="button" disabled={guardando || !hayPendientes}
-            onClick={() => { setMensaje(null); setModal({ tipo: 'presentes' }) }}><Check size={16} />Completar presentes</button>}
         </>}
         <button className="grades-secondary-button" type="button" onClick={exportar} disabled={!sesiones.length}><Download size={16} />Exportar Excel (CSV)</button>
       </div>
@@ -412,7 +419,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
     </section>
     <div className="asistencia-leyenda">{estados.map(({ id, nombre, icono: Icono }) =>
       <span key={id}><i className={'asistencia-' + id}><Icono size={14} /></i>{nombre} ({id})</span>)}</div>
-    {!!sesiones.length && <p className="asistencia-ayuda">Desliza horizontalmente para ver las fechas.{editable && ' Haz clic para alternar el estado o usa «Observaciones» para elegirlo directamente.'}</p>}
+    {!!sesiones.length && <p className="asistencia-ayuda">Presente por defecto. Los presentes automáticos cuentan desde la fecha de clase.{editable && ' Haz clic en la celda para cambiar el estado o usa «Observaciones» para elegirlo.'}</p>}
     {!modal && alerta}
     <section className="grades-directory">
       {!sesiones.length && <p className="grades-message">{activas.length
@@ -429,13 +436,15 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
           </th>)}{[...estados.map(e => e.id), '% sin FI'].map(n => <th key={n} scope="col" className="asistencia-total">{n}</th>)}</tr></thead>
           <tbody>{filas.map((f, i) => <tr key={f.id}><th scope="row" className="asistencia-fijo">{f.nombre}{!f.activa && <small>Matrícula inactiva</small>}</th>
             {sesiones.map(s => {
-              const marca = mapas.get(s.id)?.get(f.id)
+              const guardada = mapas.get(s.id)?.get(f.id)
+              const marca = guardada ?? (f.activa ? presentePorDefecto : undefined)
               const estado = estados.find(e => e.id === marca?.estado)
+              const nombreEstado = marca === presentePorDefecto ? 'Presente por defecto' : estado?.nombre ?? 'Sin registro'
               const abrir = () => { setMensaje(null); setModal({ tipo: 'detalle', sesion: s, id: f.id, nombre: f.nombre }) }
               return <td key={s.id} className={estado ? 'asistencia-' + estado.id : ''}>
                 <button className="asistencia-celda" type="button" disabled={guardando}
-                  aria-label={`${f.nombre} · ${s.fecha} · hora ${s.hora} · ${estado?.nombre ?? 'Sin registro'}`}
-                  title={marca?.observacion || estado?.nombre || 'Sin registro'}
+                  aria-label={`${f.nombre} · ${s.fecha} · hora ${s.hora} · ${nombreEstado}`}
+                  title={marca?.observacion || nombreEstado}
                   onContextMenu={event => { event.preventDefault(); if (!guardando) abrir() }}
                   onClick={() => {
                     if (modoNota || !editable || !f.activa) { abrir(); return }
@@ -448,22 +457,13 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
             <td className="asistencia-total">{porcentaje(res[i])}</td>
           </tr>)}</tbody>
           {!!sesiones.length && <tfoot><tr><th scope="row" className="asistencia-fijo">Presentes por sesión</th>
-            {sesiones.map(s => <td key={s.id}>{s.marcas_asistencia.filter(m => m.estado === 'P').length}</td>)}
+            {sesiones.map(s => <td key={s.id}>{[...marcasInforme.get(s.id)!.values()].filter(m => m.estado === 'P').length}</td>)}
             {estados.map(e => <td key={e.id}>{totales[e.id]}</td>)}<td>{porcentaje(totales)}</td></tr></tfoot>}
         </table>
       </div>}
     </section>
     {modal?.tipo === 'mes' && <PrepararMes desde={inicioRango} hasta={finRango} guardando={guardando} cerrar={cerrar}
-      guardar={(fechas, hora) => gestionarMes('generar', fechas, hora)} alerta={alerta} />}
-    {modal?.tipo === 'presentes' && <Dialogo titulo="Completar presentes" cerrar={cerrar}>
-      <p>Completa como presentes las celdas pendientes de las sesiones de este mes hasta hoy. Se conservan los estados y las observaciones ya ingresados.</p>
-      {alerta}
-      <div className="asistencia-acciones">
-        <button className="grades-secondary-button" type="button" disabled={guardando} onClick={cerrar}>Cancelar</button>
-        <button className="grades-secondary-button grades-save" type="button" disabled={guardando}
-          onClick={() => gestionarMes('completar')}>Completar presentes</button>
-      </div>
-    </Dialogo>}
+      guardar={generarFechas} alerta={alerta} />}
     {modal?.tipo === 'nueva' && <Dialogo titulo="Registrar nueva sesión" cerrar={cerrar}>
       <form onSubmit={crear}>
         <div className="asistencia-campos">
@@ -472,7 +472,6 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
           <label>Hora pedagógica<select name="hora">{horarios.map((h, i) => <option key={h} value={i + 1}>{i + 1}.ª hora ({h})</option>)}</select></label>
         </div>
         <label>Tema o leccionario<input name="tema" maxLength={40} placeholder="Opcional" /></label>
-        <label className="asistencia-casilla"><input type="checkbox" name="presentes" defaultChecked /> Marcar a todos como presentes</label>
         {alerta}
         <div className="asistencia-acciones"><button className="grades-secondary-button" type="button" disabled={guardando} onClick={cerrar}>Cancelar</button>
           <button className="grades-secondary-button grades-save" type="submit" disabled={guardando}>Crear sesión</button></div>
