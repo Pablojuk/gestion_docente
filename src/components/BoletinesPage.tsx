@@ -190,8 +190,6 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
     carga={carga} estado={estado} actualizar={() => setVersion(v => v + 1)} />
 }
 
-const GRUPO_COMPLETO = 'grupo'
-
 function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual }: {
   periodo: Periodo; asignaciones: Asignacion[]; institucion: Institucion; trimestres: Trimestre[]; anual: boolean
 }) {
@@ -211,41 +209,40 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
   const actualizar = () => setVersion(v => v + 1)
   const grupo = asignaciones[0]
   const alumnos = carga.estado === 'lista' ? carga.datos.alumnos : []
-  const seleccion = estudiante === GRUPO_COMPLETO ? alumnos : alumnos.filter(a => a.id === estudiante)
+  const alumno = alumnos.find(a => a.id === estudiante)
   return <>
     {alumnos.length > 0 && <div className="grades-directory boletines-filtros">
-      <Selector etiqueta="Estudiante" opciones={[...alumnos.map(a => ({ id: a.id, nombre: a.nombre })),
-        { id: GRUPO_COMPLETO, nombre: 'Grupo completo · consolidado del curso' }]}
-        valor={seleccion.length ? estudiante : ''} cambiar={setEstudiante} />
+      <Selector etiqueta="Estudiante" opciones={alumnos.map(a => ({ id: a.id, nombre: a.nombre }))}
+        valor={alumno?.id ?? ''} cambiar={setEstudiante} />
     </div>}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando valoraciones de desarrollo…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
-      : seleccion.length > 0 ? <DocumentoDesarrollo key={estudiante} asignaciones={asignaciones} institucion={institucion}
-        periodo={periodo} trimestres={trimestres} anual={anual} datos={carga.datos} alumnos={seleccion} completo={estudiante === GRUPO_COMPLETO} actualizar={actualizar} />
+      : alumno ? <DocumentoDesarrollo key={alumno.id} asignaciones={asignaciones} institucion={institucion}
+        periodo={periodo} trimestres={trimestres} anual={anual} datos={carga.datos} alumno={alumno} actualizar={actualizar} />
       : <div className="grades-directory"><p className="grades-message">{alumnos.length
-        ? 'Elige un estudiante o el grupo completo para preparar el informe.'
+        ? 'Elige un estudiante para preparar su informe.'
         : `No hay estudiantes matriculados en ${nombreCurso(grupo)} · ${grupo.paralelo.nombre}.`}</p></div>}
   </>
 }
 
-function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, anual, datos, alumnos, completo, actualizar }: {
+function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, anual, datos, alumno, actualizar }: {
   asignaciones: Asignacion[]; institucion: Institucion; periodo: Periodo; trimestres: Trimestre[]; anual: boolean
-  datos: DatosDesarrollo; alumnos: Alumno[]; completo: boolean; actualizar: () => void
+  datos: DatosDesarrollo; alumno: Alumno; actualizar: () => void
 }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof generarBoletinDesarrollo>>>>({ estado: 'cargando' })
   useEffect(() => {
     let vigente = true
     setCarga({ estado: 'cargando' })
-    void generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumnos, completo)
+    void generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumno)
       .then(documento => {
         if (vigente) setCarga({ estado: 'lista', datos: documento })
       }, error => {
         if (vigente) setCarga({ estado: 'error', mensaje: mensajeError(error) })
       })
     return () => { vigente = false }
-  }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumnos, completo])
+  }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumno])
   const grupo = asignaciones[0]
-  return <PanelBoletin titulo={completo ? "Consolidado de desarrollo y aprendizaje" : "Informe de desarrollo y aprendizaje"}
+  return <PanelBoletin titulo="Informe de desarrollo y aprendizaje"
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre}`} carga={carga} actualizar={actualizar}
     estado="Valoraciones y observaciones guardadas por ámbito. El guion indica que no hay un registro para esa destreza en el trimestre." />
 }

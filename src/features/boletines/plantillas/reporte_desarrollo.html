@@ -54,68 +54,19 @@
     text-align: center; font-size: 8pt }
   .firmas div { border-top: 1px solid #91a3bd; padding: 4px; overflow-wrap: anywhere }
   .firmas strong { display: block }
-  .hoja-grupo { width: min(100%, 297mm) }
-  .hoja-grupo .asignatura { margin-top: 7px }
-  .hoja-grupo .materia { padding: 4px 7px }
-  .hoja-grupo .ambito { margin-bottom: 6px }
-  .hoja-grupo .valor { padding: 0 2px; min-width: 0 }
-  .bloque-grupo { margin-bottom: 5px }
-  .tabla-grupo { font-size: 8pt; line-height: 1.2 }
-  .tabla-grupo th, .tabla-grupo td { padding: 2px 5px }
-  .tabla-grupo thead th { text-align: center }
-  .tabla-grupo .ancho-estudiante { width: 27% }
-  .tabla-grupo .estudiante-grupo { text-align: left }
-  .tabla-grupo .cabecera-ambito { color: #203b58; text-align: left; background: #e3edf9 }
-  .marcas-grupo { display: grid; align-items: center; justify-items: center }
-  .marcas-anuales { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px }
-  .marcas-anuales > * { width: 100%; white-space: nowrap }
-  .marcas-anuales > :nth-child(2) { border-left: 1px solid #d8e3ef; border-right: 1px solid #d8e3ef }
-  .destrezas-grupo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 10px;
-    margin: 3px 0 0; font-size: 7.5pt; line-height: 1.22 }
-  .destrezas-grupo div { display: grid; grid-template-columns: 2.2em minmax(0, 1fr); break-inside: avoid }
-  .destrezas-grupo dt { color: #23466f }
-  .destrezas-grupo dd { font-weight: 400; overflow-wrap: anywhere }
-  .hoja-grupo .observaciones { padding: 3px 6px; font-size: 8pt }
-  .hoja-grupo .observaciones ul { columns: 2; column-gap: 14px }
-  .orden-trimestres { margin: -7px 0 6px; font-size: 8pt; color: #3b5375 }
-  .orden-trimestres:empty { display: none }
-  @media screen and (max-width: 940px) {
-    .bloque-grupo { overflow-x: auto }
-    .tabla-grupo { min-width: 480px }
-    .ambito-ancho .tabla-grupo { min-width: 880px }
-  }
   @page { size: A4 portrait; margin: 11mm 9mm }
-  @page consolidado { size: A4 landscape; margin: 8mm 9mm }
   @media print {
     body { margin: 0; padding: 0; background: #fff }
     .hoja { width: 100%; border: 0; border-radius: 0; margin: 0 }
     .encabezado img { width: 48px; height: 48px }
     .cuerpo { padding: 11px 0 0 }
-    .hoja-grupo { page: consolidado }
-    .hoja-grupo .encabezado { padding: 5px 12px }
-    .hoja-grupo .encabezado img { width: 36px; height: 36px }
-    .hoja-grupo .cuerpo { padding-top: 6px }
-    .hoja-grupo .ficha { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 5px; padding: 4px 7px }
-    .hoja-grupo .ficha div:first-child { grid-column: auto; border: 0; padding: 0 }
-    .hoja-grupo .escala { margin-bottom: 5px }
-    .hoja-grupo .orden-trimestres { margin-top: 0 }
-    .hoja-grupo .firmas { padding-top: 7px; margin-top: 3px }
-    .hoja-grupo .firmas div { padding: 2px }
-    .ambitos-grupo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; align-items: start }
-    .ambitos-grupo > .ambito-ancho { grid-column: 1/-1 }
-    .tabla-grupo th, .tabla-grupo td { padding: 1px 3px }
-    .tabla-grupo .ancho-estudiante { width: 46% }
-    .ambito-ancho .tabla-grupo .ancho-estudiante { width: 25% }
-    .ambito-ancho .marcas-anuales { gap: 0 }
-    .destrezas-grupo { gap: 1px 5px }
-    .ambito-ancho .destrezas-grupo { grid-template-columns: repeat(3, minmax(0, 1fr)) }
     thead { display: table-header-group }
     tr, .encabezado, .ficha, .escala { break-inside: avoid }
   }
 </style>
 </head>
 <body>
-<article class="hoja [[formato]]">
+<article class="hoja">
   <header class="encabezado">
     <img src="[[logo_inst]]" alt="Escudo institucional">
     <div><strong>[[institucion]]</strong><p>AMIE [[amie]]</p><h1>[[titulo]]</h1></div>
@@ -123,7 +74,7 @@
   </header>
   <div class="cuerpo">
     <dl class="ficha">
-      <div><dt>[[etiqueta_nomina]]</dt><dd>[[estudiante]]</dd></div>
+      <div><dt>Estudiante</dt><dd>[[estudiante]]</dd></div>
       <div><dt>Curso y paralelo</dt><dd>[[curso]]</dd></div>
       <div><dt>Período lectivo</dt><dd>[[anio]]</dd></div>
       <div><dt>Período del informe</dt><dd>[[lapso]]</dd></div>
@@ -136,7 +87,6 @@
       <span><b class="valor valor-NE">NE</b> No evaluado</span>
       <span><b class="valor">—</b> Sin registro</span>
     </div>
-    <p class="orden-trimestres">[[orden_trimestres]]</p>
     [[ambitos_html]]
     <footer class="firmas">
       <div><strong>[[docente]]</strong>Firma docente</div>
