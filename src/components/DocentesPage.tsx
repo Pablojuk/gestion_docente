@@ -4,6 +4,7 @@ import {
   UserRound, UserRoundCheck, UserRoundX, X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { AccesoDocenteDialog } from './AccesoDocenteDialog'
 
 type Docente = {
   id_docente: string
@@ -13,6 +14,7 @@ type Docente = {
   titulo: string | null
   activo: boolean
   user_id: string | null
+  correo_contacto: string | null
 }
 
 type DocenteForm = {
@@ -49,6 +51,7 @@ export function DocentesPage() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Docente | null>(null)
+  const [acceso, setAcceso] = useState<Docente | null>(null)
   const [form, setForm] = useState<DocenteForm>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -63,7 +66,7 @@ export function DocentesPage() {
     setLoadError('')
     const { data, error } = await supabase
       .from('docentes')
-      .select('id_docente,nombres,apellidos,identificacion,titulo,activo,user_id')
+      .select('id_docente,nombres,apellidos,identificacion,titulo,activo,user_id,correo_contacto')
       .order('apellidos', { ascending: true })
       .order('nombres', { ascending: true })
 
@@ -193,7 +196,7 @@ export function DocentesPage() {
         <div>
           <span className="eyebrow">ADMINISTRACIÓN · UEEH</span>
           <h1>Gestión de docentes</h1>
-          <p>Administra el directorio institucional y prepara los perfiles para el acceso individual a la plataforma.</p>
+          <p>Administra el directorio institucional y habilita el acceso individual de los docentes.</p>
         </div>
         <button className="teachers-primary-button" type="button" onClick={openNew}>
           <Plus size={17} /> Registrar docente
@@ -241,7 +244,15 @@ export function DocentesPage() {
                     <td><div className="teachers-person"><span className="teachers-avatar">{(item.nombres[0] ?? 'D').toUpperCase()}{(item.apellidos[0] ?? '').toUpperCase()}</span><div><strong>{item.apellidos}, {item.nombres}</strong><small>Registro docente</small></div></div></td>
                     <td className="teachers-id">{item.identificacion}</td>
                     <td>{item.titulo || <span className="teachers-muted">No especificado</span>}</td>
-                    <td>{item.user_id ? <span className="teachers-account linked"><UserRoundCheck size={14} /> Vinculada</span> : <span className="teachers-account pending"><UserRoundX size={14} /> Pendiente</span>}</td>
+                    <td><div className="teachers-account-cell">
+                      {item.user_id ? <span className="teachers-account linked"><UserRoundCheck size={14} /> Vinculada</span> : <span className="teachers-account pending"><UserRoundX size={14} /> Pendiente</span>}
+                      {item.correo_contacto && <small>{item.correo_contacto}</small>}
+                      {item.activo && (!item.user_id || item.correo_contacto) && <button
+                        type="button" className="teachers-secondary-button" onClick={() => setAcceso(item)}
+                        aria-label={(item.user_id ? 'Enlace de primer ingreso para ' : 'Habilitar acceso para ') + item.nombres + ' ' + item.apellidos}>
+                        {item.user_id ? 'Enlace de primer ingreso' : 'Habilitar acceso'}
+                      </button>}
+                    </div></td>
                     <td><span className={item.activo ? 'teachers-status active' : 'teachers-status inactive'}>{item.activo ? 'Activo' : 'Inactivo'}</span></td>
                     <td><div className="teachers-actions"><button type="button" onClick={() => openEdit(item)} title="Editar docente" aria-label={`Editar a ${item.nombres} ${item.apellidos}`}><Edit3 size={15} /></button><button type="button" onClick={() => void toggleActive(item)} title={item.activo ? 'Desactivar docente' : 'Reactivar docente'} aria-label={item.activo ? 'Desactivar docente' : 'Reactivar docente'}>{item.activo ? <UserRoundX size={15} /> : <UserRoundCheck size={15} />}</button></div></td>
                   </tr>
@@ -252,10 +263,9 @@ export function DocentesPage() {
         )}
       </div>
 
-      <div className="teachers-next-step">
-        <ShieldCheck size={18} />
-        <p><strong>Siguiente etapa: cuentas individuales.</strong> La vinculación de cada correo con Supabase Auth se realizará mediante un proceso seguro de invitación. No se guardarán contraseñas en esta tabla ni en GitHub.</p>
-      </div>
+      {acceso && <AccesoDocenteDialog id={acceso.id_docente} nombre={acceso.nombres + ' ' + acceso.apellidos}
+        correoInicial={acceso.correo_contacto ?? ''} vinculada={Boolean(acceso.user_id)}
+        cerrar={() => setAcceso(null)} onHabilitado={() => { void loadDocentes() }} />}
 
       {modalOpen && (
         <div className="teachers-modal-backdrop" role="presentation">

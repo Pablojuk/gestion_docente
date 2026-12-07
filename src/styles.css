@@ -141,6 +141,9 @@
 .teachers-account,.teachers-status{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:5px 8px;font-size:9px;font-weight:700;white-space:nowrap}
 .teachers-account.linked,.teachers-status.active{background:#edf8f1;color:#43805d}
 .teachers-account.pending{background:#fff6e8;color:#a87934}
+.teachers-account-cell{display:grid;justify-items:start;gap:5px}
+.teachers-account-cell small{color:#5a6b81;overflow-wrap:anywhere}
+.teachers-account-cell .teachers-secondary-button{white-space:nowrap}
 .teachers-status.inactive{background:#f1f3f6;color:#7f8999}
 .teachers-actions{display:flex;align-items:center;gap:6px}
 .teachers-actions button{width:29px;height:29px;display:grid;place-items:center;border:1px solid #e8edf4;border-radius:7px;background:#fff;color:#71819b;cursor:pointer}
@@ -158,6 +161,12 @@
 .teachers-next-step strong{color:#465e93}
 .teachers-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0c1934a8;backdrop-filter:blur(3px)}
 .teachers-modal{width:min(600px,100%);max-height:min(90vh,760px);overflow:auto;background:#fff;border-radius:15px;padding:23px;box-shadow:0 28px 90px #0c193455}
+.teachers-access-dialog{width:min(520px,calc(100% - 32px));border:1px solid #dbe4f2;color:#1c2d4b}
+.teachers-access-dialog::backdrop{background:#0c1934a8}
+.teachers-access-body{display:grid;justify-items:start;gap:10px;font-size:13px}
+.teachers-access-body label{display:grid;width:100%;gap:5px;font-weight:700}
+.teachers-access-body p{margin:0;line-height:1.5}
+.teachers-access-body input{width:100%;padding:10px;border:1px solid #dbe4f2;border-radius:8px;font:inherit;color:#1c2d4b}
 .teachers-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
 .teachers-modal-heading h2{font:800 20px Manrope,sans-serif;color:#1c2d4b;margin:7px 0 5px}
 .teachers-modal-heading p{font-size:10px;color:#8a97aa;margin:0}
