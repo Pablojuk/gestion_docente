@@ -300,3 +300,13 @@
 }
 
 .grades-ponderacion-campos input[aria-invalid="true"] { border-color: #962f38; }
+
+.cierre-anual-herramientas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px}
+.cierre-anual-herramientas label,.cierre-anual-nota label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.cierre-anual-confirmar{margin:0 14px 10px;padding:10px 12px;border:1px solid #dbe4f2;border-radius:8px}
+.cierre-anual-confirmar p{margin:0 0 8px}
+.cierre-anual-confirmar label{display:grid;gap:4px}
+.cierre-anual-nota{display:grid;gap:4px}
+.cierre-anual-nota input:not([type=checkbox]){width:76px;padding:5px;border:1px solid #dbe4f2;border-radius:5px;text-align:center}
+.cierre-anual-nota input[aria-invalid=true]{border-color:#bf3154}
+.cierre-anual th small{display:block;color:#586e88;font-weight:400}
