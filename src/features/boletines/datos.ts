@@ -1,3 +1,4 @@
+import { perfilDeDesarrollo, type HojaDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { supabase } from '../../lib/supabase'
 import { COMPORTAMIENTO, CIVICA, NOMBRE_CIVICA, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
 import { perfilDelCuaderno, type Hoja, type Perfil } from '../../lib/cuaderno-insumos'
@@ -32,6 +33,12 @@ export type Cierre = {
   }>
 }
 type AlumnoDB = { nombres: string; apellidos: string; matriculas: { id_matricula: string }[] }
+type Plantilla = {
+  curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
+  asignatura_id: string; asignatura_nombre: string
+}
+type CuadernoDesarrollo = Pick<HojaDesarrollo, 'insumos' | 'notas'> & { trimestre_id: string; asignatura_id: string }
+export type DatosDesarrollo = { alumnos: Alumno[]; cuadernos: CuadernoDesarrollo[] }
 type Cuaderno = Pick<Hoja, 'insumos' | 'notas' | 'mejoras'> & { trimestre_id: string }
 type Valoracion = { trimestre_id: string; matricula_id: string; valoracion: string | null }
 export type EstadoAsistencia = 'P' | 'AT' | 'FI' | 'FJ'
@@ -44,7 +51,10 @@ export type DatosReporte = {
   cierre: Cierre | null
 }
 export type TipoReporte = 'notas' | 'asistencia'
-export const nombreDocente = (a: Asignacion) => `${a.docente.apellidos}, ${a.docente.nombres}`
+export const SIN_DOCENTE = 'sin-docente'
+export const nombreDocente = (a: Asignacion) => [a.docente.apellidos, a.docente.nombres].filter(Boolean).join(', ')
+export const nombreCompletoDocente = (a: Asignacion) => [a.docente.nombres, a.docente.apellidos].filter(Boolean).join(' ')
+export const nombreCurso = (a: Asignacion) => a.curso_id === 'CUR-PREP' ? 'Preparatoria (1.º de EGB)' : a.curso.nombre
 export const nombreMateria = (a: Asignacion) => a.asignatura_id === CIVICA ? NOMBRE_CIVICA : a.asignatura.nombre
 export const nombrePeriodo = (p: Periodo) => `${p.anio_inicio}–${p.anio_fin}`
 export const nivelCurso = (curso: string) => cursosElementales.has(curso) ? 'EGB Elemental'
@@ -61,9 +71,9 @@ export async function cargarPeriodos(institucion: Institucion, signal: AbortSign
   return { periodos: periodos.data ?? [], institucion: { ...institucion, rector: ficha.data?.rector } }
 }
 
-export async function cargarAsignaciones(periodo: string, signal: AbortSignal) {
+export async function cargarAsignaciones(periodo: string, canManage: boolean, signal: AbortSignal) {
   if (!supabase) throw new Error('Conexión sin configurar')
-  const [asignaciones, trimestres] = await Promise.all([
+  const [asignaciones, trimestres, plantillas] = await Promise.all([
     supabase.from('asignaciones_docente').select(
       'docente_id,curso_id,paralelo_id,asignatura_id,curso:cursos!inner(nombre),paralelo:paralelos!inner(nombre),' +
       'asignatura:asignaturas!inner(nombre),docente:docentes!inner(nombres,apellidos,activo)',
@@ -72,15 +82,57 @@ export async function cargarAsignaciones(periodo: string, signal: AbortSignal) {
     supabase.from('trimestres').select('id_trimestre,numero,nombre,fecha_inicio,fecha_fin')
       .eq('periodo_id', periodo).in('numero', [1, 2, 3]).order('numero')
       .abortSignal(signal).overrideTypes<Trimestre[], { merge: false }>(),
+    canManage ? supabase.rpc('listar_plantillas_calificaciones', { p_periodo: periodo }).abortSignal(signal) : null,
   ])
-  if (asignaciones.error || trimestres.error) throw new Error('No se pudieron cargar el distributivo y los trimestres.')
-  const disponibles = (asignaciones.data ?? []).filter(a => perfilDelCuaderno(a.curso_id, a.asignatura_id))
+  if (asignaciones.error || trimestres.error || plantillas?.error) throw new Error('No se pudieron cargar el distributivo y los trimestres.')
+  const disponibles = (asignaciones.data ?? []).filter(a =>
+    perfilDelCuaderno(a.curso_id, a.asignatura_id) || perfilDeDesarrollo(a.curso_id, a.asignatura_id))
+  if (Array.isArray(plantillas?.data)) {
+    for (const p of plantillas.data as Plantilla[]) {
+      if (!perfilDeDesarrollo(p.curso_id, p.asignatura_id) || disponibles.some(a =>
+        a.curso_id === p.curso_id && a.paralelo_id === p.paralelo_id && a.asignatura_id === p.asignatura_id)) continue
+      disponibles.push({
+        docente_id: SIN_DOCENTE, docente: { apellidos: 'Sin docente asignado', nombres: '' },
+        curso_id: p.curso_id, curso: { nombre: p.curso_nombre },
+        paralelo_id: p.paralelo_id, paralelo: { nombre: p.paralelo_nombre },
+        asignatura_id: p.asignatura_id, asignatura: { nombre: p.asignatura_nombre },
+      })
+    }
+  }
   for (const a of [...disponibles]) {
     if (a.asignatura_id !== CIVICA || disponibles.some(b => b.asignatura_id === COMPORTAMIENTO
       && b.docente_id === a.docente_id && b.curso_id === a.curso_id && b.paralelo_id === a.paralelo_id)) continue
     disponibles.push({ ...a, asignatura_id: COMPORTAMIENTO, asignatura: { nombre: 'Comportamiento' } })
   }
   return { asignaciones: disponibles, trimestres: trimestres.data ?? [] }
+}
+
+function consultarNomina(client: NonNullable<typeof supabase>, periodo: string, a: Asignacion, signal: AbortSignal) {
+  return client.from('estudiantes').select('apellidos,nombres,matriculas!inner(id_matricula)')
+    .eq('activo', true).eq('matriculas.estado', 'activa').eq('matriculas.periodo_id', periodo)
+    .eq('matriculas.curso_id', a.curso_id).eq('matriculas.paralelo_id', a.paralelo_id)
+    .order('apellidos').order('nombres').order('id_estudiante').abortSignal(signal)
+    .overrideTypes<AlumnoDB[], { merge: false }>()
+}
+
+const alumnosDeNomina = (filas: AlumnoDB[]) => filas.flatMap(a =>
+  a.matriculas.map(m => ({ id: m.id_matricula, nombre: `${a.apellidos}, ${a.nombres}` })))
+
+export async function cargarDesarrollo(
+  periodo: string, asignaciones: Asignacion[], trimestres: Trimestre[], signal: AbortSignal,
+): Promise<DatosDesarrollo> {
+  if (!supabase) throw new Error('Conexión sin configurar')
+  const grupo = asignaciones[0]
+  const [nomina, hojas] = await Promise.all([
+    consultarNomina(supabase, periodo, grupo, signal),
+    supabase.from('cuadernos_por_insumos').select('trimestre_id,asignatura_id,insumos,notas')
+      .eq('periodo_id', periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
+      .in('asignatura_id', [...new Set(asignaciones.map(a => a.asignatura_id))])
+      .in('trimestre_id', trimestres.map(t => t.id_trimestre)).abortSignal(signal)
+      .overrideTypes<CuadernoDesarrollo[], { merge: false }>(),
+  ])
+  if (nomina.error || hojas.error) throw new Error('No se pudieron consultar las valoraciones del grupo.')
+  return { alumnos: alumnosDeNomina(nomina.data ?? []), cuadernos: hojas.data ?? [] }
 }
 
 export async function cargarReporte(
@@ -90,11 +142,7 @@ export async function cargarReporte(
   const ids = trimestres.map(t => t.id_trimestre)
   const materia = a.asignatura_id === COMPORTAMIENTO ? CIVICA : a.asignatura_id
   const perfil = perfilDelCuaderno(a.curso_id, a.asignatura_id) as Perfil
-  const roster = supabase.from('estudiantes').select('apellidos,nombres,matriculas!inner(id_matricula)')
-    .eq('activo', true).eq('matriculas.estado', 'activa').eq('matriculas.periodo_id', periodo)
-    .eq('matriculas.curso_id', a.curso_id).eq('matriculas.paralelo_id', a.paralelo_id)
-    .order('apellidos').order('nombres').order('id_estudiante').abortSignal(signal)
-    .overrideTypes<AlumnoDB[], { merge: false }>()
+  const roster = consultarNomina(supabase, periodo, a, signal)
   const libros = tipo === 'notas' ? supabase.from('cuadernos_por_insumos').select('trimestre_id,insumos,notas,mejoras')
     .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
     .eq('asignatura_id', materia).in('trimestre_id', ids).abortSignal(signal)
@@ -128,7 +176,7 @@ export async function cargarReporte(
     }
   }
   return {
-    alumnos: (nomina.data ?? []).flatMap(a => a.matriculas.map(m => ({ id: m.id_matricula, nombre: `${a.apellidos}, ${a.nombres}` }))),
+    alumnos: alumnosDeNomina(nomina.data ?? []),
     cuadernos: hojas?.data ?? [], sesiones: asistencia?.data ?? [], cierre: (resultado?.data as Cierre | undefined) ?? null, valoraciones,
   }
 }

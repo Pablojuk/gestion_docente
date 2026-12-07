@@ -1,4 +1,6 @@
 export type DestrezaDesarrollo = { id: string; titulo: string; codigo?: string }
+export type DestrezaAgregada = DestrezaDesarrollo & { grupo: string }
+export type HojaDesarrollo = { revision: number; insumos: DestrezaAgregada[]; notas: Record<string, Record<string, string>> }
 export type AmbitoDesarrollo = { id: string; nombre: string; destrezas: DestrezaDesarrollo[] }
 type BandaDesarrollo = { id: string; nombre: string; ambitos: AmbitoDesarrollo[] }
 
@@ -8,6 +10,10 @@ export const escalaDesarrollo = [
   { id: 'I', nombre: 'Iniciado', valores: ['I', 'D+', 'D-', 'E+', 'E-'] },
   { id: 'NE', nombre: 'No evaluado', valores: ['NE'] },
 ] as const
+
+export function esCursoDeDesarrollo(curso: string) {
+  return ['CUR-INI1', 'CUR-INI2', 'CUR-PREP'].includes(curso)
+}
 
 export function perfilDeDesarrollo(curso: string, asignatura: string) {
   return ((curso === 'CUR-INI1' || curso === 'CUR-INI2') && asignatura === 'ASIG-CIA')

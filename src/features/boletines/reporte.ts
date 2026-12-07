@@ -1,10 +1,10 @@
 import { resultadoSocioemocional } from '../../lib/cuaderno-elemental'
 import { valoracionOvp } from '../../lib/cuaderno-ovp'
 import { notasAplicadas, notaVisible, perfilDelCuaderno, promedio, resultadoDeFila, type Perfil } from '../../lib/cuaderno-insumos'
-import { nivelCurso, nombreDocente, nombreMateria, nombrePeriodo, type Asignacion, type Alumno, type DatosReporte,
+import { nivelCurso, nombreCompletoDocente, nombreDocente, nombreMateria, nombrePeriodo, type Asignacion, type Alumno, type DatosReporte,
   type EstadoAsistencia, type Institucion, type Periodo, type TipoReporte, type Trimestre } from './datos'
 import { categoriasAcademicas, categoriasAnual, categoriasElemental, celda, colores, documento, equivalencia,
-  escalaPorLetra, escapar, estadisticas, filaAlumno, grupoElemental, letra, nota, pct, sinFilas } from './plantilla'
+  escalaPorLetra, escapar, estadisticas, filaAlumno, grupoElemental, letra, nombreDePdf, nota, pct, sinFilas } from './plantilla'
 
 type Config = {
   asignacion: Asignacion
@@ -223,10 +223,7 @@ export async function generarReporte(config: Config) {
   const fecha = new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date())
   const trimestre = anual ? 'Anual' : trimestres[0]?.nombre
   const titulo = `${tipo === 'asistencia' ? 'Asistencia' : asignatura} · ${curso} ${paralelo} · ${trimestre} · ${anio}`
-  const nombrePdf = [asignatura, `${curso} ${paralelo}`, `${a.docente.nombres} ${a.docente.apellidos}`]
-    .map(parte => parte.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, ''))
-    .filter(Boolean)
-    .join(' - ')
+  const nombrePdf = nombreDePdf(asignatura, `${curso} ${paralelo}`, nombreCompletoDocente(a))
   const logoInst = new URL(`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`, window.location.origin).href
   const logoMin = new URL(`${import.meta.env.BASE_URL}assets/ministerio-logo.png`, window.location.origin).href
   const img = (src: string, alt: string) => `<img src="${escapar(src)}" class="logo-img" alt="${alt}">`
