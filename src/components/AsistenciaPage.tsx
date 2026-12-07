@@ -1,0 +1,355 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { CalendarPlus, Check, Clock, Download, FileText, StickyNote, Trash2, X } from 'lucide-react'
+import { csvCelda } from '../lib/cuaderno-insumos'
+import { supabase } from '../lib/supabase'
+import './calificaciones.css'
+import './asistencia.css'
+
+type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; fecha_inicio: string | null; fecha_fin: string | null }
+type Trimestre = { id_trimestre: string; nombre: string; fecha_inicio: string | null; fecha_fin: string | null }
+type Grupo = { curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string; asignatura_id: string; asignatura_nombre: string }
+type Alumno = { nombres: string; apellidos: string; activo: boolean; matriculas: { id_matricula: string; estado: string }[] }
+const estados = [
+  { id: 'P', nombre: 'Presente', icono: Check },
+  { id: 'FI', nombre: 'Falta injustificada', icono: X },
+  { id: 'AT', nombre: 'Atraso', icono: Clock },
+  { id: 'FJ', nombre: 'Falta justificada', icono: FileText },
+] as const
+type Estado = typeof estados[number]['id']
+type Marca = { estado: Estado; observacion: string }
+type Sesion = { id: string; fecha: string; hora: number; tema: string; revision: number; marcas_asistencia: (Marca & { matricula_id: string })[] }
+const horarios = ['07:15', '08:00', '08:45', '09:50', '10:35', '11:20', '12:05']
+const fechaCorta = (fecha: string) => new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
+  .format(new Date(fecha + 'T00:00:00Z'))
+const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Guayaquil', dateStyle: 'short' }).format(new Date())
+const grupoKey = (g: Grupo) => JSON.stringify([g.curso_id, g.paralelo_id, g.asignatura_id])
+const grupoNombre = (g: Grupo) => `${g.curso_nombre} «${g.paralelo_nombre}» — ${g.asignatura_nombre}`
+type Carga<T> = { estado: 'cargando' } | { estado: 'error' } | { estado: 'ok'; valor: T }
+
+function Dialogo({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+  return <dialog ref={ref} className="asistencia-dialogo" onCancel={event => { event.preventDefault(); cerrar() }} aria-labelledby="asistencia-dialogo-titulo">
+    <div className="asistencia-dialogo-cabecera"><h2 id="asistencia-dialogo-titulo">{titulo}</h2>
+      <button type="button" className="grades-secondary-button" aria-label="Cerrar" onClick={cerrar}><X size={18} /></button>
+    </div>
+    {children}
+  </dialog>
+}
+
+export default function AsistenciaPage({ canManage }: { canManage: boolean }) {
+  const [periodos, setPeriodos] = useState<Carga<Periodo[]>>({ estado: 'cargando' })
+  const [idPeriodo, setIdPeriodo] = useState('')
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    if (!supabase) { setPeriodos({ estado: 'error' }); return }
+    let activo = true
+    void supabase.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,fecha_inicio,fecha_fin')
+      .order('anio_inicio', { ascending: false }).overrideTypes<Periodo[], { merge: false }>()
+      .then(({ data, error }) => { if (activo) setPeriodos(error ? { estado: 'error' } : { estado: 'ok', valor: data ?? [] }) },
+        () => { if (activo) setPeriodos({ estado: 'error' }) })
+    return () => { activo = false }
+  }, [version])
+
+  const lista = periodos.estado === 'ok' ? periodos.valor : []
+  const periodo = lista.find(p => p.id_periodo === idPeriodo) ?? lista.find(p => p.estado === 'activo') ?? lista[0]
+  return <section className="grades-page asistencia">
+    <header className="grades-heading"><div><h1>Control de asistencia</h1><p>Registra la asistencia por materia y consulta el consolidado del trimestre.</p></div></header>
+    {periodo ? <AsistenciaPeriodo key={periodo.id_periodo} periodo={periodo} periodos={lista} cambiarPeriodo={setIdPeriodo} canManage={canManage} />
+      : periodos.estado === 'error' ? <div role="alert" className="grades-directory grades-message">No se pudieron cargar los períodos.
+        <button className="grades-secondary-button" type="button" onClick={() => setVersion(v => v + 1)}>Reintentar</button></div>
+      : <p className="grades-directory grades-message" role="status">{periodos.estado === 'cargando' ? 'Cargando períodos…' : 'No hay períodos lectivos configurados.'}</p>}
+  </section>
+}
+
+function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
+  periodo: Periodo; periodos: Periodo[]; cambiarPeriodo: (id: string) => void; canManage: boolean
+}) {
+  const [datos, setDatos] = useState<Carga<{ grupos: Grupo[]; trimestres: Trimestre[] }>>({ estado: 'cargando' })
+  const [idGrupo, setIdGrupo] = useState('')
+  const [idTrimestre, setIdTrimestre] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [version, setVersion] = useState(0)
+  const pid = periodo.id_periodo
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    let activo = true
+    void Promise.all([
+      client.from('asignaciones_docente').select('curso_id,paralelo_id,asignatura_id,curso:cursos!inner(nombre),paralelo:paralelos!inner(nombre),asignatura:asignaturas!inner(nombre),docente:docentes!inner(activo)')
+        .eq('periodo_id', pid).eq('activo', true).eq('docente.activo', true).overrideTypes<(Pick<Grupo, 'curso_id' | 'paralelo_id' | 'asignatura_id'> & {
+          curso: { nombre: string }; paralelo: { nombre: string }; asignatura: { nombre: string }
+        })[], { merge: false }>(),
+      client.from('trimestres').select('id_trimestre,nombre,fecha_inicio,fecha_fin').eq('periodo_id', pid)
+        .order('numero').overrideTypes<Trimestre[], { merge: false }>(),
+      canManage ? client.rpc('listar_plantillas_calificaciones', { p_periodo: pid }) : { data: [], error: null },
+    ]).then(([asignaciones, trimestres, malla]) => {
+      if (!activo) return
+      if (asignaciones.error || trimestres.error || malla.error) { setDatos({ estado: 'error' }); return }
+      const grupos: Grupo[] = [...(malla.data as Grupo[] ?? []), ...(asignaciones.data ?? []).map(g => ({
+        curso_id: g.curso_id, paralelo_id: g.paralelo_id, asignatura_id: g.asignatura_id,
+        curso_nombre: g.curso.nombre, paralelo_nombre: g.paralelo.nombre, asignatura_nombre: g.asignatura.nombre,
+      }))]
+      setDatos({ estado: 'ok', valor: {
+        grupos: [...new Map(grupos.map(g => [grupoKey(g), g])).values()].sort((a, b) => grupoNombre(a).localeCompare(grupoNombre(b), 'es', { numeric: true })),
+        trimestres: trimestres.data ?? [],
+      } })
+    }, () => { if (activo) setDatos({ estado: 'error' }) })
+    return () => { activo = false }
+  }, [pid, canManage, version])
+  const grupos = datos.estado === 'ok' ? datos.valor.grupos : []
+  const trimestres = datos.estado === 'ok' ? datos.valor.trimestres : []
+  const grupo = grupos.find(g => grupoKey(g) === idGrupo) ?? (grupos.length === 1 ? grupos[0] : undefined)
+  const hoy = fechaLocal()
+  const trimestre = trimestres.find(t => t.id_trimestre === idTrimestre)
+    ?? trimestres.find(t => t.fecha_inicio && t.fecha_fin && t.fecha_inicio <= hoy && hoy <= t.fecha_fin) ?? trimestres[0]
+
+  return <>
+    <section className="grades-directory asistencia-filtros">
+      <label>Período lectivo<select value={pid} onChange={e => cambiarPeriodo(e.target.value)} disabled={ocupado}>
+        {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin}</option>)}
+      </select></label>
+      <label>Curso y asignatura<select value={grupo ? grupoKey(grupo) : ''} onChange={e => setIdGrupo(e.target.value)} disabled={ocupado || !grupos.length}>
+        <option value="">Selecciona un curso y una materia</option>
+        {grupos.map(g => <option key={grupoKey(g)} value={grupoKey(g)}>{grupoNombre(g)}</option>)}
+      </select></label>
+      {trimestres.length > 0 && <div className="asistencia-trimestres" role="group" aria-label="Trimestre">
+        {trimestres.map(t => <button key={t.id_trimestre} type="button" className="grades-secondary-button"
+          disabled={ocupado} aria-pressed={t.id_trimestre === trimestre?.id_trimestre} onClick={() => setIdTrimestre(t.id_trimestre)}>{t.nombre}</button>)}
+      </div>}
+    </section>
+    {datos.estado === 'error' ? <div className="grades-directory grades-message" role="alert">
+      No se pudieron cargar los grupos y trimestres. <button className="grades-secondary-button" type="button"
+        onClick={() => { setDatos({ estado: 'cargando' }); setVersion(v => v + 1) }}>Reintentar</button>
+    </div> : grupo && trimestre ? <MatrizAsistencia key={grupoKey(grupo) + trimestre.id_trimestre}
+      periodo={periodo} grupo={grupo} trimestre={trimestre} onBusy={setOcupado} />
+      : <p className="grades-directory grades-message" role="status">{datos.estado === 'cargando' ? 'Cargando grupos y trimestres…'
+        : !grupos.length ? 'Todavía no hay grupos disponibles para tu cuenta en este período.'
+          : !trimestres.length ? 'Este período aún no tiene trimestres configurados.' : 'Selecciona un curso y una asignatura.'}</p>}
+  </>
+}
+
+function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
+  periodo: Periodo; grupo: Grupo; trimestre: Trimestre; onBusy: (busy: boolean) => void
+}) {
+  const [datos, setDatos] = useState<Carga<{ alumnos: Alumno[]; sesiones: Sesion[] }>>({ estado: 'cargando' })
+  const [version, setVersion] = useState(0)
+  const [guardando, setGuardando] = useState(false)
+  const [mensaje, setMensaje] = useState<{ error: boolean; texto: string } | null>(null)
+  const [modoNota, setModoNota] = useState(false)
+  const [modal, setModal] = useState<{ tipo: 'nueva' } | { tipo: 'detalle'; sesion: Sesion; id: string; nombre: string }
+    | { tipo: 'borrar'; sesion: Sesion } | null>(null)
+  const { curso_id, paralelo_id, asignatura_id } = grupo
+  const periodoId = periodo.id_periodo
+  const trimestreId = trimestre.id_trimestre
+  useEffect(() => {
+    onBusy(guardando || modal !== null)
+    return () => { onBusy(false) }
+  }, [guardando, modal, onBusy])
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    let activo = true
+    void Promise.all([
+      client.from('estudiantes').select('nombres,apellidos,activo,matriculas!inner(id_matricula,estado)')
+        .eq('matriculas.periodo_id', periodoId).eq('matriculas.curso_id', curso_id).eq('matriculas.paralelo_id', paralelo_id)
+        .order('apellidos').order('nombres').overrideTypes<Alumno[], { merge: false }>(),
+      client.from('sesiones_asistencia').select('id,fecha,hora,tema,revision,marcas_asistencia(matricula_id,estado,observacion)')
+        .eq('periodo_id', periodoId).eq('trimestre_id', trimestreId).eq('curso_id', curso_id)
+        .eq('paralelo_id', paralelo_id).eq('asignatura_id', asignatura_id)
+        .order('fecha').order('hora').overrideTypes<Sesion[], { merge: false }>(),
+    ]).then(([alumnos, sesiones]) => {
+      if (!activo) return
+      setDatos(alumnos.error || sesiones.error ? { estado: 'error' }
+        : { estado: 'ok', valor: { alumnos: alumnos.data ?? [], sesiones: sesiones.data ?? [] } })
+      setGuardando(false)
+    }, () => { if (activo) { setDatos({ estado: 'error' }); setGuardando(false) } })
+    return () => { activo = false }
+  }, [periodoId, trimestreId, curso_id, paralelo_id, asignatura_id, version])
+
+  function recargar() { setDatos({ estado: 'cargando' }); setVersion(v => v + 1) }
+
+  async function guardar(accion: 'crear' | 'marcar' | 'eliminar', sesion: Omit<Sesion, 'marcas_asistencia'>, marcas: Record<string, Marca> = {}) {
+    if (!supabase || guardando) return
+    setGuardando(true)
+    setMensaje(null)
+    try {
+      const { error } = await supabase.rpc('cambiar_asistencia', {
+        p_periodo: periodoId, p_trimestre: trimestreId, p_curso: curso_id, p_paralelo: paralelo_id, p_asignatura: asignatura_id,
+        p_id: sesion.id, p_accion: accion, p_revision: sesion.revision, p_fecha: sesion.fecha, p_hora: sesion.hora,
+        p_tema: sesion.tema, p_marcas: marcas,
+      })
+      if (error) {
+        setMensaje({ error: true, texto: ['P0001', '40001'].includes(error.code) ? error.message : 'No se pudo guardar la asistencia.' })
+        setGuardando(false)
+        return
+      }
+      setModal(null)
+      setMensaje({ error: false, texto: accion === 'eliminar' ? 'Sesión eliminada.' : 'Asistencia guardada.' })
+      setVersion(v => v + 1)
+    } catch {
+      setMensaje({ error: true, texto: 'No se pudo confirmar el guardado. Recarga la asistencia.' })
+      setGuardando(false)
+    }
+  }
+
+  if (datos.estado === 'cargando') return <p className="grades-directory grades-message" role="status">Cargando nómina y sesiones…</p>
+  if (datos.estado === 'error') return <div className="grades-directory grades-message" role="alert">
+    No se pudo cargar la asistencia. <button type="button" className="grades-secondary-button" onClick={recargar}>Reintentar</button>
+  </div>
+  const { alumnos, sesiones } = datos.valor
+  const mapas = new Map(sesiones.map(s => [s.id, new Map(s.marcas_asistencia.map(m => [m.matricula_id, m]))]))
+  const filas = alumnos.flatMap(a => a.matriculas.map(m => ({
+    id: m.id_matricula, nombre: a.apellidos + ', ' + a.nombres, activa: a.activo && m.estado === 'activa',
+  }))).filter(f => f.activa || sesiones.some(s => mapas.get(s.id)?.has(f.id)))
+  const activas = filas.filter(f => f.activa)
+  const editable = ['planificado', 'activo'].includes(periodo.estado)
+  const totales = contar(sesiones.flatMap(s => s.marcas_asistencia))
+  const res = filas.map(f => {
+    const registros = sesiones.flatMap(s => { const m = mapas.get(s.id)?.get(f.id); return m ? [m] : [] })
+    return contar(registros)
+  })
+  const totalAlertas = res.filter(r => r.total && r.FI / r.total > .10).length
+  const desde = [periodo.fecha_inicio, trimestre.fecha_inicio].filter((f): f is string => !!f).sort().at(-1)
+  const hasta = [periodo.fecha_fin, trimestre.fecha_fin].filter((f): f is string => !!f).sort()[0]
+  const todos = (sesion?: Sesion): Record<string, Marca> => Object.fromEntries(activas.map(f => [
+    f.id, { estado: 'P', observacion: sesion ? mapas.get(sesion.id)?.get(f.id)?.observacion ?? '' : '' },
+  ]))
+
+  function exportar() {
+    const lineas = [['Estudiante', ...sesiones.flatMap(s => [
+      `${s.fecha} · Hora ${s.hora}${s.tema ? ' · ' + s.tema : ''}`, `${s.fecha} · Hora ${s.hora} · Observación`,
+    ]), 'P', 'FI', 'AT', 'FJ', '% sin FI'],
+    ...filas.map((f, i) => [f.nombre, ...sesiones.flatMap(s => {
+      const marca = mapas.get(s.id)?.get(f.id)
+      return [marca?.estado ?? '', marca?.observacion ?? '']
+    }), ...estados.map(e => String(res[i][e.id])), porcentaje(res[i])])]
+    const blob = new Blob(['\ufeff' + lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const enlace = document.createElement('a')
+    enlace.href = url; enlace.download = `asistencia-${periodoId}-${curso_id}-${paralelo_id}-${asignatura_id}-${trimestreId}.csv`; enlace.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  function crear(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    void guardar('crear', { id: crypto.randomUUID(), fecha: String(f.get('fecha')), hora: Number(f.get('hora')),
+      tema: String(f.get('tema')).trim(), revision: 0 }, f.has('presentes') ? todos() : {})
+  }
+  const detalle = modal?.tipo === 'detalle' ? mapas.get(modal.sesion.id)?.get(modal.id) : undefined
+  const cerrar = () => { if (!guardando) { setModal(null); setMensaje(null) } }
+  const alerta = mensaje && <p role={mensaje.error ? 'alert' : 'status'} className={'grades-message grades-feedback ' + (mensaje.error ? 'error' : 'ok')}>
+    {mensaje.texto}{mensaje.error && <button type="button" className="grades-secondary-button" onClick={() => { cerrar(); recargar() }}>Recargar</button>}
+  </p>
+  return <>
+    <section className="grades-directory asistencia-herramientas">
+      <div className="asistencia-contexto"><strong>{grupoNombre(grupo)}</strong><span>{trimestre.nombre}</span></div>
+      <div className="asistencia-acciones">
+        <button type="button" className="grades-secondary-button" aria-pressed={modoNota} disabled={guardando}
+          onClick={() => setModoNota(v => !v)}><StickyNote size={15} />{modoNota || !editable ? 'Observaciones' : 'Marcar asistencia'}</button>
+        {editable && <button className="grades-secondary-button grades-save" type="button" disabled={guardando || !activas.length}
+          onClick={() => { setMensaje(null); setModal({ tipo: 'nueva' }) }}><CalendarPlus size={16} />Nueva sesión / fecha</button>}
+        <button className="grades-secondary-button" type="button" onClick={exportar} disabled={!sesiones.length}><Download size={16} />Exportar Excel (CSV)</button>
+      </div>
+    </section>
+    <section className="asistencia-indicadores" aria-label="Resumen del trimestre">
+      <div><span>Registros sin falta injustificada</span><strong>{porcentaje(totales)}</strong><small>{sesiones.length} sesiones</small></div>
+      <div><span>Presentes</span><strong className="asistencia-verde">{totales.P}</strong><small>registros</small></div>
+      <div><span>Atrasos y faltas justificadas</span><strong>{totales.AT} / {totales.FJ}</strong></div>
+      <div><span>Seguimiento · más de 10 % FI</span><strong className="asistencia-rojo">{totalAlertas}</strong><small>estudiantes</small></div>
+    </section>
+    <div className="asistencia-leyenda">{estados.map(({ id, nombre, icono: Icono }) =>
+      <span key={id}><i className={'asistencia-' + id}><Icono size={14} /></i>{nombre} ({id})</span>)}</div>
+    {editable && !!sesiones.length && <p className="asistencia-ayuda">Haz clic para alternar el estado. Usa «Todos» para marcar presentes o abre «Observaciones» para justificar.</p>}
+    {!modal && alerta}
+    <section className="grades-directory">
+      {!sesiones.length && <p className="grades-message">{activas.length ? 'Aún no hay sesiones en este trimestre.' : 'El grupo no tiene matrículas activas.'}</p>}
+      {!!filas.length && <div className="asistencia-scroll" tabIndex={0} role="region" aria-label="Matriz de asistencia desplazable">
+        <table className="asistencia-tabla" aria-label="Matriz de asistencia">
+          <thead><tr><th scope="col" className="asistencia-fijo">Estudiante</th>{sesiones.map(s => <th scope="col" key={s.id}>
+            <strong>{fechaCorta(s.fecha)}</strong><small>{s.hora}.ª hora</small>{s.tema && <small>{s.tema}</small>}
+            {editable && <div className="asistencia-col-acciones"><button type="button" disabled={guardando || !activas.length}
+              onClick={() => void guardar('marcar', s, todos(s))} aria-label={'Marcar todos presentes · ' + s.fecha + ' · ' + s.hora}>
+              <Check size={12} /> Todos</button><button type="button" disabled={guardando} onClick={() => { setMensaje(null); setModal({ tipo: 'borrar', sesion: s }) }}
+                aria-label={'Eliminar sesión · ' + s.fecha + ' · ' + s.hora}><Trash2 size={13} /></button></div>}
+          </th>)}{[...estados.map(e => e.id), '% sin FI'].map(n => <th key={n} scope="col" className="asistencia-total">{n}</th>)}</tr></thead>
+          <tbody>{filas.map((f, i) => <tr key={f.id}><th scope="row" className="asistencia-fijo">{f.nombre}{!f.activa && <small>Matrícula inactiva</small>}</th>
+            {sesiones.map(s => {
+              const marca = mapas.get(s.id)?.get(f.id)
+              const estado = estados.find(e => e.id === marca?.estado)
+              const abrir = () => { setMensaje(null); setModal({ tipo: 'detalle', sesion: s, id: f.id, nombre: f.nombre }) }
+              return <td key={s.id} className={estado ? 'asistencia-' + estado.id : ''}>
+                <button className="asistencia-celda" type="button" disabled={guardando}
+                  aria-label={`${f.nombre} · ${s.fecha} · hora ${s.hora} · ${estado?.nombre ?? 'Sin registro'}`}
+                  title={marca?.observacion || estado?.nombre || 'Sin registro'}
+                  onContextMenu={event => { event.preventDefault(); if (!guardando) abrir() }}
+                  onClick={() => {
+                    if (modoNota || !editable || !f.activa) { abrir(); return }
+                    const indice = estados.findIndex(e => e.id === marca?.estado)
+                    void guardar('marcar', s, { [f.id]: { estado: estados[(indice + 1) % estados.length].id, observacion: marca?.observacion ?? '' } })
+                  }}>{estado ? <estado.icono size={16} /> : '—'}{marca?.observacion && <StickyNote size={11} className="asistencia-nota" />}</button>
+              </td>
+            })}
+            {estados.map(e => <td key={e.id} className="asistencia-total">{res[i][e.id]}</td>)}
+            <td className="asistencia-total">{porcentaje(res[i])}</td>
+          </tr>)}</tbody>
+          {!!sesiones.length && <tfoot><tr><th scope="row" className="asistencia-fijo">Presentes por sesión</th>
+            {sesiones.map(s => <td key={s.id}>{s.marcas_asistencia.filter(m => m.estado === 'P').length}</td>)}
+            {estados.map(e => <td key={e.id}>{totales[e.id]}</td>)}<td>{porcentaje(totales)}</td></tr></tfoot>}
+        </table>
+      </div>}
+    </section>
+    {modal?.tipo === 'nueva' && <Dialogo titulo="Registrar nueva sesión" cerrar={cerrar}>
+      <form onSubmit={crear}>
+        <div className="asistencia-campos">
+          <label>Fecha de clase<input type="date" name="fecha" required min={desde} max={hasta}
+            defaultValue={desde && fechaLocal() < desde ? desde : hasta && fechaLocal() > hasta ? hasta : fechaLocal()} /></label>
+          <label>Hora pedagógica<select name="hora">{horarios.map((h, i) => <option key={h} value={i + 1}>{i + 1}.ª hora ({h})</option>)}</select></label>
+        </div>
+        <label>Tema o leccionario<input name="tema" maxLength={40} placeholder="Opcional" /></label>
+        <label className="asistencia-casilla"><input type="checkbox" name="presentes" defaultChecked /> Marcar a todos como presentes</label>
+        {alerta}
+        <div className="asistencia-acciones"><button className="grades-secondary-button" type="button" disabled={guardando} onClick={cerrar}>Cancelar</button>
+          <button className="grades-secondary-button grades-save" type="submit" disabled={guardando}>Crear sesión</button></div>
+      </form>
+    </Dialogo>}
+    {modal?.tipo === 'detalle' && <Dialogo titulo="Detalle y justificación" cerrar={cerrar}>
+      <p>{modal.nombre} · {fechaCorta(modal.sesion.fecha)}</p>
+      <form onSubmit={e => {
+        e.preventDefault()
+        if (!editable || !filas.some(f => f.id === modal.id && f.activa)) return
+        const f = new FormData(e.currentTarget)
+        void guardar('marcar', modal.sesion, { [modal.id]: { estado: f.get('estado') as Estado, observacion: String(f.get('observacion')).trim() } })
+      }}>
+        <fieldset disabled={!editable || !filas.some(f => f.id === modal.id && f.activa) || guardando}>
+          <div className="asistencia-estados" role="group" aria-label="Estado de asistencia">
+            {estados.map(({ id, nombre, icono: Icono }) => <label key={id} className={'asistencia-' + id}>
+              <input type="radio" name="estado" value={id} required defaultChecked={detalle?.estado === id} />
+              <span><Icono size={14} /> {nombre}</span>
+            </label>)}
+          </div>
+          <label>Observación o motivo de justificación<textarea name="observacion" rows={3} maxLength={160} defaultValue={detalle?.observacion ?? ''} /></label>
+        </fieldset>
+        {alerta}
+        <div className="asistencia-acciones"><button className="grades-secondary-button" type="button" disabled={guardando} onClick={cerrar}>Cerrar</button>
+          {editable && filas.some(f => f.id === modal.id && f.activa) && <button className="grades-secondary-button grades-save" type="submit" disabled={guardando}>Guardar detalle</button>}</div>
+      </form>
+    </Dialogo>}
+    {modal?.tipo === 'borrar' && <Dialogo titulo="Eliminar sesión" cerrar={cerrar}>
+      <p>Se eliminará la sesión del {fechaCorta(modal.sesion.fecha)} y sus registros de asistencia.</p>{alerta}
+      <div className="asistencia-acciones"><button className="grades-secondary-button" type="button" disabled={guardando} onClick={cerrar}>Cancelar</button>
+        <button className="grades-secondary-button asistencia-eliminar" type="button" disabled={guardando}
+          onClick={() => void guardar('eliminar', modal.sesion)}>Eliminar sesión</button></div>
+    </Dialogo>}
+  </>
+}
+
+function contar(marcas: Marca[]) {
+  const totales = { P: 0, FI: 0, AT: 0, FJ: 0, total: marcas.length }
+  for (const marca of marcas) totales[marca.estado]++
+  return totales
+}
+function porcentaje(r: ReturnType<typeof contar>) {
+  return r.total ? Math.round((r.total - r.FI) * 100 / r.total) + ' %' : '—'
+}
