@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Download, Pencil, Plus, Save } from 'lucide-react'
-import { bandasDeDesarrollo, escalaDesarrollo, fuentesDesarrollo, type DestrezaDesarrollo } from '../lib/cuaderno-desarrollo'
+import { bandasDeDesarrollo, escalaDesarrollo, fuentesDesarrollo, type HojaDesarrollo as Hoja } from '../lib/cuaderno-desarrollo'
 import { csvCelda } from '../lib/cuaderno-insumos'
 import { supabase } from '../lib/supabase'
 import type { EstudianteDelCuaderno } from './RegistroCualitativo'
@@ -8,8 +8,6 @@ import './cuaderno-por-insumos.css'
 import './cuaderno-desarrollo.css'
 
 type Contexto = { periodo: string; trimestre: string; curso: string; paralelo: string; asignatura: string }
-type DestrezaAgregada = DestrezaDesarrollo & { grupo: string }
-type Hoja = { revision: number; insumos: DestrezaAgregada[]; notas: Record<string, Record<string, string>> }
 const vacia: Hoja = { revision: 0, insumos: [], notas: {} }
 const opciones = escalaDesarrollo.flatMap(({ valores, nombre }) => valores.map(valor => [valor, nombre] as const))
 
