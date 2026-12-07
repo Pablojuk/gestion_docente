@@ -65,8 +65,10 @@ export default function AsistenciaPage({ canManage }: { canManage: boolean }) {
 function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
   periodo: Periodo; periodos: Periodo[]; cambiarPeriodo: (id: string) => void; canManage: boolean
 }) {
-  const [datos, setDatos] = useState<Carga<{ grupos: Grupo[]; trimestres: Trimestre[] }>>({ estado: 'cargando' })
-  const [idGrupo, setIdGrupo] = useState('')
+  const [datos, setDatos] = useState<Carga<{ grupos: Grupo[]; trimestres: Trimestre[]; parcial: boolean }>>({ estado: 'cargando' })
+  const [idCurso, setIdCurso] = useState('')
+  const [idParalelo, setIdParalelo] = useState('')
+  const [idAsignatura, setIdAsignatura] = useState('')
   const [idTrimestre, setIdTrimestre] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [version, setVersion] = useState(0)
@@ -85,21 +87,32 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
       canManage ? client.rpc('listar_plantillas_calificaciones', { p_periodo: pid }) : { data: [], error: null },
     ]).then(([asignaciones, trimestres, malla]) => {
       if (!activo) return
-      if (asignaciones.error || trimestres.error || malla.error) { setDatos({ estado: 'error' }); return }
-      const grupos: Grupo[] = [...(malla.data as Grupo[] ?? []), ...(asignaciones.data ?? []).map(g => ({
+      if (trimestres.error || (asignaciones.error && (!canManage || malla.error))) { setDatos({ estado: 'error' }); return }
+      const grupos: Grupo[] = [...(Array.isArray(malla.data) ? malla.data as Grupo[] : []), ...(asignaciones.data ?? []).map(g => ({
         curso_id: g.curso_id, paralelo_id: g.paralelo_id, asignatura_id: g.asignatura_id,
         curso_nombre: g.curso.nombre, paralelo_nombre: g.paralelo.nombre, asignatura_nombre: g.asignatura.nombre,
       }))]
       setDatos({ estado: 'ok', valor: {
         grupos: [...new Map(grupos.map(g => [grupoKey(g), g])).values()].sort((a, b) => grupoNombre(a).localeCompare(grupoNombre(b), 'es', { numeric: true })),
-        trimestres: trimestres.data ?? [],
+        trimestres: trimestres.data ?? [], parcial: !!(malla.error || asignaciones.error),
       } })
     }, () => { if (activo) setDatos({ estado: 'error' }) })
     return () => { activo = false }
   }, [pid, canManage, version])
   const grupos = datos.estado === 'ok' ? datos.valor.grupos : []
   const trimestres = datos.estado === 'ok' ? datos.valor.trimestres : []
-  const grupo = grupos.find(g => grupoKey(g) === idGrupo) ?? (grupos.length === 1 ? grupos[0] : undefined)
+  const cursos = [...new Map(grupos.map(g => [g.curso_id, g.curso_nombre])).entries()]
+  const curso = cursos.some(([id]) => id === idCurso) ? idCurso : cursos.length === 1 ? cursos[0][0] : ''
+  const delCurso = grupos.filter(g => g.curso_id === curso)
+  const paralelos = [...new Map(delCurso.map(g => [g.paralelo_id, g.paralelo_nombre])).entries()]
+  const paralelo = paralelos.some(([id]) => id === idParalelo) ? idParalelo : paralelos.length === 1 ? paralelos[0][0] : ''
+  const asignaturas = delCurso.filter(g => g.paralelo_id === paralelo)
+  const grupo = asignaturas.find(g => g.asignatura_id === idAsignatura) ?? (asignaturas.length === 1 ? asignaturas[0] : undefined)
+  const parcial = datos.estado === 'ok' && datos.valor.parcial
+
+  function reintentar() {
+    setDatos({ estado: 'cargando' }); setVersion(v => v + 1)
+  }
   const hoy = fechaLocal()
   const trimestre = trimestres.find(t => t.id_trimestre === idTrimestre)
     ?? trimestres.find(t => t.fecha_inicio && t.fecha_fin && t.fecha_inicio <= hoy && hoy <= t.fecha_fin) ?? trimestres[0]
@@ -109,23 +122,38 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
       <label>Período lectivo<select value={pid} onChange={e => cambiarPeriodo(e.target.value)} disabled={ocupado}>
         {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin}</option>)}
       </select></label>
-      <label>Curso y asignatura<select value={grupo ? grupoKey(grupo) : ''} onChange={e => setIdGrupo(e.target.value)} disabled={ocupado || !grupos.length}>
-        <option value="">Selecciona un curso y una materia</option>
-        {grupos.map(g => <option key={grupoKey(g)} value={grupoKey(g)}>{grupoNombre(g)}</option>)}
+      <label>Curso<select value={curso} onChange={e => { setIdCurso(e.target.value); setIdParalelo(''); setIdAsignatura('') }}
+        disabled={ocupado || !cursos.length}>
+        {cursos.length !== 1 && <option value="">Selecciona un curso</option>}
+        {cursos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+      </select></label>
+      {paralelos.length > 1 && <label>Paralelo<select value={paralelo}
+        onChange={e => { setIdParalelo(e.target.value); setIdAsignatura('') }} disabled={ocupado}>
+        <option value="">Selecciona un paralelo</option>
+        {paralelos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+      </select></label>}
+      <label>Asignatura<select value={grupo?.asignatura_id ?? ''} onChange={e => setIdAsignatura(e.target.value)}
+        disabled={ocupado || !asignaturas.length}>
+        {asignaturas.length !== 1 && <option value="">{paralelo ? 'Selecciona una asignatura' : 'Selecciona el curso y su paralelo'}</option>}
+        {asignaturas.map(g => <option key={g.asignatura_id} value={g.asignatura_id}>{g.asignatura_nombre}</option>)}
       </select></label>
       {trimestres.length > 0 && <div className="asistencia-trimestres" role="group" aria-label="Trimestre">
         {trimestres.map(t => <button key={t.id_trimestre} type="button" className="grades-secondary-button"
           disabled={ocupado} aria-pressed={t.id_trimestre === trimestre?.id_trimestre} onClick={() => setIdTrimestre(t.id_trimestre)}>{t.nombre}</button>)}
       </div>}
     </section>
+    {parcial && <div className="grades-directory grades-message" role="status">
+      Se cargaron las opciones disponibles. Una parte del catálogo quedó pendiente. <button className="grades-secondary-button" type="button"
+        disabled={ocupado} onClick={reintentar}>Reintentar</button>
+    </div>}
     {datos.estado === 'error' ? <div className="grades-directory grades-message" role="alert">
       No se pudieron cargar los grupos y trimestres. <button className="grades-secondary-button" type="button"
-        onClick={() => { setDatos({ estado: 'cargando' }); setVersion(v => v + 1) }}>Reintentar</button>
+        onClick={reintentar}>Reintentar</button>
     </div> : grupo && trimestre ? <MatrizAsistencia key={grupoKey(grupo) + trimestre.id_trimestre}
       periodo={periodo} grupo={grupo} trimestre={trimestre} onBusy={setOcupado} />
       : <p className="grades-directory grades-message" role="status">{datos.estado === 'cargando' ? 'Cargando grupos y trimestres…'
         : !grupos.length ? 'Todavía no hay grupos disponibles para tu cuenta en este período.'
-          : !trimestres.length ? 'Este período aún no tiene trimestres configurados.' : 'Selecciona un curso y una asignatura.'}</p>}
+          : !trimestres.length ? 'Este período aún no tiene trimestres configurados.' : !curso ? 'Selecciona un curso.' : !paralelo ? 'Selecciona un paralelo.' : 'Selecciona una asignatura.'}</p>}
   </>
 }
 

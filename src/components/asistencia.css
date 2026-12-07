@@ -6,7 +6,7 @@
 .asistencia-filtros { align-items: end; }
 .asistencia-filtros label, .asistencia-dialogo label { display: grid; gap: 5px; font-size: 13px; }
 .asistencia-filtros label { min-width: 0; }
-.asistencia-filtros label:nth-child(2) { flex: 1 1 250px; }
+.asistencia-filtros label:not(:first-child) { flex: 1 1 150px; }
 .asistencia :is(select,input,textarea) {
   width: 100%; max-width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid #dbe4f2;
   border-radius: 8px; background: #fff; color: #172744; font: inherit;
