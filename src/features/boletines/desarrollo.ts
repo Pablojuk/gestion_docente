@@ -104,6 +104,7 @@ export async function generarBoletinDesarrollo(
     docente: certificado ? firmas.tutor : firmas.docente ?? [...new Set(asignaciones.filter(a =>
       a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · '),
     cargo_docente: certificado ? 'Tutoría del curso' : 'Docente',
+    clase_firmas: certificado ? 'firmas-de-certificado' : '',
     fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date()),
     ambitos_html: secciones || '<p class="sin-registros">Sin valoraciones ni observaciones guardadas para este período.</p>',
   }
