@@ -1,7 +1,7 @@
 import { aLetra, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental, notaVisible } from '../../lib/cuaderno-insumos'
 
 const plantillas = import.meta.glob<string>('./plantillas/*.html', { query: '?raw', import: 'default' })
-const utiles = new Map<string, Promise<string>>()
+const plantillasPreparadas = new Map<string, Promise<string>>()
 
 export function nombreDePdf(...partes: string[]) {
   return partes.map(parte => parte.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, ''))
@@ -135,26 +135,34 @@ const camposHtml = new Set(['rows_html', 'logros_rows_html', 'estadistica_rows_h
 type Campos = Record<string, Celda>
 export async function documento(archivo: string, hojas: Campos[], titulo: string, opcion?: { comportamiento?: boolean; provisional?: boolean }) {
   const ruta = `./plantillas/${archivo}.html`
-  if (!utiles.has(ruta)) utiles.set(ruta, plantillas[ruta]())
-  const plantilla = (await utiles.get(ruta)!)
-    .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi, '')
-    .replace(/\s(?:onerror|onclick)="[^"]*"/gi, '')
-  const partes = hojas.map(campos => {
-    // La plantilla cualitativa trae dos bloques Jinja que en la web se construyen con la misma tabla y clases.
-    const html = plantilla
-      .replace(/{% if show_cual_column %}([\s\S]*?){% endif %}/g, (_, contenido) => opcion?.comportamiento ? '' : contenido)
+  let carga = plantillasPreparadas.get(ruta)
+  if (!carga) {
+    carga = plantillas[ruta]().then(html => html
+      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script>|$)/gi, '')
+      .replace(/\s(?:onerror|onclick)="[^"]*"/gi, '')
       .replace(/(<tbody id="tbody-cualitativa">)[\s\S]*?(<\/tbody>)/, '$1[[estudiantes_rows_html]]$2')
       .replace(/(<tbody id="tbody-stats">)[\s\S]*?(<\/tbody>)/, '$1[[stats_rows_html]]$2')
       .replace(/{{ rector if rector else '____________________' }}/g, '[[rector]]')
       .replace(/{{ stats\.total_n \| default\('0'\) }}/g, '[[stats_total_n]]')
       .replace(/{{ stats\.total_p \| default\('0,00%'\) }}/g, '[[stats_total_p]]')
-      .replace(/<svg id="bar-chart"[^>]*><\/svg>/g, '[[chart_svg]]')
+      .replace(/<svg id="bar-chart"[^>]*><\/svg>/g, '[[chart_svg]]'),
+    ).catch(error => {
+      plantillasPreparadas.delete(ruta)
+      throw error
+    })
+    plantillasPreparadas.set(ruta, carga)
+  }
+  const plantilla = (await carga)
+    .replace(/{% if show_cual_column %}([\s\S]*?){% endif %}/g, (_, contenido) => opcion?.comportamiento ? '' : contenido)
+  const parser = new DOMParser()
+  const partes = hojas.map(campos => {
+    const html = plantilla
       .replace(/\[\[\s*(\w+)\s*\]\]|{{\s*(\w+)\s*}}/g, (_, a, b) => {
         const clave = a ?? b
         const valor = campos[clave]
         return camposHtml.has(clave) ? String(valor ?? '') : escapar(valor)
       })
-    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const doc = parser.parseFromString(html, 'text/html')
     doc.querySelectorAll('.toolbar-preview, .toast-pdf').forEach(nodo => nodo.remove())
     aplicarInsignias(doc, archivo, opcion?.comportamiento)
     if (opcion?.provisional) {

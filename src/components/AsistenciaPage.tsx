@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, Check, Clock, Download, FileText, StickyNote, Trash2, X } from 'lucide-react'
 import { csvCelda } from '../lib/cuaderno-insumos'
+import { cuentaPresentePorDefecto, fechaLocal } from '../lib/asistencia'
 import { supabase } from '../lib/supabase'
 import './calificaciones.css'
 import './asistencia.css'
@@ -18,11 +19,12 @@ const estados = [
 type Estado = typeof estados[number]['id']
 type Marca = { estado: Estado; observacion: string }
 const presentePorDefecto: Marca = { estado: 'P', observacion: '' }
+const sinAlumnos: Alumno[] = []
+const sinSesiones: Sesion[] = []
 type Sesion = { id: string; fecha: string; hora: number; tema: string; revision: number; marcas_asistencia: (Marca & { matricula_id: string })[] }
 const horarios = ['07:15', '08:00', '08:45', '09:50', '10:35', '11:20', '12:05']
-const fechaCorta = (fecha: string) => new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
-  .format(new Date(fecha + 'T00:00:00Z'))
-const fechaLocal = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Guayaquil', dateStyle: 'short' }).format(new Date())
+const formatoFechaCorta = new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
+const fechaCorta = (fecha: string) => formatoFechaCorta.format(new Date(fecha + 'T00:00:00Z'))
 const diasLaborables = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
 const fechaIso = (fecha: Date) => fecha.toISOString().slice(0, 10)
 const ultimoDia = (mes: string) => {
@@ -246,22 +248,22 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   useEffect(() => {
     const client = supabase
     if (!client) return
-    let activo = true
+    const request = new AbortController()
     void Promise.all([
       client.from('estudiantes').select('nombres,apellidos,activo,matriculas!inner(id_matricula,estado)')
         .eq('matriculas.periodo_id', periodoId).eq('matriculas.curso_id', curso_id).eq('matriculas.paralelo_id', paralelo_id)
-        .order('apellidos').order('nombres').overrideTypes<Alumno[], { merge: false }>(),
+        .order('apellidos').order('nombres').abortSignal(request.signal).overrideTypes<Alumno[], { merge: false }>(),
       client.from('sesiones_asistencia').select('id,fecha,hora,tema,revision,marcas_asistencia(matricula_id,estado,observacion)')
         .eq('periodo_id', periodoId).eq('trimestre_id', trimestreId).eq('curso_id', curso_id)
         .eq('paralelo_id', paralelo_id).eq('asignatura_id', asignatura_id)
-        .order('fecha').order('hora').overrideTypes<Sesion[], { merge: false }>(),
+        .order('fecha').order('hora').abortSignal(request.signal).overrideTypes<Sesion[], { merge: false }>(),
     ]).then(([alumnos, sesiones]) => {
-      if (!activo) return
+      if (request.signal.aborted) return
       setDatos(alumnos.error || sesiones.error ? { estado: 'error' }
         : { estado: 'ok', valor: { alumnos: alumnos.data ?? [], sesiones: sesiones.data ?? [] } })
       setGuardando(false)
-    }, () => { if (activo) { setDatos({ estado: 'error' }); setGuardando(false) } })
-    return () => { activo = false }
+    }, () => { if (!request.signal.aborted) { setDatos({ estado: 'error' }); setGuardando(false) } })
+    return () => request.abort()
   }, [periodoId, trimestreId, curso_id, paralelo_id, asignatura_id, version])
 
   function recargar() { setDatos({ estado: 'cargando' }); setVersion(v => v + 1) }
@@ -300,11 +302,8 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
     })
   }
 
-  if (datos.estado === 'cargando') return <p className="grades-directory grades-message" role="status">Cargando nómina y sesiones…</p>
-  if (datos.estado === 'error') return <div className="grades-directory grades-message" role="alert">
-    No se pudo cargar la asistencia. <button type="button" className="grades-secondary-button" onClick={recargar}>Reintentar</button>
-  </div>
-  const { alumnos, sesiones: sesionesTrimestre } = datos.valor
+  const alumnos = datos.estado === 'ok' ? datos.valor.alumnos : sinAlumnos
+  const sesionesTrimestre = datos.estado === 'ok' ? datos.valor.sesiones : sinSesiones
   const desde = [periodo.fecha_inicio, trimestre.fecha_inicio].filter((f): f is string => !!f).sort().at(-1)
   const hasta = [periodo.fecha_fin, trimestre.fecha_fin].filter((f): f is string => !!f).sort()[0]
   const hoy = fechaLocal()
@@ -315,28 +314,45 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   const finMes = ultimoDia(mes)
   const inicioRango = desde && desde > inicioMes ? desde : inicioMes
   const finRango = hasta && hasta < finMes ? hasta : finMes
-  const sesiones = verTrimestre ? sesionesTrimestre : sesionesTrimestre.filter(s => s.fecha.startsWith(mes))
-  const mapas = new Map(sesiones.map(s => [s.id, new Map(s.marcas_asistencia.map(m => [m.matricula_id, m]))]))
-  const filas = alumnos.flatMap(a => a.matriculas.map(m => ({
-    id: m.id_matricula, nombre: a.apellidos + ', ' + a.nombres, activa: a.activo && m.estado === 'activa',
-  }))).filter(f => f.activa || sesiones.some(s => mapas.get(s.id)?.has(f.id)))
-  const activas = filas.filter(f => f.activa)
-  const editable = ['planificado', 'activo'].includes(periodo.estado)
-  const marcasInforme = new Map(sesiones.map(s => {
-    const marcas = new Map<string, Marca>(mapas.get(s.id))
-    if (s.fecha <= hoy) {
-      for (const f of activas) {
-        if (!marcas.has(f.id)) marcas.set(f.id, presentePorDefecto)
+  const sesiones = useMemo(() => verTrimestre ? sesionesTrimestre : sesionesTrimestre.filter(s => s.fecha.startsWith(mes)),
+    [verTrimestre, sesionesTrimestre, mes])
+  const { mapas, filas, activas, marcasInforme, totales, res, totalAlertas, presentesPorSesion } = useMemo(() => {
+    const mapas = new Map(sesiones.map(s => [s.id, new Map(s.marcas_asistencia.map(m => [m.matricula_id, m]))]))
+    const conMarca = new Set(sesiones.flatMap(s => s.marcas_asistencia.map(m => m.matricula_id)))
+    const filas = alumnos.flatMap(a => a.matriculas.map(m => ({
+      id: m.id_matricula, nombre: a.apellidos + ', ' + a.nombres, activa: a.activo && m.estado === 'activa',
+    }))).filter(f => f.activa || conMarca.has(f.id))
+    const activas = filas.filter(f => f.activa)
+    const marcasInforme = new Map(sesiones.map(s => {
+      const marcas = new Map<string, Marca>(mapas.get(s.id))
+      if (cuentaPresentePorDefecto(s.fecha, hoy)) {
+        for (const f of activas) {
+          if (!marcas.has(f.id)) marcas.set(f.id, presentePorDefecto)
+        }
       }
+      return [s.id, marcas]
+    }))
+    const totales = contar([])
+    const presentesPorSesion = new Map<string, number>()
+    for (const [id, marcas] of marcasInforme) {
+      const conteos = contar(marcas.values())
+      presentesPorSesion.set(id, conteos.P)
+      for (const e of estados) totales[e.id] += conteos[e.id]
+      totales.total += conteos.total
     }
-    return [s.id, marcas]
-  }))
-  const totales = contar([...marcasInforme.values()].flatMap(marcas => [...marcas.values()]))
-  const res = filas.map(f => {
-    const registros = sesiones.flatMap(s => { const m = marcasInforme.get(s.id)?.get(f.id); return m ? [m] : [] })
-    return contar(registros)
-  })
-  const totalAlertas = res.filter(r => r.total && r.FI / r.total > .10).length
+    const res = filas.map(f => contar(sesiones.flatMap(s => {
+      const marca = marcasInforme.get(s.id)?.get(f.id)
+      return marca ? [marca] : []
+    })))
+    const totalAlertas = res.filter(r => r.total && r.FI / r.total > .10).length
+    return { mapas, filas, activas, marcasInforme, totales, res, totalAlertas, presentesPorSesion }
+  }, [alumnos, sesiones, hoy])
+
+  if (datos.estado === 'cargando') return <p className="grades-directory grades-message" role="status">Cargando nómina y sesiones…</p>
+  if (datos.estado === 'error') return <div className="grades-directory grades-message" role="alert">
+    No se pudo cargar la asistencia. <button type="button" className="grades-secondary-button" onClick={recargar}>Reintentar</button>
+  </div>
+  const editable = ['planificado', 'activo'].includes(periodo.estado)
   const todos = (sesion: Sesion): Record<string, Marca> => Object.fromEntries(activas.map(f => [
     f.id, { estado: 'P', observacion: mapas.get(sesion.id)?.get(f.id)?.observacion ?? '' },
   ]))
@@ -457,7 +473,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
             <td className="asistencia-total">{porcentaje(res[i])}</td>
           </tr>)}</tbody>
           {!!sesiones.length && <tfoot><tr><th scope="row" className="asistencia-fijo">Presentes por sesión</th>
-            {sesiones.map(s => <td key={s.id}>{[...marcasInforme.get(s.id)!.values()].filter(m => m.estado === 'P').length}</td>)}
+            {sesiones.map(s => <td key={s.id}>{presentesPorSesion.get(s.id)}</td>)}
             {estados.map(e => <td key={e.id}>{totales[e.id]}</td>)}<td>{porcentaje(totales)}</td></tr></tfoot>}
         </table>
       </div>}
@@ -508,9 +524,12 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   </>
 }
 
-function contar(marcas: Marca[]) {
-  const totales = { P: 0, FI: 0, AT: 0, FJ: 0, total: marcas.length }
-  for (const marca of marcas) totales[marca.estado]++
+function contar(marcas: Iterable<Marca>) {
+  const totales = { P: 0, FI: 0, AT: 0, FJ: 0, total: 0 }
+  for (const marca of marcas) {
+    totales[marca.estado]++
+    totales.total++
+  }
   return totales
 }
 function porcentaje(r: ReturnType<typeof contar>) {

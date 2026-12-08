@@ -1,6 +1,6 @@
+import { prefijoCertificado } from '../../lib/rutas-compartidas'
 import { supabase } from '../../lib/supabase'
 
-export const prefijoCertificado = '#certificado='
 export const esTokenCertificado = (token: string) => /^[0-9a-f]{64}$/.test(token)
 
 type Enlace = { url: string; venceEn: string }

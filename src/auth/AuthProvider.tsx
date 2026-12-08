@@ -72,8 +72,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPasswordRecovery(true)
         setPasswordUpdated(false)
       }
-      if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && nextUserId && nextUserId !== previousUserId) {
-        setRolesLoading(true)
+      if (nextUserId !== previousUserId) {
+        setRoles([])
+        setRolesError('')
+        setRolesLoading(Boolean(nextUserId))
       }
       if (event === 'SIGNED_OUT') {
         setPasswordRecovery(false)
@@ -94,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRolesLoading(Boolean(data.session?.user.id))
       }
       setLoading(false)
-    })
+    }, () => { if (mounted) setLoading(false) })
 
     return () => {
       mounted = false
@@ -113,11 +115,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    let active = true
+    const request = new AbortController()
     setRolesLoading(true)
     setRolesError('')
     const timeoutId = window.setTimeout(() => {
-      if (!active) return
+      if (request.signal.aborted) return
+      request.abort()
+      setRoles([])
       setRolesError('La verificación de permisos está tardando más de lo esperado. Comprueba tu conexión e inténtalo nuevamente.')
       setRolesLoading(false)
     }, 15000)
@@ -127,9 +131,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('role')
       .eq('user_id', userId)
       .eq('is_active', true)
+      .abortSignal(request.signal)
       .then(
         ({ data, error }) => {
-          if (!active) return
+          if (request.signal.aborted) return
           window.clearTimeout(timeoutId)
           if (error) {
             setRoles([])
@@ -141,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setRolesLoading(false)
         },
         (cause: unknown) => {
-          if (!active) return
+          if (request.signal.aborted) return
           window.clearTimeout(timeoutId)
           setRoles([])
           setRolesError(cause instanceof Error ? cause.message : 'No se pudo completar la verificación de permisos.')
@@ -150,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       )
 
     return () => {
-      active = false
+      request.abort()
       window.clearTimeout(timeoutId)
     }
   }, [userId, rolesAttempt])

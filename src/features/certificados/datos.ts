@@ -64,20 +64,26 @@ export async function cargarNotasCertificados(
   ])
   if (registros.error) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
 
-  return { libros: registros.data ?? [], cierrePorMateria: new Map(cierres), materiasGrupo }
+  const librosPorMateria = new Map<string, Libro[]>()
+  for (const libro of registros.data ?? []) {
+    const libros = librosPorMateria.get(libro.asignatura_id) ?? []
+    libros.push(libro)
+    librosPorMateria.set(libro.asignatura_id, libros)
+  }
+  return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo }
 }
 
 export function notasDelCertificado(
   datos: Awaited<ReturnType<typeof cargarNotasCertificados>>, periodo: Periodo, grupo: GrupoCertificado,
   alumno: Alumno, trimestres: Trimestre[], corte: Trimestre, ofrecidas: Set<string>,
 ) {
-  const { libros, cierrePorMateria, materiasGrupo } = datos
+  const { librosPorMateria, cierrePorMateria, materiasGrupo } = datos
   const notasFinales: (number | null)[] = []
   let pendientes = 0
   const materias: MateriaCertificado[] = []
   for (const [id, nombre] of materiasGrupo) {
     const perfil = perfilDelCuaderno(grupo.curso_id, id)!
-    const cuadernos = libros.filter(h => h.asignatura_id === (id === COMPORTAMIENTO ? CIVICA : id))
+    const cuadernos = librosPorMateria.get(id === COMPORTAMIENTO ? CIVICA : id) ?? []
     const esOptativa = optativas.includes(id)
     if (esOptativa && !ofrecidas.has(id) && !cuadernos.some(h => Object.keys(h.notas[alumno.id] ?? {}).length)) continue
     const cierre = cierrePorMateria.get(id)?.get(alumno.id)
