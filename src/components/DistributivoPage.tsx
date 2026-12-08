@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpenCheck, Plus, RotateCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { TutoresCurso } from './TutoresCurso'
 import './distributivo.css'
 
 type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
@@ -27,7 +28,7 @@ type Solicitud = {
   motivo: string
   aplicacion_automatica: boolean
 }
-type Catalogos = {
+export type Catalogos = {
   periodos: Periodo[]
   cursos: Curso[]
   paralelos: Paralelo[]
@@ -289,7 +290,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
       <header className="page-heading">
         <div>
           <h1>{canManage ? 'Distributivo docente' : 'Mis asignaciones'}</h1>
-          <p>{canManage ? 'Asigna cursos y materias por período lectivo.' : 'Consulta tus materias y registra una corrección.'}</p>
+          <p>{canManage ? 'Asigna materias y tutores por período lectivo.' : 'Consulta tus materias y registra una corrección.'}</p>
         </div>
         <button type="button" className="teachers-secondary-button" disabled={guardando || cargandoCatalogos || cargandoRegistros} onClick={actualizar}>
           <RotateCw size={15} /> Actualizar
@@ -387,6 +388,9 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
               </button>
             </form>
           )}
+
+          {canManage && periodo && <TutoresCurso key={periodoId} periodoId={periodoId}
+            permiteEdicion={permiteEdicion} cursos={cursos} paralelos={paralelos} docentes={docentes} />}
 
           {periodo && (
             <>
