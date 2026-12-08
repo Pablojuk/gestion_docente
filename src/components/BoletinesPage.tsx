@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { Printer, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { COMPORTAMIENTO } from '../lib/cuaderno-elemental'
 import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, nombreCurso, nombreDocente, nombreMateria, nombrePeriodo, SIN_DOCENTE,
@@ -9,9 +8,10 @@ import { generarReporte } from '../features/boletines/reporte'
 import { perfilDelCuaderno } from '../lib/cuaderno-insumos'
 import './calificaciones.css'
 import './boletines.css'
+import { PanelDocumento, type Carga } from './PanelDocumento'
+import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
 
 type Option = { id: string; nombre: string }
-type Carga<T> = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'lista'; datos: T }
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'Intenta nuevamente.'
 const estadosPeriodo: Record<string, string> = { activo: 'Activo', planificado: 'Planificado', cerrado: 'Cerrado' }
 
@@ -21,24 +21,6 @@ function opciones(asignaciones: Asignacion[], convertir: (a: Asignacion) => Opti
 }
 const seleccionar = (disponibles: Option[], id: string) => disponibles.some(o => o.id === id) ? id
   : disponibles.length === 1 ? disponibles[0].id : ''
-
-function Selector({ etiqueta, opciones, valor, cambiar }: {
-  etiqueta: string; opciones: Option[]; valor: string; cambiar: (id: string) => void
-}) {
-  return <label>
-    <span>{etiqueta}</span>
-    <select className="grades-filter" aria-label={etiqueta} value={valor} onChange={e => cambiar(e.target.value)} disabled={!opciones.length}>
-      {!valor && <option value="">Selecciona {etiqueta.toLowerCase()}</option>}
-      {opciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}
-    </select>
-  </label>
-}
-
-function ErrorDeCarga({ mensaje, reintentar }: { mensaje: string; reintentar: () => void }) {
-  return <div className="grades-message boletines-error" role="alert">
-    {mensaje} <button type="button" className="grades-secondary-button" onClick={reintentar}>Reintentar</button>
-  </div>
-}
 
 export default function BoletinesPage({ institucion, canManage }: { institucion: Institucion; canManage: boolean }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof cargarPeriodos>>>>({ estado: 'cargando' })
@@ -186,7 +168,7 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   const estado = tipo === 'asistencia' ? 'Consolidado de sesiones registradas.'
     : carga.estado === 'lista' && carga.datos.cerrado ? 'Reporte del cierre anual definitivo.'
     : 'Reporte provisional con los registros guardados. Los resultados pendientes se muestran con un guion.'
-  return <PanelBoletin titulo={nombreMateria(asignacion)} detalle={`${nombreCurso(asignacion)} · ${asignacion.paralelo.nombre} · ${nombreDocente(asignacion)}`}
+  return <PanelDocumento titulo={nombreMateria(asignacion)} detalle={`${nombreCurso(asignacion)} · ${asignacion.paralelo.nombre} · ${nombreDocente(asignacion)}`}
     carga={carga} estado={estado} actualizar={() => setVersion(v => v + 1)} />
 }
 
@@ -242,47 +224,7 @@ function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, a
     return () => { vigente = false }
   }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumno])
   const grupo = asignaciones[0]
-  return <PanelBoletin titulo="Informe de desarrollo y aprendizaje"
+  return <PanelDocumento titulo="Informe de desarrollo y aprendizaje"
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre}`} carga={carga} actualizar={actualizar}
     estado="Valoraciones y observaciones guardadas por ámbito. El guion indica que no hay un registro para esa destreza en el trimestre." />
-}
-
-function PanelBoletin({ titulo, detalle, estado, carga, actualizar }: {
-  titulo: string; detalle: string; estado: string
-  carga: Carga<{ titulo: string; nombrePdf: string; html: string }>; actualizar: () => void
-}) {
-  const [listo, setListo] = useState(false)
-  const iframe = useRef<HTMLIFrameElement>(null)
-  const nombrePdf = carga.estado === 'lista' ? carga.datos.nombrePdf : null
-  useEffect(() => {
-    setListo(false)
-    if (!nombrePdf) return
-    // El diálogo de impresión puede tomar el nombre del título de la pestaña.
-    const tituloAnterior = document.title
-    document.title = nombrePdf
-    return () => { document.title = tituloAnterior }
-  }, [nombrePdf])
-
-  return <section className="grades-directory">
-    <header className="grades-directory-header boletines-cabecera">
-      <div><h2>{titulo}</h2><p>{detalle}</p></div>
-      <div className="boletines-acciones">
-        <button type="button" className="grades-secondary-button" disabled={carga.estado === 'cargando'}
-          onClick={() => { setListo(false); actualizar() }}><RefreshCw size={16} /> Actualizar</button>
-        <button type="button" className="teachers-primary-button" disabled={!listo || carga.estado !== 'lista'}
-          onClick={() => iframe.current?.contentWindow?.print()}><Printer size={16} /> Imprimir / Guardar PDF</button>
-      </div>
-    </header>
-    {carga.estado === 'cargando' ? <p className="grades-message" role="status">Preparando vista previa…</p>
-      : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
-      : <>
-        <p className="grades-message boletines-estado">{estado}</p>
-        <iframe className="boletines-vista" ref={iframe} title={carga.datos.titulo}
-          sandbox="allow-same-origin allow-modals" srcDoc={carga.datos.html}
-          onLoad={() => {
-            const doc = iframe.current?.contentDocument
-            if (doc) void doc.fonts.ready.then(() => { if (iframe.current?.contentDocument === doc) setListo(true) })
-          }} />
-      </>}
-  </section>
 }

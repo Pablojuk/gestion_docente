@@ -13,7 +13,7 @@ export type Periodo = {
   fecha_fin: string | null
 }
 export type Trimestre = { id_trimestre: string; numero: number; nombre: string; fecha_inicio: string | null; fecha_fin: string | null }
-export type Institucion = { nombre: string; codigo_amie: string | null; rector?: string | null }
+export type Institucion = { nombre: string; codigo_amie: string | null; rector?: string | null; jornada?: string | null }
 export type Asignacion = {
   docente_id: string
   curso_id: string
@@ -33,13 +33,13 @@ export type Cierre = {
   }>
 }
 type AlumnoDB = { nombres: string; apellidos: string; matriculas: { id_matricula: string }[] }
-type Plantilla = {
+export type Plantilla = {
   curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
   asignatura_id: string; asignatura_nombre: string
 }
 type CuadernoDesarrollo = Pick<HojaDesarrollo, 'insumos' | 'notas'> & { trimestre_id: string; asignatura_id: string }
 export type DatosDesarrollo = { alumnos: Alumno[]; cuadernos: CuadernoDesarrollo[] }
-type Cuaderno = Pick<Hoja, 'insumos' | 'notas' | 'mejoras'> & { trimestre_id: string }
+export type Cuaderno = Pick<Hoja, 'insumos' | 'notas' | 'mejoras'> & { trimestre_id: string }
 type Valoracion = { trimestre_id: string; matricula_id: string; valoracion: string | null }
 export type EstadoAsistencia = 'P' | 'AT' | 'FI' | 'FJ'
 type Sesion = { trimestre_id: string; marcas_asistencia: { matricula_id: string; estado: EstadoAsistencia }[] }
@@ -65,10 +65,10 @@ export async function cargarPeriodos(institucion: Institucion, signal: AbortSign
   const [periodos, ficha] = await Promise.all([
     supabase.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto,fecha_inicio,fecha_fin')
       .order('anio_inicio', { ascending: false }).abortSignal(signal).overrideTypes<Periodo[], { merge: false }>(),
-    supabase.from('institucion').select('rector').eq('singleton', true).abortSignal(signal).maybeSingle(),
+    supabase.from('institucion').select('rector,jornada').eq('singleton', true).abortSignal(signal).maybeSingle(),
   ])
   if (periodos.error || ficha.error) throw new Error('No se pudieron cargar los períodos lectivos y la información institucional.')
-  return { periodos: periodos.data ?? [], institucion: { ...institucion, rector: ficha.data?.rector } }
+  return { periodos: periodos.data ?? [], institucion: { ...institucion, rector: ficha.data?.rector, jornada: ficha.data?.jornada } }
 }
 
 export async function cargarAsignaciones(periodo: string, canManage: boolean, signal: AbortSignal) {
@@ -104,10 +104,10 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
       && b.docente_id === a.docente_id && b.curso_id === a.curso_id && b.paralelo_id === a.paralelo_id)) continue
     disponibles.push({ ...a, asignatura_id: COMPORTAMIENTO, asignatura: { nombre: 'Comportamiento' } })
   }
-  return { asignaciones: disponibles, trimestres: trimestres.data ?? [] }
+  return { asignaciones: disponibles, trimestres: trimestres.data ?? [], plantillas: (plantillas?.data ?? []) as Plantilla[] }
 }
 
-function consultarNomina(client: NonNullable<typeof supabase>, periodo: string, a: Asignacion, signal: AbortSignal) {
+export function consultarNomina(client: NonNullable<typeof supabase>, periodo: string, a: Pick<Asignacion, 'curso_id' | 'paralelo_id'>, signal: AbortSignal) {
   return client.from('estudiantes').select('apellidos,nombres,matriculas!inner(id_matricula)')
     .eq('activo', true).eq('matriculas.estado', 'activa').eq('matriculas.periodo_id', periodo)
     .eq('matriculas.curso_id', a.curso_id).eq('matriculas.paralelo_id', a.paralelo_id)
@@ -115,7 +115,7 @@ function consultarNomina(client: NonNullable<typeof supabase>, periodo: string, 
     .overrideTypes<AlumnoDB[], { merge: false }>()
 }
 
-const alumnosDeNomina = (filas: AlumnoDB[]) => filas.flatMap(a =>
+export const alumnosDeNomina = (filas: AlumnoDB[]) => filas.flatMap(a =>
   a.matriculas.map(m => ({ id: m.id_matricula, nombre: `${a.apellidos}, ${a.nombres}` })))
 
 export async function cargarDesarrollo(
