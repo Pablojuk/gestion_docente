@@ -136,6 +136,15 @@ export async function cargarDesarrollo(
   return { alumnos: alumnosDeNomina(nomina.data ?? []), cuadernos: hojas.data ?? [] }
 }
 
+export async function cargarTutorDelCurso(periodo: string, grupo: Asignacion, signal: AbortSignal) {
+  if (!supabase) throw new Error('Conexión sin configurar')
+  const { data, error } = await supabase.from('tutores_curso').select('docente:docentes(nombres,apellidos)')
+    .eq('periodo_id', periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
+    .abortSignal(signal).maybeSingle().overrideTypes<{ docente: Asignacion['docente'] | null }, { merge: false }>()
+  if (error) throw new Error('No se pudo consultar el tutor del curso.')
+  return data?.docente ? [data.docente.nombres, data.docente.apellidos].filter(Boolean).join(' ') : null
+}
+
 export async function cargarReporte(
   periodo: string, a: Asignacion, tipo: TipoReporte, anual: boolean, trimestres: Trimestre[], signal: AbortSignal,
 ): Promise<DatosReporte> {
