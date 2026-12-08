@@ -16,7 +16,6 @@ export type MateriaCertificado = {
 }
 
 type Libro = Cuaderno & { asignatura_id: string }
-type Ficha = { identificacion: string | null }
 export const esCursoCertificado = (curso: string) => esCursoDeDesarrollo(curso)
   || cursosMedia.has(curso) || cursosSuperior.has(curso) || cursosBachillerato.has(curso)
 
@@ -34,14 +33,14 @@ export function gruposDisponibles(plantillas: Plantilla[]) {
 
 export async function cargarAlumnosCertificado(periodo: string, grupo: GrupoCertificado, signal: AbortSignal) {
   if (!supabase) throw new Error('Conexión sin configurar')
-  const { data, error } = await consultarNomina(supabase, periodo, grupo, signal)
+  const { data, error } = await consultarNomina(supabase, periodo, grupo, signal, true)
   if (error) throw new Error('No se pudo cargar la nómina del grupo.')
   return alumnosDeNomina(data ?? [])
 }
 
-export async function cargarCertificado(
-  periodo: Periodo, grupo: GrupoCertificado, alumno: Alumno, trimestres: Trimestre[], corte: Trimestre,
-  malla: Plantilla[], ofrecidas: Set<string>, signal: AbortSignal,
+export async function cargarNotasCertificados(
+  periodo: Periodo, grupo: GrupoCertificado, trimestres: Trimestre[], corte: Trimestre,
+  malla: Plantilla[], signal: AbortSignal,
 ) {
   const client = supabase
   if (!client) throw new Error('Conexión sin configurar')
@@ -50,11 +49,7 @@ export async function cargarCertificado(
     && perfilDelCuaderno(grupo.curso_id, p.asignatura_id)).map(m => [m.asignatura_id, m.asignatura_nombre]))
   if (materiasGrupo.has(CIVICA)) materiasGrupo.set(COMPORTAMIENTO, 'Evaluación comportamental')
   const cursadas = [...materiasGrupo.keys()].filter(id => id !== COMPORTAMIENTO)
-  const [ficha, registros, cierres] = await Promise.all([
-    client.from('estudiantes').select('identificacion,matriculas!inner(id_matricula)')
-      .eq('matriculas.id_matricula', alumno.id).eq('matriculas.estado', 'activa').eq('activo', true)
-      .eq('matriculas.periodo_id', periodo.id_periodo).eq('matriculas.curso_id', grupo.curso_id).eq('matriculas.paralelo_id', grupo.paralelo_id)
-      .abortSignal(signal).maybeSingle().overrideTypes<Ficha, { merge: false }>(),
+  const [registros, cierres] = await Promise.all([
     client.from('cuadernos_por_insumos').select('asignatura_id,trimestre_id,insumos,notas,mejoras')
       .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
       .in('trimestre_id', ids).in('asignatura_id', cursadas).abortSignal(signal)
@@ -64,13 +59,19 @@ export async function cargarCertificado(
         p_periodo: periodo.id_periodo, p_curso: grupo.curso_id, p_paralelo: grupo.paralelo_id, p_asignatura: id, p_accion: 'consultar',
       }).abortSignal(signal)
       if (error) throw new Error('No se pudo consultar el cierre anual de las asignaturas.')
-      return [id, (data as Cierre | null)?.filas.find(f => f.id === alumno.id)] as const
+      return [id, new Map((data as Cierre | null)?.filas.map(fila => [fila.id, fila]))] as const
     })) : [],
   ])
-  if (ficha.error || registros.error || !ficha.data) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
+  if (registros.error) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
 
-  const libros = registros.data ?? []
-  const cierrePorMateria = new Map(cierres)
+  return { libros: registros.data ?? [], cierrePorMateria: new Map(cierres), materiasGrupo }
+}
+
+export function notasDelCertificado(
+  datos: Awaited<ReturnType<typeof cargarNotasCertificados>>, periodo: Periodo, grupo: GrupoCertificado,
+  alumno: Alumno, trimestres: Trimestre[], corte: Trimestre, ofrecidas: Set<string>,
+) {
+  const { libros, cierrePorMateria, materiasGrupo } = datos
   const notasFinales: (number | null)[] = []
   let pendientes = 0
   const materias: MateriaCertificado[] = []
@@ -79,7 +80,7 @@ export async function cargarCertificado(
     const cuadernos = libros.filter(h => h.asignatura_id === (id === COMPORTAMIENTO ? CIVICA : id))
     const esOptativa = optativas.includes(id)
     if (esOptativa && !ofrecidas.has(id) && !cuadernos.some(h => Object.keys(h.notas[alumno.id] ?? {}).length)) continue
-    const cierre = cierrePorMateria.get(id)
+    const cierre = cierrePorMateria.get(id)?.get(alumno.id)
     const numeros = [1, 2, 3].map(n => {
       if (n > corte.numero) return null
       const t = trimestres.find(t => t.numero === n)
@@ -100,5 +101,5 @@ export async function cargarCertificado(
     })
   }
   const general = notasFinales.every(n => n !== null) ? promedio(notasFinales.filter(n => n !== null)) : null
-  return { identificacion: ficha.data.identificacion, materias, promedio: notaFormateada(general), pendientes }
+  return { identificacion: alumno.identificacion ?? null, materias, promedio: notaFormateada(general), pendientes }
 }

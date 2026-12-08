@@ -1,7 +1,7 @@
 import { cursosMedia, cursosSuperior, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
 import { nombrePeriodo, type Alumno, type Institucion, type Periodo, type Trimestre } from '../boletines/datos'
 import { nombreDePdf } from '../boletines/plantilla'
-import type { cargarCertificado, GrupoCertificado, MateriaCertificado } from './datos'
+import type { notasDelCertificado, GrupoCertificado, MateriaCertificado } from './datos'
 import estilos from './certificado.css?inline'
 
 const plantillas = import.meta.glob<string>('./plantillas/*.html', { query: '?raw', import: 'default' })
@@ -41,7 +41,7 @@ function agregarEncabezadoTrimestral(tabla: HTMLTableElement | null, etiqueta: s
 
 export async function generarCertificado(
   grupo: GrupoCertificado, alumno: Alumno, institucion: Institucion, periodo: Periodo, corte: Trimestre,
-  datos: Awaited<ReturnType<typeof cargarCertificado>>,
+  datos: ReturnType<typeof notasDelCertificado>,
 ) {
   const formato = cursosMedia.has(grupo.curso_id) ? 'media' : cursosSuperior.has(grupo.curso_id) ? 'superior'
     : grupo.curso_id === 'CUR-009' ? 'tercero-bgu' : 'bgu'

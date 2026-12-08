@@ -24,7 +24,7 @@ export type Asignacion = {
   asignatura: { nombre: string }
   docente: { nombres: string; apellidos: string }
 }
-export type Alumno = { nombre: string; id: string }
+export type Alumno = { nombre: string; id: string; identificacion?: string | null }
 export type Cierre = {
   estado: 'borrador' | 'supletorios' | 'cerrado'
   filas: Array<{
@@ -32,7 +32,7 @@ export type Cierre = {
     promedio: number | null; supletorio: number | 'NR' | null; definitiva: number | null
   }>
 }
-type AlumnoDB = { nombres: string; apellidos: string; matriculas: { id_matricula: string }[] }
+type AlumnoDB = { nombres: string; apellidos: string; identificacion?: string | null; matriculas: { id_matricula: string }[] }
 export type Plantilla = {
   curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
   asignatura_id: string; asignatura_nombre: string
@@ -107,8 +107,9 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
   return { asignaciones: disponibles, trimestres: trimestres.data ?? [], plantillas: (plantillas?.data ?? []) as Plantilla[] }
 }
 
-export function consultarNomina(client: NonNullable<typeof supabase>, periodo: string, a: Pick<Asignacion, 'curso_id' | 'paralelo_id'>, signal: AbortSignal) {
-  return client.from('estudiantes').select('apellidos,nombres,matriculas!inner(id_matricula)')
+export function consultarNomina(client: NonNullable<typeof supabase>, periodo: string, a: Pick<Asignacion, 'curso_id' | 'paralelo_id'>, signal: AbortSignal, incluirIdentificacion = false) {
+  const campos = 'apellidos,nombres,matriculas!inner(id_matricula)' + (incluirIdentificacion ? ',identificacion' : '')
+  return client.from('estudiantes').select(campos)
     .eq('activo', true).eq('matriculas.estado', 'activa').eq('matriculas.periodo_id', periodo)
     .eq('matriculas.curso_id', a.curso_id).eq('matriculas.paralelo_id', a.paralelo_id)
     .order('apellidos').order('nombres').order('id_estudiante').abortSignal(signal)
@@ -116,7 +117,7 @@ export function consultarNomina(client: NonNullable<typeof supabase>, periodo: s
 }
 
 export const alumnosDeNomina = (filas: AlumnoDB[]) => filas.flatMap(a =>
-  a.matriculas.map(m => ({ id: m.id_matricula, nombre: `${a.apellidos}, ${a.nombres}` })))
+  a.matriculas.map(m => ({ id: m.id_matricula, nombre: `${a.apellidos}, ${a.nombres}`, identificacion: a.identificacion })))
 
 export async function cargarDesarrollo(
   periodo: string, asignaciones: Asignacion[], trimestres: Trimestre[], signal: AbortSignal,
