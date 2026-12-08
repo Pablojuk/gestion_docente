@@ -1,3 +1,5 @@
+import { firmaDocente } from '../documentos/firmas'
+import { cargarSesionesAsistencia } from '../documentos/asistencia'
 import { perfilDeDesarrollo, type HojaDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { supabase } from '../../lib/supabase'
 import { COMPORTAMIENTO, CIVICA, NOMBRE_CIVICA, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
@@ -22,7 +24,7 @@ export type Asignacion = {
   curso: { nombre: string }
   paralelo: { nombre: string }
   asignatura: { nombre: string }
-  docente: { nombres: string; apellidos: string }
+  docente: { nombres: string; apellidos: string; titulo?: string | null }
 }
 export type Alumno = { nombre: string; id: string; identificacion?: string | null }
 export type Cierre = {
@@ -41,13 +43,11 @@ type CuadernoDesarrollo = Pick<HojaDesarrollo, 'insumos' | 'notas'> & { trimestr
 export type DatosDesarrollo = { alumnos: Alumno[]; cuadernos: CuadernoDesarrollo[] }
 export type Cuaderno = Pick<Hoja, 'insumos' | 'notas' | 'mejoras'> & { trimestre_id: string }
 type Valoracion = { trimestre_id: string; matricula_id: string; valoracion: string | null }
-export type EstadoAsistencia = 'P' | 'AT' | 'FI' | 'FJ'
-type Sesion = { trimestre_id: string; fecha: string; marcas_asistencia: { matricula_id: string; estado: EstadoAsistencia }[] }
 export type DatosReporte = {
   alumnos: Alumno[]
   cuadernos: Cuaderno[]
   valoraciones: Valoracion[]
-  sesiones: Sesion[]
+  sesiones: Awaited<ReturnType<typeof cargarSesionesAsistencia>>
   cierre: Cierre | null
 }
 export type TipoReporte = 'notas' | 'asistencia'
@@ -76,7 +76,7 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
   const [asignaciones, trimestres, plantillas] = await Promise.all([
     supabase.from('asignaciones_docente').select(
       'docente_id,curso_id,paralelo_id,asignatura_id,curso:cursos!inner(nombre),paralelo:paralelos!inner(nombre),' +
-      'asignatura:asignaturas!inner(nombre),docente:docentes!inner(nombres,apellidos,activo)',
+      'asignatura:asignaturas!inner(nombre),docente:docentes!inner(nombres,apellidos,titulo,activo)',
     ).eq('periodo_id', periodo).eq('activo', true).eq('docente.activo', true)
       .abortSignal(signal).overrideTypes<Asignacion[], { merge: false }>(),
     supabase.from('trimestres').select('id_trimestre,numero,nombre,fecha_inicio,fecha_fin')
@@ -142,13 +142,13 @@ export async function cargarDesarrollo(
   return { alumnos: alumnosDeNomina(nomina.data ?? []), cuadernos: hojas.data ?? [] }
 }
 
-export async function cargarTutorDelCurso(periodo: string, grupo: Asignacion, signal: AbortSignal) {
+export async function cargarTutorDelCurso(periodo: string, grupo: Pick<Asignacion, 'curso_id' | 'paralelo_id'>, signal: AbortSignal) {
   if (!supabase) throw new Error('Conexión sin configurar')
-  const { data, error } = await supabase.from('tutores_curso').select('docente:docentes(nombres,apellidos)')
+  const { data, error } = await supabase.from('tutores_curso').select('docente:docentes(nombres,apellidos,titulo)')
     .eq('periodo_id', periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
     .abortSignal(signal).maybeSingle().overrideTypes<{ docente: Asignacion['docente'] | null }, { merge: false }>()
   if (error) throw new Error('No se pudo consultar el tutor del curso.')
-  return data?.docente ? [data.docente.nombres, data.docente.apellidos].filter(Boolean).join(' ') : null
+  return firmaDocente(data?.docente) || null
 }
 
 export async function cargarReporte(
@@ -163,10 +163,7 @@ export async function cargarReporte(
     .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
     .eq('asignatura_id', materia).in('trimestre_id', ids).abortSignal(signal)
     .overrideTypes<Cuaderno[], { merge: false }>() : null
-  const sesiones = tipo === 'asistencia' ? supabase.from('sesiones_asistencia').select('trimestre_id,fecha,marcas_asistencia(matricula_id,estado)')
-    .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
-    .eq('asignatura_id', a.asignatura_id).in('trimestre_id', ids).abortSignal(signal)
-    .overrideTypes<Sesion[], { merge: false }>() : null
+  const sesiones = tipo === 'asistencia' ? cargarSesionesAsistencia(periodo, a, trimestres, signal, a.asignatura_id) : []
   const cierre = tipo === 'notas' && anual && perfil === 'numerico' && /^ASIG-(00[1-9]|01[0-3]|EPC)$/.test(materia)
     ? supabase.rpc('gestionar_cierre_anual', {
       p_periodo: periodo, p_curso: a.curso_id, p_paralelo: a.paralelo_id, p_asignatura: materia, p_accion: 'consultar',
@@ -176,7 +173,7 @@ export async function cargarReporte(
       .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
       .eq('asignatura_id', materia).abortSignal(signal).maybeSingle() : null
   const [nomina, hojas, asistencia, resultado, cuadernoDirecto] = await Promise.all([roster, libros, sesiones, cierre, registroDirecto])
-  if (nomina.error || hojas?.error || asistencia?.error || resultado?.error) {
+  if (nomina.error || hojas?.error || resultado?.error) {
     throw new Error('No se pudieron consultar los registros del reporte.')
   }
 
@@ -192,6 +189,6 @@ export async function cargarReporte(
   }
   return {
     alumnos: alumnosDeNomina(nomina.data ?? []),
-    cuadernos: hojas?.data ?? [], sesiones: asistencia?.data ?? [], cierre: (resultado?.data as Cierre | undefined) ?? null, valoraciones,
+    cuadernos: hojas?.data ?? [], sesiones: asistencia, cierre: (resultado?.data as Cierre | undefined) ?? null, valoraciones,
   }
 }

@@ -1,3 +1,4 @@
+import { firmaRectorado, type Firmas } from '../documentos/firmas'
 import { bandasDeDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { aLetra, escalaElemental } from '../../lib/cuaderno-insumos'
 import { nombreCurso, nombrePeriodo, type Alumno, type Asignacion, type DatosDesarrollo,
@@ -84,7 +85,7 @@ function etiqueta(nota: Valoracion) {
 }
 
 export async function generarConsolidadoDesarrollo(
-  grupo: Asignacion, institucion: Institucion, periodo: Periodo, trimestre: Trimestre, datos: DatosDesarrollo, tutor: string | null,
+  grupo: Asignacion, institucion: Institucion, periodo: Periodo, trimestre: Trimestre, datos: DatosDesarrollo, firmas: Firmas,
 ) {
   const titulo = 'Informe de aprendizaje trimestral'
   const curso = nombreCurso(grupo)
@@ -106,7 +107,7 @@ export async function generarConsolidadoDesarrollo(
   const html = await documento('reporte_desarrollo_consolidado', [{
     titulo, institucion: institucion.nombre, amie: institucion.codigo_amie, logo_inst: base + 'ueeh-logo.webp',
     logo_min: base + 'ministerio-logo.png', nivel: grupo.curso_id === 'CUR-PREP' ? 'Educación General Básica' : 'Educación Inicial',
-    curso, paralelo, anio, lapso: trimestre.nombre, grupo_total: filas.length, tutor, rector: institucion.rector, ambitos_html: tabla,
+    curso, paralelo, anio, lapso: trimestre.nombre, grupo_total: filas.length, tutor: firmas.tutor, rector: firmas.rector ?? firmaRectorado(institucion.rector), ambitos_html: tabla,
   }], nombrePdf)
   return { html, titulo: `${titulo} · ${curso} · ${paralelo}`, nombrePdf }
 }

@@ -1,3 +1,4 @@
+import { cargarSesionesAsistencia, diasDeAsistencia, sesionesDentroDelCalendario, asistenciaDelEstudiante } from '../documentos/asistencia'
 import { supabase } from '../../lib/supabase'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosBachillerato, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
 import { esCursoDeDesarrollo } from '../../lib/cuaderno-desarrollo'
@@ -11,6 +12,7 @@ export type MateriaCertificado = {
   nombre: string
   tipo: 'numerica' | 'cualitativa' | 'optativa'
   notas: (string | null)[]
+  promedioAnual: string | null
   supletorio: string | null
   final: string | null
 }
@@ -39,28 +41,31 @@ export async function cargarAlumnosCertificado(periodo: string, grupo: GrupoCert
 }
 
 export async function cargarNotasCertificados(
-  periodo: Periodo, grupo: GrupoCertificado, trimestres: Trimestre[], corte: Trimestre,
+  periodo: Periodo, grupo: GrupoCertificado, trimestres: Trimestre[], corte: Trimestre | undefined,
   malla: Plantilla[], signal: AbortSignal,
 ) {
   const client = supabase
   if (!client) throw new Error('Conexión sin configurar')
-  const ids = trimestres.filter(t => t.numero <= corte.numero).map(t => t.id_trimestre)
+  const numero = corte?.numero ?? 3
+  const incluidos = trimestres.filter(t => t.numero <= numero)
+  const ids = incluidos.map(t => t.id_trimestre)
   const materiasGrupo = new Map(malla.filter(p => p.curso_id === grupo.curso_id && p.paralelo_id === grupo.paralelo_id
     && perfilDelCuaderno(grupo.curso_id, p.asignatura_id)).map(m => [m.asignatura_id, m.asignatura_nombre]))
   if (materiasGrupo.has(CIVICA)) materiasGrupo.set(COMPORTAMIENTO, 'Evaluación comportamental')
   const cursadas = [...materiasGrupo.keys()].filter(id => id !== COMPORTAMIENTO)
-  const [registros, cierres] = await Promise.all([
+  const [registros, cierres, sesiones] = await Promise.all([
     client.from('cuadernos_por_insumos').select('asignatura_id,trimestre_id,insumos,notas,mejoras')
       .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
       .in('trimestre_id', ids).in('asignatura_id', cursadas).abortSignal(signal)
       .overrideTypes<Libro[], { merge: false }>(),
-    corte.numero === 3 ? Promise.all(cursadas.filter(admiteSupletorio).map(async id => {
+    numero === 3 ? Promise.all(cursadas.filter(admiteSupletorio).map(async id => {
       const { data, error } = await client.rpc('gestionar_cierre_anual', {
         p_periodo: periodo.id_periodo, p_curso: grupo.curso_id, p_paralelo: grupo.paralelo_id, p_asignatura: id, p_accion: 'consultar',
       }).abortSignal(signal)
       if (error) throw new Error('No se pudo consultar el cierre anual de las asignaturas.')
       return [id, new Map((data as Cierre | null)?.filas.map(fila => [fila.id, fila]))] as const
     })) : [],
+    cargarSesionesAsistencia(periodo.id_periodo, grupo, incluidos, signal),
   ])
   if (registros.error) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
 
@@ -70,15 +75,17 @@ export async function cargarNotasCertificados(
     libros.push(libro)
     librosPorMateria.set(libro.asignatura_id, libros)
   }
-  return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo }
+  return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo,
+    dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
 }
 
 export function notasDelCertificado(
   datos: Awaited<ReturnType<typeof cargarNotasCertificados>>, periodo: Periodo, grupo: GrupoCertificado,
-  alumno: Alumno, trimestres: Trimestre[], corte: Trimestre, ofrecidas: Set<string>,
+  alumno: Alumno, trimestres: Trimestre[], corte: Trimestre | undefined, ofrecidas: Set<string>,
 ) {
   const { librosPorMateria, cierrePorMateria, materiasGrupo } = datos
-  const notasFinales: (number | null)[] = []
+  const numero = corte?.numero ?? 3
+  const notasAnuales: (number | null)[] = []
   let pendientes = 0
   const materias: MateriaCertificado[] = []
   for (const [id, nombre] of materiasGrupo) {
@@ -88,24 +95,29 @@ export function notasDelCertificado(
     if (esOptativa && !ofrecidas.has(id) && !cuadernos.some(h => Object.keys(h.notas[alumno.id] ?? {}).length)) continue
     const cierre = cierrePorMateria.get(id)?.get(alumno.id)
     const numeros = [1, 2, 3].map(n => {
-      if (n > corte.numero) return null
+      if (n > numero) return null
       const t = trimestres.find(t => t.numero === n)
       if (cierre) return [cierre.t1, cierre.t2, cierre.t3][n - 1]
       return datosTrimestrales({ cuadernos, valoraciones: [] }, perfil, alumno, t, periodo.porcentaje_proyecto).n
     })
     const numerica = perfil === 'numerico' && !esOptativa
-    const final = cierre?.definitiva ?? null
+    const anuales = numeros.filter(n => n !== null)
+    const promedioAnual = numerica && numero === 3
+      ? cierre?.promedio ?? (anuales.length === 3 ? promedio(anuales) : null) : null
+    const final = cierre ? cierre.definitiva : promedioAnual
     if (numerica) {
-      pendientes += numeros.slice(0, corte.numero).filter(n => n === null).length
-      notasFinales.push(final)
+      pendientes += numeros.slice(0, numero).filter(n => n === null).length
+      notasAnuales.push(promedioAnual)
     }
     materias.push({
       id, nombre: id === CIVICA ? NOMBRE_CIVICA : nombre, tipo: esOptativa ? 'optativa' : numerica ? 'numerica' : 'cualitativa',
       notas: numeros.map(n => numerica ? notaFormateada(n) : n === null ? null : esOptativa ? aLetra(n) : valoracionEspecial(perfil, n)),
+      promedioAnual: notaFormateada(promedioAnual),
       supletorio: cierre?.supletorio === 'NR' ? 'NR' : notaFormateada(cierre?.supletorio ?? null),
       final: notaFormateada(final),
     })
   }
-  const general = notasFinales.every(n => n !== null) ? promedio(notasFinales.filter(n => n !== null)) : null
-  return { identificacion: alumno.identificacion ?? null, materias, promedio: notaFormateada(general), pendientes }
+  const general = notasAnuales.every(n => n !== null) ? promedio(notasAnuales.filter(n => n !== null)) : null
+  return { identificacion: alumno.identificacion ?? null, materias, promedio: notaFormateada(general), pendientes,
+    asistencia: asistenciaDelEstudiante(datos.dias, datos.incluidos, alumno.id) }
 }

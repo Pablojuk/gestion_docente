@@ -1,11 +1,22 @@
-import { cuentaPresentePorDefecto, fechaLocal } from '../../lib/asistencia'
+import { cargosDocenteRector, firmaDocente, firmaRectorado, type Cargo, type Firmas } from '../documentos/firmas'
+import { sesionesDentroDelCalendario } from '../documentos/asistencia'
+import { cuentaPresentePorDefecto, fechaLocal, type EstadoAsistencia } from '../../lib/asistencia'
 import { resultadoSocioemocional } from '../../lib/cuaderno-elemental'
 import { datosTrimestrales, valoracionEspecial } from './calculo'
 import { notaVisible, perfilDelCuaderno, promedio, type Perfil } from '../../lib/cuaderno-insumos'
 import { nivelCurso, nombreCompletoDocente, nombreDocente, nombreMateria, nombrePeriodo, type Asignacion, type DatosReporte,
-  type EstadoAsistencia, type Institucion, type Periodo, type TipoReporte, type Trimestre } from './datos'
+  type Institucion, type Periodo, type TipoReporte, type Trimestre } from './datos'
 import { categoriasAcademicas, categoriasAnual, categoriasElemental, celda, colores, documento, equivalencia,
   escalaPorLetra, escapar, estadisticas, filaAlumno, grupoElemental, letra, nombreDePdf, nota, pct, sinFilas } from './plantilla'
+
+const cargosAsistencia: readonly Cargo[] = ['docente', 'tutor', 'rector']
+const cargosNotas: readonly Cargo[] = ['docente', 'coordinador', 'tutor', 'rector']
+
+export function cargosDelBoletin(asignacion: Asignacion, tipo: TipoReporte) {
+  if (tipo === 'asistencia') return cargosAsistencia
+  const perfil = perfilDelCuaderno(asignacion.curso_id, asignacion.asignatura_id)
+  return perfil === 'elemental' || perfil === 'numerico' ? cargosNotas : cargosDocenteRector
+}
 
 type Config = {
   asignacion: Asignacion
@@ -16,6 +27,7 @@ type Config = {
   compacto: boolean
   tipo: TipoReporte
   datos: DatosReporte
+  firmas?: Firmas
 }
 
 const lecturaDescripcion: Record<string, string> = {
@@ -159,14 +171,14 @@ const fechasTrimestre = (t?: Trimestre) => fechas(t?.fecha_inicio, t?.fecha_fin)
 function reporteAsistencia(config: Config) {
   const { datos, anual, trimestres, periodo } = config
   const hoy = fechaLocal()
-  const sesiones = datos.sesiones.map(s => ({ trimestre: s.trimestre_id, presentePorDefecto: cuentaPresentePorDefecto(s.fecha, hoy),
+  const sesiones = sesionesDentroDelCalendario(datos.sesiones, periodo, trimestres).map(s => ({ trimestre: s.trimestre_id, presentePorDefecto: cuentaPresentePorDefecto(s.fecha, hoy),
     marcas: new Map(s.marcas_asistencia.map(m => [m.matricula_id, m.estado])) }))
   const valores: EstadoAsistencia[] = []
   const grupos = (anual ? [1, 2, 3] : trimestres.map(t => t.numero)).map(n => {
     const id = trimestres.find(t => t.numero === n)?.id_trimestre
     return sesiones.filter(s => s.trimestre === id)
   })
-  let sinFaltas = 0
+  let asistencias = 0
   const filas = datos.alumnos.map((alumno, i) => {
     const total = { P: 0, AT: 0, FI: 0, FJ: 0 }
     const porTermino = grupos.map(grupo => {
@@ -178,21 +190,22 @@ function reporteAsistencia(config: Config) {
         registros++
         total[estado]++
         valores.push(estado)
-        if (estado === 'FI') faltas++
+        if (estado === 'FI' || estado === 'FJ') faltas++
       }
       return registros ? [celda(registros), celda(faltas), celda(pct(registros - faltas, registros))]
         : [celda(null), celda(null), celda(null)]
     })
     const registros = total.P + total.AT + total.FI + total.FJ
-    sinFaltas += registros - total.FI
+    const asistidas = total.P + total.AT
+    asistencias += asistidas
     const alerta = registros > 0 && total.FI / registros > 0.10
     return filaAlumno(i, alumno.nombre, [...(anual ? porTermino.flat() : []), celda(registros || null),
       ...asistenciaCategorias.map(c => celda(registros ? total[c.clave as EstadoAsistencia] : null)),
-      celda(pct(registros - total.FI, registros), 'bold'), celda(registros ? alerta ? 'Seguimiento' : 'Normal' : null,
+      celda(pct(asistidas, registros), 'bold'), celda(registros ? alerta ? 'Seguimiento' : 'Normal' : null,
         alerta ? 'obs-seguimiento' : 'obs-normal')])
   })
   const stats = estadisticas(asistenciaCategorias, valores, 'asistencia')
-  const porcentaje = pct(sinFaltas, valores.length)
+  const porcentaje = pct(asistencias, valores.length)
   return { archivo: anual ? 'reporte_asistencia_anual' : 'reporte_asistencia_trimestral', hojas: [{
     rows_html: filas.join('') || sinFilas(anual ? 18 : 9), stats_rows_html: stats.filas, chart_svg: stats.grafico,
     porcentaje_general_asistencia: porcentaje, porcentaje_general_anual_asistencia: porcentaje,
@@ -209,6 +222,8 @@ export async function generarReporte(config: Config) {
   const resultado = tipo === 'asistencia' ? reporteAsistencia(config)
     : perfil === 'elemental' || perfil === 'numerico' ? reporteNotas(config, perfil) : reporteEspecial(config, perfil)
   const docente = nombreDocente(a)
+  const firmas = config.firmas ?? {}
+  const rector = firmas.rector ?? firmaRectorado(institucion.rector)
   const asignatura = nombreMateria(a)
   const curso = a.curso.nombre
   const paralelo = a.paralelo.nombre
@@ -224,8 +239,9 @@ export async function generarReporte(config: Config) {
     institucion_nombre: institucion.nombre, institucion_subtitulo: institucion.codigo_amie ? `AMIE ${institucion.codigo_amie}` : '',
     docente, docente_nombre: docente, asignatura, asignatura_nombre: asignatura, curso, curso_nombre: curso, paralelo,
     paralelo_nombre: paralelo, nivel: nivelCurso(a.curso_id), fecha, fecha_emision: fecha, trimestre,
-    anio_lectivo: anio, periodo_lectivo: anio, rector: institucion.rector, firma_rector: institucion.rector,
-    firma_docente: docente, reporte_titulo: titulo, logo_inst_src: logoInst, logo_institucion: logoInst,
+    anio_lectivo: anio, periodo_lectivo: anio, rector, firma_rector: rector,
+    firma_docente: firmas.docente ?? firmaDocente(a.docente), firma_coordinador: firmas.coordinador,
+    tutor: firmas.tutor, firma_tutor: firmas.tutor, reporte_titulo: titulo, logo_inst_src: logoInst, logo_institucion: logoInst,
     logo_mineduc_src: logoMin, logo_ministerio: logoMin, logo_inst_html: img(logoInst, 'Escudo institucional'),
     logo_mineduc_html: img(logoMin, 'Ministerio de Educación'),
   }

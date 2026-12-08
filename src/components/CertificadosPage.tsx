@@ -1,3 +1,5 @@
+import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
+import { cargosCertificado, firmaRectorado, type Firmas } from '../features/documentos/firmas'
 import { useCallback, useEffect, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, nombrePeriodo,
@@ -91,9 +93,11 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion }: {
   const [cursoCompleto, setCursoCompleto] = useState(false)
   const [corteId, setCorteId] = useState('')
   const desarrollo = esCursoDeDesarrollo(grupo.curso_id)
+  const tutor = useTutorSugerido(periodo.id_periodo, grupo)
+  const controlFirmas = useFirmas({ tutor, rector: firmaRectorado(institucion.rector) })
   const cortes = catalogo.trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))
   if (desarrollo) cortes.push({ id: 'anual', nombre: 'Anual' })
-  const corte = cortes.find(t => t.id === corteId) ?? cortes[0]
+  const corte = cortes.find(t => t.id === corteId) ?? (desarrollo ? cortes[0] : cortes.at(-1)!)
   const alumnos = carga.estado === 'lista' ? carga.datos : []
   const alumno = alumnos.find(a => a.id === alumnoId)
   return <>
@@ -106,44 +110,61 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion }: {
           onClick={() => { setAlumnoId(''); setCursoCompleto(true) }}>Certificados del curso</button>}
       </div>
     </div>
+    <FirmasDocumento cargos={cargosCertificado} control={controlFirmas} />
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando estudiantes…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
       : alumno || (cursoCompleto && alumnos.length) ? <VistaCertificado key={JSON.stringify([alumno?.id, corte.id])}
         grupo={grupo} periodo={periodo} alumnos={alumnos} alumno={alumno}
-        institucion={institucion} catalogo={catalogo} corteId={corte.id} />
+        institucion={institucion} catalogo={catalogo} corteId={corte.id} firmas={controlFirmas.firmas} />
       : <p className="grades-message">{alumnos.length
         ? 'Elige un estudiante o prepara los certificados de todo el curso.' : 'No hay estudiantes matriculados en este grupo.'}</p>}
   </>
 }
 
-function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId }: {
+function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, firmas }: {
   grupo: GrupoCertificado; periodo: Periodo; alumno?: Alumno; alumnos: Alumno[]; institucion: Institucion;
-  catalogo: Catalogo; corteId: string
+  catalogo: Catalogo; corteId: string; firmas: Firmas
 }) {
+  const corte = catalogo.trimestres.find(t => t.id_trimestre === corteId)
   const esDesarrollo = esCursoDeDesarrollo(grupo.curso_id)
-  const [carga, actualizar] = useCargar(useCallback(async (signal): Promise<DocumentoImprimible> => {
-    const corte = catalogo.trimestres.find(t => t.id_trimestre === corteId)
+  const [registros, actualizar] = useCargar(useCallback(async (signal: AbortSignal) => {
     const asignaciones = catalogo.asignaciones.filter(a => a.curso_id === grupo.curso_id && a.paralelo_id === grupo.paralelo_id)
-    const seleccion = alumno ? [alumno] : alumnos
-    let documentos: DocumentoImprimible[]
     if (esDesarrollo) {
       const disponibles = asignaciones.filter(a => perfilDeDesarrollo(a.curso_id, a.asignatura_id))
       if (!disponibles.length) throw new Error('Este grupo no tiene ámbitos de aprendizaje configurados.')
       const trimestres = corte ? [corte] : catalogo.trimestres
       const datos = await cargarDesarrollo(periodo.id_periodo, disponibles, trimestres, signal)
-      documentos = await Promise.all(seleccion.map(persona =>
-        generarBoletinDesarrollo(disponibles, institucion, periodo, trimestres, !corte, datos, persona)))
-    } else {
-      if (!corte) throw new Error('Selecciona un trimestre.')
-      const ofrecidas = new Set(asignaciones.map(a => a.asignatura_id))
-      const datos = await cargarNotasCertificados(periodo, grupo, catalogo.trimestres, corte, catalogo.plantillas, signal)
-      documentos = await Promise.all(seleccion.map(persona => generarCertificado(grupo, persona, institucion, periodo, corte,
-        notasDelCertificado(datos, periodo, grupo, persona, catalogo.trimestres, corte, ofrecidas))))
+      return { tipo: 'desarrollo' as const, disponibles, trimestres, datos }
     }
-    const nombre = nombreDePdf('Certificados', grupo.curso_nombre + ' ' + grupo.paralelo_nombre,
-      corte?.nombre ?? 'Anual', nombrePeriodo(periodo))
-    return alumno ? documentos[0] : unirCertificados(documentos, nombre)
-  }, [grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, esDesarrollo]))
+    if (!corte) throw new Error('Selecciona un trimestre.')
+    const ofrecidas = new Set(asignaciones.map(a => a.asignatura_id))
+    const datos = await cargarNotasCertificados(periodo, grupo, catalogo.trimestres, corte, catalogo.plantillas, signal)
+    return { tipo: 'notas' as const, datos, ofrecidas, corte }
+  }, [grupo, periodo, catalogo, corte, esDesarrollo]))
+  const [documento, setDocumento] = useState<Carga<DocumentoImprimible>>({ estado: 'cargando' })
+  useEffect(() => {
+    if (registros.estado !== 'lista') return
+    let vigente = true
+    setDocumento({ estado: 'cargando' })
+    const registro = registros.datos
+    const seleccion = alumno ? [alumno] : alumnos
+    const preparar = async () => {
+      const documentos = await Promise.all(seleccion.map(persona => registro.tipo === 'desarrollo'
+        ? generarBoletinDesarrollo(registro.disponibles, institucion, periodo, registro.trimestres, !corte, registro.datos, persona, firmas, true)
+        : generarCertificado(grupo, persona, institucion, periodo, registro.corte,
+          notasDelCertificado(registro.datos, periodo, grupo, persona, catalogo.trimestres, registro.corte, registro.ofrecidas), firmas)))
+      const nombre = nombreDePdf('Certificados', grupo.curso_nombre + ' ' + grupo.paralelo_nombre,
+        corte?.nombre ?? 'Anual', nombrePeriodo(periodo))
+      return alumno ? documentos[0] : unirCertificados(documentos, nombre)
+    }
+    void preparar().then(datos => {
+      if (vigente) setDocumento({ estado: 'lista', datos })
+    }, error => {
+      if (vigente) setDocumento({ estado: 'error', mensaje: error instanceof Error ? error.message : 'Intenta nuevamente.' })
+    })
+    return () => { vigente = false }
+  }, [grupo, periodo, alumno, alumnos, institucion, catalogo, corte, registros, firmas])
+  const carga = registros.estado === 'lista' ? documento : registros
 
   return <>
     {alumno && carga.estado === 'lista' && <CompartirCertificado matricula={alumno.id} corte={corteId} html={carga.datos.html} />}

@@ -1,3 +1,4 @@
+import { firmaDocente, firmaRectorado, type Firmas } from '../documentos/firmas'
 import { bandasDeDesarrollo, escalaDesarrollo, type DestrezaDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { nombreCompletoDocente, nombreCurso, nombreMateria, nombrePeriodo, SIN_DOCENTE,
   type Alumno, type Asignacion, type DatosDesarrollo, type Institucion, type Periodo, type Trimestre } from './datos'
@@ -57,7 +58,7 @@ function renderAmbito(
 
 export async function generarBoletinDesarrollo(
   asignaciones: Asignacion[], institucion: Institucion, periodo: Periodo, trimestres: Trimestre[],
-  anual: boolean, datos: DatosDesarrollo, alumno: Alumno,
+  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas = {}, certificado = false,
 ) {
   const grupo = asignaciones[0]
   const columnaNumero = anual ? [1, 2, 3] : trimestres.map(t => t.numero)
@@ -99,7 +100,10 @@ export async function generarBoletinDesarrollo(
   const campos = {
     institucion: institucion.nombre, amie: institucion.codigo_amie, logo_inst: `${import.meta.env.BASE_URL}assets/ueeh-logo.webp`,
     logo_min: `${import.meta.env.BASE_URL}assets/ministerio-logo.png`, titulo, estudiante: alumno.nombre, curso, lapso,
-    anio: nombrePeriodo(periodo), rector: institucion.rector, docente: profesores,
+    anio: nombrePeriodo(periodo), rector: firmas.rector ?? firmaRectorado(institucion.rector),
+    docente: certificado ? firmas.tutor : firmas.docente ?? [...new Set(asignaciones.filter(a =>
+      a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · '),
+    cargo_docente: certificado ? 'Tutoría del curso' : 'Docente',
     fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date()),
     ambitos_html: secciones || '<p class="sin-registros">Sin valoraciones ni observaciones guardadas para este período.</p>',
   }
