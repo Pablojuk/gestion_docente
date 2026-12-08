@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, Check, Clock, Download, FileText, StickyNote, Trash2, X } from 'lucide-react'
 import { csvCelda } from '../lib/cuaderno-insumos'
-import { cuentaPresentePorDefecto, fechaLocal } from '../lib/asistencia'
+import { cuentaPresentePorDefecto, fechaLocal, fechasEntre, esDiaLaborable, rangoTrimestre } from '../lib/asistencia'
 import { supabase } from '../lib/supabase'
+import { CalendarioTrimestre } from './CalendarioTrimestre'
 import './calificaciones.css'
 import './asistencia.css'
 
@@ -21,11 +22,12 @@ type Marca = { estado: Estado; observacion: string }
 const presentePorDefecto: Marca = { estado: 'P', observacion: '' }
 const sinAlumnos: Alumno[] = []
 const sinSesiones: Sesion[] = []
-type Sesion = { id: string; fecha: string; hora: number; tema: string; revision: number; marcas_asistencia: (Marca & { matricula_id: string })[] }
+type Sesion = { provisional?: boolean; id: string; fecha: string; hora: number; tema: string; revision: number; marcas_asistencia: (Marca & { matricula_id: string })[] }
 const horarios = ['07:15', '08:00', '08:45', '09:50', '10:35', '11:20', '12:05']
 const formatoFechaCorta = new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
 const fechaCorta = (fecha: string) => formatoFechaCorta.format(new Date(fecha + 'T00:00:00Z'))
 const diasLaborables = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
+const formatoMes = new Intl.DateTimeFormat('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const fechaIso = (fecha: Date) => fecha.toISOString().slice(0, 10)
 const ultimoDia = (mes: string) => {
   const fecha = new Date(mes + '-01T00:00:00Z')
@@ -139,6 +141,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
   const [idParalelo, setIdParalelo] = useState('')
   const [idAsignatura, setIdAsignatura] = useState('')
   const [idTrimestre, setIdTrimestre] = useState('')
+  const [fechasGuardadas, setFechasGuardadas] = useState<Record<string, { fecha_inicio: string; fecha_fin: string }>>({})
   const [ocupado, setOcupado] = useState(false)
   const [version, setVersion] = useState(0)
   const pid = periodo.id_periodo
@@ -169,7 +172,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
     return () => { activo = false }
   }, [pid, canManage, version])
   const grupos = datos.estado === 'ok' ? datos.valor.grupos : []
-  const trimestres = datos.estado === 'ok' ? datos.valor.trimestres : []
+  const trimestres = datos.estado === 'ok' ? datos.valor.trimestres.map(t => ({ ...t, ...fechasGuardadas[t.id_trimestre] })) : []
   const cursos = [...new Map(grupos.map(g => [g.curso_id, g.curso_nombre])).entries()]
   const curso = cursos.some(([id]) => id === idCurso) ? idCurso : cursos.length === 1 ? cursos[0][0] : ''
   const delCurso = grupos.filter(g => g.curso_id === curso)
@@ -211,6 +214,11 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
           disabled={ocupado} aria-pressed={t.id_trimestre === trimestre?.id_trimestre} onClick={() => setIdTrimestre(t.id_trimestre)}>{t.nombre}</button>)}
       </div>}
     </section>
+    {trimestre && <CalendarioTrimestre key={trimestre.id_trimestre} periodo={periodo} trimestre={trimestre}
+      editable={canManage && ['activo', 'planificado'].includes(periodo.estado)} ocupado={ocupado}
+      alGuardar={(inicio, fin) => setFechasGuardadas(anteriores => ({
+        ...anteriores, [trimestre.id_trimestre]: { fecha_inicio: inicio, fecha_fin: fin },
+      }))} />}
     {parcial && <div className="grades-directory grades-message" role="status">
       Se cargaron las opciones disponibles. Una parte del catálogo quedó pendiente. <button className="grades-secondary-button" type="button"
         disabled={ocupado} onClick={reintentar}>Reintentar</button>
@@ -304,18 +312,42 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
 
   const alumnos = datos.estado === 'ok' ? datos.valor.alumnos : sinAlumnos
   const sesionesTrimestre = datos.estado === 'ok' ? datos.valor.sesiones : sinSesiones
-  const desde = [periodo.fecha_inicio, trimestre.fecha_inicio].filter((f): f is string => !!f).sort().at(-1)
-  const hasta = [periodo.fecha_fin, trimestre.fecha_fin].filter((f): f is string => !!f).sort()[0]
+  const rango = rangoTrimestre(periodo, trimestre)
+  const desde = rango?.inicio
+  const hasta = rango?.fin
   const hoy = fechaLocal()
   const mesActual = limitarFecha(hoy, desde, hasta).slice(0, 7)
-  const mes = mesElegido || (sesionesTrimestre.some(s => s.fecha.startsWith(mesActual))
-    ? mesActual : sesionesTrimestre.at(-1)?.fecha.slice(0, 7) ?? mesActual)
+  const meses: string[] = []
+  if (rango) {
+    const cursor = new Date(rango.inicio.slice(0, 7) + '-01T00:00:00Z')
+    while (fechaIso(cursor).slice(0, 7) <= rango.fin.slice(0, 7)) {
+      meses.push(fechaIso(cursor).slice(0, 7))
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+    }
+  } else {
+    meses.push(...new Set(sesionesTrimestre.map(s => s.fecha.slice(0, 7))))
+  }
+  const mes = meses.includes(mesElegido) ? mesElegido : meses.includes(mesActual) ? mesActual : meses.at(-1) ?? mesActual
   const inicioMes = mes + '-01'
   const finMes = ultimoDia(mes)
   const inicioRango = desde && desde > inicioMes ? desde : inicioMes
   const finRango = hasta && hasta < finMes ? hasta : finMes
-  const sesiones = useMemo(() => verTrimestre ? sesionesTrimestre : sesionesTrimestre.filter(s => s.fecha.startsWith(mes)),
-    [verTrimestre, sesionesTrimestre, mes])
+  const sesionesEnRango = useMemo(() => sesionesTrimestre.filter(s => (!desde || s.fecha >= desde) && (!hasta || s.fecha <= hasta)),
+    [sesionesTrimestre, desde, hasta])
+  const sesiones = useMemo(() => verTrimestre ? sesionesEnRango : sesionesEnRango.filter(s => s.fecha.startsWith(mes)),
+    [verTrimestre, sesionesEnRango, mes])
+  const columnas = useMemo(() => {
+    if (verTrimestre || !desde || !hasta) return sesiones
+    const porFecha = new Map<string, Sesion[]>()
+    for (const sesion of sesiones) {
+      const delDia = porFecha.get(sesion.fecha) ?? []
+      delDia.push(sesion)
+      porFecha.set(sesion.fecha, delDia)
+    }
+    return fechasEntre(inicioRango, finRango).flatMap(fecha => porFecha.get(fecha) ?? [{
+      id: fecha, fecha, hora: 1, tema: '', revision: 0, marcas_asistencia: [], provisional: true,
+    }])
+  }, [verTrimestre, desde, hasta, sesiones, inicioRango, finRango])
   const { mapas, filas, activas, marcasInforme, totales, res, totalAlertas, presentesPorSesion } = useMemo(() => {
     const mapas = new Map(sesiones.map(s => [s.id, new Map(s.marcas_asistencia.map(m => [m.matricula_id, m]))]))
     const conMarca = new Set(sesiones.flatMap(s => s.marcas_asistencia.map(m => m.matricula_id)))
@@ -352,7 +384,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   if (datos.estado === 'error') return <div className="grades-directory grades-message" role="alert">
     No se pudo cargar la asistencia. <button type="button" className="grades-secondary-button" onClick={recargar}>Reintentar</button>
   </div>
-  const editable = ['planificado', 'activo'].includes(periodo.estado)
+  const editable = Boolean(rango) && ['planificado', 'activo'].includes(periodo.estado)
   const todos = (sesion: Sesion): Record<string, Marca> => Object.fromEntries(activas.map(f => [
     f.id, { estado: 'P', observacion: mapas.get(sesion.id)?.get(f.id)?.observacion ?? '' },
   ]))
@@ -376,7 +408,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   function exportar() {
     const lineas = [['Estudiante', ...sesiones.flatMap(s => [
       `${s.fecha} · Hora ${s.hora}${s.tema ? ' · ' + s.tema : ''}`, `${s.fecha} · Hora ${s.hora} · Observación`,
-    ]), 'P', 'FI', 'AT', 'FJ', '% sin FI'],
+    ]), 'P', 'FI', 'AT', 'FJ', '% asistencia'],
     ...filas.map((f, i) => [f.nombre, ...sesiones.flatMap(s => {
       const marca = marcasInforme.get(s.id)?.get(f.id)
       return [marca?.estado ?? '', marca?.observacion ?? '']
@@ -405,11 +437,11 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
       <div className="asistencia-contexto"><strong>{grupoNombre(grupo)}</strong><span>{trimestre.nombre}</span></div>
       <div className="asistencia-acciones">
         <label className="asistencia-mes">Mes
-          <input type="month" value={mes} min={desde?.slice(0, 7)} max={hasta?.slice(0, 7)} disabled={guardando || verTrimestre}
-            onChange={event => {
-              const valor = event.target.value
-              if (event.target.validity.valid && /^\d{4}-\d{2}$/.test(valor)) { setMesElegido(valor); setMensaje(null) }
-            }} />
+          <select aria-label="Mes de asistencia" value={meses.length ? mes : ''} disabled={guardando || verTrimestre || !meses.length}
+            onChange={event => { setMesElegido(event.target.value); setMensaje(null) }}>
+            {!meses.length && <option value="">Sin meses disponibles</option>}
+            {meses.map(valor => <option key={valor} value={valor}>{formatoMes.format(new Date(valor + '-01T00:00:00Z'))}</option>)}
+          </select>
         </label>
         <button type="button" className="grades-secondary-button" aria-pressed={verTrimestre} disabled={guardando}
           onClick={() => { setVerTrimestre(v => !v); setMensaje(null) }}>Ver trimestre completo</button>
@@ -420,7 +452,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
         {editable && <>
           {!verTrimestre && <button className="grades-secondary-button grades-save" type="button"
             disabled={guardando || !activas.length || inicioRango > finRango}
-            onClick={() => { setMensaje(null); setModal({ tipo: 'mes' }) }}><CalendarPlus size={16} />Preparar mes</button>}
+            onClick={() => { setMensaje(null); setModal({ tipo: 'mes' }) }}><CalendarPlus size={16} />Preparar días de clase</button>}
           <button className="grades-secondary-button" type="button" disabled={guardando || !activas.length}
             onClick={() => { setMensaje(null); setModal({ tipo: 'nueva' }) }}><CalendarPlus size={16} />Nueva sesión / fecha</button>
         </>}
@@ -428,13 +460,17 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
       </div>
     </section>
     <section className="asistencia-indicadores" aria-label={verTrimestre ? 'Resumen del trimestre' : 'Resumen del mes'}>
-      <div><span>Registros sin falta injustificada</span><strong>{porcentaje(totales)}</strong><small>{sesiones.length} sesiones</small></div>
+      <div><span>Porcentaje de asistencia</span><strong>{porcentaje(totales)}</strong><small>{sesiones.length} sesiones</small></div>
       <div><span>Presentes</span><strong className="asistencia-verde">{totales.P}</strong><small>registros</small></div>
       <div><span>Atrasos y faltas justificadas</span><strong>{totales.AT} / {totales.FJ}</strong></div>
       <div><span>Seguimiento · más de 10 % FI</span><strong className="asistencia-rojo">{totalAlertas}</strong><small>estudiantes</small></div>
     </section>
     <div className="asistencia-leyenda">{estados.map(({ id, nombre, icono: Icono }) =>
       <span key={id}><i className={'asistencia-' + id}><Icono size={14} /></i>{nombre} ({id})</span>)}</div>
+    {editable && !verTrimestre && <p className="asistencia-ayuda">Confirma los días de clase con «Preparar días de clase». Las fechas sin sesión quedan fuera de los totales.</p>}
+    {sesionesEnRango.length < sesionesTrimestre.length && <p className="asistencia-ayuda" role="status">
+      Hay sesiones guardadas fuera del calendario actual. Quedaron fuera de esta vista y de los informes.
+    </p>}
     {!!sesiones.length && <p className="asistencia-ayuda">Presente por defecto. Los presentes automáticos cuentan desde la fecha de clase.{editable && ' Haz clic en la celda para cambiar el estado o usa «Observaciones» para elegirlo.'}</p>}
     {!modal && alerta}
     <section className="grades-directory">
@@ -443,27 +479,27 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
         : 'El grupo no tiene matrículas activas.'}</p>}
       {!!filas.length && <div className="asistencia-scroll" tabIndex={0} role="region" aria-label="Matriz de asistencia desplazable">
         <table className="asistencia-tabla" aria-label="Matriz de asistencia">
-          <thead><tr><th scope="col" className="asistencia-fijo">Estudiante</th>{sesiones.map(s => <th scope="col" key={s.id}>
-            <strong>{fechaCorta(s.fecha)}</strong><small>{s.hora}.ª hora</small>{s.tema && <small>{s.tema}</small>}
-            {editable && <div className="asistencia-col-acciones"><button type="button" disabled={guardando || !activas.length}
+          <thead><tr><th scope="col" className="asistencia-fijo">Estudiante</th>{columnas.map(s => <th scope="col" key={s.id}>
+            <strong>{fechaCorta(s.fecha)}</strong><small>{s.provisional ? esDiaLaborable(s.fecha) ? 'Sin sesión' : 'Fin de semana' : s.hora + '.ª hora'}</small>{s.tema && <small>{s.tema}</small>}
+            {editable && !s.provisional && <div className="asistencia-col-acciones"><button type="button" disabled={guardando || !activas.length}
               onClick={() => void guardar('marcar', s, todos(s))} aria-label={'Marcar todos presentes · ' + s.fecha + ' · ' + s.hora}>
               <Check size={12} /> Todos</button><button type="button" disabled={guardando} onClick={() => { setMensaje(null); setModal({ tipo: 'borrar', sesion: s }) }}
                 aria-label={'Eliminar sesión · ' + s.fecha + ' · ' + s.hora}><Trash2 size={13} /></button></div>}
-          </th>)}{[...estados.map(e => e.id), '% sin FI'].map(n => <th key={n} scope="col" className="asistencia-total">{n}</th>)}</tr></thead>
+          </th>)}{[...estados.map(e => e.id), '% asistencia'].map(n => <th key={n} scope="col" className="asistencia-total">{n}</th>)}</tr></thead>
           <tbody>{filas.map((f, i) => <tr key={f.id}><th scope="row" className="asistencia-fijo">{f.nombre}{!f.activa && <small>Matrícula inactiva</small>}</th>
-            {sesiones.map(s => {
+            {columnas.map(s => {
               const guardada = mapas.get(s.id)?.get(f.id)
-              const marca = guardada ?? (f.activa ? presentePorDefecto : undefined)
+              const marca = guardada ?? (!s.provisional && f.activa ? presentePorDefecto : undefined)
               const estado = estados.find(e => e.id === marca?.estado)
               const nombreEstado = marca === presentePorDefecto ? 'Presente por defecto' : estado?.nombre ?? 'Sin registro'
               const abrir = () => { setMensaje(null); setModal({ tipo: 'detalle', sesion: s, id: f.id, nombre: f.nombre }) }
               return <td key={s.id} className={estado ? 'asistencia-' + estado.id : ''}>
-                <button className="asistencia-celda" type="button" disabled={guardando}
+                <button className="asistencia-celda" type="button" disabled={guardando || Boolean(s.provisional && (!editable || !f.activa || !esDiaLaborable(s.fecha)))}
                   aria-label={`${f.nombre} · ${s.fecha} · hora ${s.hora} · ${nombreEstado}`}
                   title={marca?.observacion || nombreEstado}
                   onContextMenu={event => { event.preventDefault(); if (!guardando) abrir() }}
                   onClick={() => {
-                    if (modoNota || !editable || !f.activa) { abrir(); return }
+                    if (s.provisional || modoNota || !editable || !f.activa) { abrir(); return }
                     const indice = estados.findIndex(e => e.id === marca?.estado)
                     void guardar('marcar', s, { [f.id]: { estado: estados[(indice + 1) % estados.length].id, observacion: marca?.observacion ?? '' } })
                   }}>{estado ? <estado.icono size={16} /> : '—'}{marca?.observacion && <StickyNote size={11} className="asistencia-nota" />}</button>
@@ -473,7 +509,7 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
             <td className="asistencia-total">{porcentaje(res[i])}</td>
           </tr>)}</tbody>
           {!!sesiones.length && <tfoot><tr><th scope="row" className="asistencia-fijo">Presentes por sesión</th>
-            {sesiones.map(s => <td key={s.id}>{presentesPorSesion.get(s.id)}</td>)}
+            {columnas.map(s => <td key={s.id}>{presentesPorSesion.get(s.id) ?? '—'}</td>)}
             {estados.map(e => <td key={e.id}>{totales[e.id]}</td>)}<td>{porcentaje(totales)}</td></tr></tfoot>}
         </table>
       </div>}
@@ -499,9 +535,16 @@ function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
         e.preventDefault()
         if (!editable || !filas.some(f => f.id === modal.id && f.activa)) return
         const f = new FormData(e.currentTarget)
-        void guardar('marcar', modal.sesion, { [modal.id]: { estado: f.get('estado') as Estado, observacion: String(f.get('observacion')).trim() } })
+        const sesion = modal.sesion.provisional
+          ? { ...modal.sesion, id: crypto.randomUUID(), hora: Number(f.get('hora')) }
+          : modal.sesion
+        void guardar(modal.sesion.provisional ? 'crear' : 'marcar', sesion,
+          { [modal.id]: { estado: f.get('estado') as Estado, observacion: String(f.get('observacion')).trim() } })
       }}>
         <fieldset disabled={!editable || !filas.some(f => f.id === modal.id && f.activa) || guardando}>
+          {modal.sesion.provisional && <label>Hora pedagógica<select name="hora">
+            {horarios.map((h, i) => <option key={h} value={i + 1}>{i + 1}.ª hora ({h})</option>)}
+          </select></label>}
           <div className="asistencia-estados" role="group" aria-label="Estado de asistencia">
             {estados.map(({ id, nombre, icono: Icono }) => <label key={id} className={'asistencia-' + id}>
               <input type="radio" name="estado" value={id} required defaultChecked={detalle?.estado === id} />
@@ -533,5 +576,5 @@ function contar(marcas: Iterable<Marca>) {
   return totales
 }
 function porcentaje(r: ReturnType<typeof contar>) {
-  return r.total ? Math.round((r.total - r.FI) * 100 / r.total) + ' %' : '—'
+  return r.total ? Math.round((r.P + r.AT) * 100 / r.total) + ' %' : '—'
 }

@@ -1,11 +1,13 @@
+import { cargosCertificado, cargosDocenteRector, firmaDocente, firmaRectorado, type Firmas } from '../features/documentos/firmas'
+import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { useEffect, useMemo, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { COMPORTAMIENTO } from '../lib/cuaderno-elemental'
-import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, cargarTutorDelCurso, nombreCurso, nombreDocente, nombreMateria, nombrePeriodo, SIN_DOCENTE,
+import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, nombreCurso, nombreDocente, nombreMateria, nombrePeriodo, SIN_DOCENTE,
   type Alumno, type Asignacion, type DatosDesarrollo, type Institucion, type Periodo, type TipoReporte, type Trimestre } from '../features/boletines/datos'
 import { generarBoletinDesarrollo } from '../features/boletines/desarrollo'
 import { generarConsolidadoDesarrollo } from '../features/boletines/consolidado-desarrollo'
-import { generarReporte } from '../features/boletines/reporte'
+import { cargosDelBoletin, generarReporte } from '../features/boletines/reporte'
 import { perfilDelCuaderno } from '../lib/cuaderno-insumos'
 import './calificaciones.css'
 import './boletines.css'
@@ -134,7 +136,7 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
         </div>
         {ambitos.length > 0 && terminos.length > 0
           ? <VistaDesarrollo key={llaveReporte} periodo={periodo} asignaciones={ambitos} institucion={institucion}
-            trimestres={terminos} anual={anual} canManage={canManage} todosLosAmbitos={materiaId === 'todos'} />
+            trimestres={terminos} anual={anual} todosLosAmbitos={materiaId === 'todos'} />
           : asignacion && terminos.length
           ? <VistaBoletin key={llaveReporte} periodo={periodo} asignacion={asignacion} institucion={institucion}
             trimestres={terminos} anual={anual}
@@ -155,6 +157,12 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   const [registros, setRegistros] = useState<Carga<Awaited<ReturnType<typeof cargarReporte>>>>({ estado: 'cargando' })
   const [reporte, setReporte] = useState<Carga<Awaited<ReturnType<typeof generarReporte>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
+  const tutor = useTutorSugerido(periodo.id_periodo, asignacion)
+  const controlFirmas = useFirmas({
+    docente: asignacion.docente_id === SIN_DOCENTE ? '' : firmaDocente(asignacion.docente),
+    tutor, rector: firmaRectorado(institucion.rector),
+  })
+  const firmas = controlFirmas.firmas
   const periodoId = periodo.id_periodo
   useEffect(() => {
     const request = new AbortController()
@@ -171,25 +179,28 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
     if (registros.estado !== 'lista') return
     let vigente = true
     setReporte({ estado: 'cargando' })
-    void generarReporte({ asignacion, periodo, institucion, trimestres, anual, compacto, tipo, datos: registros.datos }).then(datos => {
+    void generarReporte({ asignacion, periodo, institucion, trimestres, anual, compacto, tipo, datos: registros.datos, firmas }).then(datos => {
       if (vigente) setReporte({ estado: 'lista', datos })
     }, error => {
       if (vigente) setReporte({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => { vigente = false }
-  }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, registros])
+  }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, registros, firmas])
   const carga = registros.estado === 'lista' ? reporte : registros
 
   const estado = tipo === 'asistencia' ? 'Consolidado de sesiones registradas.'
     : carga.estado === 'lista' && carga.datos.cerrado ? 'Reporte del cierre anual definitivo.'
     : 'Reporte provisional con los registros guardados. Los resultados pendientes se muestran con un guion.'
-  return <PanelDocumento titulo={nombreMateria(asignacion)} detalle={`${nombreCurso(asignacion)} · ${asignacion.paralelo.nombre} · ${nombreDocente(asignacion)}`}
-    carga={carga} estado={estado} actualizar={() => setVersion(v => v + 1)} />
+  return <>
+    <FirmasDocumento cargos={cargosDelBoletin(asignacion, tipo)} control={controlFirmas} />
+    <PanelDocumento titulo={nombreMateria(asignacion)} detalle={`${nombreCurso(asignacion)} · ${asignacion.paralelo.nombre} · ${nombreDocente(asignacion)}`}
+      carga={carga} estado={estado} actualizar={() => setVersion(v => v + 1)} />
+  </>
 }
 
-function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual, canManage, todosLosAmbitos }: {
+function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual, todosLosAmbitos }: {
   periodo: Periodo; asignaciones: Asignacion[]; institucion: Institucion; trimestres: Trimestre[]; anual: boolean
-  canManage: boolean; todosLosAmbitos: boolean
+  todosLosAmbitos: boolean
 }) {
   const [carga, setCarga] = useState<Carga<DatosDesarrollo>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
@@ -211,6 +222,9 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
   const alumnos = carga.estado === 'lista' ? carga.datos.alumnos : []
   const alumno = alumnos.find(a => a.id === estudiante)
   const verConsolidado = trimestre && formato === 'consolidado'
+  const tutor = useTutorSugerido(periodo.id_periodo, grupo, Boolean(trimestre))
+  const docente = [...new Set(asignaciones.filter(a => a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · ')
+  const controlFirmas = useFirmas({ docente, tutor, rector: firmaRectorado(institucion.rector) })
   return <>
     {(trimestre || alumnos.length > 0) && <div className="grades-directory boletines-filtros">
       {trimestre && <Selector etiqueta="Formato del informe" opciones={[
@@ -220,56 +234,57 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
       {!verConsolidado && alumnos.length > 0 && <Selector etiqueta="Estudiante" opciones={alumnos.map(a => ({ id: a.id, nombre: a.nombre }))}
         valor={alumno?.id ?? ''} cambiar={setEstudiante} />}
     </div>}
+    {(verConsolidado || alumno) && <FirmasDocumento cargos={verConsolidado ? cargosCertificado : cargosDocenteRector} control={controlFirmas} />}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando valoraciones de desarrollo…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
       : verConsolidado ? <DocumentoConsolidado grupo={grupo} institucion={institucion} periodo={periodo}
-        trimestre={trimestre} datos={carga.datos} canManage={canManage} actualizar={actualizar} />
+        trimestre={trimestre} datos={carga.datos} firmas={controlFirmas.firmas} actualizar={actualizar} />
       : alumno ? <DocumentoDesarrollo key={alumno.id} asignaciones={asignaciones} institucion={institucion}
-        periodo={periodo} trimestres={trimestres} anual={anual} datos={carga.datos} alumno={alumno} actualizar={actualizar} />
+        periodo={periodo} trimestres={trimestres} anual={anual} datos={carga.datos} alumno={alumno} firmas={controlFirmas.firmas} actualizar={actualizar} />
       : <div className="grades-directory"><p className="grades-message">{alumnos.length
         ? 'Elige un estudiante para preparar su informe.'
         : `No hay estudiantes matriculados en ${nombreCurso(grupo)} · ${grupo.paralelo.nombre}.`}</p></div>}
   </>
 }
 
-function DocumentoConsolidado({ grupo, institucion, periodo, trimestre, datos, canManage, actualizar }: {
+function DocumentoConsolidado({ grupo, institucion, periodo, trimestre, datos, firmas, actualizar }: {
   grupo: Asignacion; institucion: Institucion; periodo: Periodo; trimestre: Trimestre
-  datos: DatosDesarrollo; canManage: boolean; actualizar: () => void
+  datos: DatosDesarrollo; firmas: Firmas; actualizar: () => void
 }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof generarConsolidadoDesarrollo>>>>({ estado: 'cargando' })
   useEffect(() => {
     const solicitud = new AbortController()
-    const tutor = canManage ? cargarTutorDelCurso(periodo.id_periodo, grupo, solicitud.signal) : Promise.resolve(null)
-    void tutor.then(nombre => generarConsolidadoDesarrollo(grupo, institucion, periodo, trimestre, datos, nombre))
+    setCarga({ estado: 'cargando' })
+    void generarConsolidadoDesarrollo(grupo, institucion, periodo, trimestre, datos, firmas)
       .then(documento => {
         if (!solicitud.signal.aborted) setCarga({ estado: 'lista', datos: documento })
       }, error => {
         if (!solicitud.signal.aborted) setCarga({ estado: 'error', mensaje: mensajeError(error) })
       })
     return () => solicitud.abort()
-  }, [grupo, institucion, periodo, trimestre, datos, canManage])
+  }, [grupo, institucion, periodo, trimestre, datos, firmas])
   return <PanelDocumento titulo="Informe de aprendizaje trimestral"
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre} · ${trimestre.nombre}`}
     carga={carga} actualizar={actualizar}
     estado="Una valoración por ámbito y estudiante, calculada con las destrezas evaluadas en los cuadernos disponibles." />
 }
 
-function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, anual, datos, alumno, actualizar }: {
+function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas, actualizar }: {
   asignaciones: Asignacion[]; institucion: Institucion; periodo: Periodo; trimestres: Trimestre[]; anual: boolean
-  datos: DatosDesarrollo; alumno: Alumno; actualizar: () => void
+  datos: DatosDesarrollo; alumno: Alumno; firmas: Firmas; actualizar: () => void
 }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof generarBoletinDesarrollo>>>>({ estado: 'cargando' })
   useEffect(() => {
     let vigente = true
     setCarga({ estado: 'cargando' })
-    void generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumno)
+    void generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas)
       .then(documento => {
         if (vigente) setCarga({ estado: 'lista', datos: documento })
       }, error => {
         if (vigente) setCarga({ estado: 'error', mensaje: mensajeError(error) })
       })
     return () => { vigente = false }
-  }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumno])
+  }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas])
   const grupo = asignaciones[0]
   return <PanelDocumento titulo="Informe de desarrollo y aprendizaje"
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre}`} carga={carga} actualizar={actualizar}

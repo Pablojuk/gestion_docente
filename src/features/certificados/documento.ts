@@ -1,3 +1,5 @@
+import type { Firmas } from '../documentos/firmas'
+import type { TotalesAsistencia } from '../documentos/asistencia'
 import { cursosMedia, cursosSuperior, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
 import { nombrePeriodo, type Alumno, type Institucion, type Periodo, type Trimestre } from '../boletines/datos'
 import { nombreDePdf } from '../boletines/plantilla'
@@ -8,7 +10,7 @@ const plantillas = import.meta.glob<string>('./plantillas/*.html', { query: '?ra
 const clave = (nombre: string) => nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleUpperCase('es').trim()
 
 function escribirNotas(fila: Element, materia: MateriaCertificado) {
-  const datos = { t1: materia.notas[0], t2: materia.notas[1], t3: materia.notas[2], supletorio: materia.supletorio, final: materia.final }
+  const datos = { t1: materia.notas[0], t2: materia.notas[1], t3: materia.notas[2], supletorio: materia.supletorio, promedio: materia.promedioAnual, final: materia.final }
   for (const celda of fila.querySelectorAll<HTMLElement>('[data-academic-field]')) {
     const campo = celda.dataset.academicField as keyof typeof datos
     celda.textContent = datos[campo] ?? ''
@@ -41,7 +43,7 @@ function agregarEncabezadoTrimestral(tabla: HTMLTableElement | null, etiqueta: s
 
 export async function generarCertificado(
   grupo: GrupoCertificado, alumno: Alumno, institucion: Institucion, periodo: Periodo, corte: Trimestre,
-  datos: ReturnType<typeof notasDelCertificado>,
+  datos: ReturnType<typeof notasDelCertificado>, firmas: Firmas,
 ) {
   const formato = cursosMedia.has(grupo.curso_id) ? 'media' : cursosSuperior.has(grupo.curso_id) ? 'superior'
     : grupo.curso_id === 'CUR-009' ? 'tercero-bgu' : 'bgu'
@@ -64,7 +66,7 @@ export async function generarCertificado(
   const campos: Record<string, string | null | undefined> = {
     'institution-name': institucion.nombre, amie: institucion.codigo_amie, 'school-year': nombrePeriodo(periodo),
     'student-name': alumno.nombre, 'student-id': datos.identificacion, grade: nombreCurso, schedule: institucion.jornada,
-    'rector-name': institucion.rector,
+    'tutor-name': firmas.tutor, 'rector-name': firmas.rector,
   }
   for (const campo of doc.querySelectorAll<HTMLElement>('[data-cert-field]')) {
     campo.textContent = campos[campo.dataset.certField ?? ''] ?? ''
@@ -107,7 +109,7 @@ export async function generarCertificado(
     const campos = ['t1', 't2', 't3']
     const numerica = materia.tipo === 'numerica'
     const fila = anadirMateria(doc, numerica ? academica : cualitativa, materia,
-      numerica ? [...campos, 'supletorio', 'final'] : campos)
+      numerica ? [...campos, 'promedio', 'supletorio', 'final'] : campos)
     if (numerica) filaPromedio.parentElement?.before(fila)
   }
   agregarEncabezadoTrimestral(cualitativa.closest('table'), 'Asignatura')
@@ -118,14 +120,19 @@ export async function generarCertificado(
     agregarEncabezadoTrimestral(filaComportamiento.closest('table'), 'Valoración')
   }
 
-  // El módulo actual registra sesiones por asignatura y esta plantilla pide asistencia diaria del curso.
-  const celdaAsistencia = doc.querySelector('[data-asistencia-periodo]')
-  const asistencia = celdaAsistencia?.closest('table')
+  const celdasAsistencia = doc.querySelectorAll<HTMLElement>('[data-asistencia-periodo][data-asistencia-campo]')
+  for (const celda of celdasAsistencia) {
+    const resumen = datos.asistencia[celda.dataset.asistenciaPeriodo ?? '']
+    const campo = celda.dataset.asistenciaCampo as keyof TotalesAsistencia
+    celda.textContent = resumen ? String(resumen[campo]) : '—'
+  }
+  const asistencia = celdasAsistencia[0]?.closest('table')
   if (asistencia) {
-    asistencia.querySelectorAll('[data-asistencia-periodo]').forEach(celda => { celda.textContent = '—' })
     const aviso = doc.createElement('p')
     aviso.className = 'estado-certificado'
-    aviso.textContent = 'Sin consolidado de asistencia diaria.'
+    aviso.textContent = Object.keys(datos.asistencia).length
+      ? 'Días con registro de sesiones del curso. Los atrasos cuentan como asistencia y las faltas se desglosan por justificación.'
+      : 'Sin días de asistencia registrados en este corte.'
     asistencia.after(aviso)
   }
   return { titulo, nombrePdf, html: '<!doctype html>' + doc.documentElement.outerHTML }
