@@ -10,6 +10,7 @@ import { DocentesPage } from './DocentesPage'
 import { supabase } from '../lib/supabase'
 
 const CertificadosPage = lazy(() => import('./CertificadosPage'))
+const DetalleNotasPage = lazy(() => import('./DetalleNotasPage'))
 const BoletinesPage = lazy(() => import('./BoletinesPage'))
 const AsistenciaPage = lazy(() => import('./AsistenciaPage'))
 const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
@@ -18,7 +19,7 @@ const MatriculasPage = lazy(() => import('./MatriculasPage'))
 const DistributivoPage = lazy(() => import('./DistributivoPage').then(module => ({ default: module.DistributivoPage })))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'boletines' | 'certificados' | 'importar' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'boletines' | 'certificados' | 'detalle-notas' | 'importar' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -33,6 +34,7 @@ const navigation: NavItem[] = [
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Certificados', description: 'Prepara boletines trimestrales y anuales.' },
   { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Certificados', description: 'Genera certificados según el nivel educativo.' },
+  { key: 'detalle-notas', label: 'Detalle de notas', icon: FileText, group: 'Certificados', description: 'Comparte las notas del trimestre por estudiante.' },
   { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'Certificados', description: 'Carga archivos con validación previa y trazabilidad.' },
   { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Certificados', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
@@ -56,7 +58,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const canViewAcademicLists = canViewAllGroups || isTeacher
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
-    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines') && !canViewGrades) return []
+    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
     if ((item.key === 'configuracion' || item.key === 'docentes' || item.key === 'certificados') && !isAdmin) return []
@@ -183,6 +185,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
           ) : activeKey === 'boletines' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Boletines…</p>}>
               <BoletinesPage canManage={isAdmin} institucion={institutionSummary} />
+            </Suspense>
+          ) : activeKey === 'detalle-notas' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Detalle de notas…</p>}>
+              <DetalleNotasPage canManage={isAdmin} institucion={institutionSummary} />
             </Suspense>
           ) : activeKey === 'certificados' && isAdmin ? (
             <Suspense fallback={<p role="status">Abriendo Certificados…</p>}>
