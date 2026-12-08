@@ -1,7 +1,7 @@
 import { resultadoSocioemocional } from '../../lib/cuaderno-elemental'
-import { valoracionOvp } from '../../lib/cuaderno-ovp'
-import { notasAplicadas, notaVisible, perfilDelCuaderno, promedio, resultadoDeFila, type Perfil } from '../../lib/cuaderno-insumos'
-import { nivelCurso, nombreCompletoDocente, nombreDocente, nombreMateria, nombrePeriodo, type Asignacion, type Alumno, type DatosReporte,
+import { datosTrimestrales, valoracionEspecial } from './calculo'
+import { notaVisible, perfilDelCuaderno, promedio, type Perfil } from '../../lib/cuaderno-insumos'
+import { nivelCurso, nombreCompletoDocente, nombreDocente, nombreMateria, nombrePeriodo, type Asignacion, type DatosReporte,
   type EstadoAsistencia, type Institucion, type Periodo, type TipoReporte, type Trimestre } from './datos'
 import { categoriasAcademicas, categoriasAnual, categoriasElemental, celda, colores, documento, equivalencia,
   escalaPorLetra, escapar, estadisticas, filaAlumno, grupoElemental, letra, nombreDePdf, nota, pct, sinFilas } from './plantilla'
@@ -44,18 +44,6 @@ const asistenciaCategorias = [
   { clave: 'FI', titulo: 'Faltas injustificadas', corto: 'FI', color: colores[3] },
   { clave: 'FJ', titulo: 'Faltas justificadas', corto: 'FJ', color: colores[4] },
 ]
-
-function datosTrimestrales(datos: DatosReporte, perfil: Perfil, alumno: Alumno, t: Trimestre | undefined, peso: number | null) {
-  const hoja = datos.cuadernos.find(h => h.trimestre_id === t?.id_trimestre)
-  const insumos = hoja?.insumos ?? []
-  const originales = hoja?.notas[alumno.id] ?? {}
-  const aplicadas = perfil === 'numerico' ? notasAplicadas(insumos, originales, hoja?.mejoras?.[alumno.id] ?? {}) : originales
-  const calculo = resultadoDeFila(perfil, insumos, aplicadas, peso)
-  const n = calculo.completo ? calculo.resultado : null
-  const directa = perfil === 'elemental' ? datos.valoraciones.find(v => v.trimestre_id === t?.id_trimestre
-    && v.matricula_id === alumno.id)?.valoracion : null
-  return { n, oficial: letra(n) ?? directa ?? null, calculo }
-}
 
 function reporteNotas(config: Config, perfil: 'numerico' | 'elemental') {
   const { datos, anual, compacto, periodo, trimestres } = config
@@ -150,7 +138,7 @@ function reporteEspecial(config: Config, perfil: Perfil) {
         valores.push(escala)
         return filaAlumno(i, alumno.nombre, [nota(n), celda(cual), celda(escala), celda(escala ? lecturaDescripcion[escala] : null, 'text-desc')])
       }
-      const cual = n === null ? null : ovp ? valoracionOvp(n) : resultadoSocioemocional(n, comportamiento)
+      const cual = valoracionEspecial(perfil, n)
       const descripcion = cual ? comportamiento ? cual : (ovp ? ovpDescripcion : civicaDescripcion)[cual] : null
       valores.push(cual)
       return filaAlumno(i, alumno.nombre, [...comportamiento ? [] : [celda(cual)], celda(descripcion, 'text-desc')])

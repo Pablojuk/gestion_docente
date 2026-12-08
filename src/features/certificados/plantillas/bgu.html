@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reporte de Calificaciones - 2do BGU</title>
+</head>
+<body class="bg-white text-slate-900 font-sans p-8 max-w-5xl mx-auto">
+
+    <!-- Encabezado Institucional -->
+    <header class="mb-6 border-b-2 border-slate-800 pb-4">
+        <div class="flex justify-between items-center mb-2">
+            
+            <!-- Botón de carga para el logo izquierdo (Institución) -->
+            <label class="w-24 h-24 border-2 border-dashed border-slate-300 print-border-none flex items-center justify-center text-slate-400 text-xs text-center rounded relative cursor-pointer hover:bg-slate-50 transition-colors overflow-hidden group">
+                <span id="text-logo-1" class="group-hover:text-indigo-500 transition-colors">Logo<br>Institución</span>
+                <img id="img-logo-1" class="hidden absolute inset-0 w-full h-full object-contain p-1" alt="Logo Institución">
+            </label>
+            
+            <div class="text-center flex-1 px-4">
+                <h2 class="font-bold text-lg uppercase tracking-wide">Ministerio de Educación, Deporte y Cultura </h2>
+                <h1 class="font-bold text-xl uppercase mt-1 text-slate-800" data-cert-field="institution-name"></h1>
+                <div class="mt-2 text-sm font-semibold flex justify-center gap-6">
+                    <span>AMIE: <span data-cert-field="amie"></span></span>
+                    <span>AÑO LECTIVO: <span data-cert-field="school-year"></span></span>
+                </div>
+            </div>
+
+            <!-- Botón de carga para el logo derecho (MinEduc) -->
+            <label class="w-24 h-24 border-2 border-dashed border-slate-300 print-border-none flex items-center justify-center text-slate-400 text-xs text-center rounded relative cursor-pointer hover:bg-slate-50 transition-colors overflow-hidden group">
+                <span id="text-logo-2" class="group-hover:text-indigo-500 transition-colors">Logo<br>MinEduc</span>
+                <img id="img-logo-2" class="hidden absolute inset-0 w-full h-full object-contain p-1" alt="Logo MinEduc">
+            </label>
+            
+        </div>
+    </header>
+
+    <!-- Datos del Estudiante -->
+    <section class="mb-6 flex flex-wrap justify-between text-sm font-medium border border-slate-400 p-3 bg-slate-50">
+        <div class="w-full md:w-1/2 mb-2">
+            <span class="font-bold">NOMBRE DEL ESTUDIANTE:</span> <span data-cert-field="student-name"></span></div>
+        <div class="w-full md:w-1/2 mb-2 flex items-center">
+            <span class="font-bold mr-1">CÉDULA:</span> <div class="border-b border-slate-400 w-32 inline-block" data-cert-field="student-id"></div>
+        </div>
+        <div class="w-full md:w-1/2">
+            <span class="font-bold">GRADO:</span> <span data-cert-field="grade"></span></div>
+        <div class="w-full md:w-1/2">
+            <span class="font-bold">JORNADA:</span> <span data-cert-field="schedule"></span></div>
+    </section>
+
+    <!-- Tabla 1: Calificaciones Cuantitativas -->
+    <section class="mb-6">
+        <h3 class="font-bold text-sm mb-2 uppercase bg-slate-200 p-1 border border-slate-400">Rendimiento Académico</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th rowspan="2" class="w-1/3">ASIGNATURA</th>
+                    <th colspan="3">TRIMESTRES</th>
+                    <th rowspan="2">SUPLETORIO</th>
+                    <th rowspan="2">PROMEDIO ANUAL</th>
+                </tr>
+                <tr>
+                    <th>T1</th>
+                    <th>T2</th>
+                    <th>T3</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr data-subject="MATEMÁTICA">
+                    <td class="text-left-cell font-semibold">MATEMÁTICA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="FÍSICA">
+                    <td class="text-left-cell font-semibold">FÍSICA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="BIOLOGÍA">
+                    <td class="text-left-cell font-semibold">BIOLOGÍA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="QUÍMICA">
+                    <td class="text-left-cell font-semibold">QUÍMICA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="FILOSOFÍA">
+                    <td class="text-left-cell font-semibold">FILOSOFÍA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="EDUCACIÓN PARA LA CIUDADANÍA">
+                    <td class="text-left-cell font-semibold">EDUCACIÓN PARA LA CIUDADANÍA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="HISTORIA">
+                    <td class="text-left-cell font-semibold">HISTORIA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="LENGUA Y LITERATURA">
+                    <td class="text-left-cell font-semibold">LENGUA Y LITERATURA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="EDUCACIÓN CULTURAL Y ARTÍSTICA">
+                    <td class="text-left-cell font-semibold">EDUCACIÓN CULTURAL Y ARTÍSTICA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="INGLÉS">
+                    <td class="text-left-cell font-semibold">INGLÉS </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="EDUCACIÓN FÍSICA">
+                    <td class="text-left-cell font-semibold">EDUCACIÓN FÍSICA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <tr data-subject="EMPRENDIMIENTO Y GESTIÓN">
+                    <td class="text-left-cell font-semibold">EMPRENDIMIENTO Y GESTIÓN </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    <td data-academic-value="true" data-academic-field="supletorio"></td>
+                    <td class="font-bold bg-slate-50" data-academic-value="true" data-academic-field="final"></td>
+                </tr>
+                <!-- Fila de Promedio General -->
+                <tr class="bg-slate-100 border-t-2 border-slate-600">
+                    <td colspan="5" class="text-right font-bold pr-4">PROMEDIO ANUAL</td>
+                    <td class="font-bold text-sm" data-academic-value="true" data-academic-field="promedio-general"></td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <!-- Tabla 2: Asignaturas Cualitativas / Optativas -->
+    <section class="mb-6">
+        <h3 class="font-bold text-sm mb-2 uppercase bg-slate-200 p-1 border border-slate-400">Asignaturas Optativas / Cualitativas</h3>
+        <table>
+            <tbody>
+                <tr data-subject="CÍVICA Y ACOMPAÑAMIENTO INTEGRAL EN EL AULA">
+                    <td class="text-left-cell font-semibold w-1/3">CÍVICA Y ACOMPAÑAMIENTO INTEGRAL EN EL AULA </td>
+                    <td data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                    <td data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                    <td data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <!-- Tabla 3: Comportamiento y Asistencia -->
+    <section class="mb-12 grid grid-cols-1 gap-6">
+        
+        <!-- Evaluación Comportamental -->
+        <div>
+            <h3 class="font-bold text-sm mb-2 uppercase bg-slate-200 p-1 border border-slate-400">Evaluación Comportamental</h3>
+            <table>
+                <tbody>
+                    <tr data-academic-row="comportamiento">
+                        <td class="text-left-cell font-semibold w-1/4">EVALUACIÓN COMPORTAMENTAL </td>
+                        <td class="w-1/4 text-xs" data-academic-value="true" data-academic-field="t1" data-term="t1"></td>
+                        <td class="w-1/4 text-xs" data-academic-value="true" data-academic-field="t2" data-term="t2"></td>
+                        <td class="w-1/4 text-xs" data-academic-value="true" data-academic-field="t3" data-term="t3"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Asistencia -->
+        <div data-cert-section="asistencia-anual" class="w-full">
+            <h3 class="font-bold text-sm mb-2 uppercase bg-slate-200 p-1 border border-slate-400">Asistencia Trimestral</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>PERIODO</th>
+                        <th>REGISTRO</th>
+                        <th>JUSTIFICACIÓN</th>
+                        <th>INJUSTIFICADO</th>
+                        <th>TOTAL ASISTENCIA</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="font-semibold text-left-cell">PRIMER TRIMESTRE</td>
+                        <td data-asistencia-periodo="T1" data-asistencia-campo="registro"></td>
+                        <td data-asistencia-periodo="T1" data-asistencia-campo="justificacion"></td>
+                        <td data-asistencia-periodo="T1" data-asistencia-campo="injustificado"></td>
+                        <td data-asistencia-periodo="T1" data-asistencia-campo="total" class="font-bold"></td>
+                    </tr>
+                    <tr>
+                        <td class="font-semibold text-left-cell">SEGUNDO TRIMESTRE</td>
+                        <td data-asistencia-periodo="T2" data-asistencia-campo="registro"></td>
+                        <td data-asistencia-periodo="T2" data-asistencia-campo="justificacion"></td>
+                        <td data-asistencia-periodo="T2" data-asistencia-campo="injustificado"></td>
+                        <td data-asistencia-periodo="T2" data-asistencia-campo="total" class="font-bold"></td>
+                    </tr>
+                    <tr>
+                        <td class="font-semibold text-left-cell">TERCER TRIMESTRE</td>
+                        <td data-asistencia-periodo="T3" data-asistencia-campo="registro"></td>
+                        <td data-asistencia-periodo="T3" data-asistencia-campo="justificacion"></td>
+                        <td data-asistencia-periodo="T3" data-asistencia-campo="injustificado"></td>
+                        <td data-asistencia-periodo="T3" data-asistencia-campo="total" class="font-bold"></td>
+                    </tr>
+                    <tr class="bg-slate-50">
+                        <td class="font-bold text-left-cell">TOTAL ANUAL</td>
+                        <td data-asistencia-periodo="ANUAL" data-asistencia-campo="registro"></td>
+                        <td data-asistencia-periodo="ANUAL" data-asistencia-campo="justificacion"></td>
+                        <td data-asistencia-periodo="ANUAL" data-asistencia-campo="injustificado"></td>
+                        <td data-asistencia-periodo="ANUAL" data-asistencia-campo="total" class="font-bold"></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </section>
+
+    <!-- Firmas de Responsabilidad -->
+    <section class="mt-20 pt-8 pb-8 flex justify-around text-sm font-semibold">
+        <div class="text-center w-64">
+            <div class="border-b border-slate-800 mb-2 h-8 w-full"></div>
+            <p data-cert-field="tutor-name" class="cert-nombre-firma font-bold text-slate-800 mt-1" style="font-size: 0.75rem;"></p>
+            <p>TUTOR/A</p>
+        </div>
+        <div class="text-center w-64">
+            <div class="border-b border-slate-800 mb-2 h-8 w-full"></div>
+            <p data-cert-field="rector-name" class="cert-nombre-firma font-bold text-slate-800 mt-1" style="font-size: 0.75rem;"></p>
+            <p>RECTOR/A</p>
+        </div>
+    </section>
+
+    <!-- Botón de impresión (no visible en el PDF impreso) -->
+
+    <!-- Script para vista previa de logos -->
+
+</body>
+</html>

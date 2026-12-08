@@ -9,6 +9,7 @@ import { ConfiguracionPage } from './ConfiguracionPage'
 import { DocentesPage } from './DocentesPage'
 import { supabase } from '../lib/supabase'
 
+const CertificadosPage = lazy(() => import('./CertificadosPage'))
 const BoletinesPage = lazy(() => import('./BoletinesPage'))
 const AsistenciaPage = lazy(() => import('./AsistenciaPage'))
 const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
@@ -58,7 +59,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
     if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
-    if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
+    if ((item.key === 'configuracion' || item.key === 'docentes' || item.key === 'certificados') && !isAdmin) return []
     return [item]
   }), [isAdmin, isTeacher, canViewGrades, canViewAcademicLists])
   const activeItem = visibleNavigation.find(item => item.key === activeKey) ?? visibleNavigation[0]
@@ -179,6 +180,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
           ) : activeKey === 'boletines' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Boletines…</p>}>
               <BoletinesPage canManage={isAdmin} institucion={institutionSummary} />
+            </Suspense>
+          ) : activeKey === 'certificados' && isAdmin ? (
+            <Suspense fallback={<p role="status">Abriendo Certificados…</p>}>
+              <CertificadosPage institucion={institutionSummary} />
             </Suspense>
           ) : activeKey === 'asistencia' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Asistencia…</p>}>
