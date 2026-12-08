@@ -214,3 +214,8 @@
   .distributivo-fields > label,
   .distributivo-toolbar > label { flex-basis: 100%; max-width: none; }
 }
+
+.distributivo-tutores > form,
+.distributivo-tutores > .distributivo-aviso {
+  margin-bottom: 14px;
+}
