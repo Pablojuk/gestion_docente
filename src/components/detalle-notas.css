@@ -1,0 +1,51 @@
+.detalle-notas-publico {
+  width: min(100% - 2rem, 56rem);
+  margin: 2rem auto;
+  color: #172744;
+}
+.detalle-notas-publico > header { border-inline-start: .25rem solid #356596; padding-inline-start: .8rem; }
+.detalle-notas-publico > header p { margin: 0; font-weight: 700; color: #465e76; }
+.detalle-notas-publico h1 { margin: .2rem 0; font-size: clamp(1.4rem, 5vw, 2rem); }
+.detalle-notas-compartir { margin-bottom: 1rem; }
+.detalle-notas-acciones { display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem 1.1rem .1rem; }
+.detalle-notas-acciones:last-child { padding-bottom: .7rem; }
+.detalle-notas-acciones input {
+  flex: 1 1 15rem;
+  min-width: 0;
+  padding: .5rem .65rem;
+  border-radius: .5rem;
+  border: 1px solid #adc5dd;
+  color: #172744;
+}
+.detalle-notas-informe {
+  border: 1px solid #adc5dd;
+  border-radius: .75rem;
+  background: #fff;
+  overflow: hidden;
+  color: #172744;
+  overflow-wrap: anywhere;
+}
+.detalle-notas-informe header { background: #e0effd; padding: 1rem 1.1rem; }
+.detalle-notas-informe h2 { margin: .18rem 0 .35rem; font-size: 1.2rem; }
+.detalle-notas-informe header p { margin: 0; }
+.detalle-notas-informe .detalle-notas-materia { color: #244b73; font-weight: 700; }
+.detalle-notas-resultado {
+  display: flex;
+  justify-content: space-between;
+  gap: .45rem .75rem;
+  flex-wrap: wrap;
+  margin: 1rem 1.1rem;
+  padding: .7rem;
+  border-radius: .5rem;
+  background: #e6f3eb;
+  color: #24533e;
+}
+.detalle-notas-grupo { margin: 1rem 1.1rem; }
+.detalle-notas-grupo h3 { margin: 0; padding: .5rem .65rem; background: #edf4fc; font-size: .94rem; }
+.detalle-notas-grupo ul { list-style: none; margin: 0; padding: 0; }
+.detalle-notas-grupo li { border-bottom: 1px solid #e3ebf6; padding: .55rem .65rem; }
+.detalle-notas-fila { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem 1rem; flex-wrap: wrap; }
+.detalle-notas-valor { color: #244b73; }
+.detalle-notas-pendiente { color: #546780; }
+.detalle-notas-mejora { margin: .4rem 0 0; color: #465e76; font-size: .88rem; }
+.detalle-notas-vacio { padding: 0 1.1rem; }

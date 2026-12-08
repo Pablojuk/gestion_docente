@@ -7,10 +7,11 @@ import { ResetPasswordPage } from './components/ResetPasswordPage'
 import { SetupPage } from './components/SetupPage'
 import { isSupabaseConfigured } from './lib/supabase'
 import { prefijoCertificado } from './features/certificados/enlaces'
+import { prefijoDetalleNotas } from './features/detalle-notas/datos'
 
 const CertificadoCompartido = lazy(() => import('./components/CertificadoCompartidoPage'))
-const tokenCompartido = () => window.location.hash.startsWith(prefijoCertificado)
-  ? window.location.hash.slice(prefijoCertificado.length) : null
+const DetalleNotasCompartido = lazy(() => import('./components/DetalleNotasCompartidoPage'))
+const hashActual = () => window.location.hash
 
 function AppContent() {
   const {
@@ -58,15 +59,19 @@ function AppContent() {
 }
 
 export default function App() {
-  const [token, setToken] = useState(tokenCompartido)
+  const [token, setToken] = useState(hashActual)
   useEffect(() => {
-    const actualizar = () => setToken(tokenCompartido())
+    const actualizar = () => setToken(hashActual())
     window.addEventListener('hashchange', actualizar)
     return () => window.removeEventListener('hashchange', actualizar)
   }, [])
 
-  if (token !== null) return <Suspense fallback={<p role="status">Cargando certificado…</p>}>
-    <CertificadoCompartido key={token} token={token} />
+  if (token.startsWith(prefijoDetalleNotas)) return <Suspense fallback={<p role="status">Cargando notas…</p>}>
+    <DetalleNotasCompartido key={token} token={token.slice(prefijoDetalleNotas.length)} />
+  </Suspense>
+
+  if (token.startsWith(prefijoCertificado)) return <Suspense fallback={<p role="status">Cargando certificado…</p>}>
+    <CertificadoCompartido key={token} token={token.slice(prefijoCertificado.length)} />
   </Suspense>
 
   return <AuthProvider><AppContent /></AuthProvider>
