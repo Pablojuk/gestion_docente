@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   Bell, BookOpen, BookOpenCheck, CalendarDays, ChevronRight,
-  ClipboardCheck, FileBadge, FileSpreadsheet, FileText, GraduationCap,
+  ClipboardCheck, FileBadge, FileText, GraduationCap,
   LayoutDashboard, LogOut, Menu, Search, Settings, ShieldCheck, Users, X,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
@@ -10,6 +10,7 @@ import { DocentesPage } from './DocentesPage'
 import { supabase } from '../lib/supabase'
 
 const CertificadosPage = lazy(() => import('./CertificadosPage'))
+const HistorialDocumentalPage = lazy(() => import('./HistorialDocumentalPage'))
 const DetalleNotasPage = lazy(() => import('./DetalleNotasPage'))
 const BoletinesPage = lazy(() => import('./BoletinesPage'))
 const AsistenciaPage = lazy(() => import('./AsistenciaPage'))
@@ -19,7 +20,7 @@ const MatriculasPage = lazy(() => import('./MatriculasPage'))
 const DistributivoPage = lazy(() => import('./DistributivoPage').then(module => ({ default: module.DistributivoPage })))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'boletines' | 'certificados' | 'detalle-notas' | 'importar' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'boletines' | 'certificados' | 'detalle-notas' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -35,7 +36,6 @@ const navigation: NavItem[] = [
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Certificados', description: 'Prepara boletines trimestrales y anuales.' },
   { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Certificados', description: 'Genera certificados según el nivel educativo.' },
   { key: 'detalle-notas', label: 'Detalle de notas', icon: FileText, group: 'Certificados', description: 'Comparte las notas del trimestre por estudiante.' },
-  { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'Certificados', description: 'Carga archivos con validación previa y trazabilidad.' },
   { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Certificados', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
@@ -58,7 +58,7 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const canViewAcademicLists = canViewAllGroups || isTeacher
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
-    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas') && !canViewGrades) return []
+    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas' || item.key === 'documentos') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
     if ((item.key === 'configuracion' || item.key === 'docentes' || item.key === 'certificados') && !isAdmin) return []
@@ -194,6 +194,10 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
             <Suspense fallback={<p role="status">Abriendo Certificados…</p>}>
               <CertificadosPage institucion={institutionSummary} />
             </Suspense>
+          ) : activeKey === 'documentos' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Historial documental…</p>}>
+              <HistorialDocumentalPage canManage={isAdmin} />
+            </Suspense>
           ) : activeKey === 'asistencia' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Asistencia…</p>}>
               <AsistenciaPage canManage={isAdmin} />
@@ -243,7 +247,6 @@ function Dashboard({ onNavigate, institution }: { onNavigate: (key: ModuleKey) =
     { key: 'estudiantes' as ModuleKey, title: 'Gestión de estudiantes', description: 'Nómina, matrículas y datos académicos.', icon: Users, tone: 'blue' },
     { key: 'asistencia' as ModuleKey, title: 'Control de asistencia', description: 'Registro diario y resumen trimestral.', icon: CalendarDays, tone: 'violet' },
     { key: 'boletines' as ModuleKey, title: 'Boletines y certificados', description: 'Consolidación y documentos PDF.', icon: FileBadge, tone: 'amber' },
-    { key: 'importar' as ModuleKey, title: 'Importación de Excel', description: 'Carga, validación y reporte de errores.', icon: FileSpreadsheet, tone: 'green' },
   ]
 
   return (
@@ -298,7 +301,7 @@ function Dashboard({ onNavigate, institution }: { onNavigate: (key: ModuleKey) =
           <div className="roadmap-row"><span className="roadmap-number done">01</span><div><strong>Fundación web y autenticación</strong><span>React, navegación, acceso seguro y conexión Supabase.</span></div><span className="roadmap-badge done">En curso</span></div>
           <div className="roadmap-row"><span className="roadmap-number">02</span><div><strong>Configuración institucional y validación de roles</strong><span>Parámetros institucionales, escala de evaluación y permisos RLS.</span></div><span className="roadmap-badge done">En curso</span></div>
           <div className="roadmap-row"><span className="roadmap-number">03</span><div><strong>Calificaciones y asistencia</strong><span>Reglas originales UEEH, validaciones y reportes.</span></div><span className="roadmap-badge">Pendiente</span></div>
-          <div className="roadmap-row"><span className="roadmap-number">04</span><div><strong>Boletines y certificados</strong><span>Importación Excel, consolidación y generación PDF.</span></div><span className="roadmap-badge">Pendiente</span></div>
+          <div className="roadmap-row"><span className="roadmap-number">04</span><div><strong>Boletines y certificados</strong><span>Boletines en PDF y Excel, certificados e historial documental.</span></div><span className="roadmap-badge">Pendiente</span></div>
         </div>
       </section>
     </>

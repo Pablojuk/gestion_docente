@@ -43,7 +43,7 @@
   --menu-texto: #24533e;
 }
 
-.nav-link:is([data-module="importar"], [data-module="documentos"]) {
+.nav-link[data-module="documentos"] {
   --menu-fondo: #eeeafa;
   --menu-activo: #e1d8f6;
   --menu-borde: #c8bce3;
