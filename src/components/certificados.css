@@ -1,0 +1,35 @@
+.certificado-modos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.certificado-modos > label { width: min(100%, 360px); }
+.certificado-modos > button { min-height: 44px; }
+.certificado-compartir { margin-bottom: 18px; }
+.certificado-compartir summary { padding: 14px 20px; cursor: pointer; font-weight: 600; }
+.certificado-compartir-cuerpo {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 0 20px 16px;
+}
+.certificado-compartir-cuerpo p { margin: 0; }
+.certificado-enlace { display: flex; flex-wrap: wrap; gap: 8px; width: min(100%, 760px); }
+.certificado-enlace input { width: auto; flex: 1 1 260px; min-width: 0; }
+.certificado-publico {
+  width: min(100% - 24px, 980px);
+  margin: 22px auto;
+}
+.certificado-publico header { padding: 4px 8px 14px; }
+.certificado-publico header p { margin: 0 0 4px; }
+.certificado-publico h1 { margin: 0; font-size: clamp(1.3rem, 4vw, 1.8rem); }
+.certificado-publico-vista {
+  display: block;
+  width: 100%;
+  height: min(80vh, 1100px);
+  min-height: 280px;
+  border: 1px solid #cdd9e8;
+  border-radius: 12px;
+  background: #fff;
+}

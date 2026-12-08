@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { AppShell } from './components/AppShell'
 import { AccessDeniedPage } from './components/AccessDeniedPage'
@@ -5,6 +6,11 @@ import { LoginPage } from './components/LoginPage'
 import { ResetPasswordPage } from './components/ResetPasswordPage'
 import { SetupPage } from './components/SetupPage'
 import { isSupabaseConfigured } from './lib/supabase'
+import { prefijoCertificado } from './features/certificados/enlaces'
+
+const CertificadoCompartido = lazy(() => import('./components/CertificadoCompartidoPage'))
+const tokenCompartido = () => window.location.hash.startsWith(prefijoCertificado)
+  ? window.location.hash.slice(prefijoCertificado.length) : null
 
 function AppContent() {
   const {
@@ -52,5 +58,16 @@ function AppContent() {
 }
 
 export default function App() {
+  const [token, setToken] = useState(tokenCompartido)
+  useEffect(() => {
+    const actualizar = () => setToken(tokenCompartido())
+    window.addEventListener('hashchange', actualizar)
+    return () => window.removeEventListener('hashchange', actualizar)
+  }, [])
+
+  if (token !== null) return <Suspense fallback={<p role="status">Cargando certificado…</p>}>
+    <CertificadoCompartido key={token} token={token} />
+  </Suspense>
+
   return <AuthProvider><AppContent /></AuthProvider>
 }
