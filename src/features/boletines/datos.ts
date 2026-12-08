@@ -42,7 +42,7 @@ export type DatosDesarrollo = { alumnos: Alumno[]; cuadernos: CuadernoDesarrollo
 export type Cuaderno = Pick<Hoja, 'insumos' | 'notas' | 'mejoras'> & { trimestre_id: string }
 type Valoracion = { trimestre_id: string; matricula_id: string; valoracion: string | null }
 export type EstadoAsistencia = 'P' | 'AT' | 'FI' | 'FJ'
-type Sesion = { trimestre_id: string; marcas_asistencia: { matricula_id: string; estado: EstadoAsistencia }[] }
+type Sesion = { trimestre_id: string; fecha: string; marcas_asistencia: { matricula_id: string; estado: EstadoAsistencia }[] }
 export type DatosReporte = {
   alumnos: Alumno[]
   cuadernos: Cuaderno[]
@@ -87,10 +87,14 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
   if (asignaciones.error || trimestres.error || plantillas?.error) throw new Error('No se pudieron cargar el distributivo y los trimestres.')
   const disponibles = (asignaciones.data ?? []).filter(a =>
     perfilDelCuaderno(a.curso_id, a.asignatura_id) || perfilDeDesarrollo(a.curso_id, a.asignatura_id))
+  const claveMateria = (a: Pick<Asignacion, 'curso_id' | 'paralelo_id' | 'asignatura_id'>) =>
+    JSON.stringify([a.curso_id, a.paralelo_id, a.asignatura_id])
+  const materiasDisponibles = new Set(disponibles.map(claveMateria))
   if (Array.isArray(plantillas?.data)) {
     for (const p of plantillas.data as Plantilla[]) {
-      if (!perfilDeDesarrollo(p.curso_id, p.asignatura_id) || disponibles.some(a =>
-        a.curso_id === p.curso_id && a.paralelo_id === p.paralelo_id && a.asignatura_id === p.asignatura_id)) continue
+      const clave = claveMateria(p)
+      if (!perfilDeDesarrollo(p.curso_id, p.asignatura_id) || materiasDisponibles.has(clave)) continue
+      materiasDisponibles.add(clave)
       disponibles.push({
         docente_id: SIN_DOCENTE, docente: { apellidos: 'Sin docente asignado', nombres: '' },
         curso_id: p.curso_id, curso: { nombre: p.curso_nombre },
@@ -99,9 +103,11 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
       })
     }
   }
+  const claveDocente = (a: Asignacion) => JSON.stringify([a.docente_id, a.curso_id, a.paralelo_id])
+  const conComportamiento = new Set(disponibles.filter(a => a.asignatura_id === COMPORTAMIENTO).map(claveDocente))
   for (const a of [...disponibles]) {
-    if (a.asignatura_id !== CIVICA || disponibles.some(b => b.asignatura_id === COMPORTAMIENTO
-      && b.docente_id === a.docente_id && b.curso_id === a.curso_id && b.paralelo_id === a.paralelo_id)) continue
+    if (a.asignatura_id !== CIVICA || conComportamiento.has(claveDocente(a))) continue
+    conComportamiento.add(claveDocente(a))
     disponibles.push({ ...a, asignatura_id: COMPORTAMIENTO, asignatura: { nombre: 'Comportamiento' } })
   }
   return { asignaciones: disponibles, trimestres: trimestres.data ?? [], plantillas: (plantillas?.data ?? []) as Plantilla[] }
@@ -157,7 +163,7 @@ export async function cargarReporte(
     .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
     .eq('asignatura_id', materia).in('trimestre_id', ids).abortSignal(signal)
     .overrideTypes<Cuaderno[], { merge: false }>() : null
-  const sesiones = tipo === 'asistencia' ? supabase.from('sesiones_asistencia').select('trimestre_id,marcas_asistencia(matricula_id,estado)')
+  const sesiones = tipo === 'asistencia' ? supabase.from('sesiones_asistencia').select('trimestre_id,fecha,marcas_asistencia(matricula_id,estado)')
     .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
     .eq('asignatura_id', a.asignatura_id).in('trimestre_id', ids).abortSignal(signal)
     .overrideTypes<Sesion[], { merge: false }>() : null
@@ -165,25 +171,24 @@ export async function cargarReporte(
     ? supabase.rpc('gestionar_cierre_anual', {
       p_periodo: periodo, p_curso: a.curso_id, p_paralelo: a.paralelo_id, p_asignatura: materia, p_accion: 'consultar',
     }).abortSignal(signal) : null
-  const [nomina, hojas, asistencia, resultado] = await Promise.all([roster, libros, sesiones, cierre])
+  const registroDirecto = tipo === 'notas' && perfil === 'elemental'
+    ? supabase.from('cuadernos_cualitativos').select('id_cuaderno')
+      .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
+      .eq('asignatura_id', materia).abortSignal(signal).maybeSingle() : null
+  const [nomina, hojas, asistencia, resultado, cuadernoDirecto] = await Promise.all([roster, libros, sesiones, cierre, registroDirecto])
   if (nomina.error || hojas?.error || asistencia?.error || resultado?.error) {
     throw new Error('No se pudieron consultar los registros del reporte.')
   }
 
+  if (cuadernoDirecto?.error) throw new Error('No se pudo consultar el cuaderno de valoraciones directas.')
   let valoraciones: Valoracion[] = []
-  if (tipo === 'notas' && perfil === 'elemental') {
-    const { data: cuaderno, error } = await supabase.from('cuadernos_cualitativos').select('id_cuaderno')
-      .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
-      .eq('asignatura_id', materia).abortSignal(signal).maybeSingle()
-    if (error) throw new Error('No se pudo consultar el cuaderno de valoraciones directas.')
-    if (cuaderno && nomina.data?.length) {
-      const seleccion = await supabase.from('calificaciones_cualitativas').select('trimestre_id,matricula_id,valoracion')
-        .eq('cuaderno_id', cuaderno.id_cuaderno).in('trimestre_id', ids)
-        .in('matricula_id', nomina.data.flatMap(a => a.matriculas.map(m => m.id_matricula))).abortSignal(signal)
-        .overrideTypes<Valoracion[], { merge: false }>()
-      if (seleccion.error) throw new Error('No se pudieron consultar las valoraciones directas.')
-      valoraciones = seleccion.data ?? []
-    }
+  if (cuadernoDirecto?.data && nomina.data?.length) {
+    const seleccion = await supabase.from('calificaciones_cualitativas').select('trimestre_id,matricula_id,valoracion')
+      .eq('cuaderno_id', cuadernoDirecto.data.id_cuaderno).in('trimestre_id', ids)
+      .in('matricula_id', nomina.data.flatMap(a => a.matriculas.map(m => m.id_matricula))).abortSignal(signal)
+      .overrideTypes<Valoracion[], { merge: false }>()
+    if (seleccion.error) throw new Error('No se pudieron consultar las valoraciones directas.')
+    valoraciones = seleccion.data ?? []
   }
   return {
     alumnos: alumnosDeNomina(nomina.data ?? []),

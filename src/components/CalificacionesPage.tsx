@@ -73,7 +73,9 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
 } & DraftControls) {
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
-  const [directa, setDirecta] = useState(false)
+  const [materiaDirecta, setMateriaDirecta] = useState('')
+  const directa = materiaDirecta === subject.id
+  useEffect(() => { setMateriaDirecta('') }, [subject.id])
   const [result, setResult] = useState<Load<{ rows: EstudianteDelCuaderno[]; total: number }>>({ status: 'loading' })
   const periodId = period.id_periodo
   const courseId = course.id
@@ -84,7 +86,7 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
   useEffect(() => {
     const client = supabase
     if (!client) { setResult({ status: 'error' }); return }
-    let current = true
+    const request = new AbortController()
     setResult({ status: 'loading' })
     void client.from('estudiantes')
       .select('id_estudiante,codigo,apellidos,nombres,matriculas!inner(id_matricula)', { count: 'exact' })
@@ -92,10 +94,10 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
       .eq('matriculas.periodo_id', periodId).eq('matriculas.curso_id', courseId).eq('matriculas.paralelo_id', parallelId)
       .order('apellidos').order('nombres').order('id_estudiante')
       .range(page * pageSize, (page + 1) * pageSize - 1)
-      .overrideTypes<EstudianteDelCuaderno[], { merge: false }>().then(({ data, count, error }) => {
-        if (current) setResult(error ? { status: 'error' } : { status: 'ready', value: { rows: data ?? [], total: count ?? 0 } })
-      }, () => { if (current) setResult({ status: 'error' }) })
-    return () => { current = false }
+      .abortSignal(request.signal).overrideTypes<EstudianteDelCuaderno[], { merge: false }>().then(({ data, count, error }) => {
+        if (!request.signal.aborted) setResult(error ? { status: 'error' } : { status: 'ready', value: { rows: data ?? [], total: count ?? 0 } })
+      }, () => { if (!request.signal.aborted) setResult({ status: 'error' }) })
+    return () => request.abort()
   }, [periodId, courseId, parallelId, page, pageSize, version])
 
   const { rows, total } = result.status === 'ready' ? result.value : { rows: [], total: 0 }
@@ -112,7 +114,7 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
         <div className="cuaderno-acciones">
           {perfil && cuaderno && term && (
             <button type="button" className="grades-secondary-button" disabled={draftDirty}
-              onClick={() => setDirecta(!directa)}>{directa ? 'Abrir cuaderno por insumos' : 'Abrir valoración directa'}</button>
+              onClick={() => setMateriaDirecta(directa ? '' : subject.id)}>{directa ? 'Abrir cuaderno por insumos' : 'Abrir valoración directa'}</button>
           )}
           <button type="button" className="grades-secondary-button" disabled={draftDirty || result.status === 'loading'}
             onClick={() => { setPage(0); setVersion(value => value + 1) }}>
@@ -187,7 +189,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   useEffect(() => {
     const client = supabase
     if (!client) { setResult({ status: 'error' }); return }
-    let current = true
+    const request = new AbortController()
     setResult({ status: 'loading' })
     // Los docentes acceden desde su distributivo. Rectoría también puede abrir las plantillas de grupos matriculados.
     void Promise.all([
@@ -195,14 +197,14 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         'course:cursos!inner(id_curso,nombre),parallel:paralelos!inner(id_paralelo,nombre),' +
         'subject:asignaturas!inner(id_asignatura,nombre),teacher:docentes!inner(activo)',
       ).eq('periodo_id', periodId).eq('activo', true).eq('teacher.activo', true)
-        .overrideTypes<Assignment[], { merge: false }>(),
+        .abortSignal(request.signal).overrideTypes<Assignment[], { merge: false }>(),
       client.from('trimestres').select('id_trimestre,numero,nombre').eq('periodo_id', periodId)
-        .order('numero').overrideTypes<Term[], { merge: false }>(),
+        .order('numero').abortSignal(request.signal).overrideTypes<Term[], { merge: false }>(),
       client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
-        .overrideTypes<Cuaderno[], { merge: false }>(),
-      canManage ? client.rpc('listar_plantillas_calificaciones', { p_periodo: periodId }) : { data: [], error: null },
+        .abortSignal(request.signal).overrideTypes<Cuaderno[], { merge: false }>(),
+      canManage ? client.rpc('listar_plantillas_calificaciones', { p_periodo: periodId }).abortSignal(request.signal) : { data: [], error: null },
     ]).then(([assignments, terms, cuadernos, plantillas]) => {
-      if (!current) return
+      if (request.signal.aborted) return
       if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
       const malla = Array.isArray(plantillas.data) ? plantillas.data as PlantillaDelGrupo[] : []
       setResult({ status: 'ready', value: {
@@ -214,8 +216,8 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         terms: terms.data ?? [], errorPlantillas: Boolean(plantillas.error),
         cuadernos: cuadernos.data ?? [], errorCuadernos: Boolean(cuadernos.error),
       } })
-    }, () => { if (current) setResult({ status: 'error' }) })
-    return () => { current = false }
+    }, () => { if (!request.signal.aborted) setResult({ status: 'error' }) })
+    return () => request.abort()
   }, [periodId, version, canManage])
 
   const loaded = result.status === 'ready'
@@ -325,7 +327,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
           titulo={`${subject.name} · ${course.name} ${parallel.name} · ${periodLabel(period)}`}
           canManage={canManage} onDraftChange={onDraftChange} />
       ) : (
-        <GradeRoster key={JSON.stringify([course.id, parallel.id, subject.id])} period={period}
+        <GradeRoster key={JSON.stringify([course.id, parallel.id, Boolean(perfil && term)])} period={period}
           course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno} perfil={perfil}
           draftDirty={draftDirty} onDraftChange={onDraftChange} abrirCivica={() => setSubjectId(CIVICA)} />
       ))}
@@ -341,14 +343,14 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
   useEffect(() => {
     const client = supabase
     if (!client) { setResult({ status: 'error' }); return }
-    let current = true
+    const request = new AbortController()
     setResult({ status: 'loading' })
     void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto')
       .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false })
-      .overrideTypes<Period[], { merge: false }>().then(({ data, error }) => {
-        if (current) setResult(error ? { status: 'error' } : { status: 'ready', value: data ?? [] })
-      }, () => { if (current) setResult({ status: 'error' }) })
-    return () => { current = false }
+      .abortSignal(request.signal).overrideTypes<Period[], { merge: false }>().then(({ data, error }) => {
+        if (!request.signal.aborted) setResult(error ? { status: 'error' } : { status: 'ready', value: data ?? [] })
+      }, () => { if (!request.signal.aborted) setResult({ status: 'error' }) })
+    return () => request.abort()
   }, [version])
 
   const periods = result.status === 'ready' ? result.value : []

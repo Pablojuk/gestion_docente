@@ -1,10 +1,10 @@
+import { prefijoDetalleNotas } from '../../lib/rutas-compartidas'
 import { supabase } from '../../lib/supabase'
 import { perfilDeDesarrollo, type DestrezaAgregada } from '../../lib/cuaderno-desarrollo'
 import { CIVICA, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
 import { perfilDelCuaderno, type Insumo } from '../../lib/cuaderno-insumos'
 import { alumnosDeNomina, consultarNomina, cargarAsignaciones, type Asignacion } from '../boletines/datos'
 
-export const prefijoDetalleNotas = '#notas='
 const tokenValido = (token: string) => /^[a-f0-9]{64}$/.test(token)
 
 export type InformeNotas = {

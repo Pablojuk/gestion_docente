@@ -1,14 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
-import { AppShell } from './components/AppShell'
 import { AccessDeniedPage } from './components/AccessDeniedPage'
 import { LoginPage } from './components/LoginPage'
 import { ResetPasswordPage } from './components/ResetPasswordPage'
 import { SetupPage } from './components/SetupPage'
 import { isSupabaseConfigured } from './lib/supabase'
-import { prefijoCertificado } from './features/certificados/enlaces'
-import { prefijoDetalleNotas } from './features/detalle-notas/datos'
+import { prefijoCertificado, prefijoDetalleNotas } from './lib/rutas-compartidas'
 
+const AppShell = lazy(() => import('./components/AppShell'))
 const CertificadoCompartido = lazy(() => import('./components/CertificadoCompartidoPage'))
 const DetalleNotasCompartido = lazy(() => import('./components/DetalleNotasCompartidoPage'))
 const hashActual = () => window.location.hash
@@ -55,7 +54,9 @@ function AppContent() {
     )
   }
 
-  return <AppShell user={user} roles={roles} onSignOut={signOut} />
+  return <Suspense fallback={<main className="loading-screen"><p role="status">Abriendo panel de control…</p></main>}>
+    <AppShell user={user} roles={roles} onSignOut={signOut} />
+  </Suspense>
 }
 
 export default function App() {

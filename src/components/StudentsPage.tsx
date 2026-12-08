@@ -19,9 +19,9 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { studentSearchFilter } from '../lib/student-search'
-import { StudentImportDialog } from './StudentImportDialog'
 import './students.css'
 
+const StudentImportDialog = lazy(() => import('./StudentImportDialog').then(module => ({ default: module.StudentImportDialog })))
 const StudentListDeleteDialog = lazy(() => import('./StudentListDeleteDialog'))
 
 type Enrollment = { curso_id: string; paralelo_id: string; estado: 'activa' | 'retirada' | 'trasladada' | 'finalizada' }
@@ -86,6 +86,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('todos')
   const [courseFilter, setCourseFilter] = useState('')
   const [periodId, setPeriodId] = useState('')
@@ -97,7 +98,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   const [catalogRefresh, setCatalogRefresh] = useState(0)
   const [page, setPage] = useState(1)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 })
+  const [stats, setStats] = useState<{ total: number; active: number; inactive: number } | null>(null)
   const [filteredCount, setFilteredCount] = useState(0)
   const [modalOpen, setModalOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -148,8 +149,31 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   }, [catalogRefresh])
 
   useEffect(() => {
+    const term = search.trim()
+    if (term === appliedSearch) return
+    const timer = window.setTimeout(() => {
+      setPage(1)
+      setAppliedSearch(term)
+    }, term ? 250 : 0)
+    return () => window.clearTimeout(timer)
+  }, [search, appliedSearch])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    const request = new AbortController()
+    const count = () => client.from('estudiantes').select('id_estudiante', { count: 'exact', head: true }).abortSignal(request.signal)
+    void Promise.all([count(), count().eq('activo', true), count().eq('activo', false)]).then(([total, active, inactive]) => {
+      if (request.signal.aborted) return
+      setStats(total.error || active.error || inactive.error ? null
+        : { total: total.count ?? 0, active: active.count ?? 0, inactive: inactive.count ?? 0 })
+    }, () => { if (!request.signal.aborted) setStats(null) })
+    return () => request.abort()
+  }, [catalogRefresh, refreshKey])
+
+  useEffect(() => {
     if (catalogLoading) return
-    let cancelled = false
+    const request = new AbortController()
 
     async function loadStudents() {
       if (!supabase) {
@@ -161,7 +185,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       setLoading(true)
       setLoadError('')
 
-      const searchFilter = studentSearchFilter(search)
+      const searchFilter = studentSearchFilter(appliedSearch)
       const fields = 'id_estudiante,codigo,apellidos,nombres,identificacion,activo'
       const enrollmentFields = periodId ? ',matriculas' + (courseFilter ? '!inner' : '') + '(curso_id,paralelo_id,estado)' : ''
       let listQuery = supabase
@@ -178,45 +202,26 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       if (statusFilter === 'activos') listQuery = listQuery.eq('activo', true)
       if (statusFilter === 'inactivos') listQuery = listQuery.eq('activo', false)
 
-      const totalQuery = supabase.from('estudiantes').select('id_estudiante', { count: 'exact', head: true })
-      const activeQuery = supabase.from('estudiantes').select('id_estudiante', { count: 'exact', head: true }).eq('activo', true)
-      const inactiveQuery = supabase.from('estudiantes').select('id_estudiante', { count: 'exact', head: true }).eq('activo', false)
-
       try {
-        const [listResult, totalResult, activeResult, inactiveResult] = await Promise.all([
-          listQuery.overrideTypes<Student[], { merge: false }>(),
-          totalQuery,
-          activeQuery,
-          inactiveQuery,
-        ])
-
-        if (cancelled) return
-        if (listResult.error) throw listResult.error
-        if (totalResult.error) throw totalResult.error
-        if (activeResult.error) throw activeResult.error
-        if (inactiveResult.error) throw inactiveResult.error
-
-        setStudents(listResult.data ?? [])
-        setFilteredCount(listResult.count ?? 0)
-        setStats({
-          total: totalResult.count ?? 0,
-          active: activeResult.count ?? 0,
-          inactive: inactiveResult.count ?? 0,
-        })
-        const totalPages = Math.max(1, Math.ceil((listResult.count ?? 0) / PAGE_SIZE))
+        const result = await listQuery.abortSignal(request.signal).overrideTypes<Student[], { merge: false }>()
+        if (request.signal.aborted) return
+        if (result.error) throw result.error
+        setStudents(result.data ?? [])
+        setFilteredCount(result.count ?? 0)
+        const totalPages = Math.max(1, Math.ceil((result.count ?? 0) / PAGE_SIZE))
         if (page > totalPages) setPage(totalPages)
       } catch {
-        if (cancelled) return
+        if (request.signal.aborted) return
         setStudents([])
         setLoadError('No se pudo consultar el padrón de estudiantes. Verifica tu conexión y tus permisos institucionales.')
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!request.signal.aborted) setLoading(false)
       }
     }
 
     void loadStudents()
-    return () => { cancelled = true }
-  }, [page, search, statusFilter, refreshKey, periodId, courseFilter, catalogLoading])
+    return () => request.abort()
+  }, [page, appliedSearch, statusFilter, refreshKey, periodId, courseFilter, catalogLoading])
 
   const totalPages = Math.max(1, Math.ceil(filteredCount / PAGE_SIZE))
   const visibleCount = filteredCount
@@ -238,9 +243,9 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
   }
 
   const searchDescription = useMemo(() => {
-    const term = search.trim()
+    const term = appliedSearch
     return term ? 'Resultados para “' + term + '”' : selectedCourse ? 'Estudiantes de ' + selectedCourse.nombre : 'Listado general de estudiantes'
-  }, [search, selectedCourse])
+  }, [appliedSearch, selectedCourse])
 
   function openNew() {
     setEditing(null)
@@ -308,6 +313,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
         setFeedback({ type: 'success', text: 'La matrícula quedó registrada en el período seleccionado.' })
         if (courseFilter) setCourseFilter(form.curso_id)
         setSearch('')
+        setAppliedSearch('')
         setStatusFilter('todos')
       } else if (editing) {
         const { data, error } = await supabase
@@ -406,17 +412,17 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       <div className="students-stats">
         <article className="students-stat">
           <div><span>Total de estudiantes</span><i><GraduationCap size={19} /></i></div>
-          <strong>{stats.total.toLocaleString('es-EC')}</strong>
+          <strong>{stats?.total.toLocaleString('es-EC') ?? '—'}</strong>
           <small>Registros del padrón institucional</small>
         </article>
         <article className="students-stat">
           <div><span>Estudiantes activos</span><i className="green"><UserRoundCheck size={19} /></i></div>
-          <strong>{stats.active.toLocaleString('es-EC')}</strong>
+          <strong>{stats?.active.toLocaleString('es-EC') ?? '—'}</strong>
           <small>Habilitados en el padrón</small>
         </article>
         <article className="students-stat">
           <div><span>Estudiantes inactivos</span><i className="amber"><UserRoundX size={19} /></i></div>
-          <strong>{stats.inactive.toLocaleString('es-EC')}</strong>
+          <strong>{stats?.inactive.toLocaleString('es-EC') ?? '—'}</strong>
           <small>Registros conservados</small>
         </article>
       </div>
@@ -432,7 +438,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               <Search size={16} />
               <input
                 value={search}
-                onChange={event => { setSearch(event.target.value); setPage(1) }}
+                onChange={event => setSearch(event.target.value)}
                 placeholder="Buscar estudiante…"
                 aria-label="Buscar estudiante por nombre, código o identificación"
               />
@@ -575,17 +581,20 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       </div>
 
       {canManage && importOpen && (
-        <StudentImportDialog onClose={() => setImportOpen(false)} onConfigurePeriod={onConfigurePeriod}
-          onImported={(message, importedPeriod) => {
-            setImportOpen(false)
-            setPage(1)
-            setPeriodId(importedPeriod)
-            setCourseFilter('')
-            setSearch('')
-            setStatusFilter('todos')
-            setFeedback({ type: 'success', text: message })
-            setCatalogRefresh(value => value + 1)
-          }} />
+        <Suspense fallback={<p role="status">Abriendo importación de estudiantes…</p>}>
+          <StudentImportDialog onClose={() => setImportOpen(false)} onConfigurePeriod={onConfigurePeriod}
+            onImported={(message, importedPeriod) => {
+              setImportOpen(false)
+              setPage(1)
+              setPeriodId(importedPeriod)
+              setCourseFilter('')
+              setSearch('')
+              setAppliedSearch('')
+              setStatusFilter('todos')
+              setFeedback({ type: 'success', text: message })
+              setCatalogRefresh(value => value + 1)
+            }} />
+        </Suspense>
       )}
 
       {canManage && deleteListOpen && period && (
@@ -596,6 +605,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               setPage(1)
               setCourseFilter('')
               setSearch('')
+              setAppliedSearch('')
               setStatusFilter('todos')
               setFeedback({ type: 'success', text: message })
               setRefreshKey(value => value + 1)

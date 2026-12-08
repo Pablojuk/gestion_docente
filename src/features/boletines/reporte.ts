@@ -1,3 +1,4 @@
+import { cuentaPresentePorDefecto, fechaLocal } from '../../lib/asistencia'
 import { resultadoSocioemocional } from '../../lib/cuaderno-elemental'
 import { datosTrimestrales, valoracionEspecial } from './calculo'
 import { notaVisible, perfilDelCuaderno, promedio, type Perfil } from '../../lib/cuaderno-insumos'
@@ -157,7 +158,8 @@ const fechasTrimestre = (t?: Trimestre) => fechas(t?.fecha_inicio, t?.fecha_fin)
 
 function reporteAsistencia(config: Config) {
   const { datos, anual, trimestres, periodo } = config
-  const sesiones = datos.sesiones.map(s => ({ trimestre: s.trimestre_id,
+  const hoy = fechaLocal()
+  const sesiones = datos.sesiones.map(s => ({ trimestre: s.trimestre_id, presentePorDefecto: cuentaPresentePorDefecto(s.fecha, hoy),
     marcas: new Map(s.marcas_asistencia.map(m => [m.matricula_id, m.estado])) }))
   const valores: EstadoAsistencia[] = []
   const grupos = (anual ? [1, 2, 3] : trimestres.map(t => t.numero)).map(n => {
@@ -169,21 +171,24 @@ function reporteAsistencia(config: Config) {
     const total = { P: 0, AT: 0, FI: 0, FJ: 0 }
     const porTermino = grupos.map(grupo => {
       let faltas = 0
+      let registros = 0
       for (const sesion of grupo) {
-        const estado = sesion.marcas.get(alumno.id) ?? 'P'
+        const estado = sesion.marcas.get(alumno.id) ?? (sesion.presentePorDefecto ? 'P' : undefined)
+        if (!estado) continue
+        registros++
         total[estado]++
         valores.push(estado)
         if (estado === 'FI') faltas++
       }
-      return grupo.length ? [celda(grupo.length), celda(faltas), celda(pct(grupo.length - faltas, grupo.length))]
+      return registros ? [celda(registros), celda(faltas), celda(pct(registros - faltas, registros))]
         : [celda(null), celda(null), celda(null)]
     })
-    const dias = sesiones.length
-    sinFaltas += dias - total.FI
-    const alerta = dias > 0 && total.FI / dias > 0.10
-    return filaAlumno(i, alumno.nombre, [...(anual ? porTermino.flat() : []), celda(dias || null),
-      ...asistenciaCategorias.map(c => celda(dias ? total[c.clave as EstadoAsistencia] : null)),
-      celda(pct(dias - total.FI, dias), 'bold'), celda(dias ? alerta ? 'Seguimiento' : 'Normal' : null,
+    const registros = total.P + total.AT + total.FI + total.FJ
+    sinFaltas += registros - total.FI
+    const alerta = registros > 0 && total.FI / registros > 0.10
+    return filaAlumno(i, alumno.nombre, [...(anual ? porTermino.flat() : []), celda(registros || null),
+      ...asistenciaCategorias.map(c => celda(registros ? total[c.clave as EstadoAsistencia] : null)),
+      celda(pct(registros - total.FI, registros), 'bold'), celda(registros ? alerta ? 'Seguimiento' : 'Normal' : null,
         alerta ? 'obs-seguimiento' : 'obs-normal')])
   })
   const stats = estadisticas(asistenciaCategorias, valores, 'asistencia')

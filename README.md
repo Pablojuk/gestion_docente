@@ -2,7 +2,7 @@
 
 Plataforma web unificada para los sistemas **UEEH** y **CERTI_UEEH**.
 
-> Estado: fundación inicial del proyecto. La interfaz base y la documentación de arquitectura se están preparando; los módulos funcionales se habilitarán progresivamente después de validar sus reglas y permisos.
+> **Estado actual.** Módulos académicos y documentales implementados. La validación institucional está pendiente.
 
 ## Objetivo
 
@@ -24,28 +24,11 @@ Los repositorios originales son fuentes de referencia. Este proyecto no los modi
 - Documentos: almacenamiento privado y generación controlada de PDF.
 - Repositorio: GitHub.
 
-## Módulos previstos
+## Módulos
 
-### UEEH
-- Configuración institucional.
-- Docentes y usuarios.
-- Cursos, paralelos y asignaturas.
-- Estudiantes e importación.
-- Matrículas y asignaciones docentes.
-- Calificaciones trimestrales y anuales.
-- Asistencia.
-- Acompañamiento integral.
-- Reportes y respaldos.
-
-### CERTI_UEEH
-- Importación y validación de Excel por nivel y período.
-- Consolidación de T1, T2, T3 y supletorios.
-- Boletines PDF.
-- Certificados por nivel educativo.
-- Catálogo y reconocimiento de asignaturas.
-- Escalas cualitativas.
-- Asistencia por trimestre y anual.
-- Registro de documentos generados.
+- **Gestión académica.** Estudiantes e importación desde Excel, matrículas, distributivo y tutorías, calificaciones y asistencia.
+- **Documentos.** Boletines en PDF y Excel, certificados, detalle de notas compartible e historial documental.
+- **Administración.** Docentes, cuentas y configuración institucional.
 
 ## Desarrollo local
 

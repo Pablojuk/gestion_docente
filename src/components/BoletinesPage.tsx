@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { COMPORTAMIENTO } from '../lib/cuaderno-elemental'
 import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, cargarTutorDelCurso, nombreCurso, nombreDocente, nombreMateria, nombrePeriodo, SIN_DOCENTE,
@@ -14,6 +14,7 @@ import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
 
 type Option = { id: string; nombre: string }
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'Intenta nuevamente.'
+const sinTrimestres: Trimestre[] = []
 const estadosPeriodo: Record<string, string> = { activo: 'Activo', planificado: 'Planificado', cerrado: 'Cerrado' }
 
 function opciones(asignaciones: Asignacion[], convertir: (a: Asignacion) => Option) {
@@ -97,13 +98,14 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   const ambitos = desarrollo && materiaId === 'todos' ? lista.filter(a =>
     a.curso_id === cursoId && a.paralelo_id === paraleloId && perfilDeDesarrollo(a.curso_id, a.asignatura_id))
     : desarrollo && asignacion ? [asignacion] : []
-  const trimestres = carga.estado === 'lista' ? carga.datos.trimestres : []
+  const trimestres = carga.estado === 'lista' ? carga.datos.trimestres : sinTrimestres
   const partes = [...trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre })), { id: 'anual', nombre: 'Anual' }]
   const opcion = partes.find(o => o.id === eleccion) ?? partes[0]
   const anual = opcion.id === 'anual'
-  const terminos = anual ? trimestres : trimestres.filter(t => t.id_trimestre === opcion.id)
+  const terminoId = opcion.id
+  const terminos = useMemo(() => anual ? trimestres : trimestres.filter(t => t.id_trimestre === terminoId), [anual, trimestres, terminoId])
   const formatoOpcional = Boolean(anual && tipo === 'notas' && asignacion && perfilDelCuaderno(asignacion.curso_id, asignacion.asignatura_id) === 'elemental')
-  const llaveReporte = JSON.stringify([docenteId, cursoId, paraleloId, materiaId, opcion.id, tipo, formatoOpcional && compacto])
+  const llaveReporte = JSON.stringify([docenteId, cursoId, paraleloId, materiaId, opcion.id, tipo])
 
   return <>
     <div className="grades-directory boletines-filtros">
@@ -150,21 +152,33 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   periodo: Periodo; asignacion: Asignacion; institucion: Institucion; trimestres: Trimestre[]
   anual: boolean; compacto: boolean; tipo: TipoReporte
 }) {
-  const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof generarReporte>>>>({ estado: 'cargando' })
+  const [registros, setRegistros] = useState<Carga<Awaited<ReturnType<typeof cargarReporte>>>>({ estado: 'cargando' })
+  const [reporte, setReporte] = useState<Carga<Awaited<ReturnType<typeof generarReporte>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
+  const periodoId = periodo.id_periodo
   useEffect(() => {
     const request = new AbortController()
-    setCarga({ estado: 'cargando' })
-    void cargarReporte(periodo.id_periodo, asignacion, tipo, anual, trimestres, request.signal)
-      .then(datos => request.signal.aborted ? undefined : generarReporte({
-        asignacion, periodo, institucion, trimestres, anual, compacto, tipo, datos,
-      })).then(datos => {
-        if (datos && !request.signal.aborted) setCarga({ estado: 'lista', datos })
-      }, error => {
-        if (!request.signal.aborted) setCarga({ estado: 'error', mensaje: mensajeError(error) })
-      })
+    setRegistros({ estado: 'cargando' })
+    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal).then(datos => {
+      if (!request.signal.aborted) setRegistros({ estado: 'lista', datos })
+    }, error => {
+      if (!request.signal.aborted) setRegistros({ estado: 'error', mensaje: mensajeError(error) })
+    })
     return () => request.abort()
-  }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, version])
+  }, [periodoId, asignacion, trimestres, anual, tipo, version])
+
+  useEffect(() => {
+    if (registros.estado !== 'lista') return
+    let vigente = true
+    setReporte({ estado: 'cargando' })
+    void generarReporte({ asignacion, periodo, institucion, trimestres, anual, compacto, tipo, datos: registros.datos }).then(datos => {
+      if (vigente) setReporte({ estado: 'lista', datos })
+    }, error => {
+      if (vigente) setReporte({ estado: 'error', mensaje: mensajeError(error) })
+    })
+    return () => { vigente = false }
+  }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, registros])
+  const carga = registros.estado === 'lista' ? reporte : registros
 
   const estado = tipo === 'asistencia' ? 'Consolidado de sesiones registradas.'
     : carga.estado === 'lista' && carga.datos.cerrado ? 'Reporte del cierre anual definitivo.'

@@ -7,8 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   @page {
     size: A4 portrait;
@@ -747,7 +745,7 @@
         <tr>
           <th>N°</th>
           <th>Nómina</th>
-          <th>Días<br>laborables</th>
+          <th>Sesiones</th>
           <th>Presentes</th>
           <th>Atrasos</th>
           <th>Faltas<br>injustificadas</th>
@@ -826,39 +824,5 @@
 
 </section>
 
-<script>
-  // Paleta de tonos pastel suaves para estados de asistencia y gráfico de barras
-  const PALETA_ASISTENCIA = ['#8CE0B3', '#F9D68D', '#93C5FD', '#F8A9B8', '#C7B8FA'];
-
-  // Añade indicadores de color pastel a las filas de estado si el backend no los incluye
-  function estilizarTablaEstadistica() {
-    const filas = document.querySelectorAll('#tbody-estadistica tr');
-    filas.forEach((fila, idx) => {
-      if (fila.classList.contains('total')) return;
-      const celdaDesc = fila.querySelector('.s-desc') || fila.querySelector('td');
-      if (!celdaDesc || celdaDesc.querySelector('.dot')) return;
-      const texto = celdaDesc.innerText.trim();
-      if (!texto || texto.toUpperCase().includes('TOTAL') || texto.startsWith('[[')) return;
-      const color = PALETA_ASISTENCIA[idx % PALETA_ASISTENCIA.length];
-      celdaDesc.innerHTML = `<span class="dot" style="background:${color};"></span>${celdaDesc.innerHTML}`;
-    });
-  }
-
-  // Genera automáticamente el gráfico de barras pastel a partir de la tabla estadística
-  function dibujarGraficoAsistencia() {
-// ... existing code ... -->
-  window.descargarPDF = descargarPDF;
-
-  function inicializarReporteAsistencia() {
-    estilizarTablaEstadistica();
-    dibujarGraficoAsistencia();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', inicializarReporteAsistencia);
-  } else {
-    inicializarReporteAsistencia();
-  }
-</script>
 </body>
 </html>
