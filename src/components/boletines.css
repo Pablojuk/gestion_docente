@@ -37,3 +37,88 @@
   border: 0;
   background: #f0f4fa;
 }
+
+.documentos-page {
+  --grade-ink: #172744;
+  --grade-muted: #465e76;
+  --grade-border: #adc5dd;
+  --documento-fondo: #f0f7ff;
+  --documento-resalte: #e0effd;
+  --documento-acento: #356596;
+  --documento-contraste: #244b73;
+}
+
+.certificados-page {
+  --grade-muted: #3e6356;
+  --grade-border: #a9c8b9;
+  --documento-fondo: #eff8f2;
+  --documento-resalte: #dff1e7;
+  --documento-acento: #31745d;
+  --documento-contraste: #255844;
+}
+
+.documentos-page .page-heading {
+  margin-bottom: 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--grade-border);
+  border-inline-start: 4px solid var(--documento-acento);
+  border-radius: 12px;
+  background: var(--documento-resalte);
+}
+
+.documentos-page .page-heading h1 { margin-top: 0; }
+.documentos-page .page-heading p { color: var(--grade-muted); }
+
+.documentos-page :is(.boletines-filtros, .certificado-compartir) {
+  background: var(--documento-fondo);
+}
+
+.documentos-page .boletines-cabecera {
+  background: var(--documento-resalte);
+}
+
+.documentos-page :is(.boletines-filtros label, .certificado-compartir summary) {
+  color: var(--documento-contraste);
+  font-weight: 600;
+}
+
+.documentos-page .certificado-enlace input {
+  min-height: 39px;
+  padding: 0 10px;
+  border: 1px solid var(--grade-border);
+  border-radius: 8px;
+  color: var(--documento-contraste);
+}
+
+.documentos-page .grades-filter:disabled {
+  background: var(--documento-resalte);
+  color: var(--grade-muted);
+  opacity: .72;
+}
+
+.documentos-page :is(.grades-secondary-button, .teachers-primary-button) {
+  border: 1px solid var(--grade-border);
+  background: var(--documento-fondo);
+  color: var(--documento-contraste);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.documentos-page :is(.teachers-primary-button, [aria-pressed="true"]) {
+  background: var(--documento-resalte);
+  border-color: var(--documento-acento);
+}
+
+.documentos-page :is(.grades-secondary-button, .teachers-primary-button):enabled:hover {
+  background: var(--documento-resalte);
+  border-color: var(--documento-acento);
+}
+
+.documentos-page :is(.grades-filter, button, summary):focus-visible {
+  outline: 2px solid var(--documento-acento);
+  outline-offset: 2px;
+}
+
+.documentos-page .certificado-compartir summary:focus-visible {
+  outline-offset: -3px;
+}
