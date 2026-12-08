@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { Printer, RefreshCw } from 'lucide-react'
+import { FileSpreadsheet, Printer, RefreshCw } from 'lucide-react'
+import { registrarDocumento, type TipoDocumento } from '../features/documentos/historial'
 import './boletines.css'
 
 export type Carga<T> = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'lista'; datos: T }
 export type DocumentoImprimible = { titulo: string; nombrePdf: string; html: string }
 
-export function PanelDocumento({ titulo, detalle, estado, carga, actualizar }: {
+export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tipo = 'boletin' }: {
   titulo: string; detalle: string; estado: string
-  carga: Carga<DocumentoImprimible>; actualizar: () => void
+  carga: Carga<DocumentoImprimible>; actualizar: () => void; tipo?: TipoDocumento
 }) {
   const [listo, setListo] = useState(false)
+  const [exportando, setExportando] = useState(false)
+  const [aviso, setAviso] = useState('')
   const iframe = useRef<HTMLIFrameElement>(null)
   const nombrePdf = carga.estado === 'lista' ? carga.datos.nombrePdf : null
   useEffect(() => {
     setListo(false)
+    setAviso('')
     if (!nombrePdf) return
     // El diálogo de impresión puede tomar el nombre del título de la pestaña.
     const tituloAnterior = document.title
@@ -21,16 +25,49 @@ export function PanelDocumento({ titulo, detalle, estado, carga, actualizar }: {
     return () => { document.title = tituloAnterior }
   }, [nombrePdf])
 
+  function registrar(accion: 'pdf' | 'excel', nombre: string) {
+    void registrarDocumento(tipo, accion, nombre).catch(() => setAviso('No se pudo registrar la actividad en el historial.'))
+  }
+
+  function imprimir() {
+    const vista = iframe.current?.contentWindow
+    if (!vista || !nombrePdf) return
+    setAviso('')
+    vista.print()
+    registrar('pdf', nombrePdf)
+  }
+
+  async function exportar() {
+    if (carga.estado !== 'lista' || exportando) return
+    setExportando(true)
+    setAviso('')
+    try {
+      const { descargarExcelBoletin } = await import('../features/boletines/excel')
+      const { html, nombrePdf } = carga.datos
+      await descargarExcelBoletin(html, nombrePdf)
+      registrar('excel', nombrePdf)
+    } catch {
+      setAviso('No se pudo preparar el boletín en Excel. Intenta nuevamente.')
+    } finally {
+      setExportando(false)
+    }
+  }
+
   return <section className="grades-directory">
     <header className="grades-directory-header boletines-cabecera">
       <div><h2>{titulo}</h2><p>{detalle}</p></div>
       <div className="boletines-acciones">
         <button type="button" className="grades-secondary-button" disabled={carga.estado === 'cargando'}
           onClick={() => { setListo(false); actualizar() }}><RefreshCw size={16} /> Actualizar</button>
+        {tipo === 'boletin' && <button type="button" className="grades-secondary-button"
+          disabled={exportando || carga.estado !== 'lista'} onClick={() => void exportar()}>
+          <FileSpreadsheet size={16} /> {exportando ? 'Preparando Excel…' : 'Descargar Excel'}
+        </button>}
         <button type="button" className="teachers-primary-button" disabled={!listo || carga.estado !== 'lista'}
-          onClick={() => iframe.current?.contentWindow?.print()}><Printer size={16} /> Imprimir / Guardar PDF</button>
+          onClick={imprimir}><Printer size={16} /> Imprimir / Guardar PDF</button>
       </div>
     </header>
+    {aviso && <p className="grades-message" role="status">{aviso}</p>}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Preparando vista previa…</p>
       : carga.estado === 'error' ? <div className="grades-message boletines-error" role="alert">
           {carga.mensaje} <button type="button" className="grades-secondary-button" onClick={actualizar}>Reintentar</button>

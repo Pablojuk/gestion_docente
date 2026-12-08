@@ -147,7 +147,7 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
 
   return <>
     {alumno && carga.estado === 'lista' && <CompartirCertificado matricula={alumno.id} corte={corteId} html={carga.datos.html} />}
-    <PanelDocumento titulo={alumno ? 'Certificado individual' : 'Certificados del curso'}
+    <PanelDocumento tipo="certificado" titulo={alumno ? 'Certificado individual' : 'Certificados del curso'}
       detalle={alumno?.nombre ?? (alumnos.length + (alumnos.length === 1 ? ' estudiante' : ' estudiantes'))}
       estado={!alumno ? 'Cada certificado empieza en una página nueva del PDF.'
         : esDesarrollo ? 'Informe cualitativo de desarrollo y aprendizaje.' : 'Calificaciones guardadas hasta el corte seleccionado.'}
