@@ -31,10 +31,10 @@ const navigation: NavItem[] = [
   { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
-  { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'CERTI_UEEH · Documentos', description: 'Prepara boletines trimestrales y anuales.' },
-  { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'CERTI_UEEH · Documentos', description: 'Genera certificados según el nivel educativo.' },
-  { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'CERTI_UEEH · Documentos', description: 'Carga archivos con validación previa y trazabilidad.' },
-  { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'CERTI_UEEH · Documentos', description: 'Consulta el historial de documentos generados.' },
+  { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Certificados', description: 'Prepara boletines trimestrales y anuales.' },
+  { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Certificados', description: 'Genera certificados según el nivel educativo.' },
+  { key: 'importar', label: 'Importar Excel', icon: FileSpreadsheet, group: 'Certificados', description: 'Carga archivos con validación previa y trazabilidad.' },
+  { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Certificados', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
 ]
@@ -125,12 +125,13 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
         </div>
 
         <nav className="sidebar-nav" aria-label="Navegación principal">
-          <button className={activeKey === 'inicio' ? 'nav-link active' : 'nav-link'} onClick={() => goTo('inicio')}>
+          <button data-module="inicio" className={activeKey === 'inicio' ? 'nav-link active' : 'nav-link'}
+            aria-current={activeKey === 'inicio' ? 'page' : undefined} onClick={() => goTo('inicio')}>
             <LayoutDashboard size={17} /><span>Panel de control</span>
           </button>
           {grouped.map(([group, items]) => (
             <div className="nav-group" key={group}>
-              <p>{group}</p>
+              <h2>{group}</h2>
               {items.map(item => {
                 const ItemIcon = item.icon
                 return <button key={item.key} data-module={item.key}
