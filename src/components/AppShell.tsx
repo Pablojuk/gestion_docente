@@ -133,7 +133,9 @@ export function AppShell({ user, roles, onSignOut }: { user: User; roles: string
               <p>{group}</p>
               {items.map(item => {
                 const ItemIcon = item.icon
-                return <button key={item.key} className={activeKey === item.key ? 'nav-link active' : 'nav-link'} onClick={() => goTo(item.key)}>
+                return <button key={item.key} data-module={item.key}
+                  className={activeKey === item.key ? 'nav-link active' : 'nav-link'}
+                  aria-current={activeKey === item.key ? 'page' : undefined} onClick={() => goTo(item.key)}>
                   <ItemIcon size={17} /><span>{item.label}</span>{activeKey === item.key && <i />}
                 </button>
               })}

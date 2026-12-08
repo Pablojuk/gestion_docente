@@ -35,7 +35,7 @@ export default function CertificadosPage({ institucion }: { institucion: Institu
   const [carga, actualizar] = useCargar(useCallback(signal => cargarPeriodos(institucion, signal), [institucion]))
   const periodos = carga.estado === 'lista' ? carga.datos.periodos : []
   const periodo = periodos.find(p => p.id_periodo === periodoId) ?? periodos.find(p => p.estado === 'activo') ?? periodos[0]
-  return <section>
+  return <section className="documentos-page certificados-page">
     <div className="page-heading">
       <div><h1>Certificados</h1><p>Consulta e imprime las calificaciones guardadas de cada estudiante.</p></div>
     </div>

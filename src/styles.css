@@ -191,3 +191,41 @@
 /* Recuperación de verificación de permisos */
 .auth-status-card .retry-button{width:100%;height:40px;display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 10px;border:1px solid #dce5f8;border-radius:8px;background:#f4f7ff;color:#4966bd;font-size:10px;font-weight:700;cursor:pointer}
 .auth-status-card .retry-button:hover{background:#eaf0ff;border-color:#cbd8fb}
+
+.nav-link[data-module="boletines"] {
+  --documento-menu: #e5f0fc;
+  --documento-menu-activo: #cfe4fb;
+  --documento-menu-borde: #abc7e5;
+  --documento-menu-texto: #23476f;
+}
+
+.nav-link[data-module="certificados"] {
+  --documento-menu: #e6f3eb;
+  --documento-menu-activo: #cae8d7;
+  --documento-menu-borde: #a3cab4;
+  --documento-menu-texto: #24533e;
+}
+
+.nav-link:is([data-module="boletines"], [data-module="certificados"]) {
+  border: 1px solid var(--documento-menu-borde);
+  background: var(--documento-menu);
+  color: var(--documento-menu-texto);
+  font-weight: 600;
+}
+
+.nav-link:is([data-module="boletines"], [data-module="certificados"]):is(.active, :hover) {
+  background: var(--documento-menu-activo);
+}
+
+.nav-link:is([data-module="boletines"], [data-module="certificados"]) > svg {
+  color: inherit;
+}
+
+.nav-link:is([data-module="boletines"], [data-module="certificados"]) i {
+  background: currentColor;
+}
+
+.nav-link:is([data-module="boletines"], [data-module="certificados"]):focus-visible {
+  outline: 2px solid var(--documento-menu-texto);
+  outline-offset: -3px;
+}

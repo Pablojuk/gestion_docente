@@ -41,7 +41,7 @@ export default function BoletinesPage({ institucion, canManage }: { institucion:
 
   const periodos = carga.estado === 'lista' ? carga.datos.periodos : []
   const periodo = periodos.find(p => p.id_periodo === id) ?? periodos.find(p => p.estado === 'activo') ?? periodos[0]
-  return <section className="boletines-page">
+  return <section className="documentos-page boletines-page">
     <div className="page-heading">
       <div><h1>Boletines PDF</h1><p>Consulta e imprime los reportes trimestrales y anuales por asignatura.</p></div>
     </div>
