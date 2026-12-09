@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import { Copy, Link2 } from 'lucide-react'
-import { crearEnlace, revocarEnlace } from '../features/certificados/enlaces'
+import { crearEnlace, revocarEnlace, type SeleccionFirmas } from '../features/certificados/enlaces'
 
 const fechaCorta = new Intl.DateTimeFormat('es-EC', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Guayaquil',
 })
 
-export function CompartirCertificado({ matricula, corte, html }: { matricula: string; corte: string; html: string }) {
+export function CompartirCertificado({ matricula, corte, firmas }: { matricula: string; corte: string; firmas: SeleccionFirmas }) {
   const [enlace, setEnlace] = useState<Awaited<ReturnType<typeof crearEnlace>> | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [mensaje, setMensaje] = useState('')
@@ -19,7 +19,7 @@ export function CompartirCertificado({ matricula, corte, html }: { matricula: st
     setError('')
     try {
       if (accion === 'crear') {
-        setEnlace(await crearEnlace(matricula, corte, html))
+        setEnlace(await crearEnlace(matricula, corte, firmas))
         setMensaje('Enlace listo para compartir.')
       } else {
         const eliminado = await revocarEnlace(matricula, corte)
@@ -48,7 +48,7 @@ export function CompartirCertificado({ matricula, corte, html }: { matricula: st
   return <details className="grades-directory certificado-compartir">
     <summary>Compartir enlace del certificado</summary>
     <div className="certificado-compartir-cuerpo">
-      <p>La familia puede abrir el enlace sin cuenta. El enlace dura 7 días y muestra las notas guardadas de esta vista.
+      <p>La familia puede abrir el enlace sin cuenta. El enlace dura 7 días y muestra las notas guardadas al generar el enlace.
         Cada enlace nuevo reemplaza el anterior para este estudiante y corte.</p>
       <div className="boletines-acciones">
         <button type="button" className="teachers-primary-button" disabled={ocupado} onClick={() => void gestionar('crear')}>

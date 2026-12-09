@@ -12,6 +12,7 @@ import { cargarAlumnosCertificado, cargarNotasCertificados, gruposDisponibles, n
 import { unirCertificados } from '../features/certificados/lote'
 import { nombreDePdf } from '../features/boletines/plantilla'
 import { CompartirCertificado } from './CompartirCertificado'
+import type { SeleccionFirmas } from '../features/certificados/enlaces'
 import { generarCertificado } from '../features/certificados/documento'
 import { ErrorDeCarga, SelectorDocumento } from './FiltrosDocumento'
 import { PanelDocumento, type Carga, type DocumentoImprimible } from './PanelDocumento'
@@ -130,15 +131,15 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
       : alumno || (cursoCompleto && alumnos.length) ? <VistaCertificado key={JSON.stringify([alumno?.id, corte.id])}
         grupo={grupo} periodo={periodo} alumnos={alumnos} alumno={alumno}
-        institucion={institucion} catalogo={catalogo} corteId={corte.id} firmas={controlFirmas.firmas} canManage={canManage} />
+        institucion={institucion} catalogo={catalogo} corteId={corte.id} firmas={controlFirmas.firmas} elecciones={controlFirmas.elecciones} canManage={canManage} />
       : <p className="grades-message">{alumnos.length
         ? (canManage ? 'Elige un estudiante o prepara los certificados de todo el curso.' : 'Elige un estudiante para consultar sus notas.') : 'No hay estudiantes matriculados en este grupo.'}</p>}
   </>
 }
 
-function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, firmas, canManage }: {
+function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, firmas, elecciones, canManage }: {
   grupo: GrupoCertificado; periodo: Periodo; alumno?: Alumno; alumnos: Alumno[]; institucion: Institucion;
-  catalogo: Catalogo; corteId: string; firmas: Firmas; canManage: boolean
+  catalogo: Catalogo; corteId: string; firmas: Firmas; elecciones: SeleccionFirmas; canManage: boolean
 }) {
   const { logos } = useLogos()
   const corte = catalogo.trimestres.find(t => t.id_trimestre === corteId)
@@ -183,7 +184,7 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
   const carga = registros.estado === 'lista' ? documento : registros
 
   return <>
-    {canManage && alumno && carga.estado === 'lista' && <CompartirCertificado matricula={alumno.id} corte={corteId} html={carga.datos.html} />}
+    {canManage && alumno && carga.estado === 'lista' && <CompartirCertificado matricula={alumno.id} corte={corteId} firmas={elecciones} />}
     <PanelDocumento tipo="certificado" titulo={!canManage ? 'Consulta de calificaciones' : alumno ? 'Certificado individual' : 'Certificados del curso'}
       detalle={alumno?.nombre ?? (alumnos.length + (alumnos.length === 1 ? ' estudiante' : ' estudiantes'))}
       estado={!alumno ? 'Cada certificado empieza en una página nueva del PDF.'

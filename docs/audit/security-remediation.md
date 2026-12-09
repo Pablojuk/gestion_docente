@@ -36,3 +36,12 @@ La prueba local de continuidad registra tres aserciones: la migración falla si 
 ## SEC-01 · Corrección de C
 
 La política `matriculas_select_authorized` contrasta curso, paralelo y período de la fila con una asignación docente activa. El helper existente mantiene las comprobaciones de rol, docente activo y restricción institucional. La política de `estudiantes` conserva su autorización separada para la ficha. Rectorado, personal y consulta conservan sus condiciones de acceso. La verificación sintética compara la línea base con el resultado posterior, incluye expediente histórico legítimo con asignación expresa y registra el retiro de acceso al desactivar esa asignación. No se alteraron componentes de reportes ni contenidos de documentos.
+
+## Contrato propuesto para D
+
+1. Emitir en una única operación de servidor. Aceptar matrícula, corte y opciones de firma verificables. Leer nómina, malla, revisiones, calificaciones, cierre cuando aplique y asistencia bajo el mismo contexto. Guardar una instantánea estructurada y su huella. El navegador no debe proporcionar notas, asistencia ni HTML para emitir el enlace.
+2. Conservar las plantillas institucionales actuales en la ruta pública. Proyectar solo lo que necesita el documento de ese estudiante. Omitir identificación y otras filas del cuaderno. Resolver el aspecto y los logos con los mecanismos actuales, sin duplicar fórmulas en SQL.
+3. Mantener hash de token, plazo, revocación y regeneración. La vista de lectura debe invalidar la publicación si la matrícula ya no satisface las condiciones. Diferenciar revisar notas en vivo de emitir una nueva revisión. Conservar las instantáneas existentes durante su vigencia bajo la política aprobada y eliminar la emisión nueva con HTML libre cuando el reemplazo esté verificado.
+4. Agregar pruebas de casos frontera antes de migrar el contrato. Matriz mínima: cuenta anónima no emite pero puede leer con token vigente; docente no emite certificados institucionales; corte ajeno se rechaza; un cambio de estudiante o tabla no se puede incorporar desde el cliente; vigencia y revocación; regeneración invalida el token anterior; reapertura o corrección generan una revisión distinguible; certificado de Inicial, Media, Superior y BGU conserva el formato y el cálculo actual. Elemental permanece sujeto a DOC-01.
+
+Esta propuesta no modifica las reglas de cierre, ponderación ni contenido por nivel. La validación de formato debe usar plantillas y datos sintéticos en el mismo runner.

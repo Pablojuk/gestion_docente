@@ -80,6 +80,9 @@ try {
   await db.exec(await readFile(new URL('./matriculas-fixture.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('./matriculas-verificar.sql', import.meta.url), 'utf8'))
   await db.exec('rollback')
+  await db.exec('begin')
+  await db.exec(await readFile(new URL('./certificados-verificar.sql', import.meta.url), 'utf8'))
+  await db.exec('rollback')
   backup = await db.dumpDataDir('gzip')
 } finally {
   await db.close()
@@ -93,7 +96,7 @@ try {
     const { rows } = await recovered.query(`select count(*)::int as cantidad from ${relation}`)
     assert.equal(rows[0].cantidad, 1)
   }
-  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, roleContinuity: true, matriculasContextual: true, objects: actual }, null, 2))
+  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, roleContinuity: true, matriculasContextual: true, certificados: true, objects: actual }, null, 2))
 } finally {
   await recovered.close()
 }

@@ -83,3 +83,11 @@ La línea base de B se registró antes del cambio. La migración `20261209144142
 **Ejecutado en PostgreSQL aislado 17.5:** 47 migraciones, restitución de catálogo y prueba contextual de matrículas aprobadas. El docente autorizado pasó de 2 a 1 fila en la misma prueba; Rectorado mantuvo 2. Docente de otro paralelo, usuario sin rol, suspendido y anónimo quedaron sin lectura. También se verificó que la ficha legítima permanece accesible, que una asignación histórica explícita permite leer la fila histórica correspondiente y que al desactivarla se retira el acceso. Se solicitó una ejecución con el stack Docker completo para esta revisión.
 
 **D y E:** por ejecutar. DOC-01 y las decisiones académicas mantienen la aprobación institucional pendiente. No se modificaron los enlaces, las fórmulas ni las dependencias de la aplicación.
+
+**Cuarto intento Actions** [48327276852](https://github.com/Pablojuk/gestion_docente/actions/runs/48327276852). Aprobado con 47 migraciones, matriz contextual de matrículas, restauración, Auth, Edge Functions y Storage. B se acreditó antes/después para SEC-01 y C quedó verificado en el stack aislado.
+
+### Bloque D · Certificados estructurados
+
+La emisión nueva guarda un documento estructurado a partir de datos del servidor, asociado a la identidad y al contexto de la matrícula. El token se guarda como hash, y la revisión del contenido se identifica con SHA-256. La lectura pública mantiene el vencimiento, la revocación y la invalidación del token anterior cuando se regenera. La interfaz sigue usando las plantillas institucionales. El cuerpo HTML del navegador dejó de ser aceptado al emitir. Se retiene lectura compatible de certificados anteriores dentro de su vigencia. Elemental conserva la decisión DOC-01 pendiente.
+
+En PostgreSQL 17.5 aislado pasaron 48 migraciones y pruebas sintéticas de rechazo por rol y grado, supresión de HTML de cliente y campos de identificación, calificación autorizada, consulta de cierre T3, regeneración tras corrección, vencimiento, traslado y revocación. Las pruebas completas del runner y de presentación quedan registradas conforme se ejecuten.

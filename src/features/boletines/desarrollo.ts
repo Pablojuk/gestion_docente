@@ -59,7 +59,7 @@ function renderAmbito(
 
 export async function generarBoletinDesarrollo(
   asignaciones: Asignacion[], institucion: Institucion, periodo: Periodo, trimestres: Trimestre[],
-  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, modo: 'boletin' | 'certificado' | 'consulta' = 'boletin',
+  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, modo: 'boletin' | 'certificado' | 'consulta' = 'boletin', fechaEmision = new Date(),
 ) {
   const grupo = asignaciones[0]
   const certificado = modo === 'certificado'
@@ -107,7 +107,7 @@ export async function generarBoletinDesarrollo(
       a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · '),
     cargo_docente: certificado ? 'Tutoría del curso' : 'Docente',
     clase_firmas: certificado ? 'firmas-de-certificado' : modo === 'consulta' ? 'firmas-ocultas' : '',
-    fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date()),
+    fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(fechaEmision),
     ambitos_html: secciones || '<p class="sin-registros">Sin valoraciones ni observaciones guardadas para este período.</p>',
   }
   const html = await documento('reporte_desarrollo', [campos], nombrePdf)

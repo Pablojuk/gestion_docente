@@ -1,4 +1,4 @@
-import { cargarSesionesAsistencia, diasDeAsistencia, sesionesDentroDelCalendario, asistenciaDelEstudiante } from '../documentos/asistencia'
+import { cargarSesionesAsistencia, diasDeAsistencia, sesionesDentroDelCalendario, asistenciaDelEstudiante, type TotalesAsistencia } from '../documentos/asistencia'
 import { supabase } from '../../lib/supabase'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosBachillerato, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
 import { esCursoDeDesarrollo } from '../../lib/cuaderno-desarrollo'
@@ -119,9 +119,12 @@ export async function cargarNotasCertificados(
     proyectos, dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
 }
 
+export type PuntajePublicado = { id: string; id_trimestre: string; n: number | null; registrada: boolean }
+type NotasPublicadas = { puntajes: PuntajePublicado[]; asistencia: Record<string, TotalesAsistencia> }
+
 export function notasDelCertificado(
   datos: Awaited<ReturnType<typeof cargarNotasCertificados>>, periodo: Periodo, grupo: GrupoCertificado,
-  alumno: Alumno, trimestres: Trimestre[], corte: Trimestre | undefined, ofrecidas: Set<string>,
+  alumno: Alumno, trimestres: Trimestre[], corte: Trimestre | undefined, ofrecidas: Set<string>, publicadas?: NotasPublicadas,
 ) {
   const { librosPorMateria, cierrePorMateria, materiasGrupo } = datos
   const numero = corte?.numero ?? 3
@@ -132,12 +135,18 @@ export function notasDelCertificado(
     const perfil = perfilDelCuaderno(grupo.curso_id, id)!
     const cuadernos = librosPorMateria.get(id === COMPORTAMIENTO ? CIVICA : id) ?? []
     const esOptativa = optativas.includes(id)
-    if (esOptativa && !ofrecidas.has(id) && !cuadernos.some(h => Object.keys(h.notas[alumno.id] ?? {}).length)) continue
+    const registrada = publicadas ? publicadas.puntajes.some(p => p.id === id && p.registrada)
+      : cuadernos.some(h => Object.keys(h.notas[alumno.id] ?? {}).length)
+    if (esOptativa && !ofrecidas.has(id) && !registrada) continue
     const cierre = cierrePorMateria.get(id)?.get(alumno.id)
     const esElemental = perfil === 'elemental'
     const resultados = [1, 2, 3].map(n => {
       if (n > numero) return null
       const t = trimestres.find(t => t.numero === n)
+      if (publicadas) {
+        const nota = publicadas.puntajes.find(p => p.id === id && p.id_trimestre === t?.id_trimestre)?.n ?? null
+        return { n: nota, oficial: null }
+      }
       return datosTrimestrales({
         cuadernos,
         valoraciones: datos.valoracionesPorMateria.get(id) ?? [],
@@ -166,5 +175,5 @@ export function notasDelCertificado(
   }
   const general = notasAnuales.every(n => n !== null) ? promedio(notasAnuales.filter(n => n !== null)) : null
   return { identificacion: alumno.identificacion ?? null, materias, promedio: notaFormateada(general), pendientes,
-    asistencia: asistenciaDelEstudiante(datos.dias, datos.incluidos, alumno.id) }
+    asistencia: publicadas?.asistencia ?? asistenciaDelEstudiante(datos.dias, datos.incluidos, alumno.id) }
 }

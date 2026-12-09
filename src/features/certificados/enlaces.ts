@@ -1,4 +1,4 @@
-import { fuentesLogos, urlLogoPermitida } from '../../lib/logos'
+import { cargarLogos, fuentesLogos, logosOriginales, urlLogoPermitida } from '../../lib/logos'
 import { prefijoCertificado } from '../../lib/rutas-compartidas'
 import { supabase } from '../../lib/supabase'
 
@@ -44,10 +44,12 @@ export function certificadoParaCompartir(html: string) {
     <title>Certificado compartido</title></head><body>${plantilla.innerHTML}</body></html>`
 }
 
-export async function crearEnlace(matricula: string, corte: string, html: string): Promise<Enlace> {
+export type SeleccionFirmas = { tutor?: string; rector?: string }
+
+export async function crearEnlace(matricula: string, corte: string, firmas: SeleccionFirmas): Promise<Enlace> {
   if (!supabase) throw new Error('Conexión sin configurar.')
-  const { data, error } = await supabase.rpc('crear_enlace_certificado', {
-    p_matricula: matricula, p_corte: corte, p_html: certificadoParaCompartir(html),
+  const { data, error } = await supabase.rpc('emitir_certificado_compartido', {
+    p_matricula: matricula, p_corte: corte, p_tutor: firmas.tutor || null, p_rector: firmas.rector || null,
   })
   const enlace = data as EnlaceDB | null
   if (error || typeof enlace?.token !== 'string' || !esTokenCertificado(enlace.token)
@@ -69,7 +71,14 @@ export async function revocarEnlace(matricula: string, corte: string) {
 export async function leerCertificado(token: string, signal: AbortSignal) {
   if (!esTokenCertificado(token)) return null
   if (!supabase) throw new Error('Conexión sin configurar.')
-  const { data, error } = await supabase.rpc('leer_certificado_compartido', { p_token: token }).abortSignal(signal)
+  const { data, error } = await supabase.rpc('consultar_certificado_compartido', { p_token: token }).abortSignal(signal)
   if (error) throw new Error('No se pudo cargar el certificado. Intenta nuevamente.')
-  return typeof data === 'string' ? certificadoParaCompartir(data) : null
+  if (!data || typeof data.vence_en !== 'string') return null
+  if (typeof data.html === 'string') return { html: certificadoParaCompartir(data.html), venceEn: data.vence_en }
+  if (data.instantanea?.esquema !== 1) return null
+  const [{ renderizarInstantanea }, logos] = await Promise.all([
+    import('./instantanea'), cargarLogos(signal).catch(() => logosOriginales),
+  ])
+  const html = await renderizarInstantanea(data.instantanea, logos)
+  return { html: certificadoParaCompartir(html), venceEn: data.vence_en }
 }

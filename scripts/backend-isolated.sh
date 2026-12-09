@@ -52,3 +52,9 @@ echo 'Catálogo PostgreSQL idéntico tras la restauración.' | tee -a "$evidence
   printf '\nrollback;\n'
 } | docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f - >"$tmp/matriculas.log"
 echo 'Matriz de permisos: Rectorado, docentes, usuario sin rol, suspendido y anónimo aprobados.' | tee -a "$evidence"
+{
+  printf 'begin;\n'
+  cat scripts/certificados-verificar.sql
+  printf '\nrollback;\n'
+} | docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f - >"$tmp/certificados.log"
+echo 'Emisión y ciclo de vida de certificados: matriz sintética aprobada.' | tee -a "$evidence"
