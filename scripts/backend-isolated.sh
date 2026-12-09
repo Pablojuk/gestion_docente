@@ -46,3 +46,9 @@ python3 -u scripts/backend-isolated.py restored | tee -a "$evidence"
 docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -At -f - < scripts/backend-catalog.sql >"$tmp/catalog.after"
 cmp "$tmp/catalog.before" "$tmp/catalog.after"
 echo 'Catálogo PostgreSQL idéntico tras la restauración.' | tee -a "$evidence"
+{
+  printf 'begin;\n'
+  cat scripts/matriculas-fixture.sql scripts/matriculas-verificar.sql
+  printf '\nrollback;\n'
+} | docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f - >"$tmp/matriculas.log"
+echo 'Matriz de permisos: Rectorado, docentes, usuario sin rol, suspendido y anónimo aprobados.' | tee -a "$evidence"

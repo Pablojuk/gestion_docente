@@ -32,3 +32,7 @@ Para la futura puesta en producción, identificar la cuenta por el UUID obtenido
 La migración se prepara exclusivamente para pruebas aisladas. La verificación de la cuenta productiva y la aplicación del procedimiento están pendientes de aprobación expresa.
 
 La prueba local de continuidad registra tres aserciones: la migración falla si existen usuarios y falta un administrador general operativo; la cuenta sintética cuyo rol ya existe conserva ese rol; una cuenta sintética nueva no obtiene roles aunque su metadata incluya una supuesta autoridad. La prueba de matrícula de línea base está en `scripts/matriculas-fixture.sql` y `scripts/check-backend-replay.mjs`.
+
+## SEC-01 · Corrección de C
+
+La política `matriculas_select_authorized` contrasta curso, paralelo y período de la fila con una asignación docente activa. El helper existente mantiene las comprobaciones de rol, docente activo y restricción institucional. La política de `estudiantes` conserva su autorización separada para la ficha. Rectorado, personal y consulta conservan sus condiciones de acceso. La verificación sintética compara la línea base con el resultado posterior, incluye expediente histórico legítimo con asignación expresa y registra el retiro de acceso al desactivar esa asignación. No se alteraron componentes de reportes ni contenidos de documentos.

@@ -78,14 +78,7 @@ try {
   await db.exec('rollback')
   await db.exec('begin')
   await db.exec(await readFile(new URL('./matriculas-fixture.sql', import.meta.url), 'utf8'))
-  await db.exec('set local role authenticated')
-  const matriz = [['011', 2], ['012', 2], ['013', 0], ['014', 0], ['015', 0]]
-  for (const [id, total] of matriz) {
-    await db.query("select set_config('request.jwt.claim.sub',$1,true)", ['00000000-0000-4000-8000-000000000' + id])
-    assert.equal((await db.query("select count(*)::int as n from public.matriculas where estudiante_id='alumno-prueba'")).rows[0].n, total)
-  }
-  await db.exec('reset role; set local role anon')
-  await assert.rejects(db.query('select count(*) from public.matriculas'), /permission denied/)
+  await db.exec(await readFile(new URL('./matriculas-verificar.sql', import.meta.url), 'utf8'))
   await db.exec('rollback')
   backup = await db.dumpDataDir('gzip')
 } finally {
@@ -100,7 +93,7 @@ try {
     const { rows } = await recovered.query(`select count(*)::int as cantidad from ${relation}`)
     assert.equal(rows[0].cantidad, 1)
   }
-  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, roleContinuity: true, matriculasBaseline: true, objects: actual }, null, 2))
+  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, roleContinuity: true, matriculasContextual: true, objects: actual }, null, 2))
 } finally {
   await recovered.close()
 }
