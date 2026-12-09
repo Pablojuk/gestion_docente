@@ -67,8 +67,19 @@ import sys
 
 raw = Path(sys.argv[1]).read_text().strip()
 results = json.loads(raw) if raw else []
-if not isinstance(results, list):
-    raise RuntimeError("Formato inesperado de diagnóstico PostgreSQL")
-counts = collections.Counter(issue.get("level", "sin nivel") for item in results for issue in item.get("issues", []))
+counts = collections.Counter()
+
+def count_diagnostics(items):
+    if isinstance(items, dict):
+        level = items.get("level") or items.get("severity")
+        if isinstance(level, str) and "message" in items:
+            counts[level] += 1
+        for value in items.values():
+            count_diagnostics(value)
+    elif isinstance(items, list):
+        for item in items:
+            count_diagnostics(item)
+
+count_diagnostics(results)
 print(f"Diagnóstico SQL local (public/private): {dict(counts)}")
 PY

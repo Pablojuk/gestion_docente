@@ -13,3 +13,5 @@ Validación 6 · recuperación de cuentas y controles del Bloque E.
 Validación 7 · preflight gestionado por el gateway y validación de origen en POST.
 
 Validación 8 · códigos de preflight del gateway y Edge admitidos.
+
+Validación 9 · resumen de diagnósticos SQL aceptando la envoltura JSON del CLI.
