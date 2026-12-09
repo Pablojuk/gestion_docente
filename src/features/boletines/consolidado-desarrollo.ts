@@ -1,3 +1,4 @@
+import type { Logos } from '../../lib/logos'
 import { firmaRectorado, type Firmas } from '../documentos/firmas'
 import { bandasDeDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { aLetra, escalaElemental } from '../../lib/cuaderno-insumos'
@@ -85,7 +86,7 @@ function etiqueta(nota: Valoracion) {
 }
 
 export async function generarConsolidadoDesarrollo(
-  grupo: Asignacion, institucion: Institucion, periodo: Periodo, trimestre: Trimestre, datos: DatosDesarrollo, firmas: Firmas,
+  grupo: Asignacion, institucion: Institucion, periodo: Periodo, trimestre: Trimestre, datos: DatosDesarrollo, firmas: Firmas, logos: Logos,
 ) {
   const titulo = 'Informe de aprendizaje trimestral'
   const curso = nombreCurso(grupo)
@@ -103,10 +104,9 @@ export async function generarConsolidadoDesarrollo(
   const tabla = `<table class="principal" aria-label="Valoraciones del curso por ámbito"><thead><tr>
     <th scope="col" class="numero">N.º</th><th scope="col" class="nomina">Apellidos y nombres</th>
     ${encabezados}${columnas}</tr></thead><tbody>${filasHtml || sinFilas(ambitos.length + 6)}</tbody></table>`
-  const base = import.meta.env.BASE_URL + 'assets/'
   const html = await documento('reporte_desarrollo_consolidado', [{
-    titulo, institucion: institucion.nombre, amie: institucion.codigo_amie, logo_inst: base + 'ueeh-logo.webp',
-    logo_min: base + 'ministerio-logo.png', nivel: grupo.curso_id === 'CUR-PREP' ? 'Educación General Básica' : 'Educación Inicial',
+    titulo, institucion: institucion.nombre, amie: institucion.codigo_amie, logo_inst: logos.institucional,
+    logo_min: logos.mineduc, nivel: grupo.curso_id === 'CUR-PREP' ? 'Educación General Básica' : 'Educación Inicial',
     curso, paralelo, anio, lapso: trimestre.nombre, grupo_total: filas.length, tutor: firmas.tutor, rector: firmas.rector ?? firmaRectorado(institucion.rector), ambitos_html: tabla,
   }], nombrePdf)
   return { html, titulo: `${titulo} · ${curso} · ${paralelo}`, nombrePdf }

@@ -1,3 +1,4 @@
+import type { Logos } from '../../lib/logos'
 import { cargosDocenteRector, firmaDocente, firmaRectorado, type Cargo, type Firmas } from '../documentos/firmas'
 import { sesionesDentroDelCalendario } from '../documentos/asistencia'
 import { cuentaPresentePorDefecto, fechaLocal, type EstadoAsistencia } from '../../lib/asistencia'
@@ -28,6 +29,7 @@ type Config = {
   tipo: TipoReporte
   datos: DatosReporte
   firmas?: Firmas
+  logos: Logos
 }
 
 const lecturaDescripcion: Record<string, string> = {
@@ -232,8 +234,7 @@ export async function generarReporte(config: Config) {
   const trimestre = anual ? 'Anual' : trimestres[0]?.nombre
   const titulo = `${tipo === 'asistencia' ? 'Asistencia' : asignatura} · ${curso} ${paralelo} · ${trimestre} · ${anio}`
   const nombrePdf = nombreDePdf(asignatura, `${curso} ${paralelo}`, nombreCompletoDocente(a))
-  const logoInst = new URL(`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`, window.location.origin).href
-  const logoMin = new URL(`${import.meta.env.BASE_URL}assets/ministerio-logo.png`, window.location.origin).href
+  const { institucional: logoInst, mineduc: logoMin } = config.logos
   const img = (src: string, alt: string) => `<img src="${escapar(src)}" class="logo-img" alt="${alt}">`
   const campos = {
     institucion_nombre: institucion.nombre, institucion_subtitulo: institucion.codigo_amie ? `AMIE ${institucion.codigo_amie}` : '',

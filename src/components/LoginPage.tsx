@@ -1,8 +1,10 @@
+import { useLogos } from './LogosProvider'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 
 export function LoginPage() {
+  const { logos } = useLogos()
   const { signIn, sendPasswordReset } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -39,7 +41,7 @@ export function LoginPage() {
       <section className="login-layout">
         <div className="login-story">
           <div className="login-brand">
-            <img className="brand-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
+            <img className="brand-crest" src={logos.institucional} alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
             <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
           </div>
           <div className="story-copy">
@@ -47,7 +49,7 @@ export function LoginPage() {
             <h1>La gestión académica, en un solo lugar.</h1>
             <p>Una plataforma integrada para organizar procesos educativos, acompañar el aprendizaje y gestionar documentos institucionales.</p>
           </div>
-          <div className="story-foot"><ShieldCheck size={17} /> Acceso protegido para usuarios autorizados</div><img className="ministry-logo login-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
+          <div className="story-foot"><ShieldCheck size={17} /> Acceso protegido para usuarios autorizados</div><img className="ministry-logo login-ministry-logo" src={logos.mineduc} alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
         </div>
 
         <div className="login-panel-wrap">

@@ -1,3 +1,4 @@
+import { LogosProvider } from './components/LogosProvider'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { AccessDeniedPage } from './components/AccessDeniedPage'
@@ -75,5 +76,5 @@ export default function App() {
     <CertificadoCompartido key={token} token={token.slice(prefijoCertificado.length)} />
   </Suspense>
 
-  return <AuthProvider><AppContent /></AuthProvider>
+  return <LogosProvider><AuthProvider><AppContent /></AuthProvider></LogosProvider>
 }

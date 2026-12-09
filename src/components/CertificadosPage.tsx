@@ -1,3 +1,4 @@
+import { useLogos } from './LogosProvider'
 import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { cargosCertificado, firmaRectorado, type Firmas } from '../features/documentos/firmas'
 import { useCallback, useEffect, useState } from 'react'
@@ -125,6 +126,7 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
   grupo: GrupoCertificado; periodo: Periodo; alumno?: Alumno; alumnos: Alumno[]; institucion: Institucion;
   catalogo: Catalogo; corteId: string; firmas: Firmas
 }) {
+  const { logos } = useLogos()
   const corte = catalogo.trimestres.find(t => t.id_trimestre === corteId)
   const esDesarrollo = esCursoDeDesarrollo(grupo.curso_id)
   const [registros, actualizar] = useCargar(useCallback(async (signal: AbortSignal) => {
@@ -150,9 +152,9 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
     const seleccion = alumno ? [alumno] : alumnos
     const preparar = async () => {
       const documentos = await Promise.all(seleccion.map(persona => registro.tipo === 'desarrollo'
-        ? generarBoletinDesarrollo(registro.disponibles, institucion, periodo, registro.trimestres, !corte, registro.datos, persona, firmas, true)
+        ? generarBoletinDesarrollo(registro.disponibles, institucion, periodo, registro.trimestres, !corte, registro.datos, persona, firmas, logos, true)
         : generarCertificado(grupo, persona, institucion, periodo, registro.corte,
-          notasDelCertificado(registro.datos, periodo, grupo, persona, catalogo.trimestres, registro.corte, registro.ofrecidas), firmas)))
+          notasDelCertificado(registro.datos, periodo, grupo, persona, catalogo.trimestres, registro.corte, registro.ofrecidas), firmas, logos)))
       const nombre = nombreDePdf('Certificados', grupo.curso_nombre + ' ' + grupo.paralelo_nombre,
         corte?.nombre ?? 'Anual', nombrePeriodo(periodo))
       return alumno ? documentos[0] : unirCertificados(documentos, nombre)
@@ -163,7 +165,7 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
       if (vigente) setDocumento({ estado: 'error', mensaje: error instanceof Error ? error.message : 'Intenta nuevamente.' })
     })
     return () => { vigente = false }
-  }, [grupo, periodo, alumno, alumnos, institucion, catalogo, corte, registros, firmas])
+  }, [grupo, periodo, alumno, alumnos, institucion, catalogo, corte, registros, firmas, logos])
   const carga = registros.estado === 'lista' ? documento : registros
 
   return <>

@@ -1,3 +1,4 @@
+import type { Logos } from '../../lib/logos'
 import { firmaDocente, firmaRectorado, type Firmas } from '../documentos/firmas'
 import { bandasDeDesarrollo, escalaDesarrollo, type DestrezaDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { nombreCompletoDocente, nombreCurso, nombreMateria, nombrePeriodo, SIN_DOCENTE,
@@ -58,7 +59,7 @@ function renderAmbito(
 
 export async function generarBoletinDesarrollo(
   asignaciones: Asignacion[], institucion: Institucion, periodo: Periodo, trimestres: Trimestre[],
-  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas = {}, certificado = false,
+  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, certificado = false,
 ) {
   const grupo = asignaciones[0]
   const columnaNumero = anual ? [1, 2, 3] : trimestres.map(t => t.numero)
@@ -98,8 +99,8 @@ export async function generarBoletinDesarrollo(
       </div>${bandas}</section>`
   }).join('')
   const campos = {
-    institucion: institucion.nombre, amie: institucion.codigo_amie, logo_inst: `${import.meta.env.BASE_URL}assets/ueeh-logo.webp`,
-    logo_min: `${import.meta.env.BASE_URL}assets/ministerio-logo.png`, titulo, estudiante: alumno.nombre, curso, lapso,
+    institucion: institucion.nombre, amie: institucion.codigo_amie, logo_inst: logos.institucional,
+    logo_min: logos.mineduc, titulo, estudiante: alumno.nombre, curso, lapso,
     anio: nombrePeriodo(periodo), rector: firmas.rector ?? firmaRectorado(institucion.rector),
     docente: certificado ? firmas.tutor : firmas.docente ?? [...new Set(asignaciones.filter(a =>
       a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · '),
