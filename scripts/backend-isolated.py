@@ -116,5 +116,6 @@ found = api(public_path)
 assert found == fixture_bytes
 if phase == "initial":
     image.write_bytes(found)
-    api(path, service, "DELETE")
+    api("/storage/v1/object/identidad-grafica", service, "DELETE",
+        {"prefixes": [path.split("/identidad-grafica/", 1)[1]]})
 print(f"{phase}: contenido de Storage verificado por comparación de bytes.")
