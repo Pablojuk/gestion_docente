@@ -8,6 +8,7 @@ import {
   cargarMatrizAsistencia, cambiarAsistencia, prepararMesAsistencia,
   type AlumnoAsistencia, type ContextoAsistencia, type MarcaAsistencia, type SesionAsistencia,
 } from '../features/asistencia/repository'
+import { descargarArchivo } from '../platform/descargas'
 import { CalendarioTrimestre } from './CalendarioTrimestre'
 import './calificaciones.css'
 import './asistencia.css'
@@ -404,10 +405,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
         marca?.observacion ?? '']
     }), ...estados.map(e => String(res[i][e.id])), porcentaje(res[i])])]
     const blob = new Blob(['\ufeff' + lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const enlace = document.createElement('a')
-    enlace.href = url; enlace.download = `asistencia-${periodoId}-${curso_id}-${paralelo_id}-${asignatura_id}-${verTrimestre ? trimestreId : mes}.csv`; enlace.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    descargarArchivo(blob, `asistencia-${periodoId}-${curso_id}-${paralelo_id}-${asignatura_id}-${verTrimestre ? trimestreId : mes}.csv`)
   }
 
   function crear(e: FormEvent<HTMLFormElement>) {

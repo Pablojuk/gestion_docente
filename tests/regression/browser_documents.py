@@ -70,8 +70,8 @@ class BrowserQA(unittest.TestCase):
         self.page.goto(HOST)
         self.page.evaluate(HARNESS)
 
-    def report(self, kind):
-        data = self.page.evaluate("kind => window.qa.reporte(kind)", kind)
+    def report(self, kind, course="CUR-001", subject="ASIG-001"):
+        data = self.page.evaluate("params => window.qa.reporte(...params)", [kind, course, subject])
         self.html = data["html"]
         report = self.context.new_page()
         report.goto(PRINT)
@@ -117,6 +117,28 @@ class BrowserQA(unittest.TestCase):
         self.assertIn("Estudiante QA Inicial", text)
         self.assertIn("Estudiante QA Lista 70", text)
         self.assertGreater(len([page for page in text.split("\f") if page.strip()]), 1)
+
+    def test_reports_preserve_level_and_special_subject_values(self):
+        self.load_harness()
+        for course, subject, expected in (
+            ("CUR-000", "ASIG-001", "B+"),
+            ("CUR-004", "ASIG-001", "8,15"),
+            ("CUR-007", "ASIG-001", "8,15"),
+            ("CUR-001", "ASIG-00B", "Gusto por la lectura en desarrollo intermedio"),
+            ("CUR-004", "ASIG-000", "Siempre"),
+        ):
+            report, _ = self.report("trimestral", course, subject)
+            student = report.locator("tbody tr").filter(has_text="Estudiante QA Inicial").first
+            expect(student.get_by_text(expected, exact=True)).to_be_visible()
+            report.close()
+
+    def test_login_route_and_public_route_load_their_respective_views(self):
+        self.page.goto(APP)
+        expect(self.page.get_by_role("heading", name="Iniciar sesión")).to_be_visible()
+        expect(self.page.get_by_role("button", name="Ingresar")).to_be_enabled()
+        self.page.evaluate("() => { location.hash = 'notas=' + 'a'.repeat(64) }")
+        expect(self.page.get_by_role("heading", name="Detalle de notas")).to_be_visible()
+        expect(self.page.get_by_role("heading", name="Iniciar sesión")).to_have_count(0)
 
     def test_attendance_effective_dates_matrix_and_bulk_request(self):
         self.load_harness()

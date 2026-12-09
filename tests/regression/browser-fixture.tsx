@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { MatrizAsistencia } from '../../src/components/AsistenciaPage'
 import { CierreAnualPage } from '../../src/components/CierreAnualPage'
 import { StudentImportDialog } from '../../src/components/StudentImportDialog'
+import type { Insumo } from '../../src/lib/cuaderno-insumos'
 import { generarReporte } from '../../src/features/boletines/reporte'
 import { descargarExcelBoletin } from '../../src/features/boletines/excel'
 import { logosOriginales } from '../../src/lib/logos'
@@ -18,12 +19,19 @@ const insumos = [
 ] as const
 const alumno = (i: number) => ({ id: 'qa-list-' + i, nombre: 'Estudiante QA Lista ' + (i + 1) })
 
-export async function reporte(caso: 'trimestral' | 'anual' | 'asistencia' | 'asistencia-anual' | 'paginado') {
+export async function reporte(caso: 'trimestral' | 'anual' | 'asistencia' | 'asistencia-anual' | 'paginado',
+  curso = 'CUR-001', materia = 'ASIG-001') {
   const anual = caso === 'anual' || caso === 'asistencia-anual'
   const asistencia = caso === 'asistencia' || caso === 'asistencia-anual'
   const alumnos = caso === 'paginado' ? [s, ...Array.from({ length: 70 }, (_, i) => alumno(i))] : [s]
+  const especiales: Insumo[] | undefined = materia === 'ASIG-000'
+    ? Array.from({ length: 5 }, (_, i) => ({ tipo: 'aporte', id: 'ovp-' + (i + 1), titulo: 'Observación QA ' + (i + 1) }))
+    : materia === 'ASIG-00B' ? [{ id: 'lectura-1', tipo: 'aporte', titulo: 'Lectura QA' }] : undefined
+  const notas = especiales
+    ? Object.fromEntries(especiales.map(i => [i.id, materia === 'ASIG-000' ? 400 : 800]))
+    : { a: 800, p: 800, e: 900 }
   return generarReporte({
-    asignacion: { curso_id: 'CUR-001', asignatura_id: 'ASIG-001', paralelo_id: 'qa-a', docente_id: 'qa-d',
+    asignacion: { curso_id: curso, asignatura_id: materia, paralelo_id: 'qa-a', docente_id: 'qa-d',
       curso: { nombre: 'Curso QA Media' }, paralelo: { nombre: 'Paralelo QA A' },
       asignatura: { nombre: 'Materia QA' }, docente: { nombres: 'Ada', apellidos: 'Prueba' } },
     periodo: { id_periodo: 'qa-period', anio_inicio: 2024, anio_fin: 2025, estado: 'activo',
@@ -35,8 +43,8 @@ export async function reporte(caso: 'trimestral' | 'anual' | 'asistencia' | 'asi
     firmas: { docente: 'ECON. ADA PRUEBA', rector: 'LCDA. EVA PRUEBA' },
     datos: {
       alumnos, valoraciones: [],
-      cuadernos: [{ trimestre_id: 'qa-t1', insumos: [...insumos], mejoras: {},
-        notas: { 'qa-m1': { a: 800, p: 800, e: 900 } } }],
+      cuadernos: [{ trimestre_id: 'qa-t1', insumos: especiales ?? [...insumos], mejoras: {},
+        notas: { 'qa-m1': notas } }],
       cierre: caso === 'anual' ? { estado: 'cerrado', filas: [
         { ...s, t1: 700, t2: 800, t3: 900, promedio: 800, supletorio: null, definitiva: 800 },
       ] } : null,

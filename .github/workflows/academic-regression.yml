@@ -41,14 +41,17 @@ jobs:
       - name: TypeScript y compilación
         run: |
           npm run typecheck
-          npm run build
+          npm run build -- --manifest
+          node tests/regression/measure-bundle.mjs | tee academic-bundle.json
       - name: Pruebas académicas de TypeScript
         run: node --test --test-reporter=tap tests/regression/academics.test.mjs | tee academic-typescript.tap
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: academic-typescript
-          path: academic-typescript.tap
+          path: |
+            academic-typescript.tap
+            academic-bundle.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -90,14 +93,29 @@ jobs:
           python -u scripts/validar-documentos-navegador.py "$RUNNER_TEMP/gd-browser-fixture.json" | tee academic-browser.txt
           python -u tests/regression/browser_documents.py 2>&1 | tee -a academic-browser.txt
           GD_BROWSER=webkit python -u tests/regression/browser_documents.py \
+            BrowserQA.test_login_route_and_public_route_load_their_respective_views \
             BrowserQA.test_shared_notes_offline_retry_and_expiration \
             BrowserQA.test_asi_report_counts_sessions_by_subject 2>&1 | tee -a academic-browser.txt
+      - name: Medir vistas compiladas con latencia HTTP controlada
+        run: |
+          base="$RUNNER_TEMP/gestion-base"
+          mkdir -p "$base"
+          git fetch --depth=1 origin 301cdc4b10fcc9a445066961c77de62814550c46
+          git archive 301cdc4b10fcc9a445066961c77de62814550c46 | tar -x -C "$base"
+          ln -s "$PWD/node_modules" "$base/node_modules"
+          (cd "$base" && node node_modules/vite/bin/vite.js build --manifest > "$RUNNER_TEMP/gestion-build-base.log")
+          npm run build -- --manifest > "$RUNNER_TEMP/gestion-build-cambio.log"
+          node tests/regression/measure-bundle.mjs "$base/dist" | tee academic-bundle-before.json
+          python tests/regression/performance-browser.py "$base/dist" dist | tee academic-performance-browser.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: academic-supabase-and-browser
           path: |
             academic-postgres.tap
+            academic-performance.json
+            academic-performance-browser.json
+            academic-bundle-before.json
             academic-browser.txt
             backend-recovery-evidence.txt
           if-no-files-found: ignore
