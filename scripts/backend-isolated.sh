@@ -3,6 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
 test ! -f supabase/.temp/project-ref || { echo 'Usa una copia sin vincular a Supabase.'; exit 1; }
+if test -n "${1:-}"; then
+  if test "$1" != '--academic-regression' || test "${GITHUB_ACTIONS:-}" != 'true' || test -z "${RUNNER_TEMP:-}"; then
+    echo 'La regresión académica del stack se ejecuta en GitHub Actions.' >&2
+    exit 1
+  fi
+fi
 docker info >/dev/null
 container=supabase_db_gd-remediation-test
 if docker ps -a --format '{{.Names}}' | grep -Fxq "$container"; then
@@ -32,6 +38,9 @@ cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy >"
 cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -30 "$tmp/reset.log"; exit 1; }
 cli status -o json >"$tmp/status.json"
 export GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container"
+if test "${1:-}" = '--academic-regression'; then
+  node --test --test-reporter=tap tests/regression/postgres*.test.mjs | tee academic-postgres.tap
+fi
 cli functions serve >"$tmp/edge.log" 2>&1 &
 edge_pid=$!
 python3 -u scripts/backend-isolated.py initial | tee -a "$evidence"
@@ -54,9 +63,21 @@ echo 'Catálogo PostgreSQL idéntico tras la restauración.' | tee -a "$evidence
 echo 'Matriz de permisos: Rectorado, docentes, usuario sin rol, suspendido y anónimo aprobados.' | tee -a "$evidence"
 {
   printf 'begin;\n'
-  cat scripts/auth-fixture.sql scripts/certificados-verificar.sql scripts/enlaces-verificar.sql
+  cat scripts/auth-fixture.sql scripts/certificados-verificar.sql
+  if test "${1:-}" = '--academic-regression'; then
+    cat <<'SQL'
+select 'GD_BROWSER_FIXTURE:' || jsonb_agg(instantanea order by matricula_id,corte)::text
+from private.certificados_compartidos
+where (matricula_id like 'mat-nivel-%' or instantanea#>>'{grupo,curso_id}' in ('CUR-000','CUR-00A','CUR-00B'));
+SQL
+  fi
+  cat scripts/enlaces-verificar.sql
   printf '\nrollback;\n'
-} | docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f - >"$tmp/certificados.log"
+} | docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -qAt -f - >"$tmp/certificados.log"
+if test "${1:-}" = '--academic-regression'; then
+  sed -n 's/^GD_BROWSER_FIXTURE://p' "$tmp/certificados.log" > "$RUNNER_TEMP/gd-browser-fixture.json"
+  test -s "$RUNNER_TEMP/gd-browser-fixture.json"
+fi
 echo 'Emisión y ciclo de vida de certificados: matriz sintética aprobada.' | tee -a "$evidence"
 cli db lint --schema public,private --level warning --fail-on none --output-format json >"$tmp/lint.json"
 python3 - "$tmp/lint.json" <<'PY' | tee -a "$evidence"
