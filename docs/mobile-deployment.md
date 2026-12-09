@@ -14,3 +14,12 @@ El repositorio es público y los runners estándar Linux y macOS están cubierto
 El identificador provisional requerirá confirmación antes de registrar aplicaciones. El APK es de depuración y las actualizaciones entre APK de runners distintos pueden requerir desinstalación por diferencias de firma. El ZIP de iOS solo sirve para simulador. La firma de pruebas en dispositivos iOS y la distribución son trámites posteriores.
 
 Toda publicación web sigue condicionada a verificar la identidad administrativa, contar con recuperación independiente, disponer de un respaldo real recuperable, comprobar la restauración y recibir autorización expresa. El procedimiento y las ocho migraciones pendientes están en el [plan de producción](audit/production-deployment-plan.md).
+
+## Artefactos verificados
+
+Disponibles desde [la ejecución 48434918135](https://github.com/Pablojuk/gestion_docente/actions/runs/48434918135) hasta el 16 de diciembre de 2026 a las 18:56 de Ecuador continental. La descarga puede requerir iniciar sesión en GitHub. La ejecución puede repetirse sobre el commit de código para regenerarlos.
+
+| GitHub Actions | Contenido |
+|---|---|
+| [gestion-docente-m1-android-debug](https://github.com/Pablojuk/gestion_docente/actions/runs/48434918135/artifacts/16348619713) | ZIP con `app-debug.apk`. |
+| [gestion-docente-m1-ios-simulator](https://github.com/Pablojuk/gestion_docente/actions/runs/48434918135/artifacts/16348223171) | ZIP de `App.app` para iOS Simulator ARM64, sin firma de dispositivo. |
