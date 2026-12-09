@@ -259,6 +259,17 @@ test('MAT-04 ACA-03: la incorporación y el traslado afectan la nómina vigente 
   `)
 })
 
+test('NIV-02 el cierre admite materias regulares de Media, Superior y BGU', () => {
+  const closureAt = (course, subject) => `public.gestionar_cierre_anual('qa-period','${course}','qa-a','${subject}','consultar',0,'{}',null)`
+  verify(`
+    ${claim()}
+    ${['CUR-001','CUR-004','CUR-007'].map(course =>
+      check(`(${closureAt(course,'ASIG-001')}->>'estado')='borrador'`, 'cierre regular ' + course)).join(' ')}
+    ${['ASIG-00A','ASIG-00B','ASIG-00C','ASIG-000','ASIG-CYT'].map(subject =>
+      rejects(closureAt('CUR-004',subject),'P0001','no tiene registro de supletorio')).join(' ')}
+  `)
+})
+
 test('CON-01 cambios simultáneos: se rechaza la segunda revisión del mismo cuaderno y avanzan cuadernos distintos', async () => {
   // Esta prueba confirma datos sintéticos en el runner. El stack desechable se elimina al terminar.
   sql(`begin; ${fixture} commit;`)

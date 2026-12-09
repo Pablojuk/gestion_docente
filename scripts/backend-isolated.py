@@ -100,6 +100,11 @@ def academic_postgrest():
     assert snapshot["alumno"] == {"id": "alumno", "nombre": published["estudiante"]}
     assert snapshot["grupo"]["paralelo_id"] == "qa-a" and snapshot["periodo"]["id_periodo"] == "qa-period"
     assert next(row["n"] for row in snapshot["puntajes"] if row["id"] == "ASIG-001") == 773
+    subprocess.run(
+        [sys.executable, "-u", "tests/regression/browser_live.py"],
+        input=json.dumps({"api": base, "key": public, "note": note["token"], "cert": cert["token"]}),
+        text=True, check=True, timeout=90,
+    )
     rpc("gestionar_detalle_notas", {**fields, "p_accion": "revocar"}, admin)
     api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
     assert rpc("leer_detalle_notas", {"p_token": note["token"]}) is None
