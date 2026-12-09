@@ -2,11 +2,12 @@
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
+import re
 from subprocess import check_output
 from tempfile import TemporaryDirectory
 import unittest
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from playwright.sync_api import expect, sync_playwright
 
 ORIGIN = "http://127.0.0.1:4188"
@@ -17,6 +18,15 @@ PRINT = ORIGIN + "/qa-document-print"
 CORS = {"Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Cache-Control": "no-store"}
 HARNESS = """async () => { window.qa = await import('/gestion_docente/tests/regression/browser-fixture.tsx'); }"""
+
+
+def closure_data(name, revision=1, grade=None):
+    return {"estado": "supletorios", "editable": True, "revision": revision, "filas": [
+        {"id": "m1", "nombre": name, "codigo": "QA1", "t1": 650, "t2": 650, "t3": 650, "promedio": 650,
+         "supletorio": grade, "definitiva": 650 if grade is not None else None},
+        {"id": "m2", "nombre": "Estudiante QA Revisión", "codigo": "QA2", "t1": 400, "t2": 400, "t3": 400,
+         "promedio": 400, "supletorio": None, "definitiva": 400}]}
+
 
 
 class BrowserQA(unittest.TestCase):
@@ -30,6 +40,7 @@ class BrowserQA(unittest.TestCase):
     def setUp(self):
         self.context = self.browser.new_context(accept_downloads=True)
         self.addCleanup(self.context.close)
+        self.context.set_default_timeout(10_000)
         self.context.route("**/*", self.route_request)
         self.page = self.context.new_page()
         self.html = ""
@@ -42,7 +53,7 @@ class BrowserQA(unittest.TestCase):
             return route.fulfill(content_type="text/html", body=self.html)
         if url.startswith(ORIGIN + "/"):
             return route.continue_()
-        if url.startswith(API + "rest/v1/rpc/"):
+        if url.startswith(API + "rest/v1/"):
             if route.request.method == "OPTIONS":
                 return route.fulfill(status=204, headers=CORS)
             if self.rpc:
@@ -149,13 +160,6 @@ class BrowserQA(unittest.TestCase):
         held = []
         writes = []
 
-        def result(name, revision=1, grade=None):
-            return {"estado": "supletorios", "editable": True, "revision": revision, "filas": [
-                {"id": "m1", "nombre": name, "codigo": "QA1", "t1": 650, "t2": 650, "t3": 650, "promedio": 650,
-                 "supletorio": grade, "definitiva": 650 if grade is not None else None},
-                {"id": "m2", "nombre": "Estudiante QA Revisión", "codigo": "QA2", "t1": 400, "t2": 400, "t3": 400,
-                 "promedio": 400, "supletorio": None, "definitiva": 400}]}
-
         def deliver(route):
             if not route.request.url.endswith("/gestionar_cierre_anual"):
                 return self.respond(route, None)
@@ -166,20 +170,20 @@ class BrowserQA(unittest.TestCase):
             if payload["p_curso"] == "CUR-004":
                 held.append(route)
                 return
-            return self.respond(route, result("Estudiante QA Vigente"))
+            return self.respond(route, closure_data("Estudiante QA Vigente"))
 
         self.rpc = deliver
         with self.page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/gestionar_cierre_anual")):
             self.page.evaluate("() => window.qa.renderCierre('CUR-004')")
         self.page.evaluate("() => window.qa.renderCierre('CUR-001')")
-        expect(self.page.get_by_text("Estudiante QA Vigente", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("rowheader", name=re.compile(r"^Estudiante QA Vigente\b"))).to_be_visible()
         self.assertEqual(len(held), 1)
         with self.page.expect_response(lambda r: r.request.method == "POST" and
                                        r.url.endswith("/gestionar_cierre_anual") and
                                        r.request.post_data_json["p_curso"] == "CUR-004"):
-            self.respond(held[0], result("Estudiante QA Anterior"))
-        expect(self.page.get_by_text("Estudiante QA Vigente", exact=True)).to_be_visible()
-        expect(self.page.get_by_text("Estudiante QA Anterior", exact=True)).to_have_count(0)
+            self.respond(held[0], closure_data("Estudiante QA Anterior"))
+        expect(self.page.get_by_role("rowheader", name=re.compile(r"^Estudiante QA Vigente\b"))).to_be_visible()
+        expect(self.page.get_by_role("rowheader", name=re.compile(r"^Estudiante QA Anterior\b"))).to_have_count(0)
         expect(self.page.get_by_text("Revisión de Junta", exact=True)).to_be_visible()
 
         self.page.get_by_role("textbox", name="Nota de supletorio de Estudiante QA Vigente").fill("0,50")
@@ -190,9 +194,86 @@ class BrowserQA(unittest.TestCase):
         route, payload = writes[0]
         self.assertEqual(payload["p_revision"], 1)
         self.assertEqual(payload["p_notas"], {"m1": 50})
-        self.respond(route, result("Estudiante QA Vigente", 2, 50))
+        self.respond(route, closure_data("Estudiante QA Vigente", 2, 50))
         expect(self.page.get_by_text("Supletorios guardados.")).to_be_visible()
         expect(self.page.get_by_text("No alcanzó el mínimo · Revisión de Junta", exact=True)).to_be_visible()
+
+
+    def test_cierre_retry_after_lost_save_response(self):
+        self.load_harness()
+        writes = []
+
+        def deliver(route):
+            payload = route.request.post_data_json
+            if payload["p_accion"] == "consultar":
+                return self.respond(route, closure_data("Estudiante QA Reintento",
+                    revision=2 if writes else 1, grade=50 if writes else None))
+            writes.append(payload)
+            if len(writes) == 1:
+                return route.abort("connectionreset")
+            return self.respond(route, {"code": "40001", "message": "El cierre cambió. Actualiza la hoja."}, status=409)
+
+        self.rpc = deliver
+        self.page.evaluate("() => window.qa.renderCierre('CUR-001')")
+        field = self.page.get_by_role("textbox", name="Nota de supletorio de Estudiante QA Reintento")
+        field.fill("0,50")
+        save = self.page.get_by_role("button", name="Guardar supletorios")
+        save.click()
+        expect(self.page.get_by_role("alert")).to_contain_text("No se pudo")
+        expect(field).to_have_value("0,50")
+        save.click()
+        expect(self.page.get_by_role("alert")).to_contain_text("El cierre cambió")
+        self.assertEqual([entry["p_revision"] for entry in writes], [1, 1])
+        self.page.once("dialog", lambda dialog: dialog.accept())
+        self.page.get_by_role("button", name="Descartar y actualizar").click()
+        expect(field).to_have_value("0,50")
+        expect(self.page.get_by_text("No alcanzó el mínimo · Revisión de Junta", exact=True)).to_be_visible()
+
+    def test_xlsx_import_duplicates_and_confirmation(self):
+        self.load_harness()
+        imports = []
+        catalogs = {
+            "periodos_lectivos": [{"id_periodo": "qa-period", "anio_inicio": 2024, "anio_fin": 2025, "estado": "activo"}],
+            "cursos": [{"id_curso": "CUR-001", "nombre": "Quinto EGB"}],
+            "paralelos": [{"id_paralelo": "qa-a", "nombre": "A"}],
+        }
+
+        def deliver(route):
+            url = route.request.url
+            if url.endswith("/importar_estudiantes_por_periodo"):
+                payload = route.request.post_data_json
+                imports.append(payload)
+                return self.respond(route, {"confirmada": payload["p_confirmar"], "errores": [],
+                    "resumen": {"estudiantes_nuevos": 2, "estudiantes_existentes": 0,
+                     "matriculas_nuevas": 2, "matriculas_existentes": 0, "nombres_distintos": 0}})
+            resource = url.split("?", 1)[0].rsplit("/", 1)[-1]
+            return self.respond(route, catalogs.get(resource, []))
+
+        def workbook(second_id):
+            book = Workbook()
+            book.active.append(["Cédula", "Curso", "Paralelo", "Nombres", "Apellidos"])
+            book.active.append(["0000000801", "Quinto EGB", "A", "Ana", "Prueba"])
+            book.active.append([second_id, "Quinto EGB", "A", "Eva", "Prueba"])
+            path = Path(self.temp) / f"qa-{second_id}.xlsx"
+            book.save(path)
+            return path
+
+        self.rpc = deliver
+        self.page.evaluate("() => window.qa.renderImportacion()")
+        self.page.get_by_label("Período lectivo").select_option("qa-period")
+        file = self.page.get_by_label("Archivo Excel")
+        file.set_input_files(workbook("0000000801"))
+        expect(self.page.get_by_text("2 filas · 2 por corregir en el Excel")).to_be_visible()
+        validate = self.page.get_by_role("button", name="Validar contra el padrón")
+        expect(validate).to_be_disabled()
+        self.assertEqual(imports, [])
+        file.set_input_files(workbook("0000000802"))
+        validate.click()
+        self.page.get_by_role("button", name="Confirmar importación").click()
+        expect(self.page.locator("output")).to_contain_text("Matrículas nuevas: 2")
+        self.assertEqual([item["p_confirmar"] for item in imports], [False, True])
+        self.assertEqual([r["identificacion"] for r in imports[1]["p_filas"]], ["0000000801", "0000000802"])
+        self.assertEqual(imports[1]["p_periodo"], "qa-period")
 
 
 if __name__ == "__main__":

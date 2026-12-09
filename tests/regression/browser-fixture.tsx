@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { CierreAnualPage } from '../../src/components/CierreAnualPage'
+import { StudentImportDialog } from '../../src/components/StudentImportDialog'
 import { generarReporte } from '../../src/features/boletines/reporte'
 import { descargarExcelBoletin } from '../../src/features/boletines/excel'
 import { logosOriginales } from '../../src/lib/logos'
@@ -58,4 +59,10 @@ export function renderCierre(curso: string) {
   root ??= createRoot(document.getElementById('qa')!)
   root.render(<CierreAnualPage curso={curso} periodo="qa-period" paralelo="qa-a" asignatura="ASIG-001"
     titulo="Cierre de prueba" canManage onDraftChange={onDraftChange} />)
+}
+
+export function renderImportacion() {
+  root ??= createRoot(document.getElementById('qa')!)
+  root.render(<StudentImportDialog onClose={() => {}} onConfigurePeriod={() => {}}
+    onImported={(mensaje, periodo) => root?.render(<output data-periodo={periodo}>{mensaje}</output>)} />)
 }
