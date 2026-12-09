@@ -88,6 +88,7 @@ jobs:
           done
           curl --fail --silent --output /dev/null http://127.0.0.1:4188/gestion_docente/
           python -u scripts/validar-documentos-navegador.py "$RUNNER_TEMP/gd-browser-fixture.json" | tee academic-browser.txt
+          python -u tests/regression/browser_documents.py 2>&1 | tee -a academic-browser.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
