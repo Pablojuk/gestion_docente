@@ -1,3 +1,4 @@
+import { fuentesLogos, urlLogoPermitida } from '../../lib/logos'
 import { prefijoCertificado } from '../../lib/rutas-compartidas'
 import { supabase } from '../../lib/supabase'
 
@@ -7,7 +8,6 @@ type Enlace = { url: string; venceEn: string }
 type EnlaceDB = { token?: unknown; vence_en?: unknown }
 
 const origen = () => new URL(import.meta.env.BASE_URL, window.location.origin)
-const carpetaLogos = () => new URL('assets/', origen())
 const elementosPermitidos = new Set([
   'abbr', 'article', 'aside', 'b', 'br', 'caption', 'col', 'colgroup', 'div', 'footer',
   'h1', 'h2', 'h3', 'h4', 'header', 'hr', 'i', 'img', 'li', 'main', 'ol', 'p', 'section',
@@ -22,10 +22,6 @@ export function certificadoParaCompartir(html: string) {
   plantilla.innerHTML = html
   plantilla.content.querySelectorAll('[data-cert-field="student-id"]').forEach(nodo => nodo.parentElement?.remove())
 
-  const logos = new Map(['ueeh-logo.webp', 'ministerio-logo.png'].flatMap(archivo => {
-    const url = new URL(archivo, carpetaLogos())
-    return [[url.href, url.href], [url.pathname, url.href]]
-  }))
   for (const nodo of plantilla.content.querySelectorAll('*')) {
     if (!elementosPermitidos.has(nodo.localName) || nodo.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
       nodo.remove()
@@ -36,7 +32,7 @@ export function certificadoParaCompartir(html: string) {
       if (!atributosPermitidos.has(atributo.name)) nodo.removeAttribute(atributo.name)
     }
     if (nodo.localName === 'img') {
-      const url = logos.get(src ?? '')
+      const url = urlLogoPermitida(src)
       if (url) nodo.setAttribute('src', url)
       else nodo.remove()
     }
@@ -44,7 +40,7 @@ export function certificadoParaCompartir(html: string) {
 
   return `<!doctype html><html lang="es"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${carpetaLogos().href}; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${fuentesLogos}; base-uri 'none'; form-action 'none'">
     <title>Certificado compartido</title></head><body>${plantilla.innerHTML}</body></html>`
 }
 

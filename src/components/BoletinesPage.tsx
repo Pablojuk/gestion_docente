@@ -1,3 +1,4 @@
+import { useLogos } from './LogosProvider'
 import { cargosCertificado, cargosDocenteRector, firmaDocente, firmaRectorado, type Firmas } from '../features/documentos/firmas'
 import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { useEffect, useMemo, useState } from 'react'
@@ -154,6 +155,7 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   periodo: Periodo; asignacion: Asignacion; institucion: Institucion; trimestres: Trimestre[]
   anual: boolean; compacto: boolean; tipo: TipoReporte
 }) {
+  const { logos } = useLogos()
   const [registros, setRegistros] = useState<Carga<Awaited<ReturnType<typeof cargarReporte>>>>({ estado: 'cargando' })
   const [reporte, setReporte] = useState<Carga<Awaited<ReturnType<typeof generarReporte>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
@@ -179,13 +181,13 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
     if (registros.estado !== 'lista') return
     let vigente = true
     setReporte({ estado: 'cargando' })
-    void generarReporte({ asignacion, periodo, institucion, trimestres, anual, compacto, tipo, datos: registros.datos, firmas }).then(datos => {
+    void generarReporte({ asignacion, periodo, institucion, trimestres, anual, compacto, tipo, datos: registros.datos, firmas, logos }).then(datos => {
       if (vigente) setReporte({ estado: 'lista', datos })
     }, error => {
       if (vigente) setReporte({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => { vigente = false }
-  }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, registros, firmas])
+  }, [periodo, asignacion, institucion, trimestres, anual, compacto, tipo, registros, firmas, logos])
   const carga = registros.estado === 'lista' ? reporte : registros
 
   const estado = tipo === 'asistencia' ? 'Consolidado de sesiones registradas.'
@@ -251,18 +253,19 @@ function DocumentoConsolidado({ grupo, institucion, periodo, trimestre, datos, f
   grupo: Asignacion; institucion: Institucion; periodo: Periodo; trimestre: Trimestre
   datos: DatosDesarrollo; firmas: Firmas; actualizar: () => void
 }) {
+  const { logos } = useLogos()
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof generarConsolidadoDesarrollo>>>>({ estado: 'cargando' })
   useEffect(() => {
     const solicitud = new AbortController()
     setCarga({ estado: 'cargando' })
-    void generarConsolidadoDesarrollo(grupo, institucion, periodo, trimestre, datos, firmas)
+    void generarConsolidadoDesarrollo(grupo, institucion, periodo, trimestre, datos, firmas, logos)
       .then(documento => {
         if (!solicitud.signal.aborted) setCarga({ estado: 'lista', datos: documento })
       }, error => {
         if (!solicitud.signal.aborted) setCarga({ estado: 'error', mensaje: mensajeError(error) })
       })
     return () => solicitud.abort()
-  }, [grupo, institucion, periodo, trimestre, datos, firmas])
+  }, [grupo, institucion, periodo, trimestre, datos, firmas, logos])
   return <PanelDocumento titulo="Informe de aprendizaje trimestral"
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre} · ${trimestre.nombre}`}
     carga={carga} actualizar={actualizar}
@@ -273,18 +276,19 @@ function DocumentoDesarrollo({ asignaciones, institucion, periodo, trimestres, a
   asignaciones: Asignacion[]; institucion: Institucion; periodo: Periodo; trimestres: Trimestre[]; anual: boolean
   datos: DatosDesarrollo; alumno: Alumno; firmas: Firmas; actualizar: () => void
 }) {
+  const { logos } = useLogos()
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof generarBoletinDesarrollo>>>>({ estado: 'cargando' })
   useEffect(() => {
     let vigente = true
     setCarga({ estado: 'cargando' })
-    void generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas)
+    void generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas, logos)
       .then(documento => {
         if (vigente) setCarga({ estado: 'lista', datos: documento })
       }, error => {
         if (vigente) setCarga({ estado: 'error', mensaje: mensajeError(error) })
       })
     return () => { vigente = false }
-  }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas])
+  }, [asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmas, logos])
   const grupo = asignaciones[0]
   return <PanelDocumento titulo="Informe de desarrollo y aprendizaje"
     detalle={`${nombreCurso(grupo)} · ${grupo.paralelo.nombre}`} carga={carga} actualizar={actualizar}

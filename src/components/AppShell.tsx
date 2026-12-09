@@ -1,3 +1,4 @@
+import { useLogos } from './LogosProvider'
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
 import {
   BookOpen, BookOpenCheck, CalendarDays, ChevronRight,
@@ -42,6 +43,7 @@ const navigation: NavItem[] = [
 ]
 
 export default function AppShell({ user, roles, onSignOut }: { user: User; roles: string[]; onSignOut: () => Promise<void> }) {
+  const { logos } = useLogos()
   const [selectedKey, setSelectedKey] = useState<ModuleKey>('inicio')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -122,7 +124,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
       <button className={sidebarOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'} aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />
       <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'}>
         <div className="brand">
-          <img className="brand-crest sidebar-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo UEEH" />
+          <img className="brand-crest sidebar-crest" src={logos.institucional} alt="Escudo UEEH" />
           <div><strong>{sidebarInstitutionName}</strong><span>PLATAFORMA ACADÉMICA</span></div>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
@@ -148,7 +150,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? "Administración institucional" : "Acceso docente"}</span></div><img className="ministry-logo sidebar-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura" />
+          <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? "Administración institucional" : "Acceso docente"}</span></div><img className="ministry-logo sidebar-ministry-logo" src={logos.mineduc} alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
             <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
             <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>

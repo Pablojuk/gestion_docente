@@ -1,3 +1,4 @@
+import { useLogos } from './LogosProvider'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
@@ -8,6 +9,7 @@ type ResetPasswordPageProps = {
 }
 
 export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPageProps) {
+  const { logos } = useLogos()
   const { user, passwordRecovery, passwordUpdated, updatePassword } = useAuth()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -74,7 +76,7 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
       <section className="login-layout password-layout">
         <div className="login-story">
           <div className="login-brand">
-            <img className="brand-crest" src={`${import.meta.env.BASE_URL}assets/ueeh-logo.webp`} alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
+            <img className="brand-crest" src={logos.institucional} alt="Escudo de la Unidad Educativa Emiliano Hinostroza" />
             <div><strong>Gestión Docente</strong><span>PLATAFORMA ACADÉMICA</span></div>
           </div>
           <div className="story-copy">
@@ -83,7 +85,7 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
             <p>Establece una contraseña personal para ingresar a la plataforma académica de forma segura.</p>
           </div>
           <div className="story-foot"><ShieldCheck size={17} /> Tu contraseña se administra mediante Supabase Auth.</div>
-          <img className="ministry-logo login-ministry-logo" src={`${import.meta.env.BASE_URL}assets/ministerio-logo.png`} alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
+          <img className="ministry-logo login-ministry-logo" src={logos.mineduc} alt="Ministerio de Educación, Deporte y Cultura del Ecuador" />
         </div>
 
         <div className="login-panel-wrap">

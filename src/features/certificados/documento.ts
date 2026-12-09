@@ -1,3 +1,4 @@
+import { fuentesLogos, type Logos } from '../../lib/logos'
 import type { Firmas } from '../documentos/firmas'
 import type { TotalesAsistencia } from '../documentos/asistencia'
 import { cursosMedia, cursosSuperior, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
@@ -43,7 +44,7 @@ function agregarEncabezadoTrimestral(tabla: HTMLTableElement | null, etiqueta: s
 
 export async function generarCertificado(
   grupo: GrupoCertificado, alumno: Alumno, institucion: Institucion, periodo: Periodo, corte: Trimestre,
-  datos: ReturnType<typeof notasDelCertificado>, firmas: Firmas,
+  datos: ReturnType<typeof notasDelCertificado>, firmas: Firmas, logos: Logos,
 ) {
   const formato = cursosMedia.has(grupo.curso_id) ? 'media' : cursosSuperior.has(grupo.curso_id) ? 'superior'
     : grupo.curso_id === 'CUR-009' ? 'tercero-bgu' : 'bgu'
@@ -57,7 +58,7 @@ export async function generarCertificado(
 
   const csp = doc.createElement('meta')
   csp.httpEquiv = 'Content-Security-Policy'
-  csp.content = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'"
+  csp.content = `default-src 'none'; style-src 'unsafe-inline'; img-src ${fuentesLogos}; base-uri 'none'; form-action 'none'`
   doc.head.prepend(csp)
   const estilo = doc.createElement('style')
   estilo.textContent = estilos
@@ -71,9 +72,9 @@ export async function generarCertificado(
   for (const campo of doc.querySelectorAll<HTMLElement>('[data-cert-field]')) {
     campo.textContent = campos[campo.dataset.certField ?? ''] ?? ''
   }
-  for (const [id, archivo] of [['img-logo-1', 'ueeh-logo.webp'], ['img-logo-2', 'ministerio-logo.png']]) {
+  for (const [id, url] of [['img-logo-1', logos.institucional], ['img-logo-2', logos.mineduc]]) {
     const img = doc.getElementById(id) as HTMLImageElement
-    img.src = new URL(`${import.meta.env.BASE_URL}assets/${archivo}`, window.location.origin).href
+    img.src = url
     img.className = 'logo-certificado'
     img.parentElement?.replaceWith(img)
   }
