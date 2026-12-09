@@ -8,7 +8,7 @@ export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comporta
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
 export type Insumo = { id: string; titulo: string; tipo: TipoInsumo }
 export type Notas = Record<string, Record<string, number>>
-export type Hoja = { insumos: Insumo[]; notas: Notas; mejoras: Notas; revision: number }
+export type Hoja = { insumos: Insumo[]; notas: Notas; mejoras: Notas; revision: number; proyecto_individual?: Record<string, number> }
 
 export function reglaDeMejora(tipo: TipoInsumo, base: number | undefined) {
   if (base === undefined) return
@@ -43,6 +43,9 @@ export function perfilDelCuaderno(curso: string, materia: string): Perfil | unde
     return cursosElementales.has(curso) ? 'elemental' : 'numerico'
   }
 }
+
+export const usaProyectoInterdisciplinar = (curso: string, asignatura: string) =>
+  materias.has(asignatura) && perfilDelCuaderno(curso, asignatura) === 'numerico'
 
 export const esSocioemocional = (perfil: Perfil) => perfil === 'civica' || perfil === 'comportamiento'
 
@@ -90,6 +93,19 @@ export function promedio(notas: number[]): number | null {
 export const pesoFormativa = 70
 export const pesoSumativa = 30
 export const pesoProyectoPredeterminado = 15
+
+export const proyectoConsolidado: Insumo = { id: '@proyecto-consolidado', titulo: 'Promedio del curso', tipo: 'proyecto' }
+
+export function aplicarProyectoConsolidado(
+  insumos: Insumo[], notas: Record<string, number>, peso: number | null, proyecto?: number,
+) {
+  if (proyecto === undefined) return { insumos, notas, peso }
+  return {
+    insumos: [...insumos.filter(i => i.tipo !== 'proyecto'), proyectoConsolidado],
+    notas: { ...notas, [proyectoConsolidado.id]: proyecto },
+    peso: peso ?? pesoProyectoPredeterminado,
+  }
+}
 
 export function resultadoDeFila(
   perfil: Perfil, insumos: Insumo[], fila: Record<string, number>, pesoProyecto: number | null = null,

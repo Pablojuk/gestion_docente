@@ -169,3 +169,18 @@
   .cuaderno-barra, .cuaderno-resumen, .cuaderno-form { padding-inline: 12px; }
   .cuaderno-tabla :is(th, td) { padding-inline: 5px; }
 }
+
+.cuaderno-proyecto-estado {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: #f5f6fb;
+  color: #344764;
+  font-size: 13px;
+}
+.cuaderno-proyecto-estado p,
+.cuaderno-proyecto-estado ul { margin: 0; }
+.cuaderno-proyecto-estado details { flex-basis: 100%; }
+.cuaderno-proyecto-estado ul { margin-top: 6px; padding-left: 22px; }

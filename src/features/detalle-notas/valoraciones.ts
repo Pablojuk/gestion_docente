@@ -1,7 +1,7 @@
 import { bandasDeDesarrollo, escalaDesarrollo, perfilDeDesarrollo, type DestrezaAgregada } from '../../lib/cuaderno-desarrollo'
 import { gruposHabilidades, lecturaDelCurso, nombreFrecuencia } from '../../lib/cuaderno-elemental'
 import { orientacionDelCurso } from '../../lib/cuaderno-ovp'
-import { aLetra, esSocioemocional, notaVisible, notasAplicadas, perfilDelCuaderno, resultadoDeFila, reglaDeMejora, tipos,
+import { aLetra, aplicarProyectoConsolidado, esSocioemocional, notaVisible, notasAplicadas, perfilDelCuaderno, resultadoDeFila, reglaDeMejora, tipos,
   type Insumo } from '../../lib/cuaderno-insumos'
 import { valoracionEspecial } from '../boletines/calculo'
 import type { InformeNotas } from './datos'
@@ -30,10 +30,11 @@ export function valoracionesDelInforme(informe: InformeNotas): { grupos: Grupo[]
 
   const perfil = perfilDelCuaderno(curso_id, asignatura_id)
   if (!perfil) return { grupos: [], resultado: null, desarrollo: false }
-  const columnas = insumos as Insumo[]
-  const almacenadas = Object.fromEntries(Object.entries(notas).filter((par): par is [string, number] => typeof par[1] === 'number'))
+  const originales = Object.fromEntries(Object.entries(notas).filter((par): par is [string, number] => typeof par[1] === 'number'))
+  const { insumos: columnas, notas: almacenadas, peso } = aplicarProyectoConsolidado(insumos as Insumo[], originales, informe.peso,
+    perfil === 'numerico' ? informe.proyecto_consolidado : undefined)
   const aplicadas = perfil === 'numerico' ? notasAplicadas(columnas, almacenadas, informe.mejoras) : almacenadas
-  const calculo = resultadoDeFila(perfil, columnas, aplicadas, informe.peso)
+  const calculo = resultadoDeFila(perfil, columnas, aplicadas, peso)
   const nota = calculo.completo ? calculo.resultado : null
   const resultado = (nota === null ? null
     : perfil === 'numerico' ? numero(nota) ?? null

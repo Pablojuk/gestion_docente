@@ -2,9 +2,9 @@ import { cargarSesionesAsistencia, diasDeAsistencia, sesionesDentroDelCalendario
 import { supabase } from '../../lib/supabase'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosBachillerato, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
 import { esCursoDeDesarrollo } from '../../lib/cuaderno-desarrollo'
-import { aLetra, notaVisible, perfilDelCuaderno, promedio } from '../../lib/cuaderno-insumos'
+import { aLetra, notaVisible, perfilDelCuaderno, promedio, usaProyectoInterdisciplinar } from '../../lib/cuaderno-insumos'
 import { datosTrimestrales, valoracionEspecial } from '../boletines/calculo'
-import { alumnosDeNomina, consultarNomina, type Alumno, type Cierre, type Cuaderno, type Periodo, type Plantilla, type Trimestre } from '../boletines/datos'
+import { alumnosDeNomina, cargarProyectosDelGrupo, consultarNomina, type Alumno, type Cierre, type Cuaderno, type Periodo, type Plantilla, type Trimestre } from '../boletines/datos'
 
 export type GrupoCertificado = Pick<Plantilla, 'curso_id' | 'curso_nombre' | 'paralelo_id' | 'paralelo_nombre'>
 export type MateriaCertificado = {
@@ -53,7 +53,8 @@ export async function cargarNotasCertificados(
     && perfilDelCuaderno(grupo.curso_id, p.asignatura_id)).map(m => [m.asignatura_id, m.asignatura_nombre]))
   if (materiasGrupo.has(CIVICA)) materiasGrupo.set(COMPORTAMIENTO, 'Evaluación comportamental')
   const cursadas = [...materiasGrupo.keys()].filter(id => id !== COMPORTAMIENTO)
-  const [registros, cierres, sesiones] = await Promise.all([
+  const materiaProyecto = cursadas.find(id => usaProyectoInterdisciplinar(grupo.curso_id, id))
+  const [registros, cierres, sesiones, proyectos] = await Promise.all([
     client.from('cuadernos_por_insumos').select('asignatura_id,trimestre_id,insumos,notas,mejoras')
       .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
       .in('trimestre_id', ids).in('asignatura_id', cursadas).abortSignal(signal)
@@ -66,6 +67,7 @@ export async function cargarNotasCertificados(
       return [id, new Map((data as Cierre | null)?.filas.map(fila => [fila.id, fila]))] as const
     })) : [],
     cargarSesionesAsistencia(periodo.id_periodo, grupo, incluidos, signal),
+    materiaProyecto ? cargarProyectosDelGrupo(periodo.id_periodo, grupo, materiaProyecto, ids, signal) : undefined,
   ])
   if (registros.error) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
 
@@ -76,7 +78,7 @@ export async function cargarNotasCertificados(
     librosPorMateria.set(libro.asignatura_id, libros)
   }
   return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo,
-    dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
+    proyectos, dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
 }
 
 export function notasDelCertificado(
@@ -98,7 +100,7 @@ export function notasDelCertificado(
       if (n > numero) return null
       const t = trimestres.find(t => t.numero === n)
       if (cierre) return [cierre.t1, cierre.t2, cierre.t3][n - 1]
-      return datosTrimestrales({ cuadernos, valoraciones: [] }, perfil, alumno, t, periodo.porcentaje_proyecto).n
+      return datosTrimestrales({ cuadernos, valoraciones: [], proyectos: usaProyectoInterdisciplinar(grupo.curso_id, id) ? datos.proyectos : undefined }, perfil, alumno, t, periodo.porcentaje_proyecto).n
     })
     const numerica = perfil === 'numerico' && !esOptativa
     const anuales = numeros.filter(n => n !== null)
