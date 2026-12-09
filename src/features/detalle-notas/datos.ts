@@ -17,6 +17,7 @@ export type InformeNotas = {
   curso_id: string
   asignatura_id: string
   peso: number | null
+  proyecto_consolidado?: number
   insumos: Insumo[] | DestrezaAgregada[]
   notas: Record<string, number | string>
   mejoras: Record<string, number>

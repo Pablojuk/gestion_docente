@@ -1,9 +1,10 @@
+import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '../../lib/proyecto-interdisciplinar'
 import { firmaDocente } from '../documentos/firmas'
 import { cargarSesionesAsistencia } from '../documentos/asistencia'
 import { perfilDeDesarrollo, type HojaDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { supabase } from '../../lib/supabase'
 import { COMPORTAMIENTO, CIVICA, NOMBRE_CIVICA, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
-import { perfilDelCuaderno, type Hoja, type Perfil } from '../../lib/cuaderno-insumos'
+import { perfilDelCuaderno, usaProyectoInterdisciplinar, type Hoja, type Perfil } from '../../lib/cuaderno-insumos'
 
 export type Periodo = {
   id_periodo: string
@@ -49,6 +50,7 @@ export type DatosReporte = {
   valoraciones: Valoracion[]
   sesiones: Awaited<ReturnType<typeof cargarSesionesAsistencia>>
   cierre: Cierre | null
+  proyectos?: Record<string, ProyectoInterdisciplinar>
 }
 export type TipoReporte = 'notas' | 'asistencia'
 export const SIN_DOCENTE = 'sin-docente'
@@ -151,6 +153,13 @@ export async function cargarTutorDelCurso(periodo: string, grupo: Pick<Asignacio
   return firmaDocente(data?.docente) || null
 }
 
+export async function cargarProyectosDelGrupo(
+  periodo: string, grupo: Pick<Asignacion, 'curso_id' | 'paralelo_id'>, materia: string, ids: string[], signal: AbortSignal,
+) {
+  return Object.fromEntries(await Promise.all(ids.map(async id =>
+    [id, await cargarProyectoInterdisciplinar(periodo, id, grupo.curso_id, grupo.paralelo_id, materia, signal)] as const)))
+}
+
 export async function cargarReporte(
   periodo: string, a: Asignacion, tipo: TipoReporte, anual: boolean, trimestres: Trimestre[], signal: AbortSignal,
 ): Promise<DatosReporte> {
@@ -172,7 +181,10 @@ export async function cargarReporte(
     ? supabase.from('cuadernos_cualitativos').select('id_cuaderno')
       .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
       .eq('asignatura_id', materia).abortSignal(signal).maybeSingle() : null
-  const [nomina, hojas, asistencia, resultado, cuadernoDirecto] = await Promise.all([roster, libros, sesiones, cierre, registroDirecto])
+  const proyectosDelGrupo = tipo === 'notas' && usaProyectoInterdisciplinar(a.curso_id, materia)
+    ? cargarProyectosDelGrupo(periodo, a, materia, ids, signal) : undefined
+  const [nomina, hojas, asistencia, resultado, cuadernoDirecto, proyectos] =
+    await Promise.all([roster, libros, sesiones, cierre, registroDirecto, proyectosDelGrupo])
   if (nomina.error || hojas?.error || resultado?.error) {
     throw new Error('No se pudieron consultar los registros del reporte.')
   }
@@ -189,6 +201,6 @@ export async function cargarReporte(
   }
   return {
     alumnos: alumnosDeNomina(nomina.data ?? []),
-    cuadernos: hojas?.data ?? [], sesiones: asistencia, cierre: (resultado?.data as Cierre | undefined) ?? null, valoraciones,
+    cuadernos: hojas?.data ?? [], proyectos, sesiones: asistencia, cierre: (resultado?.data as Cierre | undefined) ?? null, valoraciones,
   }
 }
