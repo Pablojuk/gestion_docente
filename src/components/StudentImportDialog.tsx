@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { ChevronLeft, ChevronRight, FileSpreadsheet, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -64,7 +65,7 @@ export function StudentImportDialog({
     void Promise.all([
       client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
         .in('estado', ['activo', 'planificado']).order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
-      client.from('cursos').select('id_curso,nombre').eq('activo', true).order('nombre'),
+      client.from('cursos').select('id_curso,nombre').eq('activo', true),
       client.from('paralelos').select('id_paralelo,nombre').eq('activo', true).order('nombre'),
     ]).then(([years, courses, parallels]) => {
       if (!current) return
@@ -72,7 +73,7 @@ export function StudentImportDialog({
         setCatalogError(true)
       } else {
         setPeriodos(years.data ?? [])
-        setCursos((courses.data ?? []).map(row => ({ id: row.id_curso, nombre: row.nombre })))
+        setCursos((courses.data ?? []).map(row => ({ id: row.id_curso, nombre: row.nombre })).sort((a, b) => compararCursos(a.id, b.id)))
         setParalelos((parallels.data ?? []).map(row => ({ id: row.id_paralelo, nombre: row.nombre })))
       }
     }).catch(() => { if (current) setCatalogError(true) })

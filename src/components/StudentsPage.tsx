@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
@@ -130,7 +131,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
     void Promise.all([
       client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
         .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
-      client.from('cursos').select('id_curso,nombre,activo').order('nombre'),
+      client.from('cursos').select('id_curso,nombre,activo'),
       client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
     ]).then(([years, courseResult, parallelResult]) => {
       if (!current) return
@@ -140,7 +141,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
         ?? available.find(period => period.estado === 'planificado') ?? available[0]
       setPeriods(available)
       setPeriodId(value => available.some(period => period.id_periodo === value) ? value : (fallback?.id_periodo ?? ''))
-      setCourses(courseResult.data ?? [])
+      setCourses((courseResult.data ?? []).sort((a, b) => compararCursos(a.id_curso, b.id_curso)))
       setCourseFilter(value => courseResult.data?.some(course => course.id_curso === value) ? value : '')
       setParallels(parallelResult.data ?? [])
     }).catch(() => { if (current) setCatalogError(true) })

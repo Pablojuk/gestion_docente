@@ -1,8 +1,7 @@
 import { prefijoDetalleNotas } from '../../lib/rutas-compartidas'
 import { supabase } from '../../lib/supabase'
-import { perfilDeDesarrollo, type DestrezaAgregada } from '../../lib/cuaderno-desarrollo'
-import { CIVICA, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
-import { perfilDelCuaderno, type Insumo } from '../../lib/cuaderno-insumos'
+import { type DestrezaAgregada } from '../../lib/cuaderno-desarrollo'
+import { type Insumo } from '../../lib/cuaderno-insumos'
 import { alumnosDeNomina, consultarNomina, cargarAsignaciones, type Asignacion } from '../boletines/datos'
 
 const tokenValido = (token: string) => /^[a-f0-9]{64}$/.test(token)
@@ -29,26 +28,9 @@ type Vista = { informe: InformeNotas; version: string; vence_en: string | null }
 type Enlace = { token: string; vence_en: string }
 type Compartido = { informe: InformeNotas; creado_en: string; vence_en: string }
 type Grupo = Pick<Asignacion, 'curso_id' | 'paralelo_id'>
-type Opcion = Grupo & Pick<Asignacion, 'asignatura_id' | 'curso' | 'paralelo' | 'asignatura'>
-
-const soportada = (a: Opcion) => perfilDelCuaderno(a.curso_id, a.asignatura_id) || perfilDeDesarrollo(a.curso_id, a.asignatura_id)
-const identidad = (a: Opcion) => [a.curso_id, a.paralelo_id, a.asignatura_id].join('/')
-
-export async function cargarCatalogoNotas(periodo: string, canManage: boolean, signal: AbortSignal) {
-  const catalogo = await cargarAsignaciones(periodo, canManage, signal)
-  const opciones = new Map<string, Opcion>(catalogo.asignaciones.map(a => [identidad(a), a]))
-  for (const p of catalogo.plantillas) {
-    const a = {
-      curso_id: p.curso_id, paralelo_id: p.paralelo_id, asignatura_id: p.asignatura_id,
-      curso: { nombre: p.curso_nombre }, paralelo: { nombre: p.paralelo_nombre }, asignatura: { nombre: p.asignatura_nombre },
-    }
-    opciones.set(identidad(a), a)
-    if (a.asignatura_id === CIVICA) {
-      const comportamiento = { ...a, asignatura_id: COMPORTAMIENTO, asignatura: { nombre: 'Comportamiento' } }
-      opciones.set(identidad(comportamiento), comportamiento)
-    }
-  }
-  return { opciones: [...opciones.values()].filter(soportada), trimestres: catalogo.trimestres }
+export async function cargarCatalogoNotas(periodo: string, signal: AbortSignal) {
+  const { asignaciones, trimestres } = await cargarAsignaciones(periodo, false, signal, true)
+  return { opciones: asignaciones, trimestres }
 }
 
 export async function cargarNominaNotas(periodo: string, grupo: Grupo, signal: AbortSignal) {

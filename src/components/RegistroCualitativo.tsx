@@ -21,10 +21,11 @@ const escala: { nombre: string; valores: Valoracion[] }[] = [
 
 const significado = new Map(escala.flatMap(grupo => grupo.valores.map(valor => [valor, grupo.nombre])))
 
-export function RegistroCualitativo({ cuadernoId, trimestreId, estudiantes, editable, onDraftChange }: {
+export function RegistroCualitativo({ cuadernoId, trimestreId, estudiantes, editable, desde, onDraftChange }: {
   cuadernoId: string
   trimestreId: string
   estudiantes: EstudianteDelCuaderno[]
+  desde: number
   editable: boolean
   onDraftChange: (dirty: boolean) => void
 }) {
@@ -140,14 +141,14 @@ export function RegistroCualitativo({ cuadernoId, trimestreId, estudiantes, edit
         role={aviso.tipo === 'error' ? 'alert' : 'status'}>{aviso.mensaje}</p>}
       <div className="grades-table-wrap">
         <table className="grades-table grades-qualitative" aria-label="Valoraciones del cuaderno">
-          <thead><tr><th scope="col">Estudiante</th><th scope="col">Código institucional</th><th scope="col">Valoración</th></tr></thead>
-          <tbody>{estudiantes.map(e => {
+          <thead><tr><th scope="col" className="grades-numero">N.º</th><th scope="col">Estudiante</th><th scope="col">Código institucional</th><th scope="col">Valoración</th></tr></thead>
+          <tbody>{estudiantes.map((e, i) => {
             const id = e.matriculas[0]?.id_matricula
             if (!id) return null
             const nombre = `${e.apellidos}, ${e.nombres}`
             const valor = Object.hasOwn(borrador, id) ? borrador[id] : anteriores.get(id)?.valoracion
             return <tr key={id}>
-              <td>{nombre}</td><td className="grades-code">{e.codigo}</td>
+              <td className="grades-numero">{desde + i + 1}</td><td>{nombre}</td><td className="grades-code">{e.codigo}</td>
               <td>{editable ? (
                 <div className="grades-select grades-value-select">
                   <span aria-hidden="true">{valor ? `${valor} · ${significado.get(valor)}` : 'Sin valorar'}</span>

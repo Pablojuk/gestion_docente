@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookOpenCheck, Plus, RotateCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -72,7 +73,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
       setErrorCatalogos(false)
       const [periodos, cursos, paralelos, asignaturas, docentes, malla] = await Promise.all([
         client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado').order('anio_inicio', { ascending: false }),
-        client.from('cursos').select('id_curso,nombre,activo').order('nombre'),
+        client.from('cursos').select('id_curso,nombre,activo'),
         client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
         client.from('asignaturas').select('id_asignatura,nombre,activo').order('nombre'),
         client.from('docentes').select('id_docente,nombres,apellidos,activo').order('apellidos').order('nombres'),
@@ -84,7 +85,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
       } else {
         const lista = periodos.data ?? []
         setCatalogos({
-          periodos: lista, cursos: cursos.data ?? [], paralelos: paralelos.data ?? [],
+          periodos: lista, cursos: (cursos.data ?? []).sort((a, b) => compararCursos(a.id_curso, b.id_curso)), paralelos: paralelos.data ?? [],
           asignaturas: asignaturas.data ?? [], docentes: docentes.data ?? [], malla: malla.data ?? [],
         })
         setPeriodoId(actual => lista.some(p => p.id_periodo === actual) ? actual : (
@@ -129,7 +130,8 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
   const materiasDisponibles = asignaturas.filter(item =>
     item.activo && (mostrarTodas || !materiasSugeridas.size || materiasSugeridas.has(item.id_asignatura)),
   )
-  const filas = asignaciones.filter(item => !docenteFiltro || item.docente_id === docenteFiltro)
+  const filas = asignaciones.filter(item => (canManage || item.activo) && (!docenteFiltro || item.docente_id === docenteFiltro))
+    .sort((a, b) => compararCursos(a.curso_id, b.curso_id))
   const cursoNombre = (id: string) => cursos.find(c => c.id_curso === id)?.nombre ?? id
   const paraleloNombre = (id: string) => paralelos.find(p => p.id_paralelo === id)?.nombre ?? id
   const materiaNombre = (id: string) => asignaturas.find(a => a.id_asignatura === id)?.nombre ?? id
@@ -262,6 +264,22 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
         return
       }
       informar(asignacion.activo ? 'Asignación desactivada.' : 'Asignación reactivada.')
+      setRegistrosVersion(version => version + 1)
+    })
+  }
+
+  async function eliminarAsignacion(fila: Asignacion) {
+    if (!supabase || !canManage || !permiteEdicion || fila.activo) return
+    const nombre = `${materiaNombre(fila.asignatura_id)} · ${cursoNombre(fila.curso_id)} ${paraleloNombre(fila.paralelo_id)} · ${docenteNombre(fila.docente_id)}`
+    if (!window.confirm(`¿Eliminar esta asignación inactiva?\n${nombre}`)) return
+    const cliente = supabase
+    await mutar(async () => {
+      const { error } = await cliente.rpc('eliminar_asignacion_inactiva', { p_asignacion: fila.id_asignacion })
+      if (error) {
+        informar(error.code === 'P0001' ? error.message : 'No se pudo eliminar la asignación.', true)
+        return
+      }
+      informar('Asignación eliminada.')
       setRegistrosVersion(version => version + 1)
     })
   }
@@ -419,6 +437,9 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                               {permiteEdicion && <button type="button" className="teachers-secondary-button" disabled={guardando}
                                 aria-label={(fila.activo ? 'Desactivar ' : 'Reactivar ') + materiaNombre(fila.asignatura_id) + ' · ' + docenteNombre(fila.docente_id)}
                                 onClick={() => void cambiarEstado(fila)}>{fila.activo ? 'Desactivar' : 'Reactivar'}</button>}
+                              {permiteEdicion && !fila.activo && <button type="button" className="teachers-secondary-button"
+                                disabled={guardando} aria-label={'Eliminar ' + materiaNombre(fila.asignatura_id) + ' · ' + docenteNombre(fila.docente_id)}
+                                onClick={() => void eliminarAsignacion(fila)}>Eliminar</button>}
                             </div></td>}
                           </tr>)}</tbody>
                         </table>

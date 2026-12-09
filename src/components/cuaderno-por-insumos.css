@@ -184,3 +184,18 @@
 .cuaderno-proyecto-estado ul { margin: 0; }
 .cuaderno-proyecto-estado details { flex-basis: 100%; }
 .cuaderno-proyecto-estado ul { margin-top: 6px; padding-left: 22px; }
+
+.cuaderno-numerado .cuaderno-numero {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 44px;
+  width: 44px;
+  max-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border-right: 1px solid #dce5f0;
+}
+.cuaderno-numerado tbody .cuaderno-numero { background: #f9fbfe; color: #435a76; }
+.cuaderno-numerado .cuaderno-fijo { left: 44px; }

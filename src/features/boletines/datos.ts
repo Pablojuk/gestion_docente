@@ -43,7 +43,7 @@ export type Plantilla = {
 type CuadernoDesarrollo = Pick<HojaDesarrollo, 'insumos' | 'notas'> & { trimestre_id: string; asignatura_id: string }
 export type DatosDesarrollo = { alumnos: Alumno[]; cuadernos: CuadernoDesarrollo[] }
 export type Cuaderno = Pick<Hoja, 'insumos' | 'notas' | 'mejoras'> & { trimestre_id: string }
-type Valoracion = { trimestre_id: string; matricula_id: string; valoracion: string | null }
+export type Valoracion = { trimestre_id: string; matricula_id: string; valoracion: string | null }
 export type DatosReporte = {
   alumnos: Alumno[]
   cuadernos: Cuaderno[]
@@ -73,7 +73,7 @@ export async function cargarPeriodos(institucion: Institucion, signal: AbortSign
   return { periodos: periodos.data ?? [], institucion: { ...institucion, rector: ficha.data?.rector, jornada: ficha.data?.jornada } }
 }
 
-export async function cargarAsignaciones(periodo: string, canManage: boolean, signal: AbortSignal) {
+export async function cargarAsignaciones(periodo: string, canManage: boolean, signal: AbortSignal, soloDistributivo = false) {
   if (!supabase) throw new Error('Conexión sin configurar')
   const [asignaciones, trimestres, plantillas] = await Promise.all([
     supabase.from('asignaciones_docente').select(
@@ -84,11 +84,12 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
     supabase.from('trimestres').select('id_trimestre,numero,nombre,fecha_inicio,fecha_fin')
       .eq('periodo_id', periodo).in('numero', [1, 2, 3]).order('numero')
       .abortSignal(signal).overrideTypes<Trimestre[], { merge: false }>(),
-    canManage ? supabase.rpc('listar_plantillas_calificaciones', { p_periodo: periodo }).abortSignal(signal) : null,
+    canManage && !soloDistributivo ? supabase.rpc('listar_plantillas_calificaciones', { p_periodo: periodo }).abortSignal(signal) : null,
   ])
   if (asignaciones.error || trimestres.error || plantillas?.error) throw new Error('No se pudieron cargar el distributivo y los trimestres.')
   const disponibles = (asignaciones.data ?? []).filter(a =>
     perfilDelCuaderno(a.curso_id, a.asignatura_id) || perfilDeDesarrollo(a.curso_id, a.asignatura_id))
+  if (soloDistributivo) return { asignaciones: disponibles, trimestres: trimestres.data ?? [], plantillas: [] as Plantilla[] }
   const claveMateria = (a: Pick<Asignacion, 'curso_id' | 'paralelo_id' | 'asignatura_id'>) =>
     JSON.stringify([a.curso_id, a.paralelo_id, a.asignatura_id])
   const materiasDisponibles = new Set(disponibles.map(claveMateria))

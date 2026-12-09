@@ -10,13 +10,14 @@ const etiquetas: Record<Cargo, string> = {
   rector: 'Rectorado',
 }
 
-export function useFirmas(sugeridas: Firmas) {
+export function useFirmas(sugeridas: Firmas, habilitado = true) {
   const [directorio, setDirectorio] = useState<{ id: string; nombre: string }[]>([])
   const [elecciones, setElecciones] = useState<Partial<Record<Cargo, string>>>({})
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   useEffect(() => {
+    if (!habilitado) return
     const request = new AbortController()
     setCargando(true)
     setError('')
@@ -26,7 +27,7 @@ export function useFirmas(sugeridas: Firmas) {
       if (!request.signal.aborted) setError(causa instanceof Error ? causa.message : 'No se pudo cargar la lista de docentes.')
     }).finally(() => { if (!request.signal.aborted) setCargando(false) })
     return () => request.abort()
-  }, [version])
+  }, [version, habilitado])
 
   const { docente, coordinador, tutor, rector } = sugeridas
   const firmas = useMemo(() => {

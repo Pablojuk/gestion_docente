@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { UserRoundCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -124,7 +125,7 @@ export function TutoresCurso({ periodoId, permiteEdicion, cursos, paralelos, doc
           {filas.length ? <div className="distributivo-tabla">
             <table aria-label="Tutores del período">
               <thead><tr><th scope="col">Curso y paralelo</th><th scope="col">Tutor</th>{permiteEdicion && <th scope="col">Acciones</th>}</tr></thead>
-              <tbody>{[...filas].sort((a, b) => cursoNombre(a.curso_id).localeCompare(cursoNombre(b.curso_id), 'es', { numeric: true })
+              <tbody>{[...filas].sort((a, b) => compararCursos(a.curso_id, b.curso_id)
                 || paraleloNombre(a.paralelo_id).localeCompare(paraleloNombre(b.paralelo_id), 'es')).map(t => {
                 const grupo = cursoNombre(t.curso_id) + ' · ' + paraleloNombre(t.paralelo_id)
                 const persona = docentesPorId.get(t.docente_id)

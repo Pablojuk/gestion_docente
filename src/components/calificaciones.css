@@ -310,3 +310,10 @@
 .cierre-anual-nota input:not([type=checkbox]){width:76px;padding:5px;border:1px solid #dbe4f2;border-radius:5px;text-align:center}
 .cierre-anual-nota input[aria-invalid=true]{border-color:#bf3154}
 .cierre-anual th small{display:block;color:#586e88;font-weight:400}
+
+.grades-table .grades-numero {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

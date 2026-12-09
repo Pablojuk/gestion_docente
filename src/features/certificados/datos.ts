@@ -1,16 +1,16 @@
 import { cargarSesionesAsistencia, diasDeAsistencia, sesionesDentroDelCalendario, asistenciaDelEstudiante } from '../documentos/asistencia'
 import { supabase } from '../../lib/supabase'
-import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosBachillerato, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
+import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosBachillerato, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
 import { esCursoDeDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { aLetra, notaVisible, perfilDelCuaderno, promedio, usaProyectoInterdisciplinar } from '../../lib/cuaderno-insumos'
 import { datosTrimestrales, valoracionEspecial } from '../boletines/calculo'
-import { alumnosDeNomina, cargarProyectosDelGrupo, consultarNomina, type Alumno, type Cierre, type Cuaderno, type Periodo, type Plantilla, type Trimestre } from '../boletines/datos'
+import { alumnosDeNomina, cargarProyectosDelGrupo, consultarNomina, type Alumno, type Cierre, type Cuaderno, type Periodo, type Plantilla, type Trimestre, type Valoracion } from '../boletines/datos'
 
 export type GrupoCertificado = Pick<Plantilla, 'curso_id' | 'curso_nombre' | 'paralelo_id' | 'paralelo_nombre'>
 export type MateriaCertificado = {
   id: string
   nombre: string
-  tipo: 'numerica' | 'cualitativa' | 'optativa'
+  tipo: 'numerica' | 'elemental' | 'cualitativa' | 'optativa'
   notas: (string | null)[]
   promedioAnual: string | null
   supletorio: string | null
@@ -19,7 +19,7 @@ export type MateriaCertificado = {
 
 type Libro = Cuaderno & { asignatura_id: string }
 export const esCursoCertificado = (curso: string) => esCursoDeDesarrollo(curso)
-  || cursosMedia.has(curso) || cursosSuperior.has(curso) || cursosBachillerato.has(curso)
+  || cursosElementales.has(curso) || cursosMedia.has(curso) || cursosSuperior.has(curso) || cursosBachillerato.has(curso)
 
 const optativas = ['ASIG-CYT', 'ASIG-RC', 'ASIG-PSI', 'ASIG-QUIS', 'ASIG-MATS']
 const admiteSupletorio = (materia: string) => /^ASIG-(00[1-9]|01[0-3]|EPC)$/.test(materia)
@@ -33,16 +33,16 @@ export function gruposDisponibles(plantillas: Plantilla[]) {
   }])).values()]
 }
 
-export async function cargarAlumnosCertificado(periodo: string, grupo: GrupoCertificado, signal: AbortSignal) {
+export async function cargarAlumnosCertificado(periodo: string, grupo: GrupoCertificado, incluirIdentificacion: boolean, signal: AbortSignal) {
   if (!supabase) throw new Error('Conexión sin configurar')
-  const { data, error } = await consultarNomina(supabase, periodo, grupo, signal, true)
+  const { data, error } = await consultarNomina(supabase, periodo, grupo, signal, incluirIdentificacion)
   if (error) throw new Error('No se pudo cargar la nómina del grupo.')
   return alumnosDeNomina(data ?? [])
 }
 
 export async function cargarNotasCertificados(
   periodo: Periodo, grupo: GrupoCertificado, trimestres: Trimestre[], corte: Trimestre | undefined,
-  malla: Plantilla[], signal: AbortSignal,
+  malla: Plantilla[], alumno: Alumno | undefined, oficial: boolean, signal: AbortSignal,
 ) {
   const client = supabase
   if (!client) throw new Error('Conexión sin configurar')
@@ -51,23 +51,61 @@ export async function cargarNotasCertificados(
   const ids = incluidos.map(t => t.id_trimestre)
   const materiasGrupo = new Map(malla.filter(p => p.curso_id === grupo.curso_id && p.paralelo_id === grupo.paralelo_id
     && perfilDelCuaderno(grupo.curso_id, p.asignatura_id)).map(m => [m.asignatura_id, m.asignatura_nombre]))
-  if (materiasGrupo.has(CIVICA)) materiasGrupo.set(COMPORTAMIENTO, 'Evaluación comportamental')
-  const cursadas = [...materiasGrupo.keys()].filter(id => id !== COMPORTAMIENTO)
+  if (oficial && materiasGrupo.has(CIVICA)) materiasGrupo.set(COMPORTAMIENTO, 'Evaluación comportamental')
+  const cursadas = [...new Set([...materiasGrupo.keys()].map(id => id === COMPORTAMIENTO ? CIVICA : id))]
   const materiaProyecto = cursadas.find(id => usaProyectoInterdisciplinar(grupo.curso_id, id))
-  const [registros, cierres, sesiones, proyectos] = await Promise.all([
-    client.from('cuadernos_por_insumos').select('asignatura_id,trimestre_id,insumos,notas,mejoras')
-      .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
-      .in('trimestre_id', ids).in('asignatura_id', cursadas).abortSignal(signal)
-      .overrideTypes<Libro[], { merge: false }>(),
-    numero === 3 ? Promise.all(cursadas.filter(admiteSupletorio).map(async id => {
+  const elemental = cursosElementales.has(grupo.curso_id)
+  const cargarCierres = async () => {
+    const idsCierre = cursadas.filter(admiteSupletorio)
+    if (numero !== 3 || elemental || !idsCierre.length) return []
+    const { data: mallaReal, error } = await client.from('asignaturas_por_curso').select('asignatura_id')
+      .eq('curso_id', grupo.curso_id).in('asignatura_id', idsCierre).abortSignal(signal)
+    if (error) throw new Error('No se pudo consultar la malla para el cierre anual.')
+    return Promise.all((mallaReal ?? []).map(async ({ asignatura_id: id }) => {
       const { data, error } = await client.rpc('gestionar_cierre_anual', {
         p_periodo: periodo.id_periodo, p_curso: grupo.curso_id, p_paralelo: grupo.paralelo_id, p_asignatura: id, p_accion: 'consultar',
       }).abortSignal(signal)
       if (error) throw new Error('No se pudo consultar el cierre anual de las asignaturas.')
       return [id, new Map((data as Cierre | null)?.filas.map(fila => [fila.id, fila]))] as const
-    })) : [],
-    cargarSesionesAsistencia(periodo.id_periodo, grupo, incluidos, signal),
+    }))
+  }
+  const cargarValoraciones = async () => {
+    const porMateria = new Map<string, Valoracion[]>()
+    if (!elemental) return porMateria
+    const { data: libros, error } = await client.from('cuadernos_cualitativos').select('id_cuaderno,asignatura_id')
+      .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
+      .in('asignatura_id', cursadas).abortSignal(signal)
+    if (error) throw new Error('No se pudieron consultar los cuadernos cualitativos.')
+    if (!libros?.length) return porMateria
+    const materiasPorLibro = new Map(libros.map(l => [l.id_cuaderno, l.asignatura_id]))
+    const limite = 500
+    for (let inicio = 0; ; inicio += limite) {
+      let consulta = client.from('calificaciones_cualitativas').select('cuaderno_id,trimestre_id,matricula_id,valoracion')
+        .in('cuaderno_id', [...materiasPorLibro.keys()]).in('trimestre_id', ids)
+      if (alumno) consulta = consulta.eq('matricula_id', alumno.id)
+      const { data, error: errorValoraciones } = await consulta.order('cuaderno_id').order('trimestre_id').order('matricula_id')
+        .range(inicio, inicio + limite - 1).abortSignal(signal)
+      if (errorValoraciones) throw new Error('No se pudieron consultar las valoraciones directas.')
+      for (const valoracion of data ?? []) {
+        const materia = materiasPorLibro.get(valoracion.cuaderno_id)
+        if (!materia) continue
+        const valores = porMateria.get(materia) ?? []
+        valores.push(valoracion)
+        porMateria.set(materia, valores)
+      }
+      if (!data || data.length < limite) break
+    }
+    return porMateria
+  }
+  const [registros, cierres, sesiones, proyectos, valoracionesPorMateria] = await Promise.all([
+    client.from('cuadernos_por_insumos').select('asignatura_id,trimestre_id,insumos,notas,mejoras')
+      .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
+      .in('trimestre_id', ids).in('asignatura_id', cursadas).abortSignal(signal)
+      .overrideTypes<Libro[], { merge: false }>(),
+    cargarCierres(),
+    oficial ? cargarSesionesAsistencia(periodo.id_periodo, grupo, incluidos, signal) : [],
     materiaProyecto ? cargarProyectosDelGrupo(periodo.id_periodo, grupo, materiaProyecto, ids, signal) : undefined,
+    cargarValoraciones(),
   ])
   if (registros.error) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
 
@@ -77,7 +115,7 @@ export async function cargarNotasCertificados(
     libros.push(libro)
     librosPorMateria.set(libro.asignatura_id, libros)
   }
-  return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo,
+  return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo, valoracionesPorMateria,
     proyectos, dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
 }
 
@@ -96,12 +134,17 @@ export function notasDelCertificado(
     const esOptativa = optativas.includes(id)
     if (esOptativa && !ofrecidas.has(id) && !cuadernos.some(h => Object.keys(h.notas[alumno.id] ?? {}).length)) continue
     const cierre = cierrePorMateria.get(id)?.get(alumno.id)
-    const numeros = [1, 2, 3].map(n => {
+    const esElemental = perfil === 'elemental'
+    const resultados = [1, 2, 3].map(n => {
       if (n > numero) return null
       const t = trimestres.find(t => t.numero === n)
-      if (cierre) return [cierre.t1, cierre.t2, cierre.t3][n - 1]
-      return datosTrimestrales({ cuadernos, valoraciones: [], proyectos: usaProyectoInterdisciplinar(grupo.curso_id, id) ? datos.proyectos : undefined }, perfil, alumno, t, periodo.porcentaje_proyecto).n
+      return datosTrimestrales({
+        cuadernos,
+        valoraciones: datos.valoracionesPorMateria.get(id) ?? [],
+        proyectos: usaProyectoInterdisciplinar(grupo.curso_id, id) ? datos.proyectos : undefined,
+      }, perfil, alumno, t, periodo.porcentaje_proyecto)
     })
+    const numeros = cierre ? [cierre.t1, cierre.t2, cierre.t3] : resultados.map(r => r?.n ?? null)
     const numerica = perfil === 'numerico' && !esOptativa
     const anuales = numeros.filter(n => n !== null)
     const promedioAnual = numerica && numero === 3
@@ -110,10 +153,12 @@ export function notasDelCertificado(
     if (numerica) {
       pendientes += numeros.slice(0, numero).filter(n => n === null).length
       notasAnuales.push(promedioAnual)
+    } else if (esElemental) {
+      pendientes += resultados.slice(0, numero).filter(r => !r?.oficial).length
     }
     materias.push({
-      id, nombre: id === CIVICA ? NOMBRE_CIVICA : nombre, tipo: esOptativa ? 'optativa' : numerica ? 'numerica' : 'cualitativa',
-      notas: numeros.map(n => numerica ? notaFormateada(n) : n === null ? null : esOptativa ? aLetra(n) : valoracionEspecial(perfil, n)),
+      id, nombre: id === CIVICA ? NOMBRE_CIVICA : nombre, tipo: esOptativa ? 'optativa' : numerica ? 'numerica' : esElemental ? 'elemental' : 'cualitativa',
+      notas: esElemental ? resultados.map(r => r?.oficial ?? null) : numeros.map(n => numerica ? notaFormateada(n) : n === null ? null : esOptativa ? aLetra(n) : valoracionEspecial(perfil, n)),
       promedioAnual: notaFormateada(promedioAnual),
       supletorio: cierre?.supletorio === 'NR' ? 'NR' : notaFormateada(cierre?.supletorio ?? null),
       final: notaFormateada(final),

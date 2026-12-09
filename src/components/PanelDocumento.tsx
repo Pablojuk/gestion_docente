@@ -6,9 +6,9 @@ import './boletines.css'
 export type Carga<T> = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'lista'; datos: T }
 export type DocumentoImprimible = { titulo: string; nombrePdf: string; html: string }
 
-export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tipo = 'boletin' }: {
+export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tipo = 'boletin', soloConsulta = false }: {
   titulo: string; detalle: string; estado: string
-  carga: Carga<DocumentoImprimible>; actualizar: () => void; tipo?: TipoDocumento
+  carga: Carga<DocumentoImprimible>; actualizar: () => void; tipo?: TipoDocumento; soloConsulta?: boolean
 }) {
   const [listo, setListo] = useState(false)
   const [exportando, setExportando] = useState(false)
@@ -59,12 +59,12 @@ export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tip
       <div className="boletines-acciones">
         <button type="button" className="grades-secondary-button" disabled={carga.estado === 'cargando'}
           onClick={() => { setListo(false); actualizar() }}><RefreshCw size={16} /> Actualizar</button>
-        {tipo === 'boletin' && <button type="button" className="grades-secondary-button"
+        {!soloConsulta && tipo === 'boletin' && <button type="button" className="grades-secondary-button"
           disabled={exportando || carga.estado !== 'lista'} onClick={() => void exportar()}>
           <FileSpreadsheet size={16} /> {exportando ? 'Preparando Excel…' : 'Descargar Excel'}
         </button>}
-        <button type="button" className="teachers-primary-button" disabled={!listo || carga.estado !== 'lista'}
-          onClick={imprimir}><Printer size={16} /> Imprimir / Guardar PDF</button>
+        {!soloConsulta && <button type="button" className="teachers-primary-button" disabled={!listo || carga.estado !== 'lista'}
+          onClick={imprimir}><Printer size={16} /> Imprimir / Guardar PDF</button>}
       </div>
     </header>
     {aviso && <p className="grades-message" role="status">{aviso}</p>}

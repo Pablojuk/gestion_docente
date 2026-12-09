@@ -151,10 +151,12 @@ export function CierreAnualPage({ periodo, curso, paralelo, asignatura, titulo, 
         : 'Rectorado debe abrir el registro para habilitar el ingreso de las notas de supletorio.'}</p>}
       <div className="grades-table-wrap" tabIndex={0} role="region" aria-label="Consolidado anual">
         <table className="grades-table" aria-label="Notas anuales y supletorios">
-          <thead><tr>{['Estudiante','T1','T2','T3','Promedio anual','Supletorio','Nota definitiva','Estado'].map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
-          <tbody>{datos.filas.filter(f => !pendientes || (elegible(f) && f.supletorio === null)).map(f => {
+          <thead><tr>{['N.º','Estudiante','T1','T2','T3','Promedio anual','Supletorio','Nota definitiva','Estado'].map(c => <th key={c} scope="col" className={c === 'N.º' ? 'grades-numero' : undefined}>{c}</th>)}</tr></thead>
+          <tbody>{datos.filas.map((f, i) => {
+            if (pendientes && (!elegible(f) || f.supletorio !== null)) return null
             const valor = cambios[f.id] ?? (typeof f.supletorio === 'number' ? mostrarNota(f.supletorio) : f.supletorio ?? '')
             return <tr key={f.id}>
+              <td className="grades-numero">{i + 1}</td>
               <th scope="row">{f.nombre} <small>{f.codigo}</small></th>
               {[f.t1,f.t2,f.t3,f.promedio].map((n,i) => <td key={i}>{mostrarNota(n)}</td>)}
               <td>{elegible(f) && datos.estado === 'supletorios' && datos.editable ? <div className="cierre-anual-nota">

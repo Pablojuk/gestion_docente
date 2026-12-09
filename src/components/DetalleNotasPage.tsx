@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, Copy, RefreshCw } from 'lucide-react'
 import { cargarPeriodos, nombrePeriodo, type Institucion } from '../features/boletines/datos'
@@ -35,7 +36,7 @@ function useConsulta<T>(consultar: (signal: AbortSignal) => Promise<T>) {
   }] as const
 }
 
-export default function DetalleNotasPage({ institucion, canManage }: { institucion: Institucion; canManage: boolean }) {
+export default function DetalleNotasPage({ institucion }: { institucion: Institucion }) {
   const [id, setId] = useState('')
   const [carga, reintentar] = useConsulta(useCallback(signal => cargarPeriodos(institucion, signal), [institucion]))
   const periodos = carga.estado === 'lista' ? carga.datos.periodos : []
@@ -49,17 +50,17 @@ export default function DetalleNotasPage({ institucion, canManage }: { instituci
             <Selector etiqueta="Período lectivo" opciones={periodos.map(p => ({ id: p.id_periodo, nombre: nombrePeriodo(p) }))}
               valor={periodo.id_periodo} cambiar={setId} />
           </div>
-          <DetalleDelPeriodo key={periodo.id_periodo} periodo={periodo.id_periodo} canManage={canManage} />
+          <DetalleDelPeriodo key={periodo.id_periodo} periodo={periodo.id_periodo} />
         </> : <p className="grades-message">No hay períodos lectivos disponibles.</p>}
   </section>
 }
 
-function DetalleDelPeriodo({ periodo, canManage }: { periodo: string; canManage: boolean }) {
+function DetalleDelPeriodo({ periodo }: { periodo: string }) {
   const [curso, setCurso] = useState('')
   const [paralelo, setParalelo] = useState('')
   const [materia, setMateria] = useState('')
   const [trimestre, setTrimestre] = useState('')
-  const [carga, reintentar] = useConsulta(useCallback(signal => cargarCatalogoNotas(periodo, canManage, signal), [periodo, canManage]))
+  const [carga, reintentar] = useConsulta(useCallback(signal => cargarCatalogoNotas(periodo, signal), [periodo]))
   if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando asignaturas…</p>
   if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={reintentar} />
   const { opciones, trimestres } = carga.datos
@@ -68,7 +69,7 @@ function DetalleDelPeriodo({ periodo, canManage }: { periodo: string; canManage:
 
   const cursos = opcionesUnicas(opciones.map(a => ({
     id: a.curso_id, nombre: a.curso_id === 'CUR-PREP' ? 'Preparatoria (1.º de EGB)' : a.curso.nombre,
-  })))
+  }))).sort((a, b) => compararCursos(a.id, b.id))
   const cursoId = elegido(cursos, curso)
   const porCurso = opciones.filter(a => a.curso_id === cursoId)
   const paralelos = opcionesUnicas(porCurso.map(a => ({ id: a.paralelo_id, nombre: a.paralelo.nombre })))

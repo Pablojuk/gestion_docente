@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { ROSTER_PAGE_SIZE as PAGE_SIZE, rosterStudentName as studentName, useEnrollmentRoster as useRoster, type EnrollmentState, type RosterStudent as Student } from '../lib/enrollment-roster'
@@ -354,13 +355,13 @@ export default function MatriculasPage({ canManage, viewAll, onConfigurePeriod }
     setCatalogError(false)
     void Promise.all([
       client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado').order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
-      client.from('cursos').select('id_curso,nombre,activo').order('nombre'),
+      client.from('cursos').select('id_curso,nombre,activo'),
       client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
     ]).then(([periods, courses, parallels]) => {
       if (!current) return
       if (periods.error || courses.error || parallels.error) { setCatalogError(true); return }
       const years = periods.data ?? []
-      setCatalog({ periods: years, courses: courses.data ?? [], parallels: parallels.data ?? [] })
+      setCatalog({ periods: years, courses: (courses.data ?? []).sort((a, b) => compararCursos(a.id_curso, b.id_curso)), parallels: parallels.data ?? [] })
       setPeriodId(years.find(item => item.estado === 'activo')?.id_periodo
         ?? years.find(item => item.estado === 'planificado')?.id_periodo ?? years[0]?.id_periodo ?? '')
     }, () => { if (current) setCatalogError(true) })
