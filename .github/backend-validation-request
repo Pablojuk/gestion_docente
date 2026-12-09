@@ -9,3 +9,5 @@ Validación 4 · matriz de matrículas y restauración tras C.
 Validación 5 · emisión canónica y vida útil del certificado.
 
 Validación 6 · recuperación de cuentas y controles del Bloque E.
+
+Validación 7 · preflight gestionado por el gateway y validación de origen en POST.

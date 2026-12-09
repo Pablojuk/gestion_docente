@@ -30,6 +30,8 @@ def api(path, token=None, method="GET", data=None, code=200, origin=None, no_sto
     headers = {"apikey": key, "Authorization": "Bearer " + (token or key)}
     if origin:
         headers["Origin"] = origin
+    if method == "OPTIONS":
+        headers["Access-Control-Request-Method"] = "POST"
     if isinstance(data, bytes):
         payload = data
         headers["Content-Type"] = "image/png"
@@ -42,7 +44,9 @@ def api(path, token=None, method="GET", data=None, code=200, origin=None, no_sto
             if no_store:
                 assert response.headers.get("Cache-Control") == "no-store"
             if origin:
-                assert response.headers.get("Access-Control-Allow-Origin") == origin
+                # Supabase CLI's gateway can supply CORS independently of the Edge handler.
+                assert any(value in (origin, "*") for value in
+                           response.headers.get_all("Access-Control-Allow-Origin", []))
     except HTTPError as err:
         status, body = err.code, err.read()
     except URLError as err:
@@ -130,7 +134,7 @@ print(f"{phase}: contenido de Storage verificado por comparación de bytes.")
 if phase == "restored":
     account_endpoint = "/functions/v1/account-management"
     official_origin = "https://pablojuk.github.io"
-    api(account_endpoint, admin_token, "OPTIONS", code=204, origin=official_origin, no_store=True)
+    api(account_endpoint, admin_token, "OPTIONS", code=204, origin=official_origin)
     api(account_endpoint, admin_token, "POST", payload, code=403, origin="https://unrelated.example.test")
     api(account_endpoint, admin_token, "POST", payload, origin=official_origin, no_store=True)
 
