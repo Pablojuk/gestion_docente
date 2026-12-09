@@ -72,7 +72,46 @@ def sign_in(account):
     return json.loads(api("/auth/v1/token?grant_type=password", method="POST", data=account))["access_token"]
 
 
+def academic_postgrest():
+    account = {"email": "academico-qa@example.test", "password": secrets.token_urlsafe(28)}
+    user = json.loads(api("/auth/v1/admin/users", service, "POST", {**account, "email_confirm": True}))
+    assert re.fullmatch(r"[0-9a-f-]{36}", user["id"])
+    sql(f"insert into private.user_roles (user_id,role) values ('{user['id']}','admin_general')")
+    admin = sign_in(account)
+    fields = {"p_matricula": "qa-m1", "p_trimestre": "qa-t1", "p_asignatura": "ASIG-001"}
+    cut = {"p_matricula": "qa-m1", "p_corte": "qa-t1"}
+
+    def rpc(name, payload, actor=None):
+        response = api("/rest/v1/rpc/" + name, actor, "POST", payload, code=(200, 204))
+        return json.loads(response) if response else None
+
+    raw = sql("""select notas#>>'{qa-m1,a}' from public.cuadernos_por_insumos
+        where periodo_id='qa-period' and trimestre_id='qa-t1' and asignatura_id='ASIG-001';""")
+    assert raw == "740"
+    view = rpc("gestionar_detalle_notas", {**fields, "p_accion": "vista"}, admin)
+    assert view["informe"]["notas"] == {"a": 740, "p": 800, "e": 900}
+    note = rpc("gestionar_detalle_notas", {**fields, "p_accion": "crear", "p_version": view["version"]}, admin)
+    cert = rpc("emitir_certificado_compartido", cut, admin)
+    published = rpc("leer_detalle_notas", {"p_token": note["token"]})["informe"]
+    assert published["estudiante"] == "Prueba, Estudiante Uno"
+    assert published["notas"]["a"] == 740
+    assert "qa-m2" not in json.dumps(published)
+    snapshot = rpc("consultar_certificado_compartido", {"p_token": cert["token"]})["instantanea"]
+    assert snapshot["alumno"] == {"id": "alumno", "nombre": published["estudiante"]}
+    assert snapshot["grupo"]["paralelo_id"] == "qa-a" and snapshot["periodo"]["id_periodo"] == "qa-period"
+    assert next(row["n"] for row in snapshot["puntajes"] if row["id"] == "ASIG-001") == 773
+    rpc("gestionar_detalle_notas", {**fields, "p_accion": "revocar"}, admin)
+    api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
+    assert rpc("leer_detalle_notas", {"p_token": note["token"]}) is None
+    assert rpc("consultar_certificado_compartido", {"p_token": cert["token"]}) is None
+    print("API-01 aprobado: Auth y RPC reales, calificación SQL, detalle, certificado, lectura pública y revocación.")
+
+
 phase = sys.argv[1]
+if phase == "academic":
+    assert os.environ.get("GITHUB_ACTIONS") == "true"
+    academic_postgrest()
+    sys.exit(0)
 assert phase in {"initial", "restored"}
 path = "/storage/v1/object/identidad-grafica/institucional/00000000-0000-4000-8000-000000000001.png"
 public_path = path.replace("/object/", "/object/public/", 1)

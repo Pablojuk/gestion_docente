@@ -106,4 +106,5 @@ print(f"Diagnóstico SQL local (public/private): {dict(counts)}")
 PY
 if test "${1:-}" = '--academic-regression'; then
   node --test --test-reporter=tap tests/regression/postgres*.test.mjs | tee academic-postgres.tap
+  python3 -u scripts/backend-isolated.py academic | tee -a "$evidence"
 fi

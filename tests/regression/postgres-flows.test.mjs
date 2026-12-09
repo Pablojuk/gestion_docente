@@ -222,6 +222,43 @@ test('CIE-02 ACA-01: cambios en cuaderno y proyecto preservan la instantánea ha
   `)
 })
 
+test('CUAL-10 persistencia de destrezas, escalas y observaciones en Inicial y Preparatoria', () => {
+  const cases = [['CUR-INI1','23-vinculo'], ['CUR-INI2','34-identidad'], ['CUR-PREP','prep-identidad']]
+  for (const [course, area] of cases) {
+    const save = (revision, ratings) => `public.guardar_cuaderno_desarrollo('qa-period','qa-t1','${course}','qa-b','ASIG-CIA',${revision},'[]',${qq({'qa-dev': ratings})})`
+    verify(`
+      insert into public.cursos(id_curso,nombre,nivel) values ('${course}','Desarrollo QA ${course}','Inicial') on conflict do nothing;
+      insert into public.matriculas(id_matricula,estudiante_id,periodo_id,curso_id,paralelo_id)
+      values ('qa-dev','qa-e3','qa-period','${course}','qa-b');
+      insert into public.asignaciones_docente(docente_id,asignatura_id,curso_id,paralelo_id,periodo_id)
+      values ('qa-doc1','ASIG-CIA','${course}','qa-b','qa-period');
+      ${claim(1)}
+      ${check(save(0, { [area+':d1']: 'EP', [area+':d2']: 'NE', [area+':observacion']: 'Observación QA' }) + '=1', 'destreza guardada ' + course)}
+      ${rejects(save(1, { [area+':d1']: 'X' }), 'P0001', 'valoración válida')}
+      ${rejects(save(1, { [area+':observacion']: 'Q'.repeat(801) }), 'P0001', '800 caracteres')}
+      ${check(`(select revision=1 and notas->'qa-dev'->>'${area}:d1'='EP'
+        and notas->'qa-dev'->>'${area}:d2'='NE' and notas->'qa-dev'->>'${area}:observacion'='Observación QA'
+        from public.cuadernos_por_insumos where periodo_id='qa-period')`, 'observación y datos parciales conservados')}
+    `)
+  }
+})
+
+test('MAT-04 ACA-03: la incorporación y el traslado afectan la nómina vigente y conservan lo registrado', () => {
+  const list = "public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-a',array['qa-e3'])"
+  const sessionId = '00000000-0000-4000-8000-000000000084'
+  verify(`
+    ${claim()}
+    ${check(`public.cambiar_asistencia(${context},'${sessionId}','crear',0,'2024-01-05',1,'','{"qa-m1":{"estado":"FI","observacion":""}}')=1`, 'asistencia antes del traslado')}
+    ${check(list + '=1', 'incorporación al corte vigente')}
+    ${check(`public.gestionar_mes_asistencia(${context},'completar','2024-01-01',null,null)=1`, 'completado consulta nómina actual')}
+    ${check(`(select a.estado from public.marcas_asistencia a join public.matriculas m on m.id_matricula=a.matricula_id where a.sesion_id='${sessionId}' and m.estudiante_id='qa-e3')='P'`, 'presente imputado en sesión previa a la incorporación')}
+    update public.matriculas set curso_id='CUR-004',paralelo_id='qa-b' where id_matricula='qa-m1';
+    ${check("(select curso_id='CUR-004' and paralelo_id='qa-b' from public.matriculas where id_matricula='qa-m1')", 'curso y paralelo posteriores')}
+    ${check(`(select a.estado='FI' and s.paralelo_id='qa-a' from public.marcas_asistencia a join public.sesiones_asistencia s on s.id=a.sesion_id where s.id='${sessionId}' and a.matricula_id='qa-m1')`, 'marca de origen preservada')}
+    ${check("(select curso_id='CUR-007' and estado='finalizada' from public.matriculas where id_matricula='qa-old')", 'período histórico preservado')}
+  `)
+})
+
 test('CON-01 cambios simultáneos: se rechaza la segunda revisión del mismo cuaderno y avanzan cuadernos distintos', async () => {
   // Esta prueba confirma datos sintéticos en el runner. El stack desechable se elimina al terminar.
   sql(`begin; ${fixture} commit;`)
@@ -235,4 +272,23 @@ test('CON-01 cambios simultáneos: se rechaza la segunda revisión del mismo cua
   const distinct = await Promise.all([request(1, saving(1, 740)), request(2, saving(0, 875, 'ASIG-002', {}, {}, 'qa-m2'))])
   assert.deepEqual(distinct.map(s => [s.code, s.stdout]), [[0, '2'], [0, '1']], JSON.stringify(distinct))
   assert.equal(sql("select string_agg(revision||':'||coalesce(notas#>>'{qa-m1,a}',notas#>>'{qa-m2,a}'),',' order by asignatura_id) from public.cuadernos_por_insumos where periodo_id='qa-period'"), '2:740,1:875')
+})
+
+test('CON-02 dos aperturas simultáneas conservan una sola revisión y un asiento de historial', async () => {
+  // Continúa con las matrículas y el primer cuaderno confirmados por CON-01.
+  sql(`
+    update public.cuadernos_por_insumos
+    set notas=notas || '{"qa-m2":{"a":800,"p":800,"e":800}}'::jsonb
+    where periodo_id='qa-period' and trimestre_id='qa-t1' and asignatura_id='ASIG-001';
+    insert into public.cuadernos_por_insumos(periodo_id,trimestre_id,curso_id,paralelo_id,asignatura_id,insumos,notas,actualizado_por)
+    select 'qa-period',t,'CUR-001','qa-a','ASIG-001',${qq(regular)},
+      '{"qa-m1":{"a":800,"p":800,"e":800},"qa-m2":{"a":800,"p":800,"e":800}}','${actors[0]}'
+    from unnest(array['qa-t2','qa-t3']) t;
+  `)
+  const open = `\\set VERBOSITY verbose
+    begin; set local lock_timeout='15s'; ${session} ${claim()} select ${action('abrir')}->>'revision'; commit;`
+  const outcomes = await Promise.all([sqlAsync(open), sqlAsync(open)])
+  assert.equal(outcomes.filter(o => o.code === 0 && o.stdout === '1').length, 1, JSON.stringify(outcomes))
+  assert.match(outcomes.find(o => o.code !== 0)?.stderr ?? '', /40001.*cierre cambió/)
+  assert.equal(sql("select count(*) from private.historial_cierres_anuales where periodo_id='qa-period' and accion='abrir'"), '1')
 })
