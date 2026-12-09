@@ -74,3 +74,52 @@ La comprobación en Chromium generó un PDF de certificado BGU con la nota y amb
 | DOC-03 | Decidir cuánto tiempo conservar instantáneas vencidas, cuándo regenerar tras correcciones y cuándo revalidar las vistas abiertas. Incluir tanto certificados como detalle de notas en la prueba. |
 
 **Evidencia de cuentas.** El [runner de la rama](https://github.com/Pablojuk/gestion_docente/actions/runs/48399196360) verificó que un segundo alta no genera un asiento adicional, que una recuperación puede cambiar la contraseña, que la sesión existente conserva la restricción institucional durante la suspensión y que el inicio de sesión vuelve a estar disponible al reactivar. El caso de error inducido en Auth mantuvo la restricción académica y el reintento completó el cambio. La salida fallida de ese job correspondió únicamente a la lectura del diagnóstico SQL posterior a las pruebas.
+
+## Fase 2.2 · resultados y límites
+
+### DOC-01 · Elemental
+
+Autorizado por el propietario. La instantánea de certificados incluye segundo, tercero y cuarto de EGB. El servidor conserva las mismas comprobaciones de permisos, matrícula y corte. Proyecta el promedio truncado de aportes cuando el cuaderno está completo y la valoración directa existente cuando falta. El HTML institucional y las fórmulas siguen el flujo habitual.
+
+El [primer ensayo aislado](https://github.com/Pablojuk/gestion_docente/actions/runs/48401409782) aprobó las nueve combinaciones de grado y trimestre, con lectura pública, un dato directo, un cálculo a partir de insumos, rechazo de corte anual improcedente y rechazo a docentes sin autorización. Las evidencias ampliadas de impresión, Excel y otros grados se registran en el avance.
+
+### SEC-03 · Operaciones de cuentas
+
+Cada escritura en `account-management` requiere `operation_id`. El servidor vincula el identificador al actor, la cuenta, la acción y la huella de los parámetros. PostgreSQL toma un bloqueo por cuenta, rechaza operaciones opuestas mientras hay una pendiente y confirma estado institucional y auditoría en una transacción. El mismo identificador nunca vuelve a entregar contraseñas. El reintento después de error explícito conserva la intención y una respuesta perdida durante el transporte activa la espera del trabajador vigente. La recuperación fuera de línea tras perder ese identificador requiere conciliación supervisada.
+
+La suspensión limita primero el acceso académico. La reactivación actualiza Auth antes de abrir PostgreSQL. Un restablecimiento mantiene la restricción mientras la contraseña temporal siga vigente e impide marcarla como cambiada con esa credencial. La promoción de una cuenta con operación pendiente queda impedida. La asignación institucional de roles serializa los cambios y exige otro administrador general operativo antes de retirar el último.
+
+La [ejecución de cuentas](https://github.com/Pablojuk/gestion_docente/actions/runs/48402646008) verificó suspensión y reactivación concurrentes, repetición del mismo identificador, rechazo de parámetros distintos con el mismo identificador, falla entre Auth y auditoría, reintento y una sola auditoría. El registro de operaciones no contiene correo, contraseña ni enlace de recuperación y solo está disponible mediante funciones de servicio con permisos específicos.
+
+### SEC-04 · Sesiones
+
+RLS comprueba una sesión vigente y roles efectivos en servidor, además del estado institucional. Las dos Edge Functions comprueban la sesión y la autorización de Rectorado. El navegador reconsulta permisos al volver a la pestaña y cada minuto mientras está activa. En aislamiento pasaron renovación, cierre de una sesión, rechazo de su token de renovación, uso de la segunda sesión independiente, suspensión con JWT previo, revocación del rol, expiración por `auth.sessions.not_after` y rechazo de un enlace de recuperación vencido. Las ventanas hospedadas de JWT, configuración SMTP y redirecciones exactas se verifican en la preparación autorizada de producción.
+
+La organización usa Free. La protección de contraseñas filtradas y límites gestionados de sesión corresponden a Pro o superior según documentación vigente. El administrador general vigente no tenía un factor TOTP verificado en Auth al consultar. Aplicar MFA administrativo requiere enrolamiento, política AAL2 y recuperación comprobada con un operador alterno. La configuración de producción y cualquier cambio de plan quedan para decisión expresa. [Sesiones](https://supabase.com/docs/guides/auth/sessions) · [Contraseñas](https://supabase.com/docs/guides/auth/password-security) · [TOTP](https://supabase.com/docs/guides/auth/auth-mfa/totp)
+
+### DOC-03 · Dos circuitos de enlaces
+
+Se mantiene la vigencia de siete días y el hash del token. Cambiar curso, paralelo, período, estudiante o estado de matrícula caduca las copias. Desactivar al estudiante produce la misma caducidad. La reactivación exige volver a emitir. Los visores vuelven a consultar al reabrir o volver al primer plano y cada minuto mientras están visibles. La corrección académica se publica como una revisión nueva al regenerar. En el detalle, una vista anterior a esa corrección se rechaza al intentar volver a emitir. El enlace anterior de una misma matrícula y corte pierde acceso tras regenerar o revocar.
+
+Las pruebas aisladas cubren contenido de una sola persona, revisión original, regeneración, bloqueo de una vista anterior, expiración tras retirar y reabrir matrícula y limpieza limitada de temporales. Los certificados existentes mantienen el comportamiento de instantánea hasta expiración, regeneración, revocación o cambio de contexto. La tarea propuesta selecciona únicamente copias que lleven al menos 24 horas vencidas y aún estén almacenadas. El detalle mantiene la limpieza existente al emitir. La programación requiere autorización aparte y las copias ya descargadas como PDF pueden seguir circulando.
+
+### Advertencias SQL y dependencias
+
+| Aviso | Impacto y tratamiento |
+|---|---|
+| `private.guardar_cuaderno_y_mejoras` | El diagnóstico localiza la conversión de un literal de texto a `text[]` al inicializar el arreglo de afectados. Es el literal válido del arreglo vacío. No intervienen entradas del usuario en esa conversión. Las notas de mejora conservan su validación y cálculo existentes. |
+| `private.instantanea_certificado` | La rutina estable llama al método de cierre que también permite escritura en otras acciones. La emisión únicamente usa la acción `consultar`. La prueba de T3 y la restauración confirman esa ruta. Queda como advertencia de diseño del contrato compartido. |
+| `minimatch` | Dos avisos de la rama Node relativos a patrones y escape. El bundle de navegador excluye este módulo. |
+| `readdir-glob`, `archiver-node`, `write-excel-file` | Tres entradas transitivas de los mismos avisos. El import web usa la variante para navegador y el bundle excluye los módulos Node anteriores. El retroceso automático propuesto cambiaría la versión de Excel. Revisar antes de incorporar esa dependencia a un backend con entrada libre. |
+
+[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+
+### Pruebas ampliadas
+
+El [ensayo de todos los grados y retiro concurrente](https://github.com/Pablojuk/gestion_docente/actions/runs/48403783565) aprobó y reportó solo las dos advertencias históricas. Dos administradores sintéticos intentaron retirar el rol del otro a la vez y quedó exactamente uno operativo.
+
+Chromium combinó 24 instantáneas sintéticas emitidas en el replay SQL y la ruta real de certificado público. Se verificaron nombre, logos, PDF y valoraciones de Elemental e Inicial/Preparatoria. La revisión detectó que el saneamiento quitaba la ficha del estudiante al excluir etiquetas de lista descriptiva. El filtro permite esas etiquetas de texto y conserva la restricción de atributos y scripts. También pasó la revocación al recuperar el foco. La descarga Excel abre con un número en la celda de nota. Dos pestañas con el mismo almacenamiento de navegador recibieron el cierre de sesión a través del SDK. El escenario de navegador usa respuestas locales interceptadas, mientras las pruebas del runner usan Auth, PostgREST y Edge reales del stack aislado.
+
+La [validación integral final](https://github.com/Pablojuk/gestion_docente/actions/runs/48404111804) incluye el cambio de la ficha en el visor público. Aprobó PostgreSQL, Auth y las dos funciones Edge con 51 migraciones, junto con las pruebas de regresión. La evidencia de navegador complementa la ejecución de servicios real en el runner.
+
+Para repetir el ensayo de navegador, generar un archivo temporal de instantáneas en una copia sin vincular, usando el segundo argumento opcional de `scripts/check-backend-replay.mjs`. Servir Vite solo en el puerto local 4188 con `VITE_SUPABASE_URL=http://127.0.0.1:54321` y `VITE_SUPABASE_PUBLISHABLE_KEY=fixture`; ejecutar `python scripts/validar-documentos-navegador.py /ruta/temporal/instantaneas.json`. Requiere Playwright para Python, Chromium, openpyxl y pdftotext. `GD_CHROMIUM` puede apuntar a un binario local. Las respuestas del navegador se interceptan y no contactan producción.

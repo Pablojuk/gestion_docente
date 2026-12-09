@@ -2,7 +2,7 @@
 
 **Base estable** · `f9e5e8c7c71f283bfa546a6bdafefce7d6777022`
 **Rama** · `fix/pre-mobile-security`. Los commits y sus hashes se consultan en esta rama.
-**Alcance ejecutado** · Bloques A–D verificados en el entorno aislado. E acreditó los escenarios de cuentas incluidos y mantiene controles abiertos. Producción y la publicación web conservan el estado de referencia.
+**Alcance ejecutado** · La fase 2.2 dejó implementados y probados los controles de backend y documentos en aislamiento. La matriz distingue las aprobaciones y configuraciones operativas pendientes. Producción y la publicación web conservan el estado de referencia.
 
 | ID de auditoría | Estado | Evidencia o siguiente comprobación |
 |---|---|---|
@@ -10,12 +10,12 @@
 | DB-02 | Corregido y verificado | Simulacro de recuperación del stack y catálogo aprobados. RPO/RTO y custodia de producción requieren decisiones operativas. |
 | SEC-02 | Corregido y verificado | Fuente de account-management versionada y ambas Edge Functions verificadas con Auth y PostgREST aislados. |
 | SEC-01 | Corregido y verificado | Matriz base y posterior aprobadas. Docente autorizado pasa de 2 a 1 matrícula visible, conserva la ficha y puede consultar el contexto histórico que se le haya asignado. |
-| SEC-03 | En análisis | El runner verificó alta, recuperación, suspensión y reintento ante fallo de Auth. La idempotencia integral de Auth, estado y auditoría sigue abierta. |
-| SEC-04 | En análisis | E agrega política de referencia y CORS de origen explícito. Quedan pendientes parámetros hospedados y pruebas de ciclo de vida de sesión. |
+| SEC-03 | Corregido y verificado en aislamiento | Se probaron exclusión por cuenta, idempotencia, reconciliación de fallos y protección administrativa. Queda el procedimiento de conciliación al perder un identificador. |
+| SEC-04 | Corregido y verificado en aislamiento | Se verificó expiración de sesión, renovación y revocación. MFA, redirecciones y parámetros hospedados requieren comprobación y aprobación. |
 | SEC-05 | Corregido y verificado | Vite 7.2.2 → 7.3.8. npm audit elimina el hallazgo alto. Los cuatro avisos restantes pertenecen a dependencias Node ausentes del bundle web. La exportación XLSX se verificó. |
-| DOC-01 | Requiere autorización | Propuesta de compartición de Elemental, sin cambio en servidor o pantalla. |
+| DOC-01 | Corregido y verificado en aislamiento | Autorizado para los tres grados de Elemental. Las nueve combinaciones de grado y corte pasaron la matriz de emisión y lectura. |
 | DOC-02 | Corregido y verificado | Emisión estructurada basada en datos autorizados, con pruebas de permisos, contenido y regeneración. El legado conserva la lectura dentro de su vigencia. |
-| DOC-03 | En análisis | Vencimiento en visor, hash, revocación e invalidación comprobados para certificados. Falta decidir retención y verificar el detalle de notas y copias ya abiertas. |
+| DOC-03 | Corregido y verificado en aislamiento | Validación en revisión del documento, expiración por traslado, revocación, regeneración y purga acotada. Retención programada en producción pendiente de autorización. |
 | ACA-01 | Requiere autorización | Cierre, correcciones posteriores y versión oficial. |
 | ACA-02 | Requiere autorización | Proyecto parcial y co-docencia. |
 | ACA-03 | Requiere autorización | Asistencia, matrícula y traslados. |
@@ -104,3 +104,28 @@ En PostgreSQL 17.5 aislado pasaron 48 migraciones y pruebas sintéticas de recha
 - [Octavo intento de Actions](https://github.com/Pablojuk/gestion_docente/actions/runs/48399196360), commit `c21bc0a`. Aprobó la compilación, la restauración y las pruebas de C, D y E. Las pruebas de E verificaron CORS en la petición efectiva, alta idempotente, recuperación Auth, suspensión, reactivación y un fallo inducido en Auth con reintento satisfactorio. El job salió con error al interpretar la forma JSON del diagnóstico SQL. Se ajustó el lector de resultados.
 
 **Noveno intento de Actions** [48399696565](https://github.com/Pablojuk/gestion_docente/actions/runs/48399696565), commit `e6d381a`. Aprobó todo el workflow, incluida compilación, restauración integral aislada con 48 migraciones, matriz de cuentas y diagnóstico SQL. PostgreSQL registró dos advertencias de lint de nivel `warning` y cero de nivel `error`; el artefacto conserva el resumen. El catálogo anterior y posterior fue idéntico. Sigue abierta la Fase 2 por la idempotencia y sesiones pendientes, los criterios de retención y las aprobaciones explícitas. La rama de publicación y la conexión de producción se usaron únicamente como referencia de lectura.
+
+## Fase 2.2 · matriz de preparación
+
+| Área | Implementación y evidencia aislada | Pendiente de publicación o decisión |
+|---|---|---|
+| DB-01, DB-02, SEC-02 | Reconstrucción y recuperación probadas con 51 migraciones, Auth, PostgREST, Storage, Edge y catálogo idéntico en el [runner](https://github.com/Pablojuk/gestion_docente/actions/runs/48402646008). | Validar respaldo operativo del plan Free, confirmar cuenta titular y recuperación alternativa, aprobar ventana y las seis versiones nuevas. |
+| SEC-01 | La matriz de matrículas y el acceso por contexto siguieron aprobados tras añadir sesiones efectivas. | Publicar con el resto de la rama. |
+| DOC-01 y DOC-02 | Autorización institucional recibida. Los tres grados de Elemental y sus nueve combinaciones de trimestre pasaron la [matriz SQL](https://github.com/Pablojuk/gestion_docente/actions/runs/48401409782). Emisión de Rectorado, consulta anónima por token y valoración autorizada verificadas. | Publicación coordinada. |
+| SEC-03 | El registro por operación, exclusión por cuenta, recuperación tras error de Auth/auditoría y ausencia de asientos duplicados pasaron las pruebas de Edge. Se protege al último administrador y se valida la recuperación sin guardar contraseñas. | Preparar consumidores de operaciones administrativas, revisar operaciones incompletas y conservar un canal de conciliación. |
+| SEC-04 | Sesión activa comprobada en RLS y Edge. Renovación, revocación, cierre, suspensión y recuperación vencida verificadas en aislamiento. | Aprobación de configuración Auth, comprobación de redirecciones hospedadas, MFA administrativo y decisión sobre controles disponibles en Free. |
+| DOC-03 | Hash, vigencia, expirar tras cambios de contexto, limpieza acotada y no reapertura de una matrícula retirada verificadas en PostgreSQL aislado. | Aprobar retención de 24 horas después del vencimiento y habilitación separada de cron. Una copia PDF descargada permanece disponible fuera del sistema. |
+| SEC-05 | La compilación con Vite corregido conserva Excel. Los cuatro avisos moderados pertenecen a la cadena Node ausente del bundle web. | Revisar esos avisos si hay futura exportación desde servidor. |
+| ACA-01 a ACA-04 | Criterios académicos preservados. DOC-01 tiene autorización independiente. | Decisiones institucionales de [academic-decisions.md](academic-decisions.md). |
+| Despliegue | Procedimiento preparado en [production-deployment-plan.md](production-deployment-plan.md). | Autorización expresa para respaldo operativo, trigger, migraciones, Edge Functions, fusión y publicación. |
+
+La consulta de solo lectura confirmó 45 versiones históricas, un administrador general operativo con rol ya guardado y coincidencia con la identidad histórica del trigger. La comprobación privada del titular, la segunda vía de recuperación y la aplicación de cambios siguen reservadas a la ventana autorizada.
+
+### Ejecuciones adicionales
+
+- [Matriz ampliada y concurrencia administrativa](https://github.com/Pablojuk/gestion_docente/actions/runs/48403783565). Aprobada con catálogo idéntico, emisión por grados, retiro simultáneo de roles y dos advertencias SQL. Se conservó un administrador operativo.
+- Replay PostgreSQL 17.5 con 51 migraciones. Aprobó permisos, certificados y ciclo de enlaces. Chromium verificó 24 combinaciones autorizadas, el contenido, los dos logos, el PDF, la revocación al volver al visor, el Excel numérico y el cierre entre pestañas. El script reproducible es `scripts/validar-documentos-navegador.py`.
+- La consulta agregada de producción confirma una cuenta administrativa general operativa, rol guardado y coincidencia con la identidad histórica del trigger. Auth reportó cero administradores generales con TOTP verificado. La comprobación de titularidad desde una sesión activa permanece en el procedimiento de ventana.
+- [Validación integral de la versión técnica final](https://github.com/Pablojuk/gestion_docente/actions/runs/48404111804), commit `29f492f`. Aprobó la instalación de dependencias, TypeScript, compilación, las 51 migraciones, Auth, PostgREST, RLS, Storage, Edge, recuperación, concurrencia y catálogo idéntico. Conservó dos advertencias SQL explicadas y cero errores. El artefacto de evidencia es `backend-recovery-evidence`.
+
+La rama está preparada para revisar y aprobar el despliegue coordinado. Producción, publicación y configuración hospedada quedan sujetos a los controles y autorizaciones del plan. La retención automatizada de temporales y el enrolamiento MFA son decisiones separadas.
