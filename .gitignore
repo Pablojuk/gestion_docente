@@ -8,3 +8,6 @@ dist/
 .vscode/
 .idea/
 coverage/
+
+/backend-recovery-evidence.txt
+__pycache__/

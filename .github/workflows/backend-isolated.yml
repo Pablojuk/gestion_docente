@@ -1,0 +1,36 @@
+name: Simulacro aislado de Supabase
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/pre-mobile-security]
+    paths: [.github/backend-validation-request]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    if: github.ref == 'refs/heads/fix/pre-mobile-security'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compilar la aplicación
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+      - name: Reconstrucción y recuperación aisladas
+        run: bash scripts/backend-isolated.sh
+      - name: Guardar resultados sin datos ni credenciales
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-recovery-evidence
+          path: backend-recovery-evidence.txt
+          if-no-files-found: ignore
+          retention-days: 7

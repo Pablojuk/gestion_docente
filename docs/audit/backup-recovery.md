@@ -22,3 +22,9 @@ Acordar con Rectorado RPO, RTO, retención, custodios y frecuencia de simulacro.
 **Evidencia de esta fase.** Restauración local de PostgreSQL 17.5 aprobada para el esquema y dos fixtures gestionados por la DB. No se acreditó todavía una restauración integral de los servicios gestionados. Este entorno carece de Docker y de un proyecto de staging confirmado. No se contrató infraestructura.
 
 [Respaldo de Supabase](https://supabase.com/docs/guides/platform/backups) · [CLI local](https://supabase.com/docs/reference/cli/supabase-config)
+
+## Ejecución aislada en Actions o Docker Desktop
+
+El workflow `backend-isolated.yml` usa Ubuntu temporal y el stack local. GitHub exige que el archivo esté en la rama por defecto para habilitar el botón manual. Hasta contar con esa autorización, la solicitud manual se registra modificando exclusivamente `.github/backend-validation-request` en `fix/pre-mobile-security`. Ambas rutas están restringidas a esa rama.
+
+Desde una copia sin vincular, con Node, Python 3 y Docker Desktop, ejecutar `bash scripts/backend-isolated.sh`. El script exige el proyecto local de pruebas, rechaza una instancia homónima y elimina su stack al salir. Conserva solo el resumen `backend-recovery-evidence.txt`. Captura filas sintéticas de Auth, roles y estudiantes mediante pg_dump, captura los bytes de Storage por su API y restaura tras inicializar de nuevo el stack. Los archivos temporales con las credenciales generadas en cada ejecución se eliminan al salir.

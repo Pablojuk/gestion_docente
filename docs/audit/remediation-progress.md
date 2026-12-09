@@ -57,3 +57,9 @@ node scripts/check-backend-replay.mjs /tmp/gd-remediacion-pg17/node_modules/@ele
 ```
 
 **Punto de reanudación.** Completar el simulacro del stack aislado en `backup-recovery.md`, revisar continuidad administrativa antes de tomar una decisión sobre el trigger y cerrar A. Solo entonces comenzar las pruebas de seguridad de B. No hay reversión de producción que ejecutar. Una reversión de archivos se limita a esta rama.
+
+## Continuación del bloque A
+
+- Workflow Ubuntu restringido a `fix/pre-mobile-security`, scripts de simulacro local y pasos para Docker Desktop preparados. El workflow de Pages conserva su configuración original.
+- Migración de alta sin roles automáticos preparada para escenarios aislados. Conserva roles registrados y aborta en una base poblada sin administrador general operativo.
+- La ejecución de CI y sus artefactos se consultan desde el historial de Actions de la rama. A se considera abierto hasta verificar el simulacro completo. DOC-01 sigue pendiente. Las decisiones académicas y las reglas del sitio permanecen intactas.

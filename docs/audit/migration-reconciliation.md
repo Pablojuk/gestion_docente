@@ -80,3 +80,7 @@ PGlite acredita el esquema PostgreSQL de aplicación y un ciclo de backup/restor
 Usar las versiones registradas en Supabase como orden de replay en instancias nuevas. Las versiones recuperadas ya figuran en el libro de producción. Mantener las dos reconstrucciones marcadas y documentar su contenido excluido. No reejecutar versiones históricas, editar `schema_migrations` ni usar `migration repair` para convertir diferencias de contenido en coincidencias. Cualquier corrección aprobada debe viajar en una migración posterior con su propia revisión y comparación de catálogo.
 
 Para revertir en esta fase, conservar el punto estable y abandonar o revertir los commits en la rama independiente. Producción sigue fuera del procedimiento de reversión porque no recibe cambios con esta fase.
+
+## Migración posterior para el trigger
+
+Se añadió una migración nueva y separada del historial conciliado. El simulacro aplica 46 archivos en total: 45 históricos y la actualización del trigger. La diferencia histórica permanece documentada. La actualización crea perfiles sin asignar roles y exige un administrador general válido si la instancia contiene usuarios.

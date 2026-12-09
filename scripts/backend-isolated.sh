@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
+test ! -f supabase/.temp/project-ref || { echo 'Usa una copia sin vincular a Supabase.'; exit 1; }
+docker info >/dev/null
+container=supabase_db_gd-remediation-test
+if docker ps -a --format '{{.Names}}' | grep -Fxq "$container"; then
+  echo 'Ya existe el entorno temporal. Usa una copia limpia.'
+  exit 1
+fi
+tmp=$(mktemp -d)
+cli() { npx --yes supabase@3.5.0 "$@"; }
+cleanup() {
+  if test -n "${edge_pid:-}"; then kill "$edge_pid" 2>/dev/null || true; fi
+  cli stop --no-backup >"$tmp/stop.log" 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+evidence="$PWD/backend-recovery-evidence.txt"
+: > "$evidence"
+echo "Motor Docker disponible. Inicio de Supabase local." | tee -a "$evidence"
+cli start >"$tmp/start.log" 2>&1 || { tail -30 "$tmp/start.log"; exit 1; }
+cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -30 "$tmp/reset.log"; exit 1; }
+cli status -o json >"$tmp/status.json"
+export GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container"
+cli functions serve >"$tmp/edge.log" 2>&1 &
+edge_pid=$!
+python3 scripts/backend-isolated.py initial | tee -a "$evidence"
+docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -At -f - < scripts/backend-catalog.sql >"$tmp/catalog.before"
+docker exec "$container" pg_dump -U postgres -d postgres --data-only --column-inserts \
+  --table=auth.users --table=auth.identities --table=private.user_roles --table=public.estudiantes >"$tmp/data.sql"
+test -s "$tmp/data.sql"
+cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -30 "$tmp/reset.log"; exit 1; }
+cli status -o json >"$tmp/status.json"
+docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres --single-transaction -f - <"$tmp/data.sql" >"$tmp/restore.log"
+python3 scripts/backend-isolated.py restored | tee -a "$evidence"
+docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -At -f - < scripts/backend-catalog.sql >"$tmp/catalog.after"
+cmp "$tmp/catalog.before" "$tmp/catalog.after"
+echo 'Catálogo PostgreSQL idéntico tras la restauración.' | tee -a "$evidence"
