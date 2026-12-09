@@ -119,7 +119,7 @@ export async function cargarNotasCertificados(
     proyectos, dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
 }
 
-export type PuntajePublicado = { id: string; id_trimestre: string; n: number | null; registrada: boolean }
+export type PuntajePublicado = { id: string; id_trimestre: string; n: number | null; registrada: boolean; oficial_directa?: string | null }
 type NotasPublicadas = { puntajes: PuntajePublicado[]; asistencia: Record<string, TotalesAsistencia> }
 
 export function notasDelCertificado(
@@ -144,8 +144,9 @@ export function notasDelCertificado(
       if (n > numero) return null
       const t = trimestres.find(t => t.numero === n)
       if (publicadas) {
-        const nota = publicadas.puntajes.find(p => p.id === id && p.id_trimestre === t?.id_trimestre)?.n ?? null
-        return { n: nota, oficial: null }
+        const publicada = publicadas.puntajes.find(p => p.id === id && p.id_trimestre === t?.id_trimestre)
+        const n = publicada?.n ?? null
+        return { n, oficial: esElemental ? ((n === null ? null : aLetra(n)) ?? publicada?.oficial_directa ?? null) : null }
       }
       return datosTrimestrales({
         cuadernos,

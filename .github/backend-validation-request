@@ -15,3 +15,5 @@ Validación 7 · preflight gestionado por el gateway y validación de origen en 
 Validación 8 · códigos de preflight del gateway y Edge admitidos.
 
 Validación 9 · resumen de diagnósticos SQL aceptando la envoltura JSON del CLI.
+
+Fase 2.2 · certificados Elemental y detalle de advertencias SQL.

@@ -69,16 +69,18 @@ raw = Path(sys.argv[1]).read_text().strip()
 results = json.loads(raw) if raw else []
 counts = collections.Counter()
 
-def count_diagnostics(items):
+def count_diagnostics(items, function="(sin función)"):
     if isinstance(items, dict):
+        function = items.get("function", function)
         level = items.get("level") or items.get("severity")
         if isinstance(level, str) and "message" in items:
             counts[level] += 1
+            print(f"{level}: {function} · {items['message']}")
         for value in items.values():
-            count_diagnostics(value)
+            count_diagnostics(value, function)
     elif isinstance(items, list):
         for item in items:
-            count_diagnostics(item)
+            count_diagnostics(item, function)
 
 count_diagnostics(results)
 print(f"Diagnóstico SQL local (public/private): {dict(counts)}")

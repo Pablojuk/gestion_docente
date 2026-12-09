@@ -75,7 +75,8 @@ assert phase in {"initial", "restored"}
 path = "/storage/v1/object/identidad-grafica/institucional/00000000-0000-4000-8000-000000000001.png"
 public_path = path.replace("/object/", "/object/public/", 1)
 if phase == "initial":
-    assert sql("select count(*) from supabase_migrations.schema_migrations") == "48"
+    expected = len(list((work / "stack/supabase/migrations").glob("*.sql")))
+    assert int(sql("select count(*) from supabase_migrations.schema_migrations")) == expected
     assert sql("select count(*) from auth.users") == "0"
     accounts = {}
     for role in ("rector", "sinrol"):
