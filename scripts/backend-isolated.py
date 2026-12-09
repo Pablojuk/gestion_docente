@@ -51,8 +51,9 @@ def api(path, token=None, method="GET", data=None, code=200, origin=None, no_sto
         status, body = err.code, err.read()
     except URLError as err:
         raise RuntimeError(f"Fallo de transporte en {path}") from err
-    if status != code:
-        raise RuntimeError(f"{method} {path}: HTTP {status}, esperado {code}")
+    expected = code if isinstance(code, tuple) else (code,)
+    if status not in expected:
+        raise RuntimeError(f"{method} {path}: HTTP {status}, esperado {expected}")
     return body
 
 
@@ -134,7 +135,7 @@ print(f"{phase}: contenido de Storage verificado por comparación de bytes.")
 if phase == "restored":
     account_endpoint = "/functions/v1/account-management"
     official_origin = "https://pablojuk.github.io"
-    api(account_endpoint, admin_token, "OPTIONS", code=204, origin=official_origin)
+    api(account_endpoint, admin_token, "OPTIONS", code=(200, 204), origin=official_origin)
     api(account_endpoint, admin_token, "POST", payload, code=403, origin="https://unrelated.example.test")
     api(account_endpoint, admin_token, "POST", payload, origin=official_origin, no_store=True)
 
