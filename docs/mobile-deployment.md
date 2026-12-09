@@ -1,0 +1,16 @@
+# Compilación y distribución del piloto M1
+
+| Destino | Comandos y alcance |
+|---|---|
+| Web | `npm ci` y `npm run build` producen `dist/` para la base actual de GitHub Pages. El flujo existente de producción permanece en su rama. |
+| Piloto web | `npm run build:mobile` produce `dist-mobile/`. Se puede servir en HTTP local para revisión funcional. |
+| Android | Runner `ubuntu-24.04`, Node 22, JDK 21 y SDK Android 36. `npm run mobile:sync -- android` seguido de `./gradlew --no-daemon assembleDebug` en `android/`. El APK se firma con la clave de depuración de cada runner. |
+| iOS | Runner `macos-26`, Node 22, Xcode 26+ y SPM. `npm run mobile:sync -- ios` seguido de `xcodebuild` para `iphonesimulator` con firma desactivada. Produce `App.app` comprimida. |
+
+`.github/workflows/mobile-m1.yml` se activa por cambios del piloto o sus dependencias en `feature/mobile-offline-first`. El workflow valida el paquete local antes de archivar y conserva los artefactos siete días. Los resultados se registran en [mobile-testing.md](mobile-testing.md).
+
+El repositorio es público y los runners estándar Linux y macOS están cubiertos por GitHub Actions para repositorios públicos. `macos-26` es el runner estándar ARM64. Se evita activar runners grandes, cuentas comerciales, firma de distribución o publicación en tiendas. [Runners y condiciones](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job) · [Disponibilidad de macOS 26](https://github.blog/changelog/2026-02-26-macos-26-is-now-generally-available-for-github-hosted-runners/)
+
+El identificador provisional requerirá confirmación antes de registrar aplicaciones. El APK es de depuración y las actualizaciones entre APK de runners distintos pueden requerir desinstalación por diferencias de firma. El ZIP de iOS solo sirve para simulador. La firma de pruebas en dispositivos iOS y la distribución son trámites posteriores.
+
+Toda publicación web sigue condicionada a verificar la identidad administrativa, contar con recuperación independiente, disponer de un respaldo real recuperable, comprobar la restauración y recibir autorización expresa. El procedimiento y las ocho migraciones pendientes están en el [plan de producción](audit/production-deployment-plan.md).

@@ -11,3 +11,5 @@ coverage/
 
 /backend-recovery-evidence.txt
 __pycache__/
+
+/dist-mobile/
