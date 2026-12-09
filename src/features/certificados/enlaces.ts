@@ -9,7 +9,7 @@ type EnlaceDB = { token?: unknown; vence_en?: unknown }
 
 const origen = () => new URL(import.meta.env.BASE_URL, window.location.origin)
 const elementosPermitidos = new Set([
-  'abbr', 'article', 'aside', 'b', 'br', 'caption', 'col', 'colgroup', 'div', 'footer',
+  'abbr', 'article', 'aside', 'b', 'br', 'caption', 'col', 'colgroup', 'dd', 'div', 'dl', 'dt', 'footer',
   'h1', 'h2', 'h3', 'h4', 'header', 'hr', 'i', 'img', 'li', 'main', 'ol', 'p', 'section',
   'small', 'span', 'strong', 'style', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul',
 ])

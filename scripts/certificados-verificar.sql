@@ -166,6 +166,14 @@ insert into public.asignaturas_por_curso(curso_id,asignatura_id)
 select curso_id,case when curso_id in ('CUR-INI1','CUR-INI2','CUR-PREP') then 'ASIG-CIA' else 'ASIG-001' end
 from public.matriculas where id_matricula like 'mat-nivel-%' on conflict do nothing;
 
+insert into public.cuadernos_por_insumos(periodo_id,trimestre_id,curso_id,paralelo_id,asignatura_id,insumos,notas,actualizado_por)
+select periodo_id,'tri-cert',curso_id,paralelo_id,'ASIG-CIA','[]',
+  jsonb_build_object(id_matricula,jsonb_build_object(
+    case curso_id when 'CUR-INI1' then '23-vinculo:d1'
+      when 'CUR-INI2' then '34-identidad:d1' else 'prep-identidad:d1' end,'A'
+  )),'00000000-0000-4000-8000-000000000031'
+from public.matriculas where id_matricula like 'mat-nivel-%' and curso_id in ('CUR-INI1','CUR-INI2','CUR-PREP');
+
 do $$
 declare
   grupo record;
