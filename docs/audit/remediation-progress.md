@@ -140,3 +140,11 @@ La rama `test/pre-mobile-regression` parte de `22d09c2` y ejecuta la suite acad�
 | QA-02, SEC-01 a SEC-04, DOC-01 a DOC-03 | Se conserva el simulacro de las 51 migraciones con Auth, Storage, PostgREST, RLS, Edge y restauración. Las pruebas de navegador reutilizan las 24 combinaciones de certificados y el flujo de enlaces temporales. |
 | ACA-01 a ACA-04 | Los escenarios de caracterización fijan el comportamiento observado. La aprobación de reglas académicas corresponde a Rectorado. |
 | Producción | Continúan pendientes la identidad administrativa, la vía de recuperación, el respaldo real recuperable, su restauración verificada y la autorización expresa de publicación. |
+
+## Continuidad de Fase 4
+
+La rama `refactor/pre-mobile-architecture` conserva la referencia funcional de Fase 3. Rectorado autorizó ACA-03 únicamente respecto a vigencias efectivas. Se preserva la decisión pendiente de consolidar por día o materia. La validación de fechas se añade a matrícula, asistencia y consultas documentales sin atribuir fechas a datos históricos. [Decisión](academic-decisions.md) · [Arquitectura y cronología](architecture-optimization.md).
+
+El recorrido autenticado identificó una incompatibilidad con safeupdate en el contador de códigos de estudiantes. La migración técnica posterior acota la actualización a la fila única. Los cambios y el ensayo permanecen en la rama aislada. Las condiciones previas de producción siguen vigentes.
+
+La [regresión final del commit 9c7124f](https://github.com/Pablojuk/gestion_docente/actions/runs/48429369757) ejecutó 90 casos y reconstruyó 53 migraciones. Pasaron la suite de vigencias, el recorrido autenticado, las pruebas de documentos y recuperación. Las [mediciones](performance-baseline.md) conservan el candidato de índice en evaluación. La aprobación de Fase 5 corresponde al propietario.

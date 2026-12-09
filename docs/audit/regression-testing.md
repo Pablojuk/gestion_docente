@@ -85,3 +85,29 @@ Los números TAP cuentan cada caso registrado por Node, aunque cada caso incluya
 - Obtener una ejecución integral aprobada sobre el último commit que afecte el producto o la suite. Todo cambio técnico posterior requiere su propia evidencia en la capa afectada.
 - Revisar las brechas pendientes con Rectorado antes de autorizar el inicio de Fase 4. Cualquier trabajo de sincronización móvil deberá conservar explícitamente resultados, versiones, permisos y el tratamiento de conflictos de esta base.
 - Toda publicación requiere identidad administrativa verificada, vía de recuperación independiente, respaldo real recuperable, restauración verificada y autorización expresa del propietario.
+
+## Continuidad en Fase 4
+
+La expectativa histórica de `MAT-04` corresponde a la línea de referencia de Fase 3. Tras la autorización de Rectorado, el caso pasa a exigir N/A antes de incorporarse y a partir del retiro. El día de traslado debe aplicar en destino y quedar fuera del origen. Las marcas y notas anteriores permanecen vinculadas al grupo donde se guardaron. `ASI-04` contrasta los mismos límites en el cálculo que usan las vistas y los documentos.
+
+| Extensión | Verificación |
+|---|---|
+| Recorrido autenticado | Alta individual de estudiante con código automático, matrícula fechada, asignación, tres cuadernos, asistencia, cierre, certificado compartido y reapertura con la misma matrícula. El recorrido ejecuta Auth y PostgREST reales y comprueba PostgreSQL. |
+| Caso de asistencia | La matriz identifica el día previo como N/A, distingue fechas heredadas sin verificar y conserva la lectura de la falta del grupo de origen. La acción «Todos» envía únicamente la matrícula vigente y editable. |
+| Documentos | Pruebas de boletín en Elemental, Media, Superior y BGU, y de Lectura y OVP. Se conservan las 24 combinaciones de certificados, PDF, notas compartidas y Excel. |
+| Compatibilidad | Chromium para la suite de interfaz y los PDF. WebKit para inicio de sesión, detalle de notas y reporte de asistencia. Las pruebas de iPhone físico siguen pendientes. |
+| Rendimiento | Planes PostgreSQL en el clúster aislado, peso de compilaciones y medianas de navegación controlada. [Resultados](performance-baseline.md). |
+
+El inventario de cobertura pendiente conserva el recorrido completo de formularios en una sola sesión de navegador, las variantes documentales aún sin un caso directo y la interrupción de escrituras de todos los módulos. [Arquitectura y criterios de paso](architecture-optimization.md).
+
+### Ejecución integral de Fase 4
+
+| Suite | Ejecutadas | Aprobadas | Fallidas | Omitidas |
+|---|---:|---:|---:|---:|
+| TypeScript | 38 | 38 | 0 | 0 |
+| PostgreSQL | 40 | 40 | 0 | 0 |
+| Chromium | 9 | 9 | 0 | 0 |
+| WebKit | 3 | 3 | 0 | 0 |
+| **Total** | **90** | **90** | **0** | **0** |
+
+La ejecución de `9c7124f` aprobó también el recorrido autenticado, los dos visores con servicios reales, las 24 combinaciones de certificados, las descargas y la reconstrucción y recuperación sintética con 53 migraciones. [Logs y artefactos](https://github.com/Pablojuk/gestion_docente/actions/runs/48429369757).
