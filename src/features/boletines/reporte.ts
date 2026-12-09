@@ -1,7 +1,7 @@
 import type { Logos } from '../../lib/logos'
 import { cargosDocenteRector, firmaDocente, firmaRectorado, type Cargo, type Firmas } from '../documentos/firmas'
 import { sesionesDentroDelCalendario } from '../documentos/asistencia'
-import { cuentaPresentePorDefecto, fechaLocal, type EstadoAsistencia } from '../../lib/asistencia'
+import { aplicabilidadAsistencia, cuentaPresentePorDefecto, fechaLocal, type EstadoAsistencia } from '../../lib/asistencia'
 import { resultadoSocioemocional } from '../../lib/cuaderno-elemental'
 import { datosTrimestrales, valoracionEspecial } from './calculo'
 import { notaVisible, perfilDelCuaderno, promedio, type Perfil } from '../../lib/cuaderno-insumos'
@@ -173,7 +173,7 @@ const fechasTrimestre = (t?: Trimestre) => fechas(t?.fecha_inicio, t?.fecha_fin)
 function reporteAsistencia(config: Config) {
   const { datos, anual, trimestres, periodo } = config
   const hoy = fechaLocal()
-  const sesiones = sesionesDentroDelCalendario(datos.sesiones, periodo, trimestres).map(s => ({ trimestre: s.trimestre_id, presentePorDefecto: cuentaPresentePorDefecto(s.fecha, hoy),
+  const sesiones = sesionesDentroDelCalendario(datos.sesiones, periodo, trimestres).map(s => ({ trimestre: s.trimestre_id, fecha: s.fecha, presentePorDefecto: cuentaPresentePorDefecto(s.fecha, hoy),
     marcas: new Map(s.marcas_asistencia.map(m => [m.matricula_id, m.estado])) }))
   const valores: EstadoAsistencia[] = []
   const grupos = (anual ? [1, 2, 3] : trimestres.map(t => t.numero)).map(n => {
@@ -187,7 +187,9 @@ function reporteAsistencia(config: Config) {
       let faltas = 0
       let registros = 0
       for (const sesion of grupo) {
-        const estado = sesion.marcas.get(alumno.id) ?? (sesion.presentePorDefecto ? 'P' : undefined)
+        const aplicabilidad = aplicabilidadAsistencia(alumno.vigencias ?? [], sesion.fecha)
+        if (aplicabilidad === 'fuera') continue
+        const estado = sesion.marcas.get(alumno.id) ?? (aplicabilidad === 'vigente' && sesion.presentePorDefecto ? 'P' : undefined)
         if (!estado) continue
         registros++
         total[estado]++

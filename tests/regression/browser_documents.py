@@ -263,6 +263,7 @@ class BrowserQA(unittest.TestCase):
         self.rpc = deliver
         self.page.evaluate("() => window.qa.renderImportacion()")
         self.page.get_by_label("Período lectivo").select_option("qa-period")
+        self.page.get_by_label("Fecha efectiva de las nuevas incorporaciones").fill("2024-01-08")
         file = self.page.get_by_label("Archivo Excel")
         file.set_input_files(workbook("0000000801"))
         expect(self.page.get_by_text("2 filas · 2 por corregir en el Excel")).to_be_visible()
@@ -276,6 +277,7 @@ class BrowserQA(unittest.TestCase):
         self.assertEqual([item["p_confirmar"] for item in imports], [False, True])
         self.assertEqual([r["identificacion"] for r in imports[1]["p_filas"]], ["0000000801", "0000000802"])
         self.assertEqual(imports[1]["p_periodo"], "qa-period")
+        self.assertEqual(imports[1]["p_fecha_efectiva"], "2024-01-08")
 
 
 if __name__ == "__main__":

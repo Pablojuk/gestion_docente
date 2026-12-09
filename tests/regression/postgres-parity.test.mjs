@@ -4,7 +4,7 @@ import { gradeCases, regular, specialCases } from './grade-cases.mjs'
 import { sql } from './postgres.mjs'
 
 const migrations = sql('select count(*) from supabase_migrations.schema_migrations;')
-test('DB-01 las 51 versiones están registradas en el destino desechable', () => assert.equal(migrations, '51'))
+test('DB-01 las 52 versiones están registradas en el destino desechable', () => assert.equal(migrations, '52'))
 
 const inputs = [...gradeCases, ...specialCases].map(c => ({
   id: c.id, insumos: c.insumos ?? regular, notes: c.notes, improvements: c.improvements ?? {},

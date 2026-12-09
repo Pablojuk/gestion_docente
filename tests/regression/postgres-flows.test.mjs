@@ -44,14 +44,14 @@ test('MAT-02 alta individual, matrícula grupal, reintento, duplicado e importac
     { fila: 2, identificacion: '0000000821', nombres: 'Nombre QA', apellidos: 'Ejemplo', curso_id: 'CUR-001', paralelo_id: 'qa-b' },
     { fila: 3, identificacion: '0000000822', nombres: 'Nombre QA Dos', apellidos: 'Ejemplo', curso_id: 'CUR-001', paralelo_id: 'qa-b' },
   ]
-  const rpc = (rows, apply) => `public.importar_estudiantes_por_periodo('qa-period',${qq(rows)},${apply})`
+  const rpc = (rows, apply) => `public.importar_estudiantes_por_periodo('qa-period',${qq(rows)},${apply},'2024-01-03')`
   verify(`
     ${claim()}
-    select public.registrar_matricula_individual(null,'qa-period','CUR-001','qa-b',null,'Nombre QA','Ejemplo','0000000821');
+    select public.registrar_matricula_individual(null,'qa-period','CUR-001','qa-b',null,'Nombre QA','Ejemplo','0000000821','2024-01-03');
     ${check("(select count(*) from public.matriculas m join public.estudiantes e on e.id_estudiante=m.estudiante_id where e.identificacion='0000000821' and m.paralelo_id='qa-b')=1", 'alta y grupo')}
-    ${rejects("public.registrar_matricula_individual(null,'qa-period','CUR-001','qa-a',null,'Otro QA','Ejemplo','0000-000821')", 'P0001', 'identificación')}
-    ${check("public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-b',array['qa-e3','qa-e4','qa-e4'])=2", 'matrícula grupal')}
-    ${check("public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-b',array['qa-e3','qa-e4'])=0", 'reintento grupal')}
+    ${rejects("public.registrar_matricula_individual(null,'qa-period','CUR-001','qa-a',null,'Otro QA','Ejemplo','0000-000821','2024-01-03')", 'P0001', 'identificación')}
+    ${check("public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-b',array['qa-e3','qa-e4','qa-e4'],'2024-01-03')=2", 'matrícula grupal')}
+    ${check("public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-b',array['qa-e3','qa-e4'],'2024-01-03')=0", 'reintento grupal')}
     ${check(`jsonb_array_length(${rpc([excel[0], { ...excel[0], fila: 3 }], true)}->'errores')=2`, 'duplicado de Excel')}
     select ${rpc(excel, false)};
     ${check("not exists(select 1 from public.estudiantes where identificacion='0000000822')", 'previsualización no escribe')}
@@ -67,9 +67,9 @@ test('MAT-03 retiro y reactivación, rechazo de eliminación con notas e histori
     ${check(saving(0, 800) + '=1', 'cuaderno guardado')}
     ${check("(public.eliminar_lista_estudiantes('qa-period',null,null)->>'protegidas')::int=1", 'protección detecta calificaciones')}
     ${rejects("public.eliminar_lista_estudiantes('qa-period',public.eliminar_lista_estudiantes('qa-period',null,null)->>'version','ELIMINAR')", 'P0001', 'lista tiene calificaciones')}
-    ${check("public.cambiar_estado_matricula_grupo('qa-m1','qa-period','CUR-001','qa-a','retirada')", 'retiro')}
-    ${check("not public.cambiar_estado_matricula_grupo('qa-m1','qa-period','CUR-001','qa-a','retirada')", 'retiro repetido')}
-    ${check("public.cambiar_estado_matricula_grupo('qa-m1','qa-period','CUR-001','qa-a','activa')", 'reactivación')}
+    ${check("public.gestionar_vigencia_matricula('qa-m1','qa-period','CUR-001','qa-a','retirar','2024-01-03')", 'retiro')}
+    ${check("not public.gestionar_vigencia_matricula('qa-m1','qa-period','CUR-001','qa-a','retirar','2024-01-03')", 'retiro repetido')}
+    ${check("public.gestionar_vigencia_matricula('qa-m1','qa-period','CUR-001','qa-a','reactivar','2024-01-04')", 'reactivación')}
     ${check("(select estado from public.matriculas where id_matricula='qa-old')='finalizada'", 'matrícula histórica')}
     ${check("(select notas#>>'{qa-m1,a}' from public.cuadernos_por_insumos where periodo_id='qa-period')='800'", 'nota preservada')}
   `)
@@ -117,7 +117,8 @@ test('ASI-03 mensual, fechas futuras, matrícula retirada y persistencia de marc
   const bulk = (action, month, dates) => `public.gestionar_mes_asistencia(${context},'${action}','${month}',${dates},3)`
   verify(`
     ${claim()}
-    ${check("public.cambiar_estado_matricula_grupo('qa-m2','qa-period','CUR-001','qa-a','retirada')", 'retiro previo')}
+    ${check("public.gestionar_vigencia_matricula('qa-m1','qa-period','CUR-001','qa-a','confirmar','2024-01-01')", 'vigencia confirmada')}
+    ${check("public.gestionar_vigencia_matricula('qa-m2','qa-period','CUR-001','qa-a','retirar','2024-01-03')", 'retiro previo')}
     ${claim(1)}
     ${check(attendance('81','crear',0,'2024-01-04',1,{'qa-m1':{estado:'FJ',observacion:'Observación QA'}}) + '=1', 'falta justificada')}
     ${check(attendance('82','crear',0,'2024-01-04',2,{'qa-m1':{estado:'FI',observacion:''}}) + '=1', 'falta injustificada en otra sesión')}
@@ -243,19 +244,48 @@ test('CUAL-10 persistencia de destrezas, escalas y observaciones en Inicial y Pr
   }
 })
 
-test('MAT-04 ACA-03: la incorporación y el traslado afectan la nómina vigente y conservan lo registrado', () => {
-  const list = "public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-a',array['qa-e3'])"
-  const sessionId = '00000000-0000-4000-8000-000000000084'
+test('MAT-04 ACA-03 fechas efectivas, retiro, reincorporación y traslado conservan origen', () => {
+  const enrollment = "(select id_matricula from public.matriculas where estudiante_id='qa-e3' and periodo_id='qa-period')"
+  const change = (id, action, date, dest = '') =>
+    `public.gestionar_vigencia_matricula(${id},'qa-period','CUR-001','qa-a','${action}','${date}'${dest})`
+  const dest = ",'CUR-004','qa-b'"
+  const dateA = '00000000-0000-4000-8000-000000000084'
+  const dateB = '00000000-0000-4000-8000-000000000085'
+  const dateC = '00000000-0000-4000-8000-000000000086'
+  const dateD = '00000000-0000-4000-8000-000000000087'
+  const mk = (id, date, marks = "'{}'::jsonb", group = context, hour = 1) =>
+    `public.cambiar_asistencia(${group},'${id}','crear',0,'${date}',${hour},'',${marks})`
+  const state = (id, session) => `(select estado from public.marcas_asistencia where matricula_id=${id} and sesion_id='${session}')`
+  const otherGroup = "'qa-period','qa-t1','CUR-004','qa-b','ASIG-001'"
   verify(`
+    insert into public.asignaciones_docente(docente_id,asignatura_id,curso_id,paralelo_id,periodo_id)
+    values ('qa-doc2','ASIG-001','CUR-004','qa-b','qa-period');
     ${claim()}
-    ${check(`public.cambiar_asistencia(${context},'${sessionId}','crear',0,'2024-01-05',1,'','{"qa-m1":{"estado":"FI","observacion":""}}')=1`, 'asistencia antes del traslado')}
-    ${check(list + '=1', 'incorporación al corte vigente')}
-    ${check(`public.gestionar_mes_asistencia(${context},'completar','2024-01-01',null,null)=1`, 'completado consulta nómina actual')}
-    ${check(`(select a.estado from public.marcas_asistencia a join public.matriculas m on m.id_matricula=a.matricula_id where a.sesion_id='${sessionId}' and m.estudiante_id='qa-e3')='P'`, 'presente imputado en sesión previa a la incorporación')}
-    update public.matriculas set curso_id='CUR-004',paralelo_id='qa-b' where id_matricula='qa-m1';
-    ${check("(select curso_id='CUR-004' and paralelo_id='qa-b' from public.matriculas where id_matricula='qa-m1')", 'curso y paralelo posteriores')}
-    ${check(`(select a.estado='FI' and s.paralelo_id='qa-a' from public.marcas_asistencia a join public.sesiones_asistencia s on s.id=a.sesion_id where s.id='${sessionId}' and a.matricula_id='qa-m1')`, 'marca de origen preservada')}
-    ${check("(select curso_id='CUR-007' and estado='finalizada' from public.matriculas where id_matricula='qa-old')", 'período histórico preservado')}
+    ${check(change("'qa-m1'",'confirmar','2024-01-01'), 'inicio confirmado')}
+    ${rejects(change("'qa-m1'",'confirmar','2024-01-02'), '22023', 'vigencia registrada')}
+    ${check(saving(0, 815) + '=1', 'nota registrada en origen')}
+    ${check(mk(dateA,'2024-01-05',qq({'qa-m1':{estado:'FI',observacion:''}})) + '=1', 'marca de origen')}
+    ${check("public.matricular_estudiantes_en_grupo('qa-period','CUR-001','qa-a',array['qa-e3'],'2024-01-08')=1", 'incorporación fechada')}
+    ${check(mk(dateB,'2024-01-08') + '=1', 'sesión de incorporación')}
+    ${check("public.gestionar_mes_asistencia('qa-period','qa-t1','CUR-001','qa-a','ASIG-001','completar','2024-01-01',null,null)=1", 'completado solo en fechas elegibles')}
+    ${check(state(enrollment,dateA) + ' is null', 'alta posterior no cuenta en sesión anterior')}
+    ${check(state(enrollment,dateB) + "='P'", 'alta inclusiva')}
+    ${check(state("'qa-m2'",dateA) + ' is null', 'legado sin fecha no genera marcas')}
+    ${check(state("'qa-m1'",dateA) + "='FI'", 'marca explícita preservada')}
+
+    ${check(change(enrollment,'retirar','2024-01-09'), 'retiro exclusivo')}
+    ${check(change(enrollment,'reactivar','2024-01-11'), 'reincorporación inclusiva')}
+    ${rejects(mk(dateC,'2024-01-09',`jsonb_build_object(${enrollment},'{"estado":"FI","observacion":""}'::jsonb)`),
+      '22023', 'fuera de la vigencia')}
+    ${check(mk(dateC,'2024-01-09') + '=1', 'sesión conservada sin marca de retirada')}
+    ${check(change("'qa-m1'",'trasladar','2024-01-09',dest), 'traslado fechado')}
+    ${check(mk(dateD,'2024-01-09',qq({'qa-m1':{estado:'P',observacion:''}}),otherGroup) + '=1', 'destino inclusivo')}
+    ${check(state("'qa-m1'",dateC) + ' is null', 'fecha de traslado excluida del origen')}
+    ${check("(select notas#>>'{qa-m1,a}' from public.cuadernos_por_insumos where periodo_id='qa-period' and curso_id='CUR-001' and paralelo_id='qa-a')='815'", 'nota de origen sin cambios')}
+    ${check("(select curso_id='CUR-007' and estado='finalizada' from public.matriculas where id_matricula='qa-old')", 'otro período preservado')}
+    ${claim(1)}
+    ${check("exists(select 1 from public.listar_nomina_asistencia('qa-period','CUR-001','qa-a','ASIG-001') r where r.id='qa-m1' and not r.editable and r.vigencias->0->>'hasta'='2024-01-09')", 'docente de origen conserva lectura histórica')}
+    ${rejects("public.listar_nomina_asistencia('qa-period','CUR-004','qa-b','ASIG-001')", '42501', 'No tienes acceso')}
   `)
 })
 

@@ -1,6 +1,8 @@
 import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '../../lib/proyecto-interdisciplinar'
 import { firmaDocente } from '../documentos/firmas'
 import { cargarSesionesAsistencia } from '../documentos/asistencia'
+import { cargarNominaAsistencia } from '../asistencia/repository'
+import type { VigenciaAsistencia } from '../../lib/asistencia'
 import { perfilDeDesarrollo, type HojaDesarrollo } from '../../lib/cuaderno-desarrollo'
 import { supabase } from '../../lib/supabase'
 import { COMPORTAMIENTO, CIVICA, NOMBRE_CIVICA, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
@@ -27,7 +29,7 @@ export type Asignacion = {
   asignatura: { nombre: string }
   docente: { nombres: string; apellidos: string; titulo?: string | null }
 }
-export type Alumno = { nombre: string; id: string; identificacion?: string | null }
+export type Alumno = { nombre: string; id: string; identificacion?: string | null; vigencias?: VigenciaAsistencia[] }
 export type Cierre = {
   estado: 'borrador' | 'supletorios' | 'cerrado'
   filas: Array<{
@@ -141,7 +143,7 @@ export async function cargarDesarrollo(
       .in('trimestre_id', trimestres.map(t => t.id_trimestre)).abortSignal(signal)
       .overrideTypes<CuadernoDesarrollo[], { merge: false }>(),
   ])
-  if (nomina.error || hojas.error) throw new Error('No se pudieron consultar las valoraciones del grupo.')
+  if (nomina?.error || hojas.error) throw new Error('No se pudieron consultar las valoraciones del grupo.')
   return { alumnos: alumnosDeNomina(nomina.data ?? []), cuadernos: hojas.data ?? [] }
 }
 
@@ -168,7 +170,8 @@ export async function cargarReporte(
   const ids = trimestres.map(t => t.id_trimestre)
   const materia = a.asignatura_id === COMPORTAMIENTO ? CIVICA : a.asignatura_id
   const perfil = perfilDelCuaderno(a.curso_id, a.asignatura_id) as Perfil
-  const roster = consultarNomina(supabase, periodo, a, signal)
+  const roster = tipo === 'notas' ? consultarNomina(supabase, periodo, a, signal) : null
+  const rosterAsistencia = tipo === 'asistencia' ? cargarNominaAsistencia(periodo, a.curso_id, a.paralelo_id, a.asignatura_id, signal) : null
   const libros = tipo === 'notas' ? supabase.from('cuadernos_por_insumos').select('trimestre_id,insumos,notas,mejoras')
     .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
     .eq('asignatura_id', materia).in('trimestre_id', ids).abortSignal(signal)
@@ -184,15 +187,15 @@ export async function cargarReporte(
       .eq('asignatura_id', materia).abortSignal(signal).maybeSingle() : null
   const proyectosDelGrupo = tipo === 'notas' && usaProyectoInterdisciplinar(a.curso_id, materia)
     ? cargarProyectosDelGrupo(periodo, a, materia, ids, signal) : undefined
-  const [nomina, hojas, asistencia, resultado, cuadernoDirecto, proyectos] =
-    await Promise.all([roster, libros, sesiones, cierre, registroDirecto, proyectosDelGrupo])
-  if (nomina.error || hojas?.error || resultado?.error) {
+  const [nomina, hojas, asistencia, resultado, cuadernoDirecto, proyectos, alumnosAsistencia] =
+    await Promise.all([roster, libros, sesiones, cierre, registroDirecto, proyectosDelGrupo, rosterAsistencia])
+  if (nomina?.error || hojas?.error || resultado?.error) {
     throw new Error('No se pudieron consultar los registros del reporte.')
   }
 
   if (cuadernoDirecto?.error) throw new Error('No se pudo consultar el cuaderno de valoraciones directas.')
   let valoraciones: Valoracion[] = []
-  if (cuadernoDirecto?.data && nomina.data?.length) {
+  if (cuadernoDirecto?.data && nomina?.data?.length) {
     const seleccion = await supabase.from('calificaciones_cualitativas').select('trimestre_id,matricula_id,valoracion')
       .eq('cuaderno_id', cuadernoDirecto.data.id_cuaderno).in('trimestre_id', ids)
       .in('matricula_id', nomina.data.flatMap(a => a.matriculas.map(m => m.id_matricula))).abortSignal(signal)
@@ -200,8 +203,10 @@ export async function cargarReporte(
     if (seleccion.error) throw new Error('No se pudieron consultar las valoraciones directas.')
     valoraciones = seleccion.data ?? []
   }
+  const conMarca = new Set(asistencia.flatMap(s => s.marcas_asistencia.map(m => m.matricula_id)))
   return {
-    alumnos: alumnosDeNomina(nomina.data ?? []),
+    alumnos: alumnosAsistencia?.filter(a => a.editable || a.vigencias.length > 0
+      || conMarca.has(a.id)) ?? alumnosDeNomina(nomina?.data ?? []),
     cuadernos: hojas?.data ?? [], proyectos, sesiones: asistencia, cierre: (resultado?.data as Cierre | undefined) ?? null, valoraciones,
   }
 }

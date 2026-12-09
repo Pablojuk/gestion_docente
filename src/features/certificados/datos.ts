@@ -1,4 +1,5 @@
 import { cargarSesionesAsistencia, diasDeAsistencia, sesionesDentroDelCalendario, asistenciaDelEstudiante, type TotalesAsistencia } from '../documentos/asistencia'
+import { cargarNominaAsistencia } from '../asistencia/repository'
 import { supabase } from '../../lib/supabase'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosBachillerato, cursosElementales, cursosMedia, cursosSuperior } from '../../lib/cuaderno-elemental'
 import { esCursoDeDesarrollo } from '../../lib/cuaderno-desarrollo'
@@ -97,7 +98,7 @@ export async function cargarNotasCertificados(
     }
     return porMateria
   }
-  const [registros, cierres, sesiones, proyectos, valoracionesPorMateria] = await Promise.all([
+  const [registros, cierres, sesiones, proyectos, valoracionesPorMateria, nominaAsistencia] = await Promise.all([
     client.from('cuadernos_por_insumos').select('asignatura_id,trimestre_id,insumos,notas,mejoras')
       .eq('periodo_id', periodo.id_periodo).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)
       .in('trimestre_id', ids).in('asignatura_id', cursadas).abortSignal(signal)
@@ -106,6 +107,7 @@ export async function cargarNotasCertificados(
     oficial ? cargarSesionesAsistencia(periodo.id_periodo, grupo, incluidos, signal) : [],
     materiaProyecto ? cargarProyectosDelGrupo(periodo.id_periodo, grupo, materiaProyecto, ids, signal) : undefined,
     cargarValoraciones(),
+    oficial ? cargarNominaAsistencia(periodo.id_periodo, grupo.curso_id, grupo.paralelo_id, null, signal) : [],
   ])
   if (registros.error) throw new Error('No se pudieron consultar los datos académicos del estudiante.')
 
@@ -116,7 +118,8 @@ export async function cargarNotasCertificados(
     librosPorMateria.set(libro.asignatura_id, libros)
   }
   return { librosPorMateria, cierrePorMateria: new Map(cierres), materiasGrupo, valoracionesPorMateria,
-    proyectos, dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
+    proyectos, vigenciasAsistencia: nominaAsistencia.find(a => a.id === alumno?.id)?.vigencias ?? [],
+    dias: diasDeAsistencia(sesionesDentroDelCalendario(sesiones, periodo, incluidos)), incluidos }
 }
 
 export type PuntajePublicado = { id: string; id_trimestre: string; n: number | null; registrada: boolean; oficial_directa?: string | null }
@@ -176,5 +179,5 @@ export function notasDelCertificado(
   }
   const general = notasAnuales.every(n => n !== null) ? promedio(notasAnuales.filter(n => n !== null)) : null
   return { identificacion: alumno.identificacion ?? null, materias, promedio: notaFormateada(general), pendientes,
-    asistencia: publicadas?.asistencia ?? asistenciaDelEstudiante(datos.dias, datos.incluidos, alumno.id) }
+    asistencia: publicadas?.asistencia ?? asistenciaDelEstudiante(datos.dias, datos.incluidos, alumno.id, datos.vigenciasAsistencia) }
 }

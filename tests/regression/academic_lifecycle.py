@@ -1,5 +1,5 @@
 """Recorrido autenticado de los contratos académicos en el stack sintético."""
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 
 def verify_lifecycle(rpc, api, admin, sql):
@@ -7,7 +7,8 @@ def verify_lifecycle(rpc, api, admin, sql):
     subject = {**group, "p_asignatura": "ASIG-001"}
     student = rpc("registrar_matricula_individual", {**group,
         "p_estudiante": None, "p_codigo": None, "p_nombres": "Recorrido",
-        "p_apellidos": "Pruebas QA", "p_identificacion": "0000000900"}, admin)
+        "p_apellidos": "Pruebas QA", "p_identificacion": "0000000900", "p_fecha_efectiva": "2024-01-08"}, admin)
+    assert str(UUID(student)) == student
     enrollment = sql(f"select id_matricula from public.matriculas where estudiante_id='{student}' and periodo_id='qa-period'")
     assert enrollment
     api("/rest/v1/asignaciones_docente", admin, "POST", {

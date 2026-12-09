@@ -1,4 +1,4 @@
-import { fechaLocal, cuentaPresentePorDefecto, rangoTrimestre, type EstadoAsistencia, type FechasLectivas } from '../../lib/asistencia'
+import { aplicabilidadAsistencia, fechaLocal, cuentaPresentePorDefecto, rangoTrimestre, type EstadoAsistencia, type FechasLectivas, type VigenciaAsistencia } from '../../lib/asistencia'
 import { supabase } from '../../lib/supabase'
 
 type Trimestre = FechasLectivas & { id_trimestre: string; numero: number }
@@ -60,14 +60,17 @@ export type TotalesAsistencia = { registro: number; justificacion: number; injus
 const sinRegistros = (): TotalesAsistencia => ({ registro: 0, justificacion: 0, injustificado: 0, total: 0 })
 
 export function asistenciaDelEstudiante(
-  dias: ReturnType<typeof diasDeAsistencia>, trimestres: Trimestre[], matricula: string, hoy = fechaLocal(),
+  dias: ReturnType<typeof diasDeAsistencia>, trimestres: Trimestre[], matricula: string,
+  vigencias: readonly VigenciaAsistencia[], hoy = fechaLocal(),
 ) {
   const resumen: Record<string, TotalesAsistencia> = {}
   const anual = sinRegistros()
   for (const trimestre of trimestres) {
     const totales = sinRegistros()
     for (const [fecha, estados] of dias.get(trimestre.id_trimestre) ?? []) {
-      const estado = estados.get(matricula) ?? (cuentaPresentePorDefecto(fecha, hoy) ? 'P' : null)
+      const aplicabilidad = aplicabilidadAsistencia(vigencias, fecha)
+      if (aplicabilidad === 'fuera') continue
+      const estado = estados.get(matricula) ?? (aplicabilidad === 'vigente' && cuentaPresentePorDefecto(fecha, hoy) ? 'P' : null)
       if (!estado) continue
       totales.registro++
       if (estado === 'FJ') totales.justificacion++

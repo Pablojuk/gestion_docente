@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { ROSTER_PAGE_SIZE as PAGE_SIZE, rosterStudentName as studentName, useEnrollmentRoster as useRoster, type EnrollmentState, type RosterStudent as Student } from '../lib/enrollment-roster'
 import { supabase } from '../lib/supabase'
+import { fechaLocal } from '../lib/asistencia'
 import './students.css'
 import './matriculas.css'
 
@@ -10,6 +11,13 @@ type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estad
 type Course = { id_curso: string; nombre: string; activo: boolean }
 type Parallel = { id_paralelo: string; nombre: string; activo: boolean }
 type Group = { curso_id: string; paralelo_id: string }
+type EnrollmentAction = 'retirar' | 'reactivar' | 'trasladar' | 'confirmar'
+const enrollmentActions = {
+  retirar: { title: 'Retirar matrícula', info: 'Desde esa fecha, el estudiante queda fuera del grupo. El historial se conserva.' },
+  reactivar: { title: 'Reactivar matrícula', info: 'Indica el primer día de reincorporación. El intervalo de retiro se conserva.' },
+  trasladar: { title: 'Trasladar estudiante', info: 'El día de traslado corresponde al grupo de destino. El historial del grupo de origen se conserva.' },
+  confirmar: { title: 'Confirmar vigencia', info: 'Usa la fecha de incorporación comprobada en la documentación de la matrícula.' },
+} satisfies Record<EnrollmentAction, { title: string; info: string }>
 type Catalog = { periods: Period[]; courses: Course[]; parallels: Parallel[] }
 const periodLabel = (item: Period) => item.anio_inicio + '–' + item.anio_fin
 
@@ -33,6 +41,7 @@ function EnrollmentPicker({ period, group, label, dialogOpen, refreshVersion, on
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [selected, setSelected] = useState(new Set<string>())
+  const [fecha, setFecha] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
@@ -70,16 +79,16 @@ function EnrollmentPicker({ period, group, label, dialogOpen, refreshVersion, on
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!supabase || saving || !selected.size) return
+    if (!supabase || saving || !selected.size || !fecha) return
     setSaving(true)
     setError('')
     try {
       const { data, error: resultError } = await supabase.rpc('matricular_estudiantes_en_grupo', {
         p_periodo: period.id_periodo, p_curso: group.curso_id, p_paralelo: group.paralelo_id,
-        p_estudiantes: [...selected],
+        p_estudiantes: [...selected], p_fecha_efectiva: fecha,
       })
       if (resultError || typeof data !== 'number') {
-        setError(resultError?.code === 'P0001' ? resultError.message : 'No se pudo confirmar la matrícula. Actualiza la lista para reintentar.')
+        setError(resultError && ['P0001','22023'].includes(resultError.code) ? resultError.message : 'No se pudo confirmar la matrícula. Actualiza la lista para reintentar.')
         return
       }
       setSelected(new Set())
@@ -136,10 +145,12 @@ function EnrollmentPicker({ period, group, label, dialogOpen, refreshVersion, on
       {!list.loading && !list.error && <Pagination total={list.total} page={page} onPage={setPage} />}
       {(dialogOpen || list.total > 0 || selected.size > 0) && (
         <footer className="students-modal-footer matriculas-picker-footer">
+          <label>Fecha efectiva de incorporación <input type="date" value={fecha} required disabled={saving}
+            onChange={event => setFecha(event.target.value)} /></label>
           {dialogOpen && <button type="button" className="students-secondary-button" disabled={saving} onClick={onClose}>Cancelar</button>}
           {!dialogOpen && selected.size > 0 && <button type="button" className="students-secondary-button" disabled={saving}
             onClick={() => setSelected(new Set())}>Limpiar selección</button>}
-          <button type="submit" className="students-primary-button" disabled={saving || !selected.size}>
+          <button type="submit" className="students-primary-button" disabled={saving || !selected.size || !fecha}>
             {saving ? 'Guardando…' : (dialogOpen ? 'Confirmar matrícula (' : 'Matricular seleccionados (') + selected.size + ')'}
           </button>
         </footer>
@@ -155,14 +166,18 @@ function EnrollmentPicker({ period, group, label, dialogOpen, refreshVersion, on
   ) : form
 }
 
-function EnrollmentStateDialog({ student, enrollmentId, nextState, period, group, label, onClose, onSaved }: {
-  student: Student; enrollmentId: string; nextState: EnrollmentState; period: Period; group: Group; label: string
-  onClose: () => void; onSaved: (message: string) => void
+function EnrollmentStateDialog({ student, enrollmentId, action, period, group, label, courses, parallels, onClose, onSaved }: {
+  student: Student; enrollmentId: string; action: EnrollmentAction; period: Period; group: Group; label: string
+  courses: Course[]; parallels: Parallel[]; onClose: () => void; onSaved: (message: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const withdrawing = nextState === 'retirada'
+  const [fecha, setFecha] = useState('')
+  const [course, setCourse] = useState('')
+  const [parallel, setParallel] = useState('')
+  const moving = action === 'trasladar'
+  const { title, info } = enrollmentActions[action]
 
   useEffect(() => {
     const element = dialog.current
@@ -172,21 +187,23 @@ function EnrollmentStateDialog({ student, enrollmentId, nextState, period, group
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!supabase || saving) return
+    if (!supabase || saving || !fecha || (moving && (!course || !parallel))) return
     setSaving(true)
     setError('')
     try {
-      const { data, error: requestError } = await supabase.rpc('cambiar_estado_matricula_grupo', {
+      const { data, error: requestError } = await supabase.rpc('gestionar_vigencia_matricula', {
         p_matricula: enrollmentId, p_periodo: period.id_periodo, p_curso: group.curso_id,
-        p_paralelo: group.paralelo_id, p_estado: nextState,
+        p_paralelo: group.paralelo_id, p_accion: action, p_fecha_efectiva: fecha,
+        ...(moving ? { p_curso_destino: course, p_paralelo_destino: parallel } : {}),
       })
       if (requestError || typeof data !== 'boolean') {
-        setError(requestError?.code === 'P0001' ? requestError.message : 'No se pudo verificar el estado de la matrícula. Reintenta o actualiza la lista.')
+        setError(requestError && ['P0001','22023','40001'].includes(requestError.code) ? requestError.message
+          : 'No se pudo verificar la vigencia. Actualiza la lista para reintentar.')
         return
       }
-      onSaved(withdrawing ? 'Matrícula cancelada. El retiro quedó registrado.' : 'Matrícula reactivada.')
+      onSaved(data ? 'El cambio de vigencia quedó guardado.' : 'El cambio ya estaba registrado.')
     } catch {
-      setError('No se pudo verificar el estado de la matrícula. Reintenta o actualiza la lista.')
+      setError('No se pudo confirmar la vigencia. Actualiza la lista para verificar el resultado.')
     } finally {
       setSaving(false)
     }
@@ -198,19 +215,32 @@ function EnrollmentStateDialog({ student, enrollmentId, nextState, period, group
       <form onSubmit={submit}>
         <header className="students-modal-heading">
           <div>
-            <h2 id="matricula-estado-title">{withdrawing ? 'Cancelar matrícula' : 'Reactivar matrícula'}</h2>
+            <h2 id="matricula-estado-title">{title}</h2>
             <p>{studentName(student)} · {label} · {periodLabel(period)}</p>
           </div>
           <button type="button" aria-label="Cerrar confirmación" disabled={saving} onClick={onClose}><X size={19} /></button>
         </header>
-        <div className="students-confirm-note"><p>{withdrawing
-          ? 'La matrícula quedará como retirada y el estudiante saldrá de la lista activa del grupo en todas sus materias. Su historial se conserva.'
-          : 'El estudiante volverá a la lista activa del mismo grupo en todas sus materias.'}</p></div>
+        <div className="students-confirm-note"><p>{info}</p></div>
+        <div className="students-form-grid">
+          <label>Fecha efectiva <input type="date" required value={fecha} disabled={saving}
+            max={action === 'retirar' || moving ? fechaLocal() : undefined} onChange={event => setFecha(event.target.value)} /></label>
+          {moving && <>
+            <label>Curso de destino <select required value={course} disabled={saving} onChange={event => { setCourse(event.target.value); setParallel('') }}>
+              <option value="">Selecciona un curso</option>
+              {courses.filter(c => c.activo).map(c => <option key={c.id_curso} value={c.id_curso}>{c.nombre}</option>)}
+            </select></label>
+            <label>Paralelo de destino <select required value={parallel} disabled={saving || !course} onChange={event => setParallel(event.target.value)}>
+              <option value="">Selecciona un paralelo</option>
+              {parallels.filter(p => p.activo && (course !== group.curso_id || p.id_paralelo !== group.paralelo_id))
+                .map(p => <option key={p.id_paralelo} value={p.id_paralelo}>{p.nombre}</option>)}
+            </select></label>
+          </>}
+        </div>
         {error && <p role="alert" className="students-feedback error">{error}</p>}
         <footer className="students-modal-footer matriculas-picker-footer">
           <button type="button" className="students-secondary-button" disabled={saving} onClick={onClose}>Volver</button>
-          <button type="submit" className={withdrawing ? 'students-danger-button' : 'students-primary-button'} disabled={saving}>
-            {saving ? 'Guardando…' : withdrawing ? 'Confirmar cancelación' : 'Confirmar reactivación'}
+          <button type="submit" className={action === 'retirar' ? 'students-danger-button' : 'students-primary-button'} disabled={saving}>
+            {saving ? 'Guardando…' : 'Guardar fecha efectiva'}
           </button>
         </footer>
       </form>
@@ -218,14 +248,14 @@ function EnrollmentStateDialog({ student, enrollmentId, nextState, period, group
   )
 }
 
-function GroupRoster({ period, course, parallel, canManage, viewAll }: {
-  period: Period; course: Course; parallel: Parallel; canManage: boolean; viewAll: boolean
+function GroupRoster({ period, course, parallel, courses, parallels, canManage, viewAll }: {
+  period: Period; course: Course; parallel: Parallel; courses: Course[]; parallels: Parallel[]; canManage: boolean; viewAll: boolean
 }) {
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [enrollmentState, setEnrollmentState] = useState<EnrollmentState>('activa')
-  const [statusStudent, setStatusStudent] = useState<{ student: Student; enrollmentId: string; nextState: EnrollmentState } | null>(null)
+  const [statusStudent, setStatusStudent] = useState<{ student: Student; enrollmentId: string; action: EnrollmentAction } | null>(null)
   const [feedback, setFeedback] = useState('')
   const [subjects, setSubjects] = useState<string[] | null>(null)
   const [subjectError, setSubjectError] = useState(false)
@@ -302,11 +332,14 @@ function GroupRoster({ period, course, parallel, canManage, viewAll }: {
                       {activeList ? 'Matriculada' : 'Retirada'}
                     </span></td>}
                     {canChangeEnrollment && <td>{enrollmentId && (activeList || (canEnroll && item.activo)) && (
-                      <button type="button" className={'students-secondary-button' + (activeList ? ' students-delete-trigger' : '')}
-                        aria-label={(activeList ? 'Cancelar matrícula de ' : 'Reactivar matrícula de ') + studentName(item)}
-                        onClick={() => setStatusStudent({ student: item, enrollmentId, nextState: activeList ? 'retirada' : 'activa' })}>
-                        {activeList ? 'Cancelar matrícula' : 'Reactivar matrícula'}
-                      </button>
+                      <div className="matriculas-actions">
+                        {(activeList ? ['retirar', ...(item.activo ? ['trasladar', 'confirmar'] as const : [])] as const : ['reactivar'] as const)
+                          .map(action => <button key={action} type="button" className="students-secondary-button"
+                            aria-label={enrollmentActions[action].title + ' · ' + studentName(item)}
+                            onClick={() => setStatusStudent({ student: item, enrollmentId, action })}>
+                            {enrollmentActions[action].title}
+                          </button>)}
+                      </div>
                     )}</td>}
                   </tr>
                 })}</tbody>
@@ -316,7 +349,7 @@ function GroupRoster({ period, course, parallel, canManage, viewAll }: {
         {!list.loading && !list.error && <Pagination total={list.total} page={page} onPage={setPage} />}
       </section>
       {statusStudent && canChangeEnrollment && (
-        <EnrollmentStateDialog {...statusStudent} period={period} group={group} label={label}
+        <EnrollmentStateDialog {...statusStudent} period={period} group={group} label={label} courses={courses} parallels={parallels}
           onClose={() => setStatusStudent(null)} onSaved={message => {
             setStatusStudent(null)
             setFeedback(message)
@@ -429,7 +462,7 @@ export default function MatriculasPage({ canManage, viewAll, onConfigurePeriod }
           )}
       </section>
       {period && course && parallel && (
-        <GroupRoster key={JSON.stringify([periodId, courseId, parallelId])} period={period} course={course} parallel={parallel}
+        <GroupRoster key={JSON.stringify([periodId, courseId, parallelId])} period={period} course={course} parallel={parallel} courses={catalog?.courses ?? []} parallels={catalog?.parallels ?? []}
           canManage={canManage} viewAll={viewAll} />
       )}
     </section>

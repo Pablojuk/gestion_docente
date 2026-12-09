@@ -58,7 +58,7 @@ export async function renderizarInstantanea(datos: Instantanea, logos: Logos) {
     id, new Map([[alumno.id, { ...fila, id: alumno.id, nombre: alumno.nombre }]]),
   ]))
   const notas = notasDelCertificado({
-    materiasGrupo, cierrePorMateria, librosPorMateria: new Map(), valoracionesPorMateria: new Map(), proyectos: undefined, dias: new Map(), incluidos: trimestres,
+    materiasGrupo, cierrePorMateria, librosPorMateria: new Map(), valoracionesPorMateria: new Map(), proyectos: undefined, vigenciasAsistencia: [], dias: new Map(), incluidos: trimestres,
   }, periodo, grupo, alumno, trimestres, corte, new Set(datos.asignaciones.map(a => a.asignatura_id)), datos)
   return (await generarCertificado(grupo, alumno, institucion, periodo, corte, notas, firmas, logos)).html
 }

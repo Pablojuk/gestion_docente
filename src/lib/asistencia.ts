@@ -29,3 +29,11 @@ export const esDiaLaborable = (fecha: string) => {
   const dia = new Date(fecha + 'T00:00:00Z').getUTCDay()
   return dia >= 1 && dia <= 5
 }
+
+export type VigenciaAsistencia = { desde: string | null; hasta: string | null }
+
+export function aplicabilidadAsistencia(vigencias: readonly VigenciaAsistencia[], fecha: string) {
+  if (vigencias.some(v => v.desde !== null && v.desde <= fecha && (v.hasta === null || fecha < v.hasta))) return 'vigente'
+  if (vigencias.length === 0 || vigencias.some(v => v.desde === null && v.hasta !== null && fecha < v.hasta)) return 'sin_verificar'
+  return 'fuera'
+}

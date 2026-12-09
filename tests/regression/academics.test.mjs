@@ -11,7 +11,7 @@ const { datosTrimestrales } = await load('features/boletines/calculo')
 const { perfilDeDesarrollo, escalaDesarrollo } = await load('lib/cuaderno-desarrollo')
 const { resumirCursoDesarrollo } = await load('features/boletines/consolidado-desarrollo')
 const { diasDeAsistencia, asistenciaDelEstudiante, sesionesDentroDelCalendario } = await load('features/documentos/asistencia')
-const { fechasEntre, esDiaLaborable } = await load('lib/asistencia')
+const { fechasEntre, esDiaLaborable, aplicabilidadAsistencia } = await load('lib/asistencia')
 const { parseStudentWorkbook, prepareStudentRows, validateStudentRows } = await load('lib/student-import')
 const { nota } = await load('features/boletines/plantilla')
 const { firmaDocente, firmaRectorado } = await load('features/documentos/firmas')
@@ -122,18 +122,36 @@ test('ASI-01 ACA-03: día mixto y sesiones de una materia producen totales disti
     trimestre_id: 'T1', fecha: '2040-05-' + day, marcas_asistencia: estado ? [{ matricula_id: student.id, estado }] : [],
   }))
   const calendar = sesionesDentroDelCalendario(sesiones, { fecha_inicio: '2040-05-01', fecha_fin: '2040-05-30' }, [t1])
-  const totals = asistenciaDelEstudiante(diasDeAsistencia(calendar), [t1], student.id, '2040-05-10')
+  const totals = asistenciaDelEstudiante(diasDeAsistencia(calendar), [t1], student.id, [{ desde: '2040-05-01', hasta: null }], '2040-05-10')
   assert.deepEqual(totals.T1, { registro: 5, justificacion: 1, injustificado: 1, total: 3 })
   assert.deepEqual(totals.ANUAL, totals.T1)
-  const single = asistenciaDelEstudiante(diasDeAsistencia([sesiones[0]]), [t1], student.id, '2040-05-10')
+  const single = asistenciaDelEstudiante(diasDeAsistencia([sesiones[0]]), [t1], student.id, [{ desde: '2040-05-01', hasta: null }], '2040-05-10')
   assert.deepEqual(single.T1, { registro: 1, justificacion: 0, injustificado: 1, total: 0 })
-  assert.deepEqual(asistenciaDelEstudiante(diasDeAsistencia([]), [t1], student.id, '2040-05-10'), {})
+  assert.deepEqual(asistenciaDelEstudiante(diasDeAsistencia([]), [t1], student.id, [{ desde: '2040-05-01', hasta: null }], '2040-05-10'), {})
 })
 
 test('ASI-02 el calendario incluye los extremos y distingue fin de semana', () => {
   assert.deepEqual(fechasEntre('2040-05-04', '2040-05-06'), ['2040-05-04', '2040-05-05', '2040-05-06'])
   assert.equal(esDiaLaborable('2026-12-04'), true)
   assert.equal(esDiaLaborable('2026-12-05'), false)
+})
+
+test('ASI-04 ACA-03: incorporación inclusiva, salida exclusiva y fecha heredada sin verificar', () => {
+  const vigencias = [{ desde: '2040-05-03', hasta: '2040-05-05' }, { desde: '2040-05-08', hasta: null }]
+  assert.deepEqual(['02','03','04','05','07','08'].map(day => aplicabilidadAsistencia(vigencias, '2040-05-'+day)),
+    ['fuera','vigente','vigente','fuera','fuera','vigente'])
+  assert.equal(aplicabilidadAsistencia([], '2040-05-01'), 'sin_verificar')
+  assert.equal(aplicabilidadAsistencia([{ desde: null, hasta: '2040-05-03' }], '2040-05-02'), 'sin_verificar')
+  assert.equal(aplicabilidadAsistencia([{ desde: null, hasta: '2040-05-03' }], '2040-05-03'), 'fuera')
+
+  const dias = diasDeAsistencia(['02','03','05','08'].map(day => ({
+    trimestre_id: 'T1', fecha: '2040-05-'+day,
+    marcas_asistencia: day === '02' ? [{ matricula_id: student.id, estado: 'FI' }] : [],
+  })))
+  assert.deepEqual(asistenciaDelEstudiante(dias, [t1], student.id, vigencias, '2040-05-10').T1,
+    { registro: 2, justificacion: 0, injustificado: 0, total: 2 })
+  assert.deepEqual(asistenciaDelEstudiante(dias, [t1], student.id, [], '2040-05-10').T1,
+    { registro: 1, justificacion: 0, injustificado: 1, total: 0 })
 })
 
 test('MAT-01 previsualización de Excel preserva ceros y marca duplicados, filas inválidas y catálogo ambiguo', () => {

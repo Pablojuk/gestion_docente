@@ -10,7 +10,7 @@ const trimestres = [
   { id_trimestre: 'qa-t2', numero: 2, nombre: 'Trimestre QA 2', fecha_inicio: '2024-04-01', fecha_fin: '2024-06-30' },
   { id_trimestre: 'qa-t3', numero: 3, nombre: 'Trimestre QA 3', fecha_inicio: '2024-07-01', fecha_fin: '2024-12-31' },
 ]
-const s = { id: 'qa-m1', nombre: 'Estudiante QA Inicial' }
+const s = { id: 'qa-m1', nombre: 'Estudiante QA Inicial', vigencias: [{ desde: '2024-01-01', hasta: null }] }
 const insumos = [
   { tipo: 'aporte', id: 'a', titulo: 'Aporte QA' }, { tipo: 'proyecto', id: 'p', titulo: 'Proyecto QA' },
   { tipo: 'evaluacion', id: 'e', titulo: 'Evaluación QA' },

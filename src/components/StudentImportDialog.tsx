@@ -33,6 +33,7 @@ export function StudentImportDialog({
   const [cursos, setCursos] = useState<CatalogOption[]>([])
   const [paralelos, setParalelos] = useState<CatalogOption[]>([])
   const [periodo, setPeriodo] = useState('')
+  const [fechaEfectiva, setFechaEfectiva] = useState('')
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [catalogError, setCatalogError] = useState(false)
   const [catalogRetry, setCatalogRetry] = useState(0)
@@ -88,7 +89,7 @@ export function StudentImportDialog({
   const currentPage = Math.min(page, lastPage)
   const selectedPeriod = periodos.find(item => item.id_periodo === periodo)
   const needsOrder = Boolean(workbook?.combinedNames && !order)
-  const reviewReady = !busy && Boolean(selectedPeriod && rows.length && !needsOrder && !localIssues.size)
+  const reviewReady = !busy && Boolean(selectedPeriod && fechaEfectiva && rows.length && !needsOrder && !localIssues.size)
   const reviewed = Boolean(result && !result.errores.length)
 
   function clearReview() {
@@ -155,11 +156,11 @@ export function StudentImportDialog({
     setBusy(confirm ? 'confirm' : 'review')
     try {
       const { data, error: requestError } = await supabase.rpc('importar_estudiantes_por_periodo', {
-        p_periodo: selectedPeriod.id_periodo, p_filas: payload, p_confirmar: confirm,
+        p_periodo: selectedPeriod.id_periodo, p_filas: payload, p_confirmar: confirm, p_fecha_efectiva: fechaEfectiva,
       })
       if (requestError || !data) {
         setResult(null)
-        setError(requestError?.code === 'P0001' ? requestError.message
+        setError(requestError && ['P0001','22023'].includes(requestError.code) ? requestError.message
           : 'No se pudo procesar la importación. Verifica la conexión e inténtalo otra vez.')
         return
       }
@@ -212,10 +213,15 @@ export function StudentImportDialog({
         <div className="student-import-controls">
           <label>
             <span>Período lectivo</span>
-            <select value={periodo} disabled={Boolean(busy)} onChange={event => { setPeriodo(event.target.value); clearReview() }}>
+            <select value={periodo} disabled={Boolean(busy)} onChange={event => { setPeriodo(event.target.value); setFechaEfectiva(''); clearReview() }}>
               <option value="">Selecciona el período</option>
               {periodos.map(year => <option key={year.id_periodo} value={year.id_periodo}>{periodLabel(year)} · {year.estado}</option>)}
             </select>
+          </label>
+          <label>
+            <span>Fecha efectiva de las nuevas incorporaciones</span>
+            <input type="date" value={fechaEfectiva} disabled={Boolean(busy) || !periodo}
+              onChange={event => { setFechaEfectiva(event.target.value); clearReview() }} />
           </label>
           <label>
             <span>Archivo Excel</span>

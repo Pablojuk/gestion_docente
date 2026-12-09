@@ -48,6 +48,7 @@ type StudentForm = {
   activo: boolean
   curso_id: string
   paralelo_id: string
+  fecha_efectiva: string
 }
 
 type Feedback = { type: 'success' | 'error'; text: string }
@@ -63,6 +64,7 @@ const emptyForm: StudentForm = {
   activo: true,
   curso_id: '',
   paralelo_id: '',
+  fecha_efectiva: '',
 }
 
 const enrollmentStates = { activa: 'Activa', retirada: 'Retirada', trasladada: 'Trasladada', finalizada: 'Finalizada' }
@@ -77,7 +79,7 @@ function errorMessage(error: unknown) {
     if (candidate.code === '42501' || candidate.message?.toLowerCase().includes('row-level security')) {
       return 'Tu cuenta no tiene permisos para realizar esta operación.'
     }
-    if (candidate.code === 'P0001' && candidate.message) return candidate.message
+    if (['P0001', '22023'].includes(candidate.code ?? '') && candidate.message) return candidate.message
   }
   return 'No se pudo completar la operación. Verifica los datos e inténtalo nuevamente.'
 }
@@ -295,8 +297,8 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       setFeedback({ type: 'error', text: editing ? 'Código institucional, nombres y apellidos son obligatorios.' : 'Nombres y apellidos son obligatorios.' })
       return
     }
-    if (enroll && (!canEnroll || !form.paralelo_id || !payload.activo)) {
-      setFeedback({ type: 'error', text: 'Para matricular, selecciona un curso y paralelo de un período abierto y marca al estudiante como activo.' })
+    if (enroll && (!canEnroll || !form.paralelo_id || !form.fecha_efectiva || !payload.activo)) {
+      setFeedback({ type: 'error', text: 'Para matricular, selecciona un curso y paralelo, indica la fecha efectiva y marca al estudiante como activo.' })
       return
     }
     setSaving(true)
@@ -308,7 +310,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
           p_estudiante: editing?.id_estudiante ?? null, p_periodo: periodId,
           p_curso: form.curso_id, p_paralelo: form.paralelo_id,
           p_codigo: payload.codigo, p_nombres: payload.nombres,
-          p_apellidos: payload.apellidos, p_identificacion: payload.identificacion,
+          p_apellidos: payload.apellidos, p_identificacion: payload.identificacion, p_fecha_efectiva: form.fecha_efectiva,
         })
         if (error) throw error
         setFeedback({ type: 'success', text: 'La matrícula quedó registrada en el período seleccionado.' })
@@ -650,6 +652,8 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
                       <option value="">Selecciona un paralelo</option>
                       {activeParallels.map(item => <option key={item.id_paralelo} value={item.id_paralelo}>{item.nombre}</option>)}
                     </select></label>
+                    {form.curso_id && <label><span>Fecha efectiva de incorporación</span><input type="date" required value={form.fecha_efectiva}
+                      onChange={event => setForm(current => ({ ...current, fecha_efectiva: event.target.value }))} /></label>}
                   </div>
                 )}
               </fieldset>

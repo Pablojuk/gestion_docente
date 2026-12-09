@@ -56,7 +56,14 @@ def api(path, token=None, method="GET", data=None, code=200, origin=None, no_sto
         raise RuntimeError(f"Fallo de transporte en {path}") from err
     expected = code if isinstance(code, tuple) else (code,)
     if status not in expected:
-        raise RuntimeError(f"{method} {path}: HTTP {status}, esperado {expected}")
+        diagnostic = ""
+        if sys.argv[1] == "academic" and path.startswith("/rest/v1/"):
+            try:
+                detail = json.loads(body)
+                diagnostic = f" ({detail.get('code', '')}: {detail.get('message', '')})"
+            except (ValueError, AttributeError):
+                pass
+        raise RuntimeError(f"{method} {path}: HTTP {status}, esperado {expected}{diagnostic}")
     return body
 
 
