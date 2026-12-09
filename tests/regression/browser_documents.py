@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 ORIGIN = "http://127.0.0.1:4188"
 APP = ORIGIN + "/gestion_docente/"
 API = "http://127.0.0.1:54321/"
-HOST = ORIGIN + "/qa-document-host"
+HOST = APP + "tests/regression/browser-fixture.html"
 PRINT = ORIGIN + "/qa-document-print"
 CORS = {"Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Cache-Control": "no-store"}
@@ -38,8 +38,6 @@ class BrowserQA(unittest.TestCase):
 
     def route_request(self, route):
         url = route.request.url
-        if url == HOST:
-            return route.fulfill(content_type="text/html", body="<!doctype html><title>QA</title><div id='qa'></div>")
         if url == PRINT:
             return route.fulfill(content_type="text/html", body=self.html)
         if url.startswith(ORIGIN + "/"):
