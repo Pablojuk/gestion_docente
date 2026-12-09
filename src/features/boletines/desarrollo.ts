@@ -59,9 +59,10 @@ function renderAmbito(
 
 export async function generarBoletinDesarrollo(
   asignaciones: Asignacion[], institucion: Institucion, periodo: Periodo, trimestres: Trimestre[],
-  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, certificado = false,
+  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, modo: 'boletin' | 'certificado' | 'consulta' = 'boletin',
 ) {
   const grupo = asignaciones[0]
+  const certificado = modo === 'certificado'
   const columnaNumero = anual ? [1, 2, 3] : trimestres.map(t => t.numero)
   const terminos = columnaNumero.map(n => trimestres.find(t => t.numero === n))
   const materias = new Map<string, Asignacion[]>()
@@ -105,7 +106,7 @@ export async function generarBoletinDesarrollo(
     docente: certificado ? firmas.tutor : firmas.docente ?? [...new Set(asignaciones.filter(a =>
       a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · '),
     cargo_docente: certificado ? 'Tutoría del curso' : 'Docente',
-    clase_firmas: certificado ? 'firmas-de-certificado' : '',
+    clase_firmas: certificado ? 'firmas-de-certificado' : modo === 'consulta' ? 'firmas-ocultas' : '',
     fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date()),
     ambitos_html: secciones || '<p class="sin-registros">Sin valoraciones ni observaciones guardadas para este período.</p>',
   }

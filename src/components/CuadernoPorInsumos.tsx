@@ -457,9 +457,10 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         ? 'Para comenzar, aplica y guarda las nueve habilidades en Cívica.'
         : 'Elige las nueve habilidades de este trimestre para abrir la cuadrícula.'}</p>
         : <div className="cuaderno-scroll" tabIndex={0} role="region" aria-label="Cuadrícula del cuaderno">
-        <table ref={grid} className="cuaderno-tabla" aria-label="Insumos y calificaciones">
+        <table ref={grid} className="cuaderno-tabla cuaderno-numerado" aria-label="Insumos y calificaciones">
           <thead>
-            <tr><th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
+            <tr><th rowSpan={2} scope="col" className="cuaderno-numero">N.º</th>
+              <th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
               {grupos.map(g => <th key={g.id} scope="colgroup" colSpan={g.columnas.length} className={'grupo-' + g.id}>{nombreDelGrupo(g)}</th>)}
               {resumenCuantitativo ? <th scope="colgroup" colSpan={encabezadosTrimestrales.length}>Resumen trimestral</th>
                 : <th rowSpan={2} scope="col" className={comportamiento ? 'cuaderno-descripcion' : undefined}>{nombreResultado}</th>}</tr>
@@ -476,6 +477,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
           <tbody>{filas.map((fila, n) => {
             const resultado = resumen[n].resultado
             return <tr key={fila.id}>
+              <td className="cuaderno-numero">{n + 1}</td>
               <th scope="row" className="cuaderno-fijo"><span>{fila.nombre}</span><small>{fila.codigo}</small></th>
               {columnas.map((insumo, c) => {
                 if (insumo.id === proyectoConsolidado.id) {
@@ -527,7 +529,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
                 {resultado !== null && mostrarPromedio && <small>{notaVisible(resultado)} / 10{resumen[n].completo ? '' : ' · parcial'}</small>}</td>}
             </tr>
           })}</tbody>
-          {!porFrecuencia && <tfoot><tr><th scope="row" className="cuaderno-fijo">Promedio por insumo</th>{columnas.map(insumo => {
+          {!porFrecuencia && <tfoot><tr><td className="cuaderno-numero" /><th scope="row" className="cuaderno-fijo">Promedio por insumo</th>{columnas.map(insumo => {
             const media = promedio(filas.flatMap(fila => {
               const nota = insumo.id === proyectoIndividual.id ? borrador.proyecto_individual?.[fila.id]
                 : insumo.id === proyectoConsolidado.id ? notaProyecto(fila.id) : aplicadas[fila.id]?.[insumo.id]

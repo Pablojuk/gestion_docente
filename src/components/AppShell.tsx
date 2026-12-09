@@ -60,10 +60,10 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const canViewAcademicLists = canViewAllGroups || isTeacher
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
-    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas' || item.key === 'documentos') && !canViewGrades) return []
+    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas' || item.key === 'documentos' || item.key === 'certificados') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
-    if ((item.key === 'configuracion' || item.key === 'docentes' || item.key === 'certificados') && !isAdmin) return []
+    if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
     return [item]
   }), [isAdmin, isTeacher, canViewGrades, canViewAcademicLists])
   const activeItem = visibleNavigation.find(item => item.key === selectedKey) ?? visibleNavigation[0]
@@ -192,11 +192,11 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
             </Suspense>
           ) : activeKey === 'detalle-notas' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Detalle de notas…</p>}>
-              <DetalleNotasPage canManage={isAdmin} institucion={institutionSummary} />
+              <DetalleNotasPage institucion={institutionSummary} />
             </Suspense>
-          ) : activeKey === 'certificados' && isAdmin ? (
+          ) : activeKey === 'certificados' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Certificados…</p>}>
-              <CertificadosPage institucion={institutionSummary} />
+              <CertificadosPage institucion={institutionSummary} canManage={isAdmin} />
             </Suspense>
           ) : activeKey === 'documentos' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Historial documental…</p>}>

@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, Check, Clock, Download, FileText, StickyNote, Trash2, X } from 'lucide-react'
 import { csvCelda } from '../lib/cuaderno-insumos'
@@ -174,6 +175,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
   const grupos = datos.estado === 'ok' ? datos.valor.grupos : []
   const trimestres = datos.estado === 'ok' ? datos.valor.trimestres.map(t => ({ ...t, ...fechasGuardadas[t.id_trimestre] })) : []
   const cursos = [...new Map(grupos.map(g => [g.curso_id, g.curso_nombre])).entries()]
+    .sort(([a], [b]) => compararCursos(a, b))
   const curso = cursos.some(([id]) => id === idCurso) ? idCurso : cursos.length === 1 ? cursos[0][0] : ''
   const delCurso = grupos.filter(g => g.curso_id === curso)
   const paralelos = [...new Map(delCurso.map(g => [g.paralelo_id, g.paralelo_nombre])).entries()]

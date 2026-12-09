@@ -168,9 +168,10 @@ export function CuadernoDesarrollo({ contexto, estudiantes, editable, onDraftCha
       {escalaDesarrollo.map(({ id, nombre }) => <span key={id}><strong>{id}</strong> {nombre}</span>)}
     </div>
     <div className="cuaderno-scroll" tabIndex={0} role="region" aria-label="Cuadrícula de destrezas">
-      <table className="cuaderno-tabla" aria-label="Valoración por destrezas">
+      <table className="cuaderno-tabla cuaderno-numerado" aria-label="Valoración por destrezas">
         <thead>
-          <tr><th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
+          <tr><th rowSpan={2} scope="col" className="cuaderno-numero">N.º</th>
+              <th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
             <th scope="colgroup" colSpan={destrezas.length}>{ambito.nombre}</th>
             <th scope="col" rowSpan={2}>Observación del ámbito</th>
           </tr>
@@ -184,8 +185,9 @@ export function CuadernoDesarrollo({ contexto, estudiantes, editable, onDraftCha
             </div>
           </th>)}</tr>
         </thead>
-        <tbody>{filas.map(fila => <tr key={fila.id}>
-          <th scope="row" className="cuaderno-fijo">{fila.nombre}<small>{fila.codigo}</small></th>
+        <tbody>{filas.map((fila, n) => <tr key={fila.id}>
+          <td className="cuaderno-numero">{n + 1}</td>
+              <th scope="row" className="cuaderno-fijo">{fila.nombre}<small>{fila.codigo}</small></th>
           {destrezas.map(d => {
             const clave = grupo + ':' + d.id
             const valor = hoja.notas[fila.id]?.[clave] ?? ''

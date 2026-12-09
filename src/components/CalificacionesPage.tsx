@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -142,13 +143,14 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
           ) : cuaderno && term ? (
             <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
               cuadernoId={cuaderno.id_cuaderno} trimestreId={term.id} estudiantes={rows}
-              editable={editable} onDraftChange={onDraftChange} />
+              editable={editable} desde={page * pageSize} onDraftChange={onDraftChange} />
           ) : (
             <div className="grades-table-wrap">
               <table className="grades-table" aria-label="Nómina del cuaderno">
-                <thead><tr><th scope="col">Estudiante</th><th scope="col">Código institucional</th></tr></thead>
-                <tbody>{rows.map(student => (
+                <thead><tr><th scope="col" className="grades-numero">N.º</th><th scope="col">Estudiante</th><th scope="col">Código institucional</th></tr></thead>
+                <tbody>{rows.map((student, i) => (
                   <tr key={student.id_estudiante}>
+                    <td className="grades-numero">{page * pageSize + i + 1}</td>
                     <td>{student.apellidos}, {student.nombres}</td><td className="grades-code">{student.codigo}</td>
                   </tr>
                 ))}</tbody>
@@ -224,6 +226,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   const { choices, terms, cuadernos, errorCuadernos, errorPlantillas } = loaded ? result.value
     : { choices: [], terms: [], cuadernos: [], errorCuadernos: false, errorPlantillas: false }
   const courses = sortOptions(choices.map(({ course }) => ({ id: course.id_curso, name: course.nombre })))
+    .sort((a, b) => compararCursos(a.id, b.id))
   const course = optionValue(courses, courseId)
   const forCourse = choices.filter(item => item.course.id_curso === course?.id)
   const parallels = sortOptions(forCourse.map(({ parallel }) => ({ id: parallel.id_paralelo, name: parallel.nombre })))

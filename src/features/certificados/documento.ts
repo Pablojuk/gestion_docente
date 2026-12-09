@@ -1,7 +1,7 @@
 import { fuentesLogos, type Logos } from '../../lib/logos'
 import type { Firmas } from '../documentos/firmas'
 import type { TotalesAsistencia } from '../documentos/asistencia'
-import { cursosMedia, cursosSuperior, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
+import { cursosElementales, cursosMedia, cursosSuperior, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
 import { nombrePeriodo, type Alumno, type Institucion, type Periodo, type Trimestre } from '../boletines/datos'
 import { nombreDePdf } from '../boletines/plantilla'
 import type { notasDelCertificado, GrupoCertificado, MateriaCertificado } from './datos'
@@ -44,15 +44,17 @@ function agregarEncabezadoTrimestral(tabla: HTMLTableElement | null, etiqueta: s
 
 export async function generarCertificado(
   grupo: GrupoCertificado, alumno: Alumno, institucion: Institucion, periodo: Periodo, corte: Trimestre,
-  datos: ReturnType<typeof notasDelCertificado>, firmas: Firmas, logos: Logos,
+  datos: ReturnType<typeof notasDelCertificado>, firmas: Firmas, logos: Logos, consulta = false,
 ) {
-  const formato = cursosMedia.has(grupo.curso_id) ? 'media' : cursosSuperior.has(grupo.curso_id) ? 'superior'
+  const elemental = cursosElementales.has(grupo.curso_id)
+  const formato = elemental || cursosMedia.has(grupo.curso_id) ? 'media' : cursosSuperior.has(grupo.curso_id) ? 'superior'
     : grupo.curso_id === 'CUR-009' ? 'tercero-bgu' : 'bgu'
   const html = await plantillas[`./plantillas/${formato}.html`]()
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('script, .no-print, meta[http-equiv="Content-Security-Policy"], style, input').forEach(el => el.remove())
   const nombreCurso = `${grupo.curso_nombre} · ${grupo.paralelo_nombre}`
-  const titulo = `Certificado de calificaciones · ${nombreCurso} · ${corte.nombre}`
+  const encabezado = consulta ? 'Consulta de calificaciones de tus asignaturas' : 'Certificado de calificaciones'
+  const titulo = `${encabezado} · ${nombreCurso} · ${corte.nombre}`
   const nombrePdf = nombreDePdf('Certificado', alumno.nombre, nombreCurso.replace(' · ', ' '), corte.nombre, nombrePeriodo(periodo))
   doc.title = nombrePdf
 
@@ -81,10 +83,15 @@ export async function generarCertificado(
 
   const secciones = [...doc.body.querySelectorAll(':scope > section')]
   secciones[0].className = 'ficha-certificado'
-  secciones[secciones.length - 1].className = 'firmas-certificado'
+  if (consulta) {
+    secciones.at(-1)?.remove()
+    doc.querySelector('[data-cert-field="student-id"]')?.parentElement?.remove()
+  } else {
+    secciones[secciones.length - 1].className = 'firmas-certificado'
+  }
   const cabecera = doc.createElement('p')
   cabecera.className = 'corte-certificado'
-  cabecera.textContent = `Certificado de calificaciones · ${corte.nombre}`
+  cabecera.textContent = `${encabezado} · ${corte.nombre}`
   secciones[0].before(cabecera)
 
   const estado = doc.createElement('p')
@@ -108,17 +115,29 @@ export async function generarCertificado(
   for (const materia of datos.materias) {
     if (incluidas.has(materia.id) || materia.id === COMPORTAMIENTO) continue
     const campos = ['t1', 't2', 't3']
-    const numerica = materia.tipo === 'numerica'
-    const fila = anadirMateria(doc, numerica ? academica : cualitativa, materia,
-      numerica ? [...campos, 'promedio', 'supletorio', 'final'] : campos)
-    if (numerica) filaPromedio.parentElement?.before(fila)
+    const regular = materia.tipo === 'numerica' || materia.tipo === 'elemental'
+    const fila = anadirMateria(doc, regular ? academica : cualitativa, materia,
+      regular ? [...campos, 'promedio', 'supletorio', 'final'] : campos)
+    if (regular) filaPromedio.parentElement?.before(fila)
   }
-  agregarEncabezadoTrimestral(cualitativa.closest('table'), 'Asignatura')
+  if (consulta || elemental) filaPromedio.parentElement?.remove()
+  if (elemental) {
+    const tabla = academica.closest('table')!
+    const cabecera = tabla.tHead?.rows[0]
+    if (cabecera) [...cabecera.cells].slice(2).forEach(celda => celda.remove())
+    tabla.querySelectorAll('[data-academic-field="promedio"],[data-academic-field="supletorio"],[data-academic-field="final"]')
+      .forEach(celda => celda.remove())
+  }
+  if (consulta && !cualitativa.children.length) secciones[2].remove()
+  else agregarEncabezadoTrimestral(cualitativa.closest('table'), 'Asignatura')
+  if (consulta && !academica.children.length) secciones[1].remove()
   const comportamiento = datos.materias.find(m => m.id === COMPORTAMIENTO)
   const filaComportamiento = doc.querySelector('[data-academic-row="comportamiento"]')
   if (comportamiento && filaComportamiento) {
     escribirNotas(filaComportamiento, comportamiento)
     agregarEncabezadoTrimestral(filaComportamiento.closest('table'), 'Valoración')
+  } else if (consulta) {
+    filaComportamiento?.closest('table')?.parentElement?.remove()
   }
 
   const celdasAsistencia = doc.querySelectorAll<HTMLElement>('[data-asistencia-periodo][data-asistencia-campo]')
@@ -128,7 +147,8 @@ export async function generarCertificado(
     celda.textContent = resumen ? String(resumen[campo]) : '—'
   }
   const asistencia = celdasAsistencia[0]?.closest('table')
-  if (asistencia) {
+  if (asistencia && consulta) asistencia.parentElement?.remove()
+  if (asistencia && !consulta) {
     const aviso = doc.createElement('p')
     aviso.className = 'estado-certificado'
     aviso.textContent = Object.keys(datos.asistencia).length

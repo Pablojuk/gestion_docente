@@ -1,3 +1,4 @@
+import { compararCursos } from '../lib/orden-cursos'
 import { useLogos } from './LogosProvider'
 import { cargosCertificado, cargosDocenteRector, firmaDocente, firmaRectorado, type Firmas } from '../features/documentos/firmas'
 import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
@@ -87,7 +88,7 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   const docentes = opciones(asignaciones, a => ({ id: a.docente_id, nombre: nombreDocente(a) }))
   const docenteId = seleccionar(docentes, docente)
   const porDocente = asignaciones.filter(a => a.docente_id === docenteId)
-  const cursos = opciones(porDocente, a => ({ id: a.curso_id, nombre: nombreCurso(a) }))
+  const cursos = opciones(porDocente, a => ({ id: a.curso_id, nombre: nombreCurso(a) })).sort((a, b) => compararCursos(a.id, b.id))
   const cursoId = seleccionar(cursos, curso)
   const porCurso = porDocente.filter(a => a.curso_id === cursoId)
   const paralelos = opciones(porCurso, a => ({ id: a.paralelo_id, nombre: a.paralelo.nombre }))
