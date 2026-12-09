@@ -1,0 +1,24 @@
+# Remediación de seguridad e integridad
+
+## Bloque A
+
+- **DB-01.** Se conciliaron versiones y se comprobó el SQL. El replay y la restauración PostgreSQL fueron exitosos. El catálogo de producción contiene una diferencia sustantiva en `private.handle_new_user()`, registrada sin el dato personal asociado.
+- **DB-02.** Se documentó el procedimiento por componente. La restauración en PostgreSQL aislado se verificó con una cuenta sintética y una referencia de objeto sintética. El ensayo integral continúa pendiente.
+- **SEC-02.** Se recuperó `supabase/functions/account-management/index.ts` del despliegue v4. La versión reporta `verify_jwt=true`, como `provision-teacher` v1. Se conservó la fuente y sus imports de runtime JSR y `@supabase/supabase-js@2`, sin resolver o cambiar el rango en este bloque. Lee la configuración desde el entorno y usa un cliente privilegiado solo en el servidor. Comprueba identidad del llamante y autoridad en RPC antes de acciones administrativas. Las operaciones de Auth y auditoría tienen pasos separados que requieren pruebas en E. El valor de `APP_ORIGIN` y las variables del despliegue no se copiaron. Validar configuración y ejecución en el simulacro aislado.
+- **Salida de la etapa.** No se modificó Supabase de producción. A queda abierto hasta el ensayo integral. Los bloques B–E conservan el orden de ejecución y están pendientes.
+
+## Bloque B · Plan de medición previo al cambio
+
+En el stack aislado, conservar dos estados identificados por commit. Medir primero el estado base y volver a ejecutar exactamente los mismos casos tras cada corrección. Usar Rectorado, dos docentes de asignaciones distintas, usuario sin rol, suspendido y anónimo. Un estudiante sintético debe tener matrículas en períodos distintos, con cambios de curso/paralelo y un retiro. Conservar conteos y códigos de resultado sin tokens, correos ni filas personales en el log.
+
+| Bloque | Aserciones que deben incorporarse antes de cambiar código |
+|---|---|
+| C | Un docente conserva ficha y filas de los grupos vigentes que le corresponden. Las filas de un grupo ajeno quedan fuera, incluso cuando corresponden al mismo estudiante. Probar retiro, históricos, asignación inactiva, lectura de Rectorado y consumidor de boletines/certificados. |
+| D | Emisión vincula matrícula, corte y revisión con datos estructurados del servidor. Acepta publicación familiar anónima solo por enlace vigente. Regenerar, revocar, corregir nota, cambiar matrícula y verificar que una sesión pública no obtiene datos innecesarios. Validar impresión y logos contra plantilla base. |
+| E | Inicio, expiración, suspensión, rotación, recuperación y fallos parciales sin repetir efectos. Comprobar logos, impresión, certificados y exportación Excel en fixture. Revisar avisos npm por alcance real, sin actualizaciones forzadas. |
+
+## Propuesta que requiere decisión · DOC-01
+
+Permitir compartir certificados individuales de 2.º, 3.º y 4.º de EGB bajo la misma política que otros niveles. Solo Rectorado emitiría el documento con matrícula activa, corte válido del mismo período y revisión académica autorizada. La vista pública seguiría admitiendo a familias sin cuenta mediante token aleatorio, almacenado como hash, con vigencia, revocación y sustitución. Excluir identificación personal innecesaria y conservar la plantilla institucional. Aplicar esta decisión después de establecer la integridad de emisión de DOC-02 y ejecutar pruebas por nivel y corte.
+
+**Confirmación pendiente del propietario:** ¿autoriza habilitar la compartición de certificados individuales en 2.º, 3.º y 4.º de EGB bajo estas condiciones? No se cambió la regla.

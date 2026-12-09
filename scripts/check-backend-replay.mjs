@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+
+const pgliteModule = process.argv[2]
+if (!pgliteModule) throw new Error('Indica el módulo de PGlite instalado fuera del proyecto.')
+const { PGlite } = await import(pgliteModule)
+const migrations = new URL('../supabase/migrations/', import.meta.url)
+const catalog = await readFile(new URL('./backend-catalog.sql', import.meta.url), 'utf8')
+const files = (await readdir(migrations)).filter(name => /^\d{14}_.+\.sql$/.test(name)).sort()
+
+// Emula únicamente los objetos gestionados que referencian las migraciones.
+// No implementa los servicios Auth, Storage, PostgREST o Edge.
+const platform = `
+  create role anon;
+  create role authenticated;
+  create role service_role bypassrls;
+  create schema auth;
+  create schema storage;
+  create table auth.users (id uuid primary key, raw_user_meta_data jsonb, raw_app_meta_data jsonb,
+    email text, last_sign_in_at timestamptz);
+  create table auth.sessions (id uuid primary key, user_id uuid references auth.users, not_after timestamptz);
+  create function auth.uid() returns uuid language sql stable as
+    'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';
+  grant usage on schema auth to anon, authenticated, service_role;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint,
+    allowed_mime_types text[]);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text);
+  alter table storage.objects enable row level security;
+`
+
+const db = await PGlite.create()
+let backup
+let expected
+try {
+  await db.exec(platform)
+  for (const file of files) {
+    try {
+      await db.exec(await readFile(new URL(file, migrations), 'utf8'))
+    } catch (error) {
+      throw new Error(`Falló la migración ${file}: ${error.message}`, { cause: error })
+    }
+  }
+  expected = (await db.query(catalog)).rows
+  assert.ok(expected.length > 0)
+  for (const table of ['auth.users', 'public.estudiantes', 'public.matriculas', 'public.cuadernos_por_insumos']) {
+    const { rows } = await db.query(`select count(*)::int as cantidad from ${table}`)
+    assert.equal(rows[0].cantidad, 0)
+  }
+  await db.exec(`
+    insert into auth.users(id, raw_user_meta_data)
+    values ('00000000-0000-4000-8000-000000000001', '{"full_name":"Usuario sintético de respaldo"}');
+    insert into storage.objects(bucket_id,name)
+    values ('identidad-grafica','institucional/00000000-0000-4000-8000-000000000001.png');
+  `)
+  backup = await db.dumpDataDir('gzip')
+} finally {
+  await db.close()
+}
+
+const recovered = await PGlite.create({ loadDataDir: backup })
+try {
+  const actual = (await recovered.query(catalog)).rows
+  assert.deepEqual(actual, expected)
+  for (const relation of ['auth.users', 'public.profiles', 'storage.objects']) {
+    const { rows } = await recovered.query(`select count(*)::int as cantidad from ${relation}`)
+    assert.equal(rows[0].cantidad, 1)
+  }
+  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, objects: actual }, null, 2))
+} finally {
+  await recovered.close()
+}

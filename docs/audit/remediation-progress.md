@@ -1,0 +1,59 @@
+# Registro de avance · Fase 2
+
+**Base estable** · `f9e5e8c7c71f283bfa546a6bdafefce7d6777022`
+**Rama** · `fix/pre-mobile-security`. Los commits y sus hashes se consultan en esta rama.
+**Alcance ejecutado** · Bloque A. Sin despliegue web, fusión ni cambios en Supabase de producción.
+
+| ID de auditoría | Estado | Evidencia o siguiente comprobación |
+|---|---|---|
+| DB-01 | Corregido, pendiente de pruebas | 45 versiones recuperadas/conciliadas, replay y restauración PostgreSQL aprobados; falta paridad integral y decisión sobre la diferencia del trigger. |
+| DB-02 | En análisis | Procedimiento redactado y simulacro de motor aprobado. Falta restaurar servicios completos y acordar RPO/RTO. |
+| SEC-02 | Corregido, pendiente de pruebas | Fuente Edge v4 versionada. Falta verificación del runtime con JWT, configuración y permisos de una instancia completa. |
+| SEC-01 | Pendiente | Después de A y medición de B. |
+| SEC-03 | Pendiente | Fallos parciales en E. |
+| SEC-04 | Pendiente | Cookies/tokens, recuperación y endurecimiento del navegador en E. |
+| SEC-05 | Pendiente | Revisión dirigida de avisos npm en E. |
+| DOC-01 | Requiere autorización | Propuesta de compartición de Elemental, sin cambio en servidor o pantalla. |
+| DOC-02 | Pendiente | Contrato estructurado y pruebas después de C. |
+| DOC-03 | Pendiente | Revisar expiración/revocación junto a D. |
+| ACA-01 | Requiere autorización | Cierre, correcciones posteriores y versión oficial. |
+| ACA-02 | Requiere autorización | Proyecto parcial y co-docencia. |
+| ACA-03 | Requiere autorización | Asistencia, matrícula y traslados. |
+| ACA-04 | Requiere autorización | Prioridad de valoraciones y supletorios por nivel. |
+| PERF-01 | Pendiente | Fuera del alcance ejecutado. |
+| PERF-02 | Pendiente | Fuera del alcance ejecutado. |
+| DB-03 | Pendiente | Asesor de rendimiento consultado, optimización fuera del alcance de A. |
+| ARQ-01 | Pendiente | Fuera del alcance ejecutado. |
+| QA-01 | Pendiente | Escenarios propuestos para B; el verificador de replay cubre solo A. |
+| QA-02 | Pendiente | No hay cambios en los workflows ni en publicación. |
+| MOB-01 | Pendiente | Etapa móvil no iniciada. |
+| MOB-02 | Pendiente | Etapa móvil no iniciada. |
+| INF-01 | Riesgo aceptado con justificación | Registro informativo de controles presentes. Se conserva RLS y se mantienen pendientes las pruebas de matriz de B. |
+
+## Evidencia y archivos
+
+- `supabase/migrations/`: 12 archivos recuperados, 2 reconstrucciones sin datos de instalación, 17 cambios exclusivos de nombre y 14 archivos previos sin cambio.
+- `supabase/functions/account-management/index.ts`: fuente recuperada, desplegada como versión 4 en el momento de la lectura.
+- `scripts/backend-catalog.sql` y `scripts/check-backend-replay.mjs`: SQL de inventario/fingerprints y prueba aislada de reconstrucción y restauración. Sin dependencias nuevas en `package.json`.
+- Cinco documentos en `docs/audit/`: trazabilidad, respaldo, decisiones, seguridad y avance.
+
+## Pruebas y asesores
+
+| Control | Resultado |
+|---|---|
+| `npm ci` | Aprobado en la rama local. Se mantuvo el lockfile. |
+| `npm run typecheck` | Aprobado. |
+| `npm run build` | Aprobado con el código web de referencia. No publicado. |
+| Pruebas automatizadas anteriores | No existía una suite en el commit de referencia. |
+| Prueba nueva de Bloque A | PostgreSQL 17.5, 45 migraciones, restauración local y catálogo idéntico tras restaurar. Frente a producción: 998/999, con la diferencia descrita. |
+| Asesores de producción | Sin variación frente a Fase 1: seguridad 3 tablas RLS sin política, 2 advertencias definidor para anon, 4 para authenticated, 1 aviso de contraseñas; rendimiento 40 FK, 7 índices y 1 conjunto de políticas; salud sin avisos. Ningún ajuste aplicado en producción. |
+| Pruebas de seguridad y asesores del stack aislado | Pendientes de un runtime completo; PGlite no incluye Auth, Storage ni Edge. |
+
+Para repetir la prueba del motor sin modificar dependencias del proyecto, instalar PGlite 0.3.15 en un directorio temporal y ejecutar en la raíz de la rama:
+
+```sh
+npm install --prefix /tmp/gd-remediacion-pg17 --no-save --ignore-scripts @electric-sql/pglite@0.3.15
+node scripts/check-backend-replay.mjs /tmp/gd-remediacion-pg17/node_modules/@electric-sql/pglite/dist/index.js
+```
+
+**Punto de reanudación.** Completar el simulacro del stack aislado en `backup-recovery.md`, revisar continuidad administrativa antes de tomar una decisión sobre el trigger y cerrar A. Solo entonces comenzar las pruebas de seguridad de B. No hay reversión de producción que ejecutar. Una reversión de archivos se limita a esta rama.
