@@ -34,7 +34,8 @@ class BrowserQA(unittest.TestCase):
     def setUpClass(cls):
         cls.playwright = sync_playwright().start()
         cls.addClassCleanup(cls.playwright.stop)
-        cls.browser = cls.playwright.chromium.launch(executable_path=os.environ.get("GD_CHROMIUM"))
+        engine = os.environ.get("GD_BROWSER", "chromium")
+        cls.browser = getattr(cls.playwright, engine).launch(executable_path=os.environ.get("GD_CHROMIUM"))
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self):

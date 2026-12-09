@@ -2,7 +2,7 @@ name: Regresión académica aislada
 
 on:
   push:
-    branches: [test/pre-mobile-regression]
+    branches: [refactor/pre-mobile-architecture]
     paths:
       - '.github/workflows/academic-regression.yml'
       - 'tests/regression/**'
@@ -27,7 +27,7 @@ defaults:
 
 jobs:
   unit:
-    if: github.ref == 'refs/heads/test/pre-mobile-regression'
+    if: github.ref == 'refs/heads/refactor/pre-mobile-architecture'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -53,7 +53,7 @@ jobs:
           retention-days: 7
 
   stack-and-browser:
-    if: github.ref == 'refs/heads/test/pre-mobile-regression'
+    if: github.ref == 'refs/heads/refactor/pre-mobile-architecture'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -70,7 +70,7 @@ jobs:
       - name: Dependencias de navegador
         run: |
           python -m pip install playwright==1.55.0 openpyxl==3.1.5
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
           if ! command -v pdftotext >/dev/null; then
             sudo apt-get update
             sudo apt-get install --yes poppler-utils
@@ -89,6 +89,9 @@ jobs:
           curl --fail --silent --output /dev/null http://127.0.0.1:4188/gestion_docente/
           python -u scripts/validar-documentos-navegador.py "$RUNNER_TEMP/gd-browser-fixture.json" | tee academic-browser.txt
           python -u tests/regression/browser_documents.py 2>&1 | tee -a academic-browser.txt
+          GD_BROWSER=webkit python -u tests/regression/browser_documents.py \
+            BrowserQA.test_shared_notes_offline_retry_and_expiration \
+            BrowserQA.test_asi_report_counts_sessions_by_subject 2>&1 | tee -a academic-browser.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

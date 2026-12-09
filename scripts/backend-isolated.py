@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import runpy
 import subprocess
 import sys
 import time
@@ -109,6 +110,7 @@ def academic_postgrest():
     api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
     assert rpc("leer_detalle_notas", {"p_token": note["token"]}) is None
     assert rpc("consultar_certificado_compartido", {"p_token": cert["token"]}) is None
+    runpy.run_path("tests/regression/academic_lifecycle.py")["verify_lifecycle"](rpc, api, admin, sql)
     print("API-01 aprobado: Auth y RPC reales, calificación SQL, detalle, certificado, lectura pública y revocación.")
 
 
