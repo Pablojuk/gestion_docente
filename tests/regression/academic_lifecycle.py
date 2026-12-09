@@ -24,6 +24,10 @@ def verify_lifecycle(rpc, api, admin, sql):
             "p_mejoras": {}, "p_proyecto_individual": {}}, admin)
         assert revision == 1
 
+    assert rpc("cambiar_asistencia", {**subject, "p_trimestre": "qa-t1", "p_id": str(uuid4()), "p_accion": "crear",
+        "p_revision": 0, "p_fecha": "2024-01-05", "p_hora": 2, "p_tema": "Previo a incorporación QA",
+        "p_marcas": {}}, admin) == 1
+
     session = str(uuid4())
     assert rpc("cambiar_asistencia", {**subject, "p_trimestre": "qa-t1", "p_id": session, "p_accion": "crear",
         "p_revision": 0, "p_fecha": "2024-01-08", "p_hora": 2, "p_tema": "Sesión QA",

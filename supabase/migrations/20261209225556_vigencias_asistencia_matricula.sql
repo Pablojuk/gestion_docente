@@ -33,26 +33,6 @@ begin
 end;
 $$;
 
--- El parámetro de sesión solo dura mientras se ejecuta la RPC de alta. El trigger cubre
--- alta individual, grupal y Excel sin duplicar las validaciones ni el bloqueo de cada operación.
-create function private.registrar_vigencia_al_matricular() returns trigger
-language plpgsql security invoker set search_path = '' as $$
-declare
-  v_fecha date := nullif(current_setting('gestion_docente.fecha_matricula', true), '')::date;
-begin
-  if v_fecha is not null then
-    perform private.validar_fecha_matricula(new.periodo_id,v_fecha);
-    insert into private.vigencias_asistencia_matricula(matricula_id,curso_id,paralelo_id,desde,registrado_por)
-    values(new.id_matricula,new.curso_id,new.paralelo_id,v_fecha,auth.uid());
-  end if;
-  return new;
-end;
-$$;
-
-create trigger registrar_vigencia_al_matricular
-after insert on public.matriculas for each row
-execute function private.registrar_vigencia_al_matricular();
-
 -- Las altas y cambios de grupo pasan por los contratos fechados. Las lecturas conservan RLS.
 revoke insert, update on public.matriculas from anon, authenticated;
 revoke execute on function public.registrar_matricula_individual(text,text,text,text,text,text,text,text),
@@ -64,11 +44,16 @@ from public, anon, authenticated;
 create function private.registrar_matricula_individual(
   p_estudiante text, p_periodo text, p_curso text, p_paralelo text,
   p_codigo text, p_nombres text, p_apellidos text, p_identificacion text, p_fecha_efectiva date
-) returns text language plpgsql security definer set search_path = '' set gestion_docente.fecha_matricula = '' as $$
+) returns text language plpgsql security definer set search_path = '' as $$
+declare v_estudiante text;
 begin
   perform private.validar_fecha_matricula(p_periodo,p_fecha_efectiva);
-  perform set_config('gestion_docente.fecha_matricula',p_fecha_efectiva::text,true);
-  return public.registrar_matricula_individual(p_estudiante,p_periodo,p_curso,p_paralelo,p_codigo,p_nombres,p_apellidos,p_identificacion);
+  v_estudiante := public.registrar_matricula_individual(p_estudiante,p_periodo,p_curso,p_paralelo,p_codigo,p_nombres,p_apellidos,p_identificacion);
+  perform private.validar_fecha_matricula(p_periodo,p_fecha_efectiva);
+  insert into private.vigencias_asistencia_matricula(matricula_id,curso_id,paralelo_id,desde,registrado_por)
+  select m.id_matricula,m.curso_id,m.paralelo_id,p_fecha_efectiva,auth.uid()
+  from public.matriculas m where (m.estudiante_id,m.periodo_id)=(v_estudiante,p_periodo);
+  return v_estudiante;
 end;
 $$;
 
@@ -82,11 +67,20 @@ $$;
 
 create function private.matricular_estudiantes_en_grupo(
   p_periodo text, p_curso text, p_paralelo text, p_estudiantes text[], p_fecha_efectiva date
-) returns integer language plpgsql security definer set search_path = '' set gestion_docente.fecha_matricula = '' as $$
+) returns integer language plpgsql security definer set search_path = '' as $$
+declare v_previas text[]; v_cantidad integer;
 begin
   perform private.validar_fecha_matricula(p_periodo,p_fecha_efectiva);
-  perform set_config('gestion_docente.fecha_matricula',p_fecha_efectiva::text,true);
-  return public.matricular_estudiantes_en_grupo(p_periodo,p_curso,p_paralelo,p_estudiantes);
+  lock table public.estudiantes, public.matriculas in share row exclusive mode;
+  v_previas := array(select id_matricula from public.matriculas
+    where periodo_id=p_periodo and estudiante_id=any(p_estudiantes));
+  v_cantidad := public.matricular_estudiantes_en_grupo(p_periodo,p_curso,p_paralelo,p_estudiantes);
+  perform private.validar_fecha_matricula(p_periodo,p_fecha_efectiva);
+  insert into private.vigencias_asistencia_matricula(matricula_id,curso_id,paralelo_id,desde,registrado_por)
+  select m.id_matricula,m.curso_id,m.paralelo_id,p_fecha_efectiva,auth.uid()
+  from public.matriculas m where m.periodo_id=p_periodo and m.estudiante_id=any(p_estudiantes)
+    and m.id_matricula<>all(v_previas);
+  return v_cantidad;
 end;
 $$;
 
@@ -98,11 +92,21 @@ $$;
 
 create function private.importar_estudiantes_por_periodo(
   p_periodo text, p_filas jsonb, p_confirmar boolean, p_fecha_efectiva date
-) returns jsonb language plpgsql security definer set search_path = '' set gestion_docente.fecha_matricula = '' as $$
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_previas text[]; v_resultado jsonb;
 begin
   perform private.validar_fecha_matricula(p_periodo,p_fecha_efectiva);
-  perform set_config('gestion_docente.fecha_matricula',p_fecha_efectiva::text,true);
-  return public.importar_estudiantes_por_periodo(p_periodo,p_filas,p_confirmar);
+  if p_confirmar is not true then
+    return public.importar_estudiantes_por_periodo(p_periodo,p_filas,false);
+  end if;
+  lock table public.estudiantes, public.matriculas in share row exclusive mode;
+  v_previas := array(select id_matricula from public.matriculas where periodo_id=p_periodo);
+  v_resultado := public.importar_estudiantes_por_periodo(p_periodo,p_filas,true);
+  perform private.validar_fecha_matricula(p_periodo,p_fecha_efectiva);
+  insert into private.vigencias_asistencia_matricula(matricula_id,curso_id,paralelo_id,desde,registrado_por)
+  select m.id_matricula,m.curso_id,m.paralelo_id,p_fecha_efectiva,auth.uid()
+  from public.matriculas m where m.periodo_id=p_periodo and m.id_matricula<>all(v_previas);
+  return v_resultado;
 end;
 $$;
 
@@ -249,7 +253,7 @@ language sql stable security invoker set search_path = '' as $$
   select * from private.listar_nomina_asistencia(p_periodo,p_curso,p_paralelo,p_asignatura)
 $$;
 
-revoke all on function private.validar_fecha_matricula(text,date), private.registrar_vigencia_al_matricular(),
+revoke all on function private.validar_fecha_matricula(text,date),
   private.aplicabilidad_asistencia(text,text,text,date)
 from public, anon, authenticated;
 revoke all on function private.registrar_matricula_individual(text,text,text,text,text,text,text,text,date),

@@ -118,6 +118,45 @@ class BrowserQA(unittest.TestCase):
         self.assertIn("Estudiante QA Lista 70", text)
         self.assertGreater(len([page for page in text.split("\f") if page.strip()]), 1)
 
+    def test_attendance_effective_dates_matrix_and_bulk_request(self):
+        self.load_harness()
+        submitted = []
+        students = [{"id": "qa-alta", "nombre": "QA Incorporación", "editable": True,
+                     "vigencias": [{"desde": "2024-01-08", "hasta": None}]},
+                    {"id": "qa-legado", "nombre": "QA Legado", "editable": True, "vigencias": []},
+                    {"id": "qa-traslado", "nombre": "QA Origen", "editable": False,
+                     "vigencias": [{"desde": "2024-01-01", "hasta": "2024-01-08"}]}]
+        sessions = [
+            {"id": "00000000-0000-4000-8000-000000000081", "fecha": "2024-01-05", "hora": 1,
+             "revision": 0, "tema": "", "marcas_asistencia": [{"matricula_id": "qa-traslado", "estado": "FI",
+                                                              "observacion": "Marca de origen"}]},
+            {"id": "00000000-0000-4000-8000-000000000082", "fecha": "2024-01-08", "hora": 1,
+             "revision": 0, "tema": "", "marcas_asistencia": []},
+        ]
+
+        def deliver(route):
+            resource = route.request.url.split("?", 1)[0].rsplit("/", 1)[-1]
+            if resource == "listar_nomina_asistencia":
+                return self.respond(route, students)
+            if resource == "sesiones_asistencia":
+                return self.respond(route, sessions)
+            if resource == "cambiar_asistencia":
+                submitted.append(route.request.post_data_json)
+                return self.respond(route, 1)
+            return self.respond(route, None)
+
+        self.rpc = deliver
+        self.page.evaluate("() => window.qa.renderAsistencia()")
+        expect(self.page.get_by_role("button", name="QA Incorporación · 2024-01-05 · hora 1 · No aplica")).to_be_disabled()
+        expect(self.page.get_by_role("button", name="QA Legado · 2024-01-08 · hora 1 · Sin fecha verificada")).to_be_disabled()
+        expect(self.page.get_by_role("button", name="QA Origen · 2024-01-05 · hora 1 · Falta injustificada")).to_be_visible()
+        expect(self.page.get_by_role("button", name="Marcar todos presentes · 2024-01-05 · 1")).to_be_disabled()
+        self.page.get_by_role("button", name="Marcar todos presentes · 2024-01-08 · 1").click()
+        expect(self.page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
+        self.assertEqual(len(submitted), 1)
+        self.assertEqual(submitted[0]["p_marcas"], {"qa-alta": {"estado": "P", "observacion": ""}})
+        self.assertEqual(submitted[0]["p_fecha"], "2024-01-08")
+
     def test_asi_report_counts_sessions_by_subject(self):
         self.load_harness()
         for kind, percentage in [("asistencia", "50,00 %"), ("asistencia-anual", "66,67 %")]:

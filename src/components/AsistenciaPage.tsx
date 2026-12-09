@@ -239,7 +239,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
   </>
 }
 
-function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
+export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy }: {
   periodo: Periodo; grupo: Grupo; trimestre: Trimestre; onBusy: (busy: boolean) => void
 }) {
   const [datos, setDatos] = useState<Carga<{ alumnos: AlumnoAsistencia[]; sesiones: Sesion[] }>>({ estado: 'cargando' })
