@@ -4,10 +4,11 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { AccessDeniedPage } from './AccessDeniedPage'
 import { LoginPage } from './LoginPage'
 import { LogosProvider } from './LogosProvider'
-import { ResetPasswordPage } from './ResetPasswordPage'
-import { SetupPage } from './SetupPage'
 
 const AppShell = lazy(() => import('./AppShell'))
+const ResetPasswordPage = lazy(() => import('./ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })))
+const SetupPage = lazy(() => import('./SetupPage').then(m => ({ default: m.SetupPage })))
+const espera = <main className="loading-screen"><p role="status">Preparando tu espacio académico…</p></main>
 
 function AppContent() {
   const {
@@ -24,7 +25,7 @@ function AppContent() {
     dismissPasswordRecovery,
   } = useAuth()
 
-  if (!isSupabaseConfigured) return <SetupPage />
+  if (!isSupabaseConfigured) return <Suspense fallback={espera}><SetupPage /></Suspense>
 
   if (loading) {
     return <main className="loading-screen"><div className="loading-mark"><span /></div><p>Preparando tu espacio académico…</p></main>
@@ -32,7 +33,9 @@ function AppContent() {
 
   const isPasswordRoute = new URLSearchParams(window.location.search).get('auth') === 'reset-password'
   if (passwordRecovery || passwordUpdated || isPasswordRoute) {
-    return <ResetPasswordPage onBackToLogin={dismissPasswordRecovery} onFinish={finishPasswordRecovery} />
+    return <Suspense fallback={espera}>
+      <ResetPasswordPage onBackToLogin={dismissPasswordRecovery} onFinish={finishPasswordRecovery} />
+    </Suspense>
   }
 
   if (!user) return <LoginPage />

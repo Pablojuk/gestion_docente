@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import InstitutionalApp from './components/InstitutionalApp'
 import { prefijoCertificado, prefijoDetalleNotas } from './lib/rutas-compartidas'
 
-const InstitutionalApp = lazy(() => import('./components/InstitutionalApp'))
 const CertificadoCompartido = lazy(() => import('./components/CertificadoCompartidoPage'))
 const DetalleNotasCompartido = lazy(() => import('./components/DetalleNotasCompartidoPage'))
 const hashActual = () => window.location.hash
@@ -22,7 +22,5 @@ export default function App() {
     <CertificadoCompartido key={token} token={token.slice(prefijoCertificado.length)} />
   </Suspense>
 
-  return <Suspense fallback={<main className="loading-screen"><p role="status">Preparando tu espacio académico…</p></main>}>
-    <InstitutionalApp />
-  </Suspense>
+  return <InstitutionalApp />
 }

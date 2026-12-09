@@ -54,7 +54,10 @@ def measure(browser, dist):
                     requests = []
                     page.on("request", lambda request: requests.append(request.resource_type))
                     page.goto(origin + "/gestion_docente/" + fragment, wait_until="domcontentloaded")
-                    page.get_by_role("heading", name=heading).wait_for()
+                    page.wait_for_function(
+                        "text => Array.from(document.querySelectorAll('h1,h2')).some(h => h.innerText === text)",
+                        arg=heading,
+                    )
                     ready = page.evaluate("performance.now()")
                     samples.append((ready, requests.count("script"), len(requests)))
                     context.close()
