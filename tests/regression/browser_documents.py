@@ -165,8 +165,8 @@ class BrowserQA(unittest.TestCase):
                 return self.respond(route, None)
             payload = route.request.post_data_json
             if payload["p_accion"] == "guardar":
-                writes.append((route, payload))
-                return
+                writes.append(payload)
+                return self.respond(route, closure_data("Estudiante QA Vigente", 2, 50))
             if payload["p_curso"] == "CUR-004":
                 held.append(route)
                 return
@@ -188,14 +188,15 @@ class BrowserQA(unittest.TestCase):
 
         self.page.get_by_role("textbox", name="Nota de supletorio de Estudiante QA Vigente").fill("0,50")
         button = self.page.get_by_role("button", name="Guardar supletorios")
-        button.dblclick()
+        with self.page.expect_response(lambda r: r.request.method == "POST" and
+                                       r.url.endswith("/gestionar_cierre_anual") and
+                                       r.request.post_data_json["p_accion"] == "guardar"):
+            button.dblclick()
+        expect(self.page.get_by_text("Supletorios guardados.")).to_be_visible()
         expect(button).to_be_disabled()
         self.assertEqual(len(writes), 1)
-        route, payload = writes[0]
-        self.assertEqual(payload["p_revision"], 1)
-        self.assertEqual(payload["p_notas"], {"m1": 50})
-        self.respond(route, closure_data("Estudiante QA Vigente", 2, 50))
-        expect(self.page.get_by_text("Supletorios guardados.")).to_be_visible()
+        self.assertEqual(writes[0]["p_revision"], 1)
+        self.assertEqual(writes[0]["p_notas"], {"m1": 50})
         expect(self.page.get_by_text("No alcanzó el mínimo · Revisión de Junta", exact=True)).to_be_visible()
 
 
