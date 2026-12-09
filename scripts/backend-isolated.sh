@@ -38,9 +38,6 @@ cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy >"
 cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -30 "$tmp/reset.log"; exit 1; }
 cli status -o json >"$tmp/status.json"
 export GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container"
-if test "${1:-}" = '--academic-regression'; then
-  node --test --test-reporter=tap tests/regression/postgres*.test.mjs | tee academic-postgres.tap
-fi
 cli functions serve >"$tmp/edge.log" 2>&1 &
 edge_pid=$!
 python3 -u scripts/backend-isolated.py initial | tee -a "$evidence"
@@ -107,3 +104,6 @@ def count_diagnostics(items, function="(sin función)"):
 count_diagnostics(results)
 print(f"Diagnóstico SQL local (public/private): {dict(counts)}")
 PY
+if test "${1:-}" = '--academic-regression'; then
+  node --test --test-reporter=tap tests/regression/postgres*.test.mjs | tee academic-postgres.tap
+fi
