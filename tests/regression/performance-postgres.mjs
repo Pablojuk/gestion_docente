@@ -16,7 +16,7 @@ const result = sql(`
   where c.contype='f' and n.nspname in ('public','private');
 
   begin;
-  create temp table qa_distributivo (like public.asignaciones_docente including indexes);
+  create temp table qa_distributivo (like public.asignaciones_docente including defaults including indexes);
   create temp table qa_mediciones(filas int, variante text, tiempo double precision, bloques int, operador text);
   do $$
   declare n int; p json;
