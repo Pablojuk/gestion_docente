@@ -17,7 +17,7 @@
 
 ## Condiciones para la Fase 3
 
-- Resulta viable avanzar en aislamiento. La rama hereda las correcciones de seguridad. La cobertura académica específica queda pendiente de su especificación. En este arranque se verificó evidencia existente y no se ejecutaron pruebas nuevas.
+- Resulta viable avanzar en aislamiento. La rama hereda las correcciones de seguridad. En el arranque se verificó la evidencia heredada. La implementación autorizada se registra en la cronología de esta rama.
 - Las pruebas que requieran Docker, PostgreSQL o Supabase local se ejecutarán exclusivamente en GitHub Actions, con servicios desechables, fixtures sintéticos y sin credenciales ni conexión a producción. Logs y artefactos incluirán únicamente evidencia de la prueba. Se conservarán las comprobaciones de seguridad existentes y se vincularán los casos nuevos con las reglas y la evidencia previa que correspondan.
 - ACA-01 a ACA-04 conservan el comportamiento vigente hasta una decisión expresa. DOC-01 conserva su autorización independiente.
 - El disparador automático de Pages se limita a `main`. El workflow existente del simulacro está restringido a `fix/pre-mobile-security`. Esta rama de regresión no activa esos disparadores con el commit de apertura. No se abre un PR hacia `main` ni se ejecuta el despliegue manual.
@@ -34,3 +34,20 @@
 La copia productiva debe cubrir PostgreSQL, Auth, historial y permisos, y complementarse con una exportación de objetos de Storage con verificación de integridad y un inventario de Edge y configuración. La restauración debe acreditar disponibilidad de esos componentes y los permisos efectivos en un destino aprobado. GitHub, Actions y los entornos de IA quedan fuera de la custodia y la restauración. Registrar allí solo evidencia agregada sin identificadores ni credenciales cuando el propietario autorice el procedimiento. Las opciones quedan evaluadas, con disponibilidad del equipo y del destino aún por confirmar.
 
 [Respaldo de Supabase](https://supabase.com/docs/guides/platform/backups) · [Respaldo lógico y restauración](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) · [CLI y contenedor](https://supabase.com/docs/reference/cli/supabase-config#supabase-db-dump) · [Límites Free](https://supabase.com/docs/guides/platform/billing-faq) · [Clonado administrado](https://supabase.com/docs/guides/platform/clone-project) · [Compatibilidad de pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)
+
+## Cronología de la implementación
+
+| Commit | Aporte |
+|---|---|
+| `11a46b2` | Abre la rama desde el cierre de Fase 2 y registra los límites. |
+| `29be31c` | Pruebas de referencia de calificaciones, perfiles, asistencia, importación y documentos. |
+| `0f1dcbf` | Workflow restringido a la rama, comparación PostgreSQL, 51 migraciones y reutilización de los certificados en Chromium. |
+| `82fe8f5` | Matrículas, proyecto, calendario de asistencia, refuerzos, cierre y concurrencia en PostgreSQL. |
+| `f331063` | Boletines, asistencia, detalle de notas y componente de cierre en Chromium. |
+| `6743b74` | RPC reales del circuito documental, observaciones, traslado y apertura de cierre concurrente. |
+| `8c5bdd4` | Corrige el arranque de React en la página de pruebas de navegador. |
+| `ace3604` | Contrasta los dos visores con el PostgREST real del runner y amplía el alcance del cierre por nivel. |
+| `64d0059` | Corrige el selector de cierre y añade importación XLSX en navegador y recuperación tras perder la respuesta de un guardado. |
+| `2ae7196` | Sincroniza el conteo de solicitudes con la respuesta HTTP en la prueba de doble pulsación. |
+
+La ejecución integral de `2ae7196` aprobó las tres suites y el simulacro con 51 migraciones. Los resultados de Actions, casos implementados, brechas y condiciones para Fase 4 se mantienen en [Pruebas académicas de regresión](regression-testing.md). Esta rama entrega evidencia para revisión del propietario antes de comenzar Fase 4.

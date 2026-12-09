@@ -129,3 +129,14 @@ La consulta de solo lectura confirmó 45 versiones históricas, un administrador
 - [Validación integral de la versión técnica final](https://github.com/Pablojuk/gestion_docente/actions/runs/48404111804), commit `29f492f`. Aprobó la instalación de dependencias, TypeScript, compilación, las 51 migraciones, Auth, PostgREST, RLS, Storage, Edge, recuperación, concurrencia y catálogo idéntico. Conservó dos advertencias SQL explicadas y cero errores. El artefacto de evidencia es `backend-recovery-evidence`.
 
 La rama está preparada para revisar y aprobar el despliegue coordinado. Producción, publicación y configuración hospedada quedan sujetos a los controles y autorizaciones del plan. La retención automatizada de temporales y el enrolamiento MFA son decisiones separadas.
+
+## Continuidad de Fase 3
+
+La rama `test/pre-mobile-regression` parte de `22d09c2` y ejecuta la suite académica en Ubuntu y Node 22 con Supabase local en el runner. [Registro de avance de Fase 3](phase-3-regression.md) y [matriz de regresión](regression-testing.md).
+
+| Control | Evidencia de continuidad |
+|---|---|
+| QA-01 | Funciones TypeScript reales, matriz de paridad con PostgreSQL, RPC académicas, documentos, navegador y casos de revisión concurrente. La [ejecución integral](https://github.com/Pablojuk/gestion_docente/actions/runs/48416980861) aprobó 83 pruebas y los casos reutilizados. El informe registra la cobertura pendiente. |
+| QA-02, SEC-01 a SEC-04, DOC-01 a DOC-03 | Se conserva el simulacro de las 51 migraciones con Auth, Storage, PostgREST, RLS, Edge y restauración. Las pruebas de navegador reutilizan las 24 combinaciones de certificados y el flujo de enlaces temporales. |
+| ACA-01 a ACA-04 | Los escenarios de caracterización fijan el comportamiento observado. La aprobación de reglas académicas corresponde a Rectorado. |
+| Producción | Continúan pendientes la identidad administrativa, la vía de recuperación, el respaldo real recuperable, su restauración verificada y la autorización expresa de publicación. |

@@ -16,3 +16,12 @@ Estas alternativas conservan las reglas actuales hasta la decisión de Rectorado
 ## Alcance institucional aprobado en Fase 2.2
 
 Rectorado autorizó compartir certificados individuales de 2.º, 3.º y 4.º de EGB (DOC-01) con el mismo control de matrícula, corte, revisión y vigencia. La valoración conserva la prioridad que usa la vista institucional: cálculo completo del cuaderno y, si falta, valoración cualitativa directa disponible. ACA-01 a ACA-04 continúan pendientes de decisión. La caducidad y retención de una copia de enlace son controles documentales y conservan las calificaciones oficiales.
+
+## Caracterización automatizada en Fase 3
+
+| Decisión | Observación con datos ficticios | Impacto y decisión que sigue abierta |
+|---|---|---|
+| ACA-01 | `CIE-02` conserva T1 en 7,00 después de cambiar el cuaderno y el proyecto. El recálculo explícito lleva T1 a 8,00 y el anual a 7,33. El ensayo de boletines contrasta sus fuentes en Chromium. | Una familia puede recibir resultados de revisiones distintas. Conviene identificar la revisión y el estado provisional de forma explícita. Rectorado debe decidir qué documento sigue la instantánea oficial y cómo se rectifican documentos y supletorios. |
+| ACA-02 | `PRO-01/02` observa 7,01 cuando existe una sola entrega y 8,00 al registrar una segunda de 9,00. `CON-01` comprueba que dos docentes sobre la misma revisión no sobrescriben cambios silenciosamente. | El promedio parcial puede cambiar antes de emitir. Rectorado debe resolver qué entregas son obligatorias, qué admite como provisional y quién valida o rectifica cuando hay co-docencia. |
+| ACA-03 | `ASI-01` obtiene un presente por día aunque exista una falta en una sesión. `MAT-04` registra que la opción de completar el mes usa la nómina actual y puede añadir un presente a una sesión anterior a la incorporación. Tras un cambio de grupo, la marca ya guardada permanece en la sesión de origen. | El recuento puede incluir días anteriores a la matrícula efectiva. Rectorado debe decidir unidad oficial y vigencia de altas y traslados. Una vigencia explícita y trazable permitiría documentar ambos recuentos. |
+| ACA-04 | `CUAL-08` conserva A+ con insumos completos y C+ como valoración directa cuando faltan. `CIE-01` comprueba los límites de elegibilidad y distingue pendiente, NR y nota aprobada. | La fuente visible y los efectos de Junta deben quedar acordados por nivel. La prioridad vigente y las etiquetas actuales quedan caracterizadas hasta que Rectorado decida si las ratifica o las cambia. |
