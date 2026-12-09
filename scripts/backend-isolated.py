@@ -292,4 +292,21 @@ if phase == "restored":
     api("/rest/v1/rpc/assign_user_role", admin_token, "POST",
         {"_user_id": rector_id, "_role": "admin_general", "_is_active": False}, code=(400, 409))
     assert roles(admin_token) == {"admin_general"}
-    print("restored: concurrencia, auditoría única, reconciliación, renovación, revocación y recuperación expirada aprobadas.")
+    alternate = {"email": "rector-secundario@example.test", "password": secrets.token_urlsafe(24)}
+    alternate_id = json.loads(api("/auth/v1/admin/users", service, "POST",
+                                  {**alternate, "email_confirm": True}))["id"]
+    api("/rest/v1/rpc/assign_user_role", admin_token, "POST",
+        {"_user_id": alternate_id, "_role": "admin_general", "_is_active": True}, code=204)
+    alternate_token = sign_in(alternate)
+
+    def retirar(token, target):
+        api("/rest/v1/rpc/assign_user_role", token, "POST",
+            {"_user_id": target, "_role": "admin_general", "_is_active": False}, code=(204, 400, 403, 409))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(retirar, admin_token, alternate_id)
+        second_change = pool.submit(retirar, alternate_token, rector_id)
+        first.result()
+        second_change.result()
+    assert sum("admin_general" in roles(token) for token in (admin_token, alternate_token)) == 1
+    print("restored: concurrencia, auditoría única, último administrador, reconciliación, renovación, revocación y recuperación expirada aprobadas.")

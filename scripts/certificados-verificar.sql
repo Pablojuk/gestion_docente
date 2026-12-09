@@ -144,3 +144,51 @@ begin
   reset role;
 end;
 $$;
+
+-- Cubrir todos los grados autorizados y los cortes anuales de desarrollo.
+insert into public.cursos(id_curso,nombre,nivel)
+select curso, 'Curso de prueba '||curso, nivel from (values
+  ('CUR-INI1','Inicial'),('CUR-INI2','Inicial'),('CUR-PREP','EGB'),
+  ('CUR-001','EGB'),('CUR-002','EGB'),('CUR-003','EGB'),('CUR-004','EGB'),('CUR-005','EGB'),('CUR-006','EGB'),
+  ('CUR-008','BGU'),('CUR-009','BGU')
+) as casos(curso,nivel) on conflict do nothing;
+
+insert into public.asignaturas(id_asignatura,nombre) values ('ASIG-CIA','Currículo Integrado')
+on conflict do nothing;
+insert into public.estudiantes(id_estudiante,codigo,apellidos,nombres)
+select 'est-nivel-'||id_curso, 'SIM-'||id_curso, 'Ficticio','Estudiante de prueba'
+from public.cursos where id_curso in ('CUR-INI1','CUR-INI2','CUR-PREP','CUR-001','CUR-002','CUR-003',
+  'CUR-004','CUR-005','CUR-006','CUR-007','CUR-008','CUR-009');
+insert into public.matriculas(id_matricula,estudiante_id,curso_id,paralelo_id,periodo_id,estado)
+select 'mat-nivel-'||c.id_curso,e.id_estudiante,c.id_curso,'par-cert','per-cert','activa'
+from public.cursos c join public.estudiantes e on e.id_estudiante='est-nivel-'||c.id_curso;
+insert into public.asignaturas_por_curso(curso_id,asignatura_id)
+select curso_id,case when curso_id in ('CUR-INI1','CUR-INI2','CUR-PREP') then 'ASIG-CIA' else 'ASIG-001' end
+from public.matriculas where id_matricula like 'mat-nivel-%' on conflict do nothing;
+
+do $$
+declare
+  grupo record;
+  corte text;
+  token text;
+  instantanea jsonb;
+begin
+  for grupo in select id_matricula,curso_id from public.matriculas where id_matricula like 'mat-nivel-%'
+  loop
+    for corte in select 'tri-cert' union all select 'anual' where grupo.curso_id in ('CUR-INI1','CUR-INI2','CUR-PREP')
+    loop
+      set local role authenticated;
+      perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000031');
+      token:=public.emitir_certificado_compartido(grupo.id_matricula,corte)->>'token';
+      set local role anon;
+      perform pg_temp.asumir_sesion('');
+      instantanea:=public.consultar_certificado_compartido(token)->'instantanea';
+      if instantanea#>>'{grupo,curso_id}' is distinct from grupo.curso_id
+        or instantanea->>'corte' is distinct from corte or instantanea->'materias'='{}'::jsonb then
+        raise exception 'El certificado del nivel % no conservó su contexto.',grupo.curso_id;
+      end if;
+      reset role;
+    end loop;
+  end loop;
+end;
+$$;

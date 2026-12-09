@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 
 const pgliteModule = process.argv[2]
 if (!pgliteModule) throw new Error('Indica el módulo de PGlite instalado fuera del proyecto.')
@@ -86,6 +86,12 @@ try {
   await db.exec('begin')
   await db.exec(await readFile(new URL('./auth-fixture.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('./certificados-verificar.sql', import.meta.url), 'utf8'))
+  if (process.argv[3]) {
+    const { rows } = await db.query(`select instantanea from private.certificados_compartidos
+      where (matricula_id like 'mat-nivel-%' or instantanea#>>'{grupo,curso_id}' in ('CUR-000','CUR-00A','CUR-00B'))
+      order by matricula_id,corte`)
+    await writeFile(process.argv[3], JSON.stringify(rows.map(fila => fila.instantanea)))
+  }
   await db.exec(await readFile(new URL('./enlaces-verificar.sql', import.meta.url), 'utf8'))
   await db.exec('rollback')
   backup = await db.dumpDataDir('gzip')

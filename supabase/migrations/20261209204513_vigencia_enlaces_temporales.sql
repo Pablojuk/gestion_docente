@@ -41,7 +41,7 @@ for each row when (old.activo and not new.activo)
 execute function private.caducar_enlaces_de_estudiante();
 
 create or replace function private.consultar_certificado_compartido(p_token text)
-returns jsonb language plpgsql stable security definer set search_path = ''
+returns jsonb language plpgsql volatile security definer set search_path = ''
 as $$
 begin
   perform set_config('response.headers','[{"Cache-Control":"no-store"}]',true);

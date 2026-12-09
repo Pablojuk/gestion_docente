@@ -75,7 +75,8 @@ def count_diagnostics(items, function="(sin función)"):
         level = items.get("level") or items.get("severity")
         if isinstance(level, str) and "message" in items:
             counts[level] += 1
-            print(f"{level}: {function} · {items['message']}")
+            context = [str(items[k]) for k in ("lineno", "statement", "detail") if k in items]
+            print(f"{level}: {function} · {items['message']} · {', '.join(context)}")
         for value in items.values():
             count_diagnostics(value, function)
     elif isinstance(items, list):
