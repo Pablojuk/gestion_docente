@@ -63,3 +63,11 @@ node scripts/check-backend-replay.mjs /tmp/gd-remediacion-pg17/node_modules/@ele
 - Workflow Ubuntu restringido a `fix/pre-mobile-security`, scripts de simulacro local y pasos para Docker Desktop preparados. El workflow de Pages conserva su configuración original.
 - Migración de alta sin roles automáticos preparada para escenarios aislados. Conserva roles registrados y aborta en una base poblada sin administrador general operativo.
 - La ejecución de CI y sus artefactos se consultan desde el historial de Actions de la rama. A se considera abierto hasta verificar el simulacro completo. DOC-01 sigue pendiente. Las decisiones académicas y las reglas del sitio permanecen intactas.
+
+### Evidencia local ejecutada
+
+PostgreSQL aislado 17.5 ejecutó las 46 migraciones y restauró la copia. El ensayo comprobó la negativa de la migración ante una instancia poblada sin administrador, la conservación de un rol asignado por UUID y cero roles para un alta con metadata que decía ser administrador. No utiliza la cuenta del propietario.
+
+La matriz sintética previa de SEC-01 obtuvo estas filas visibles: Rectorado 2, docente autorizado 2, docente de otro paralelo 0, usuario sin rol 0 y suspendido 0. Anónimo recibió denegación. Para el docente autorizado, la segunda matrícula era histórica y correspondía a otro grupo. Tras la corrección, la aserción esperada para ese docente será 1. Esta prueba de línea base no modifica la política.
+
+**Primer intento Actions** [48325181025](https://github.com/Pablojuk/gestion_docente/actions/runs/48325181025). Compilación aprobada. El levantamiento del stack encontró un bloqueo de tabla histórico fuera de una transacción explícita para el CLI 3.5.0. El motor aislado del primer bloque ejecutaba el archivo completo en una llamada. El runner ahora envuelve ese archivo en una transacción solo en la copia temporal, conservando el SQL original en Git. Se solicita una segunda ejecución.

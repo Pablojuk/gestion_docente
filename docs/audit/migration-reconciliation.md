@@ -84,3 +84,5 @@ Para revertir en esta fase, conservar el punto estable y abandonar o revertir lo
 ## Migración posterior para el trigger
 
 Se añadió una migración nueva y separada del historial conciliado. El simulacro aplica 46 archivos en total: 45 históricos y la actualización del trigger. La diferencia histórica permanece documentada. La actualización crea perfiles sin asignar roles y exige un administrador general válido si la instancia contiene usuarios.
+
+Para el ensayo del CLI 3.5.0 se añade `BEGIN/COMMIT` alrededor de `20261204231621_numerar_estudiantes_y_eliminar_lista.sql` en la copia temporal. El primer intento evidenció SQLSTATE 25P01 en su `LOCK TABLE`. Los bytes reconciliados del historial permanecen en la rama. El wrapper conserva el alcance transaccional del archivo y se usa exclusivamente en el entorno aislado.

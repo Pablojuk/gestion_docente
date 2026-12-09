@@ -10,7 +10,15 @@ if docker ps -a --format '{{.Names}}' | grep -Fxq "$container"; then
   exit 1
 fi
 tmp=$(mktemp -d)
-cli() { npx --yes supabase@3.5.0 "$@"; }
+stack="$tmp/stack"
+mkdir -p "$stack/supabase"
+cp -R supabase/{config.toml,migrations,functions} "$stack/supabase/"
+# El CLI ejecuta sentencias separadas; el LOCK del historial requiere una transacción.
+legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+{ printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$tmp/transaction.sql"
+mv "$tmp/transaction.sql" "$legacy"
+unset SUPABASE_ACCESS_TOKEN
+cli() { npx --yes supabase@3.5.0 --workdir "$stack" "$@"; }
 cleanup() {
   if test -n "${edge_pid:-}"; then kill "$edge_pid" 2>/dev/null || true; fi
   cli stop --no-backup >"$tmp/stop.log" 2>&1 || true

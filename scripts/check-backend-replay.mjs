@@ -52,6 +52,41 @@ try {
     insert into storage.objects(bucket_id,name)
     values ('identidad-grafica','institucional/00000000-0000-4000-8000-000000000001.png');
   `)
+  await db.exec(`
+    update auth.users set email_confirmed_at=now();
+    begin;
+    savepoint no_admin;
+  `)
+  const hardening = files.find(file => file.endsWith('_evitar_roles_automaticos_en_alta.sql'))
+  const hardeningSql = await readFile(new URL(hardening, migrations), 'utf8')
+  await assert.rejects(db.exec(hardeningSql), /administ[r]ador general/)
+  await db.exec(`
+    rollback to savepoint no_admin;
+    insert into private.user_roles (user_id,role)
+      values ('00000000-0000-4000-8000-000000000001','admin_general');
+  `)
+  await db.exec(hardeningSql)
+  await db.exec(`
+    insert into auth.users(id,raw_user_meta_data,email_confirmed_at)
+      values ('00000000-0000-4000-8000-000000000002','{"full_name":"Segundo usuario de prueba","role":"admin_general"}',now());
+    set local role authenticated;
+    set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
+  `)
+  assert.deepEqual((await db.query('select role from public.my_roles')).rows, [{ role: 'admin_general' }])
+  await db.exec(`set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';`)
+  assert.deepEqual((await db.query('select role from public.my_roles')).rows, [])
+  await db.exec('rollback')
+  await db.exec('begin')
+  await db.exec(await readFile(new URL('./matriculas-fixture.sql', import.meta.url), 'utf8'))
+  await db.exec('set local role authenticated')
+  const matriz = [['011', 2], ['012', 2], ['013', 0], ['014', 0], ['015', 0]]
+  for (const [id, total] of matriz) {
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)", ['00000000-0000-4000-8000-000000000' + id])
+    assert.equal((await db.query("select count(*)::int as n from public.matriculas where estudiante_id='alumno-prueba'")).rows[0].n, total)
+  }
+  await db.exec('reset role; set local role anon')
+  await assert.rejects(db.query('select count(*) from public.matriculas'), /permission denied/)
+  await db.exec('rollback')
   backup = await db.dumpDataDir('gzip')
 } finally {
   await db.close()
@@ -65,7 +100,7 @@ try {
     const { rows } = await recovered.query(`select count(*)::int as cantidad from ${relation}`)
     assert.equal(rows[0].cantidad, 1)
   }
-  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, objects: actual }, null, 2))
+  console.log(JSON.stringify({ server: (await recovered.query("show server_version")).rows[0].server_version, migrations: files.length, restored: true, roleContinuity: true, matriculasBaseline: true, objects: actual }, null, 2))
 } finally {
   await recovered.close()
 }
