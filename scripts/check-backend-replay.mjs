@@ -17,10 +17,12 @@ const platform = `
   create schema auth;
   create schema storage;
   create table auth.users (id uuid primary key, raw_user_meta_data jsonb, raw_app_meta_data jsonb,
-    email text, last_sign_in_at timestamptz, email_confirmed_at timestamptz, banned_until timestamptz);
+    email text, encrypted_password text, last_sign_in_at timestamptz, email_confirmed_at timestamptz, banned_until timestamptz);
   create table auth.sessions (id uuid primary key, user_id uuid references auth.users, not_after timestamptz);
   create function auth.uid() returns uuid language sql stable as
     'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';
+  create function auth.jwt() returns jsonb language sql stable as
+    'select nullif(current_setting(''request.jwt.claims'',true),'''')::jsonb';
   grant usage on schema auth to anon, authenticated, service_role;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint,
     allowed_mime_types text[]);
@@ -77,11 +79,14 @@ try {
   assert.deepEqual((await db.query('select role from public.my_roles')).rows, [])
   await db.exec('rollback')
   await db.exec('begin')
+  await db.exec(await readFile(new URL('./auth-fixture.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('./matriculas-fixture.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('./matriculas-verificar.sql', import.meta.url), 'utf8'))
   await db.exec('rollback')
   await db.exec('begin')
+  await db.exec(await readFile(new URL('./auth-fixture.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('./certificados-verificar.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('./enlaces-verificar.sql', import.meta.url), 'utf8'))
   await db.exec('rollback')
   backup = await db.dumpDataDir('gzip')
 } finally {

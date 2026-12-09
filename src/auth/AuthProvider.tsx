@@ -116,47 +116,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const request = new AbortController()
+    let consultando = false
+    let ultimaConsulta = 0
+    let timeoutId: number | undefined
+    let consulta: AbortController | undefined
+    const verificar = async () => {
+      if (document.hidden || consultando || Date.now() - ultimaConsulta < 3000) return
+      consultando = true
+      ultimaConsulta = Date.now()
+      try {
+        consulta = new AbortController()
+        timeoutId = window.setTimeout(() => consulta?.abort(), 15_000)
+        const { data, error } = await client.rpc('roles_de_sesion').abortSignal(consulta.signal)
+        if (request.signal.aborted) return
+        if (error || consulta.signal.aborted) throw error ?? new Error('timeout')
+        setRoles((data ?? []).map((item: { role: string }) => item.role))
+        setRolesError('')
+      } catch {
+        if (request.signal.aborted) return
+        setRoles([])
+        setRolesError('No se pudieron verificar los permisos. Comprueba tu conexión o vuelve a iniciar sesión.')
+      } finally {
+        if (!request.signal.aborted) {
+          window.clearTimeout(timeoutId)
+          setRolesLoading(false)
+          consultando = false
+        }
+      }
+    }
+
     setRolesLoading(true)
-    setRolesError('')
-    const timeoutId = window.setTimeout(() => {
-      if (request.signal.aborted) return
-      request.abort()
-      setRoles([])
-      setRolesError('La verificación de permisos está tardando más de lo esperado. Comprueba tu conexión e inténtalo nuevamente.')
-      setRolesLoading(false)
-    }, 15000)
-
-    void client
-      .from('my_roles')
-      .select('role')
-      .eq('user_id', userId)
-      .eq('is_active', true)
-      .abortSignal(request.signal)
-      .then(
-        ({ data, error }) => {
-          if (request.signal.aborted) return
-          window.clearTimeout(timeoutId)
-          if (error) {
-            setRoles([])
-            setRolesError('No se pudieron verificar los permisos de esta cuenta. Intenta cerrar sesión y volver a ingresar.')
-          } else {
-            setRoles((data ?? []).map(item => String(item.role)))
-            setRolesError('')
-          }
-          setRolesLoading(false)
-        },
-        (cause: unknown) => {
-          if (request.signal.aborted) return
-          window.clearTimeout(timeoutId)
-          setRoles([])
-          setRolesError(cause instanceof Error ? cause.message : 'No se pudo completar la verificación de permisos.')
-          setRolesLoading(false)
-        },
-      )
-
+    void verificar()
+    const intervalo = window.setInterval(verificar, 60_000)
+    document.addEventListener('visibilitychange', verificar)
+    window.addEventListener('focus', verificar)
     return () => {
       request.abort()
+      consulta?.abort()
       window.clearTimeout(timeoutId)
+      window.clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', verificar)
+      window.removeEventListener('focus', verificar)
     }
   }, [userId, rolesAttempt])
 

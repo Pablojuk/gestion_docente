@@ -12,6 +12,10 @@ const reply = (status: number, body: Record<string, unknown>) => new Response(JS
 const validUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
 Deno.serve(async (request: Request) => {
+  const origin = request.headers.get('Origin')
+  if (origin && origin !== headers['Access-Control-Allow-Origin']) {
+    return reply(403, { error: 'Origen no autorizado.' })
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
   if (request.method !== 'POST') return reply(405, { error: 'Método no permitido.' })
   const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]

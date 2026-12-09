@@ -1,6 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 
+const validUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "https://pablojuk.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -46,8 +48,13 @@ Deno.serve(async (req: Request) => {
       auth: { autoRefreshToken: false, persistSession: false },
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
-    const { data: callerData, error: callerError } = await callerClient.auth.getUser(token);
-    if (callerError || !callerData.user) return response(401, { error: "La sesión no es válida o expiró." });
+    const [{ data: callerData, error: callerError }, { data: claims, error: claimsError }] = await Promise.all([
+      callerClient.auth.getUser(token), callerClient.auth.getClaims(token),
+    ]);
+    const sessionId = claims?.claims.session_id;
+    if (callerError || claimsError || !callerData.user || typeof sessionId !== "string" || !validUuid.test(sessionId)) {
+      return response(401, { error: "La sesión no es válida o expiró." });
+    }
     const callerId = callerData.user.id;
     const payload = await req.json().catch(() => null);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -62,27 +69,18 @@ Deno.serve(async (req: Request) => {
       const verifier = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
       const { data: verified, error: verifyError } = await verifier.auth.signInWithPassword({ email: callerEmail, password });
       if (verifyError || verified.user?.id !== callerId) return response(401, { error: "La nueva contraseña aún no se ha verificado. Inténtalo nuevamente." });
-      const { data: state, error: stateReadError } = await admin.from("account_security_state")
-        .select("is_suspended,must_change_password").eq("user_id", callerId).maybeSingle();
-      if (stateReadError) throw stateReadError;
-      if (!state || state.is_suspended || !state.must_change_password) return response(409, { error: "La cuenta no tiene un cambio obligatorio pendiente." });
-      const { data: changed, error: stateError } = await admin.from("account_security_state")
-        .update({ must_change_password: false, updated_by: callerId, updated_at: new Date().toISOString() })
-        .eq("user_id", callerId).eq("is_suspended", false).eq("must_change_password", true)
-        .select("user_id").maybeSingle();
-      if (stateError) throw stateError;
-      if (!changed) return response(409, { error: "El estado de la cuenta cambió. Vuelve a iniciar sesión." });
-      const { error: auditError } = await admin.from("account_security_audit").insert({
-        actor_user_id: callerId, target_user_id: callerId,
-        action: "password_changed_by_user",
-        reason: "El docente verificó su nueva contraseña y completó el cambio obligatorio.",
-        details: { source: "required_first_login" },
+      await verifier.auth.signOut({ scope: "local" });
+      const { data: changed, error: stateError } = await admin.rpc("completar_renovacion_cuenta", {
+        p_usuario: callerId, p_sesion: sessionId,
       });
-      if (auditError) throw auditError;
+      if (stateError) throw stateError;
+      if (!changed) return response(409, { error: "La cuenta no tiene un cambio válido para completar." });
       return response(200, { message: "Contraseña actualizada y verificada correctamente." });
     }
 
-    const { data: isAdmin, error: adminCheckError } = await admin.rpc("account_management_is_admin", { _user_id: callerId });
+    const { data: isAdmin, error: adminCheckError } = await admin.rpc("verificar_sesion_cuenta", {
+      p_usuario: callerId, p_sesion: sessionId, p_admin: true,
+    });
     if (adminCheckError || isAdmin !== true) return response(403, { error: "Solo un administrador institucional puede gestionar cuentas." });
 
     const reason = String(payload.reason ?? "").trim();
@@ -119,7 +117,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const targetId = String(payload.user_id ?? "");
-    if (!/^[0-9a-f-]{36}$/i.test(targetId)) return response(400, { error: "Cuenta docente no válida." });
+    if (!validUuid.test(targetId)) return response(400, { error: "Cuenta docente no válida." });
     if (targetId === callerId) return response(400, { error: "No puedes modificar tu propia cuenta administrativa desde este módulo." });
 
     const { data: isTeacher, error: teacherCheckError } = await admin.rpc("account_management_is_teacher", { _user_id: targetId });
@@ -131,68 +129,6 @@ Deno.serve(async (req: Request) => {
     const { data: targetAuth, error: targetError } = await admin.auth.admin.getUserById(targetId);
     if (targetError || !targetAuth.user) return response(404, { error: "No se encontró la cuenta de autenticación." });
 
-    if (action === "reset_password") {
-      const { data: currentState, error: readError } = await admin.from("account_security_state")
-        .select("is_suspended").eq("user_id", targetId).maybeSingle();
-      if (readError) throw readError;
-      if (currentState?.is_suspended) return response(409, { error: "La cuenta está suspendida. Reactívala antes de restablecer su contraseña." });
-      // La restricción debe estar activa antes de cambiar Auth. Si falla Auth, el reintento conserva el bloqueo académico.
-      const { error: stateError } = await admin.from("account_security_state").upsert({
-        user_id: targetId, must_change_password: true, updated_by: callerId, updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" });
-      if (stateError) throw stateError;
-      const temporaryPassword = makeTemporaryPassword();
-      const { error } = await admin.auth.admin.updateUserById(targetId, { password: temporaryPassword });
-      if (error) throw error;
-      const { error: auditError } = await admin.from("account_security_audit").insert({
-        actor_user_id: callerId, target_user_id: targetId, action: "temporary_password_issued", reason,
-        details: { docente_id: teacherLink.id_docente },
-      });
-      if (auditError) throw auditError;
-      return response(200, { message: "Contraseña temporal generada. Entrégala al docente por un canal seguro.", temporary_password: temporaryPassword });
-    }
-
-    if (action === "change_email") {
-      const email = String(payload.email ?? "").trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return response(400, { error: "Ingresa un correo válido." });
-      const { error } = await admin.auth.admin.updateUserById(targetId, { email, email_confirm: true });
-      if (error) throw error;
-      const { error: auditError } = await admin.from("account_security_audit").insert({
-        actor_user_id: callerId, target_user_id: targetId, action: "email_changed", reason,
-        details: { docente_id: teacherLink.id_docente, email_updated: true },
-      });
-      if (auditError) throw auditError;
-      return response(200, { message: "Correo actualizado. La cuenta conserva su identificador y su historial académico." });
-    }
-
-    if (action === "suspend" || action === "reactivate") {
-      if (action === "suspend" && teacherLink.activo === false) {
-        return response(400, { error: "El docente está inactivo en el directorio. Revisa primero su estado institucional." });
-      }
-      const suspended = action === "suspend";
-      // Orden de seguridad: restringir en PostgreSQL antes de suspender en Auth y reabrir PostgreSQL al final.
-      const updateDirectoryState = async () => {
-        const { error } = await admin.from("account_security_state").upsert({
-          user_id: targetId, is_suspended: suspended,
-          updated_by: callerId, updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id" });
-        if (error) throw error;
-      };
-      if (suspended) await updateDirectoryState();
-      const { error: authUpdateError } = await admin.auth.admin.updateUserById(targetId, {
-        ban_duration: suspended ? "876000h" : "none",
-      });
-      if (authUpdateError) throw authUpdateError;
-      if (!suspended) await updateDirectoryState();
-      const { error: auditError } = await admin.from("account_security_audit").insert({
-        actor_user_id: callerId, target_user_id: targetId,
-        action: suspended ? "account_suspended" : "account_reactivated", reason,
-        details: { docente_id: teacherLink.id_docente },
-      });
-      if (auditError) throw auditError;
-      return response(200, { message: suspended ? "Cuenta suspendida. Se conservaron sus datos académicos." : "Cuenta reactivada correctamente." });
-    }
-
     if (action === "history") {
       const { data, error } = await admin.from("account_security_audit")
         .select("id,action,reason,details,created_at,actor_user_id")
@@ -203,7 +139,62 @@ Deno.serve(async (req: Request) => {
       return response(200, { history: data ?? [] });
     }
 
-    return response(400, { error: "Operación no reconocida." });
+    if (!["reset_password", "suspend", "reactivate", "change_email"].includes(action)) {
+      return response(400, { error: "Operación no reconocida." });
+    }
+    const id = String(payload.operation_id ?? "");
+    if (!validUuid.test(id)) return response(400, { error: "La solicitud requiere un identificador de operación válido." });
+    const email = action === "change_email" ? String(payload.email ?? "").trim().toLowerCase() : "";
+    if (action === "change_email" && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      return response(400, { error: "Ingresa un correo válido." });
+    }
+    if (action === "suspend" && !teacherLink.activo) {
+      return response(400, { error: "El docente está inactivo en el directorio." });
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([reason, email])));
+    const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const worker = crypto.randomUUID();
+    const { data: status, error: claimError } = await admin.rpc("iniciar_operacion_cuenta", {
+      p_id: id, p_actor: callerId, p_sesion: sessionId, p_target: targetId,
+      p_action: action, p_fingerprint: fingerprint, p_worker: worker,
+    });
+    if (claimError?.code === "42501") return response(403, { error: "Cuenta u operación no autorizada." });
+    if (claimError?.code === "23505") return response(409, { error: "El identificador ya se encuentra en uso." });
+    if (claimError) throw claimError;
+    if (status === "completed") return response(200, { status, message: "La operación ya fue registrada." });
+    if (status !== "acquired") {
+      const error = status === "suspended" ? "Reactiva la cuenta antes de restablecer su contraseña."
+        : status === "conflict" ? "El identificador pertenece a otra solicitud."
+        : "Hay una operación pendiente en esta cuenta. Reintenta con el identificador original.";
+      return response(409, { status, error });
+    }
+
+    const password = action === "reset_password" ? makeTemporaryPassword() : undefined;
+    const update = password ? { password }
+      : action === "change_email" ? { email, email_confirm: true }
+      : { ban_duration: action === "suspend" ? "876000h" : "none" };
+    const { error: authError } = await admin.auth.admin.updateUserById(targetId, update);
+    const finish = { p_id: id, p_worker: worker, p_reason: reason };
+    if (authError) {
+      // Una respuesta explícita de Auth permite volver a ejecutar la misma intención.
+      // Una interrupción de transporte conserva el plazo del trabajador anterior.
+      if (authError.name === "AuthApiError") await admin.rpc("finalizar_operacion_cuenta", { ...finish, p_success: false });
+      throw authError;
+    }
+    const { data: finalized, error: finishError } = await admin.rpc("finalizar_operacion_cuenta", {
+      ...finish, p_success: true,
+    });
+    if (finishError && /^[A-Z0-9]{5}$/.test(finishError.code ?? "")) {
+      await admin.rpc("finalizar_operacion_cuenta", { ...finish, p_success: false });
+    }
+    if (finishError || !finalized) throw finishError ?? new Error("operation_not_finalized");
+
+    return response(200, {
+      status: "completed",
+      message: password ? "Contraseña temporal generada. Entrégala al docente por un canal seguro." : "Operación registrada.",
+      ...(password ? { temporary_password: password } : {}),
+    });
+
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
     console.error("account-management:", typeof code === "string" && /^[A-Za-z0-9_]+$/.test(code) ? code : "operation_failed");

@@ -14,14 +14,14 @@ begin
       ('015', array[]::text[])
     ) as casos(usuario, ids)
   loop
-    perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000' || caso.usuario,true);
+    perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000' || caso.usuario);
     select coalesce(array_agg(id_matricula order by id_matricula),'{}') into visibles
       from public.matriculas where estudiante_id = 'alumno-prueba';
     if visibles is distinct from caso.ids then
       raise exception 'La matriz de matrículas incumplió el alcance esperado para el caso %.', caso.usuario;
     end if;
   end loop;
-  perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000012',true);
+  perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000012');
   if not exists (select 1 from public.estudiantes where id_estudiante='alumno-prueba') then
     raise exception 'El docente habilitado perdió el acceso a la ficha del estudiante.';
   end if;
@@ -42,7 +42,7 @@ begin
 
   reset role;
   set local role anon;
-  perform set_config('request.jwt.claim.sub', '',true);
+  perform pg_temp.asumir_sesion('');
   begin
     perform 1 from public.matriculas where id_matricula='mat-prueba-a';
     raise exception 'El rol anónimo tiene acceso directo a matrículas.';

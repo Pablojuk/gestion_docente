@@ -17,3 +17,5 @@ Validación 8 · códigos de preflight del gateway y Edge admitidos.
 Validación 9 · resumen de diagnósticos SQL aceptando la envoltura JSON del CLI.
 
 Fase 2.2 · certificados Elemental y detalle de advertencias SQL.
+
+Fase 2.2 · sesiones, operaciones concurrentes y vigencia de enlaces.

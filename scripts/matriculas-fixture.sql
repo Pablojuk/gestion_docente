@@ -6,6 +6,9 @@ insert into auth.users (id) values
   ('00000000-0000-4000-8000-000000000014'),
   ('00000000-0000-4000-8000-000000000015');
 
+insert into auth.sessions(id,user_id)
+select id,id from auth.users where id::text like '00000000-0000-4000-8000-00000000001%';
+
 insert into private.user_roles (user_id, role) values
   ('00000000-0000-4000-8000-000000000011','admin_general'),
   ('00000000-0000-4000-8000-000000000012','docente'),

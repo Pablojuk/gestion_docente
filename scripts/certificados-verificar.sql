@@ -1,6 +1,8 @@
 -- Solo dentro de una transacción del clúster aislado.
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000000031'),
   ('00000000-0000-4000-8000-000000000032');
+insert into auth.sessions(id,user_id)
+select id,id from auth.users where id::text in ('00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000032');
 insert into private.user_roles(user_id,role) values
   ('00000000-0000-4000-8000-000000000031','admin_general'),
   ('00000000-0000-4000-8000-000000000032','docente');
@@ -53,19 +55,19 @@ declare
   numero integer;
 begin
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000032',true);
+  perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000032');
   begin
     perform public.emitir_certificado_compartido('mat-cert','tri-cert');
     raise exception 'Un docente emitió un certificado institucional.';
   exception when insufficient_privilege then null;
   end;
-  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
+  perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000031');
   foreach matricula in array array['mat-cert-elemental','mat-cert-tercero','mat-cert-cuarto'] loop
     for numero in 1..3 loop
       corte:=case numero when 1 then 'tri-cert' else 'tri-cert-'||numero end;
       segundo:=public.emitir_certificado_compartido(matricula,corte)->>'token';
       set local role anon;
-      perform set_config('request.jwt.claim.sub','',true);
+      perform pg_temp.asumir_sesion('');
       publicado:=public.consultar_certificado_compartido(segundo)->'instantanea';
       if publicado->>'corte' is distinct from corte or jsonb_array_length(publicado->'trimestres') is distinct from numero
         or publicado::text like '%Insumo elemental privado%'
@@ -76,20 +78,20 @@ begin
         raise exception 'Contenido Elemental incorrecto para % / %.',matricula,corte;
       end if;
       set local role authenticated;
-      perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
+      perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000031');
     end loop;
     begin
       perform public.emitir_certificado_compartido(matricula,'anual');
       raise exception 'Se aceptó un corte Elemental inválido.';
     exception when invalid_parameter_value then null;
     end;
-    perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000032',true);
+    perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000032');
     begin
       perform public.emitir_certificado_compartido(matricula,'tri-cert');
       raise exception 'Un docente emitió un certificado Elemental.';
     exception when insufficient_privilege then null;
     end;
-    perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
+    perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000031');
   end loop;
   begin
     perform public.crear_enlace_certificado('mat-cert','tri-cert',repeat('Texto no autorizado',20));
@@ -103,7 +105,7 @@ begin
   primero:=public.emitir_certificado_compartido('mat-cert','tri-cert')->>'token';
   reset role;
   set local role anon;
-  perform set_config('request.jwt.claim.sub','',true);
+  perform pg_temp.asumir_sesion('');
   publicado:=public.consultar_certificado_compartido(primero);
   if (publicado#>>'{instantanea,puntajes,0,n}')::integer is distinct from 815
     or publicado::text like '%IDENTIFICACION_NO_PUBLICA%'
@@ -115,7 +117,7 @@ begin
     set notas=jsonb_set(notas,'{mat-cert,aporte-1}','900'::jsonb)
     where periodo_id='per-cert' and curso_id='CUR-007';
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
+  perform pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000031');
   segundo:=public.emitir_certificado_compartido('mat-cert','tri-cert')->>'token';
   if segundo=primero or public.consultar_certificado_compartido(primero) is not null
     or (public.consultar_certificado_compartido(segundo)#>>'{instantanea,puntajes,0,n}')::int is distinct from 885 then

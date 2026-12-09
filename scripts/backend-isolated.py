@@ -1,6 +1,7 @@
 """Prueba de servicios y restauración. Solo admite la API local del simulacro."""
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import time
+from uuid import uuid4
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -160,16 +162,48 @@ if phase == "restored":
     teacher_token = sign_in(teacher)
     assert {r["role"] for r in json.loads(api("/rest/v1/my_roles?select=role", teacher_token))} == {"docente"}
 
-    def manage(action, code=200):
+    def manage(action, code=200, operation=None, **extra):
         return json.loads(api(account_endpoint, admin_token, "POST",
                               {"action": action, "reason": "Cuenta sintética para recuperación",
-                               "user_id": teacher_id}, code=code, no_store=True))
+                               "user_id": teacher_id, "operation_id": operation or str(uuid4()), **extra},
+                              code=code, no_store=True))
+
+    def roles(token):
+        return {row["role"] for row in json.loads(api("/rest/v1/rpc/roles_de_sesion", token))}
+
+    assert roles(teacher_token) == {"docente"}
 
     def account_status(token):
         return json.loads(api("/rest/v1/rpc/get_current_account_security_status", token))[0]
 
-    manage("suspend")
+    suspension = str(uuid4())
+    sql(f"""
+      create function private.test_delay_fixture_ban() returns trigger language plpgsql as $$
+      begin
+        if new.id='{teacher_id}'::uuid then perform pg_sleep(1); end if;
+        return new;
+      end; $$;
+      create trigger test_delay_fixture_ban before update of banned_until on auth.users
+        for each row execute function private.test_delay_fixture_ban();
+    """)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(manage, "suspend", 200, suspension)
+            for _ in range(30):
+                if sql(f"select exists(select 1 from private.account_operations where id='{suspension}' and finished_at is null)") == "t":
+                    break
+                time.sleep(0.03)
+            opposing = manage("reactivate", 409, str(uuid4()))
+            assert opposing["status"] == "busy"
+            assert first.result()["status"] == "completed"
+    finally:
+        sql("""drop trigger test_delay_fixture_ban on auth.users;
+            drop function private.test_delay_fixture_ban();""")
+    assert manage("suspend", operation=suspension)["status"] == "completed"
+    assert manage("suspend", 409, suspension, reason="Otro motivo de prueba")["status"] == "conflict"
+    assert sql(f"select count(*) from public.account_security_audit where details->>'operation_id'='{suspension}'") == "1"
     assert account_status(teacher_token)["is_suspended"] is True
+    assert roles(teacher_token) == set()
     api("/auth/v1/token?grant_type=password", method="POST", data=teacher, code=400)
     manage("reset_password", code=409)
     manage("reactivate")
@@ -185,19 +219,77 @@ if phase == "restored":
       create trigger test_reject_fixture_password before update of encrypted_password on auth.users
         for each row execute function private.test_reject_fixture_password();
     """)
+    reset = str(uuid4())
     try:
-        failed = manage("reset_password", code=500)
+        failed = manage("reset_password", code=500, operation=reset)
         assert "temporary_password" not in failed and "sintético" not in failed["error"]
         assert account_status(teacher_token)["must_change_password"] is True
     finally:
         sql("""drop trigger test_reject_fixture_password on auth.users;
             drop function private.test_reject_fixture_password();""")
-    temporary = manage("reset_password")["temporary_password"]
+    temporary = manage("reset_password", operation=reset)["temporary_password"]
+    assert "temporary_password" not in manage("reset_password", operation=reset)
+    assert sql(f"select count(*) from public.account_security_audit where details->>'operation_id'='{reset}'") == "1"
     temporary_token = sign_in({**teacher, "password": temporary})
     assert account_status(temporary_token)["must_change_password"] is True
+    api(account_endpoint, temporary_token, "POST",
+        {"action": "complete_password_change", "password": temporary}, code=409)
     teacher["password"] = secrets.token_urlsafe(28)
     api("/auth/v1/user", temporary_token, "PUT", {"password": teacher["password"]})
     api(account_endpoint, temporary_token, "POST",
         {"action": "complete_password_change", "password": teacher["password"]}, no_store=True)
     assert account_status(sign_in(teacher)) == {"is_suspended": False, "must_change_password": False}
     print("restored: alta idempotente, recuperación Auth, suspensión, reactivación y reintento seguro aprobados.")
+
+
+    # Auth acepta el cambio, luego falla la transacción de auditoría. El reintento recupera la intención sin duplicarla.
+    change = str(uuid4())
+    new_teacher_email = "recuperacion-actualizada@example.test"
+    sql(f"""
+      create function private.test_reject_fixture_audit() returns trigger language plpgsql as $$
+      begin
+        if new.details->>'operation_id'='{change}' then raise exception 'fallo sintético de auditoría'; end if;
+        return new;
+      end; $$;
+      create trigger test_reject_fixture_audit before insert on public.account_security_audit
+        for each row execute function private.test_reject_fixture_audit();
+    """)
+    try:
+        manage("change_email", 500, change, email=new_teacher_email)
+        assert sql(f"select exists(select 1 from auth.users where id='{teacher_id}' and email='{new_teacher_email}')") == "t"
+    finally:
+        sql("""drop trigger test_reject_fixture_audit on public.account_security_audit;
+            drop function private.test_reject_fixture_audit();""")
+    assert manage("change_email", operation=change, email=new_teacher_email)["status"] == "completed"
+    assert sql(f"select count(*) from public.account_security_audit where details->>'operation_id'='{change}'") == "1"
+    teacher["email"] = new_teacher_email
+
+    # Auth, PostgREST y dos sesiones independientes del docente.
+    session = json.loads(api("/auth/v1/token?grant_type=password", method="POST", data=teacher))
+    tab_token = session["access_token"]
+    second = sign_in(teacher)
+    rotated = json.loads(api("/auth/v1/token?grant_type=refresh_token", method="POST",
+                             data={"refresh_token": session["refresh_token"]}))
+    assert roles(rotated["access_token"]) == {"docente"}
+    api("/auth/v1/logout?scope=local", rotated["access_token"], "POST", code=204)
+    assert roles(tab_token) == set() and roles(second) == {"docente"}
+    api("/auth/v1/token?grant_type=refresh_token", method="POST",
+        data={"refresh_token": rotated["refresh_token"]}, code=400)
+    sql(f"update auth.sessions set not_after=now()-interval '1 second' where user_id='{teacher_id}'")
+    assert roles(second) == set()
+    new_session = sign_in(teacher)
+    sql(f"update private.user_roles set is_active=false where user_id='{teacher_id}' and role='docente'")
+    assert roles(new_session) == set()
+
+    expired = json.loads(api("/auth/v1/admin/generate_link", service, "POST",
+                             {"type": "recovery", "email": new_teacher_email}))
+    sql(f"update auth.users set recovery_sent_at=now()-interval '2 days' where id='{teacher_id}'")
+    api("/auth/v1/verify", method="POST",
+        data={"token_hash": expired["hashed_token"], "type": "recovery"}, code=(400, 403))
+
+    rector_id = sql("select user_id from private.user_roles where role='admin_general' and is_active")
+    assert re.fullmatch(r"[0-9a-f-]{36}", rector_id)
+    api("/rest/v1/rpc/assign_user_role", admin_token, "POST",
+        {"_user_id": rector_id, "_role": "admin_general", "_is_active": False}, code=(400, 409))
+    assert roles(admin_token) == {"admin_general"}
+    print("restored: concurrencia, auditoría única, reconciliación, renovación, revocación y recuperación expirada aprobadas.")
