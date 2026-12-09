@@ -148,3 +148,17 @@ La rama `refactor/pre-mobile-architecture` conserva la referencia funcional de F
 El recorrido autenticado identificó una incompatibilidad con safeupdate en el contador de códigos de estudiantes. La migración técnica posterior acota la actualización a la fila única. Los cambios y el ensayo permanecen en la rama aislada. Las condiciones previas de producción siguen vigentes.
 
 La [regresión final del commit 9c7124f](https://github.com/Pablojuk/gestion_docente/actions/runs/48429369757) ejecutó 90 casos y reconstruyó 53 migraciones. Pasaron la suite de vigencias, el recorrido autenticado, las pruebas de documentos y recuperación. Las [mediciones](performance-baseline.md) conservan el candidato de índice en evaluación. La aprobación de Fase 5 corresponde al propietario.
+
+## Cierre de auditoría · Fase 5
+
+Se cotejó la rama `refactor/pre-mobile-architecture` en `0173eaf` con el código probado `9c7124f`. La diferencia es documental. `main` sigue en `f9e5e8c`. La [ejecución integral](https://github.com/Pablojuk/gestion_docente/actions/runs/48429369757) aprobó ambos jobs con 90 casos, 24 combinaciones de certificados y reconstrucción y recuperación sintética de 53 migraciones. Se reutilizó la evidencia por identidad del código y del workflow.
+
+La consulta actual de solo lectura confirmó las primeras 45 versiones en el historial productivo y ocho pendientes en la rama. El plan contempla el cambio de contratos de matrícula, el alta con código automático y la ventana coordinada de base, Edge y frontend. [Plan actualizado](production-deployment-plan.md)
+
+| Evaluación | Estado | Próximo criterio |
+|---|---|---|
+| Piloto móvil en aislamiento | APROBADO CON CONDICIONES | Aprobación del propietario. Pilotar lectura y borradores de asistencia con datos sintéticos. Definir acceso local, custodia de claves, cola y conflictos antes de habilitar sincronización confirmada. |
+| Publicación web | NO APROBADO | Verificar identidad administrativa y recuperación independiente, acreditar respaldo y restauración reales, planificar el tratamiento de fechas no verificadas y obtener autorización expresa de la ventana y del candidato. |
+| ACA-03 y demás decisiones | Vigencias verificadas, agregación pendiente | Mantener sesión/marca como unidad de sincronización inicial y aplicar la secuencia de decisión por funcionalidad. [Matriz académica](academic-decisions.md) |
+
+El [informe final](mobile-readiness-report.md) distingue hallazgos observados, controles pendientes y oportunidades. La auditoría no cambió código, datos ni despliegues.
