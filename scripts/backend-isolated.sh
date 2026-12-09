@@ -58,3 +58,17 @@ echo 'Matriz de permisos: Rectorado, docentes, usuario sin rol, suspendido y an�
   printf '\nrollback;\n'
 } | docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f - >"$tmp/certificados.log"
 echo 'Emisión y ciclo de vida de certificados: matriz sintética aprobada.' | tee -a "$evidence"
+cli db lint --schema public,private --level warning --fail-on none --output-format json >"$tmp/lint.json"
+python3 - "$tmp/lint.json" <<'PY' | tee -a "$evidence"
+import collections
+import json
+from pathlib import Path
+import sys
+
+raw = Path(sys.argv[1]).read_text().strip()
+results = json.loads(raw) if raw else []
+if not isinstance(results, list):
+    raise RuntimeError("Formato inesperado de diagnóstico PostgreSQL")
+counts = collections.Counter(issue.get("level", "sin nivel") for item in results for issue in item.get("issues", []))
+print(f"Diagnóstico SQL local (public/private): {dict(counts)}")
+PY

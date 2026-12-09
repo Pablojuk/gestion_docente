@@ -25,9 +25,11 @@ credentials = work / "fixture.json"
 image = work / "logo.png"
 
 
-def api(path, token=None, method="GET", data=None, code=200):
+def api(path, token=None, method="GET", data=None, code=200, origin=None, no_store=False):
     key = service if token == service else public
     headers = {"apikey": key, "Authorization": "Bearer " + (token or key)}
+    if origin:
+        headers["Origin"] = origin
     if isinstance(data, bytes):
         payload = data
         headers["Content-Type"] = "image/png"
@@ -37,6 +39,10 @@ def api(path, token=None, method="GET", data=None, code=200):
     try:
         with urlopen(Request(base + path, data=payload, headers=headers, method=method), timeout=15) as response:
             status, body = response.status, response.read()
+            if no_store:
+                assert response.headers.get("Cache-Control") == "no-store"
+            if origin:
+                assert response.headers.get("Access-Control-Allow-Origin") == origin
     except HTTPError as err:
         status, body = err.code, err.read()
     except URLError as err:
@@ -119,3 +125,73 @@ if phase == "initial":
     api("/storage/v1/object/identidad-grafica", service, "DELETE",
         {"prefixes": [path.split("/identidad-grafica/", 1)[1]]})
 print(f"{phase}: contenido de Storage verificado por comparación de bytes.")
+
+
+if phase == "restored":
+    account_endpoint = "/functions/v1/account-management"
+    official_origin = "https://pablojuk.github.io"
+    api(account_endpoint, admin_token, "OPTIONS", code=204, origin=official_origin, no_store=True)
+    api(account_endpoint, admin_token, "POST", payload, code=403, origin="https://unrelated.example.test")
+    api(account_endpoint, admin_token, "POST", payload, origin=official_origin, no_store=True)
+
+    sql("""insert into public.docentes (id_docente,nombres,apellidos,identificacion)
+        values ('doc-recuperacion','Docente','Ficticio','DOC-REC');""")
+    teacher_email = "recuperacion@example.test"
+    provision = {"docente": "doc-recuperacion", "correo": teacher_email}
+    enabled = json.loads(api("/functions/v1/provision-teacher", admin_token, "POST", provision))
+    assert enabled["estado"] == "enlace" and enabled["enlace"]
+    repeated = json.loads(api("/functions/v1/provision-teacher", admin_token, "POST", provision))
+    assert repeated["estado"] == "enlace"
+    assert sql("select count(*) from public.account_security_audit where action='teacher_access_enabled'") == "1"
+    recovery = json.loads(api("/auth/v1/admin/generate_link", service, "POST",
+                              {"type": "recovery", "email": teacher_email}))
+    recovery_session = json.loads(api("/auth/v1/verify", method="POST",
+                                      data={"token_hash": recovery["hashed_token"], "type": "recovery"}))
+    teacher_id = recovery_session["user"]["id"]
+    assert re.fullmatch(r"[0-9a-f-]{36}", teacher_id)
+    teacher = {"email": teacher_email, "password": secrets.token_urlsafe(28)}
+    api("/auth/v1/user", recovery_session["access_token"], "PUT", {"password": teacher["password"]})
+    teacher_token = sign_in(teacher)
+    assert {r["role"] for r in json.loads(api("/rest/v1/my_roles?select=role", teacher_token))} == {"docente"}
+
+    def manage(action, code=200):
+        return json.loads(api(account_endpoint, admin_token, "POST",
+                              {"action": action, "reason": "Cuenta sintética para recuperación",
+                               "user_id": teacher_id}, code=code, no_store=True))
+
+    def account_status(token):
+        return json.loads(api("/rest/v1/rpc/get_current_account_security_status", token))[0]
+
+    manage("suspend")
+    assert account_status(teacher_token)["is_suspended"] is True
+    api("/auth/v1/token?grant_type=password", method="POST", data=teacher, code=400)
+    manage("reset_password", code=409)
+    manage("reactivate")
+    teacher_token = sign_in(teacher)
+
+    # Inyecta un fallo de escritura en Auth exclusivamente para la cuenta del fixture.
+    sql(f"""
+      create function private.test_reject_fixture_password() returns trigger language plpgsql as $$
+      begin
+        if new.id = '{teacher_id}'::uuid then raise exception 'fallo sintético en Auth'; end if;
+        return new;
+      end; $$;
+      create trigger test_reject_fixture_password before update of encrypted_password on auth.users
+        for each row execute function private.test_reject_fixture_password();
+    """)
+    try:
+        failed = manage("reset_password", code=500)
+        assert "temporary_password" not in failed and "sintético" not in failed["error"]
+        assert account_status(teacher_token)["must_change_password"] is True
+    finally:
+        sql("""drop trigger test_reject_fixture_password on auth.users;
+            drop function private.test_reject_fixture_password();""")
+    temporary = manage("reset_password")["temporary_password"]
+    temporary_token = sign_in({**teacher, "password": temporary})
+    assert account_status(temporary_token)["must_change_password"] is True
+    teacher["password"] = secrets.token_urlsafe(28)
+    api("/auth/v1/user", temporary_token, "PUT", {"password": teacher["password"]})
+    api(account_endpoint, temporary_token, "POST",
+        {"action": "complete_password_change", "password": teacher["password"]}, no_store=True)
+    assert account_status(sign_in(teacher)) == {"is_suspended": False, "must_change_password": False}
+    print("restored: alta idempotente, recuperación Auth, suspensión, reactivación y reintento seguro aprobados.")
