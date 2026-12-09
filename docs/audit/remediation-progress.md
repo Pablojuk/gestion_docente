@@ -2,20 +2,20 @@
 
 **Base estable** · `f9e5e8c7c71f283bfa546a6bdafefce7d6777022`
 **Rama** · `fix/pre-mobile-security`. Los commits y sus hashes se consultan en esta rama.
-**Alcance ejecutado** · Bloque A. Sin despliegue web, fusión ni cambios en Supabase de producción.
+**Alcance ejecutado** · Bloques A–D verificados en el entorno aislado. E acreditó los escenarios de cuentas incluidos y mantiene controles abiertos. Producción y la publicación web conservan el estado de referencia.
 
 | ID de auditoría | Estado | Evidencia o siguiente comprobación |
 |---|---|---|
-| DB-01 | Corregido, pendiente de pruebas | 45 versiones recuperadas/conciliadas, replay y restauración PostgreSQL aprobados; falta paridad integral y decisión sobre la diferencia del trigger. |
-| DB-02 | En análisis | Procedimiento redactado y simulacro de motor aprobado. Falta restaurar servicios completos y acordar RPO/RTO. |
-| SEC-02 | Corregido, pendiente de pruebas | Fuente Edge v4 versionada. Falta verificación del runtime con JWT, configuración y permisos de una instancia completa. |
-| SEC-01 | Pendiente | Después de A y medición de B. |
-| SEC-03 | Pendiente | Fallos parciales en E. |
-| SEC-04 | Pendiente | Cookies/tokens, recuperación y endurecimiento del navegador en E. |
-| SEC-05 | Pendiente | Revisión dirigida de avisos npm en E. |
+| DB-01 | Corregido y verificado | 45 migraciones conciliadas, SQL comparado e historial reconstruido. Dos excepciones de instalación documentadas. La sustitución del trigger se verificó en aislamiento. |
+| DB-02 | Corregido y verificado | Simulacro de recuperación del stack y catálogo aprobados. RPO/RTO y custodia de producción requieren decisiones operativas. |
+| SEC-02 | Corregido y verificado | Fuente de account-management versionada y ambas Edge Functions verificadas con Auth y PostgREST aislados. |
+| SEC-01 | Corregido y verificado | Matriz base y posterior aprobadas. Docente autorizado pasa de 2 a 1 matrícula visible, conserva la ficha y puede consultar el contexto histórico que se le haya asignado. |
+| SEC-03 | En análisis | El runner verificó alta, recuperación, suspensión y reintento ante fallo de Auth. La idempotencia integral de Auth, estado y auditoría sigue abierta. |
+| SEC-04 | En análisis | E agrega política de referencia y CORS de origen explícito. Quedan pendientes parámetros hospedados y pruebas de ciclo de vida de sesión. |
+| SEC-05 | Corregido y verificado | Vite 7.2.2 → 7.3.8. npm audit elimina el hallazgo alto. Los cuatro avisos restantes pertenecen a dependencias Node ausentes del bundle web. La exportación XLSX se verificó. |
 | DOC-01 | Requiere autorización | Propuesta de compartición de Elemental, sin cambio en servidor o pantalla. |
-| DOC-02 | Pendiente | Contrato estructurado y pruebas después de C. |
-| DOC-03 | Pendiente | Revisar expiración/revocación junto a D. |
+| DOC-02 | Corregido y verificado | Emisión estructurada basada en datos autorizados, con pruebas de permisos, contenido y regeneración. El legado conserva la lectura dentro de su vigencia. |
+| DOC-03 | En análisis | Vencimiento en visor, hash, revocación e invalidación comprobados para certificados. Falta decidir retención y verificar el detalle de notas y copias ya abiertas. |
 | ACA-01 | Requiere autorización | Cierre, correcciones posteriores y versión oficial. |
 | ACA-02 | Requiere autorización | Proyecto parcial y co-docencia. |
 | ACA-03 | Requiere autorización | Asistencia, matrícula y traslados. |
@@ -24,11 +24,11 @@
 | PERF-02 | Pendiente | Fuera del alcance ejecutado. |
 | DB-03 | Pendiente | Asesor de rendimiento consultado, optimización fuera del alcance de A. |
 | ARQ-01 | Pendiente | Fuera del alcance ejecutado. |
-| QA-01 | Pendiente | Escenarios propuestos para B; el verificador de replay cubre solo A. |
-| QA-02 | Pendiente | No hay cambios en los workflows ni en publicación. |
+| QA-01 | En análisis | El runner ejecuta casos de roles, matrículas, certificados y recuperación. La cobertura general seguirá en la etapa de calidad. |
+| QA-02 | En análisis | Runner independiente disponible en la rama. Publicación y recuperación productiva siguen fuera del simulacro. |
 | MOB-01 | Pendiente | Etapa móvil no iniciada. |
 | MOB-02 | Pendiente | Etapa móvil no iniciada. |
-| INF-01 | Riesgo aceptado con justificación | Registro informativo de controles presentes. Se conserva RLS y se mantienen pendientes las pruebas de matriz de B. |
+| INF-01 | Riesgo aceptado con justificación | Controles de RLS conservados. La matriz aislada verifica los permisos de los escenarios incluidos. |
 
 ## Evidencia y archivos
 
@@ -47,7 +47,7 @@
 | Pruebas automatizadas anteriores | No existía una suite en el commit de referencia. |
 | Prueba nueva de Bloque A | PostgreSQL 17.5, 45 migraciones, restauración local y catálogo idéntico tras restaurar. Frente a producción: 998/999, con la diferencia descrita. |
 | Asesores de producción | Sin variación frente a Fase 1: seguridad 3 tablas RLS sin política, 2 advertencias definidor para anon, 4 para authenticated, 1 aviso de contraseñas; rendimiento 40 FK, 7 índices y 1 conjunto de políticas; salud sin avisos. Ningún ajuste aplicado en producción. |
-| Pruebas de seguridad y asesores del stack aislado | Pendientes de un runtime completo; PGlite no incluye Auth, Storage ni Edge. |
+| Pruebas del stack aislado | GitHub Actions verificó Auth, Storage, PostgREST y ambas Edge Functions. Los asesores gestionados se consultaron en producción en modo de lectura. |
 
 Para repetir la prueba del motor sin modificar dependencias del proyecto, instalar PGlite 0.3.15 en un directorio temporal y ejecutar en la raíz de la rama:
 
@@ -56,13 +56,12 @@ npm install --prefix /tmp/gd-remediacion-pg17 --no-save --ignore-scripts @electr
 node scripts/check-backend-replay.mjs /tmp/gd-remediacion-pg17/node_modules/@electric-sql/pglite/dist/index.js
 ```
 
-**Punto de reanudación.** Completar el simulacro del stack aislado en `backup-recovery.md`, revisar continuidad administrativa antes de tomar una decisión sobre el trigger y cerrar A. Solo entonces comenzar las pruebas de seguridad de B. No hay reversión de producción que ejecutar. Una reversión de archivos se limita a esta rama.
 
 ## Continuación del bloque A
 
 - Workflow Ubuntu restringido a `fix/pre-mobile-security`, scripts de simulacro local y pasos para Docker Desktop preparados. El workflow de Pages conserva su configuración original.
 - Migración de alta sin roles automáticos preparada para escenarios aislados. Conserva roles registrados y aborta en una base poblada sin administrador general operativo.
-- La ejecución de CI y sus artefactos se consultan desde el historial de Actions de la rama. A se considera abierto hasta verificar el simulacro completo. DOC-01 sigue pendiente. Las decisiones académicas y las reglas del sitio permanecen intactas.
+- La ejecución de CI y sus artefactos se consultan desde el historial de Actions de la rama. Las primeras ejecuciones y el simulacro completo se registran a continuación. DOC-01 sigue pendiente. Las decisiones académicas y las reglas del sitio permanecen intactas.
 
 ### Evidencia local ejecutada
 
@@ -82,8 +81,6 @@ La línea base de B se registró antes del cambio. La migración `20261209144142
 
 **Ejecutado en PostgreSQL aislado 17.5:** 47 migraciones, restitución de catálogo y prueba contextual de matrículas aprobadas. El docente autorizado pasó de 2 a 1 fila en la misma prueba; Rectorado mantuvo 2. Docente de otro paralelo, usuario sin rol, suspendido y anónimo quedaron sin lectura. También se verificó que la ficha legítima permanece accesible, que una asignación histórica explícita permite leer la fila histórica correspondiente y que al desactivarla se retira el acceso. Se solicitó una ejecución con el stack Docker completo para esta revisión.
 
-**D y E:** por ejecutar. DOC-01 y las decisiones académicas mantienen la aprobación institucional pendiente. No se modificaron los enlaces, las fórmulas ni las dependencias de la aplicación.
-
 **Cuarto intento Actions** [48327276852](https://github.com/Pablojuk/gestion_docente/actions/runs/48327276852). Aprobado con 47 migraciones, matriz contextual de matrículas, restauración, Auth, Edge Functions y Storage. B se acreditó antes/después para SEC-01 y C quedó verificado en el stack aislado.
 
 ### Bloque D · Certificados estructurados
@@ -91,3 +88,19 @@ La línea base de B se registró antes del cambio. La migración `20261209144142
 La emisión nueva guarda un documento estructurado a partir de datos del servidor, asociado a la identidad y al contexto de la matrícula. El token se guarda como hash, y la revisión del contenido se identifica con SHA-256. La lectura pública mantiene el vencimiento, la revocación y la invalidación del token anterior cuando se regenera. La interfaz sigue usando las plantillas institucionales. El cuerpo HTML del navegador dejó de ser aceptado al emitir. Se retiene lectura compatible de certificados anteriores dentro de su vigencia. Elemental conserva la decisión DOC-01 pendiente.
 
 En PostgreSQL 17.5 aislado pasaron 48 migraciones y pruebas sintéticas de rechazo por rol y grado, supresión de HTML de cliente y campos de identificación, calificación autorizada, consulta de cierre T3, regeneración tras corrección, vencimiento, traslado y revocación. Las pruebas completas del runner y de presentación quedan registradas conforme se ejecuten.
+
+
+**Quinto intento Actions** [48397050452](https://github.com/Pablojuk/gestion_docente/actions/runs/48397050452), commit `9cc224c`. Aprobado. TypeScript y compilación, 48 migraciones, Auth, PostgREST, Storage y Edge antes y después de restaurar, catálogo idéntico y pruebas C/D aprobados. La comprobación local de HTML con JSDOM verificó el nombre sintético, 8,15 y los dos logos de la plantilla BGU.
+
+### Bloque E · Cuentas, configuración y dependencias
+
+- Commit `d2f3659`. Se endureció `account-management`, se añadió `no-referrer` en la página base y se actualizó Vite. `npm ci`, comprobación de TypeScript, compilación y validación de sintaxis del simulacro aprobadas localmente.
+- [Sexto intento de Actions](https://github.com/Pablojuk/gestion_docente/actions/runs/48397953966). Compilación y servicios base aprobados. La aserción de cabecera exacta del preflight falló detrás del gateway del CLI. El siguiente intento verifica CORS del gateway y rechazo HTTP de un origen ajeno en la petición POST efectiva.
+- Auditoría npm. Antes 1 alto y 4 moderados. Después 0 altos y 4 moderados correspondientes a la cadena Node de Excel. El punto de entrada de la aplicación es `write-excel-file/browser`.
+- Prueba local en Chromium. El certificado sintético de BGU se renderizó con dos logos y un PDF con nota 8,15. El exportador de boletines descargó un XLSX y se verificó la celda como número. La prueba también comprobó la política de referencia.
+- El grafo de módulos generado por Vite confirmó que `minimatch`, `readdir-glob` y `archiver-node` están ausentes del bundle. Siguen en el lockfile de las rutas Node y se deben reevaluar si se incorporan a un servicio.
+- Reconsulta de Supabase en solo lectura. Producción registra 45 migraciones. Los asesores mantienen cuatro categorías de seguridad, tres de rendimiento y cero de salud, incluido el aviso de protección de contraseñas comprometidas.
+- [Séptimo intento de Actions](https://github.com/Pablojuk/gestion_docente/actions/runs/48398719638). Compilación y servicios base aprobados. El gateway respondió HTTP 200 al preflight. El siguiente ensayo acepta las respuestas 200 y 204 y sigue comprobando el rechazo de un origen ajeno en POST.
+- [Octavo intento de Actions](https://github.com/Pablojuk/gestion_docente/actions/runs/48399196360), commit `c21bc0a`. Aprobó la compilación, la restauración y las pruebas de C, D y E. Las pruebas de E verificaron CORS en la petición efectiva, alta idempotente, recuperación Auth, suspensión, reactivación y un fallo inducido en Auth con reintento satisfactorio. El job salió con error al interpretar la forma JSON del diagnóstico SQL. Se ajustó el lector de resultados.
+
+**Noveno intento de Actions** [48399696565](https://github.com/Pablojuk/gestion_docente/actions/runs/48399696565), commit `e6d381a`. Aprobó todo el workflow, incluida compilación, restauración integral aislada con 48 migraciones, matriz de cuentas y diagnóstico SQL. PostgreSQL registró dos advertencias de lint de nivel `warning` y cero de nivel `error`; el artefacto conserva el resumen. El catálogo anterior y posterior fue idéntico. Sigue abierta la Fase 2 por la idempotencia y sesiones pendientes, los criterios de retención y las aprobaciones explícitas. La rama de publicación y la conexión de producción se usaron únicamente como referencia de lectura.

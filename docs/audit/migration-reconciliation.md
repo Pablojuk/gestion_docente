@@ -6,7 +6,7 @@
 
 ## Resultado del contraste
 
-Supabase registra 45 versiones con una entrada SQL cada una y la referencia estable contiene 31 archivos. Para cada archivo se calculó SHA-256 del SQL UTF‑8 con líneas LF y sin espacios de borde. En producción se calculó la misma huella sobre `schema_migrations.statements` en una consulta de solo lectura.
+La reconsulta de producción confirmó 45 versiones registradas. La referencia estable contiene 31 archivos y la rama aislada contiene 48. Para cada archivo se calculó SHA-256 del SQL UTF‑8 con líneas LF y sin espacios de borde. En producción se calculó la misma huella sobre `schema_migrations.statements` en una consulta de solo lectura.
 
 - Los **31 SQL existentes** igualaron su huella, incluidos los **17 renombrados**. Se conservan los bytes de los archivos locales renombrados.
 - Se recuperaron **12 SQL técnicos** del historial y se verificó su huella.
@@ -32,7 +32,7 @@ El script `scripts/check-backend-replay.mjs` ejecutó 45 archivos en PostgreSQL 
 
 La diferencia confirmada es `private.handle_new_user()`. La definición operativa asigna roles a una identidad fija. La rama reconstruye el perfil mediante la versión estructural del historial y deja el alta de roles bajo bootstrap explícito. Por privacidad se omite la identidad y no se versiona la excepción. Revisar la configuración de registro, el origen de la diferencia y la continuidad administrativa en staging antes de autorizar una corrección de producción. No se verificó un abuso.
 
-PGlite acredita el esquema PostgreSQL de aplicación y un ciclo de backup/restore de ese motor. La prueba usa objetos auxiliares para Auth y Storage. Pendientes el ensayo integral con Auth, Storage, PostgREST y Edge, la comparación de datos del bucket mediante la API y la verificación de los parámetros de producción que el catálogo SQL no cubre.
+PGlite acredita el esquema PostgreSQL de aplicación y un ciclo de backup/restore de ese motor. La prueba usa objetos auxiliares para Auth y Storage. El simulacro de Docker cubrió Auth, Storage, PostgREST, Edge y comparación de bytes de almacenamiento mediante API. Los parámetros hospedados que quedan fuera del catálogo SQL requieren verificación antes de aprobar el cambio en producción.
 
 ## Migraciones recuperadas o reconstruidas
 
@@ -86,3 +86,14 @@ Para revertir en esta fase, conservar el punto estable y abandonar o revertir lo
 Se añadió una migración nueva y separada del historial conciliado. El simulacro aplica 46 archivos en total: 45 históricos y la actualización del trigger. La diferencia histórica permanece documentada. La actualización crea perfiles sin asignar roles y exige un administrador general válido si la instancia contiene usuarios.
 
 Para el ensayo del CLI 3.5.0 se añade `BEGIN/COMMIT` alrededor de `20261204231621_numerar_estudiantes_y_eliminar_lista.sql` en la copia temporal. El primer intento evidenció SQLSTATE 25P01 en su `LOCK TABLE`. Los bytes reconciliados del historial permanecen en la rama. El wrapper conserva el alcance transaccional del archivo y se usa exclusivamente en el entorno aislado.
+
+
+La reconciliación histórica permanece en 45 archivos. La rama añade tres versiones posteriores con alcance aislado.
+
+| Versión nueva | Objetivo | Verificación |
+|---|---|---|
+| `20261209143037` | Quitar la asignación automática de roles y preservar administradores existentes | [46 migraciones](https://github.com/Pablojuk/gestion_docente/actions/runs/48326495652) y pruebas con usuarios sintéticos en PostgreSQL |
+| `20261209144142` | Limitar la política de lectura docente al contexto de cada matrícula | [47 migraciones](https://github.com/Pablojuk/gestion_docente/actions/runs/48327276852) con matriz de permisos |
+| `20261209144612` | Crear instantáneas de certificados en el servidor | [48 migraciones](https://github.com/Pablojuk/gestion_docente/actions/runs/48397050452) con emisión, revocación y restitución de catálogo |
+
+Los hashes y la comparación de paridad con producción corresponden a la reconstrucción base. Las tres diferencias posteriores son cambios intencionados de la rama. B, C y D conservan el historial conciliado.
