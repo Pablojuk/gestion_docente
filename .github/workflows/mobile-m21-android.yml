@@ -394,6 +394,13 @@ jobs:
             if [ "$storage_result" = passed ]; then
               "$PILOT_AUTH_PYTHON" tests/mobile/pilot_auth_server.py verify-academic "$auth_temp/status.json" "$auth_temp/accounts.json" \
                 | tee "$RUNNER_TEMP/m242-academic.txt"
+              "$PILOT_AUTH_PYTHON" tests/mobile/pilot_auth_server.py renew-academic-credentials "$auth_temp/status.json" "$auth_temp/accounts.json" \
+                | tee "$RUNNER_TEMP/m242-accounts.txt"
+              adb shell am force-stop ec.gestiondocente.piloto.authorized
+              write_h_pin
+              session_fixture
+              run_webview_test "$auth_runner" "$h_suite#acceptsConfirmedEmailAndRecoveredPasswordWithoutOpeningOtherDrafts" \
+                "$RUNNER_TEMP/m242-ui-accounts.txt" || storage_result=failed
             fi
           fi
           adb shell locksettings clear --old "$storage_pin" >/dev/null

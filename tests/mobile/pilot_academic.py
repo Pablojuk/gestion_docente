@@ -9,10 +9,14 @@ from pilot_permits import Rejected
 
 
 def iso(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise Rejected(400)
     return date.fromisoformat(value).isoformat()
 
 
 def uuid(value):
+    if not isinstance(value, str):
+        raise Rejected(400)
     return str(UUID(value))
 
 
@@ -117,5 +121,15 @@ def seed(sql, creator):
         from generate_series(1,4) day cross join generate_series(1,3) period;
       insert into public.excepciones_horario(jornada_id,fecha,motivo)
         values ('55b6ae28-9414-4c43-90c8-38abcb517381','{monday}'::date+3,'Suspensión QA');
+      update public.jornadas_horario set hasta='{monday}'::date+7
+        where id='55b6ae28-9414-4c43-90c8-38abcb517381';
+      insert into public.jornadas_horario(id,serie,periodo_id,nombre,desde,hasta,configuracion,estado,creado_por)
+        select '55b6ae28-9414-4c43-90c8-38abcb517382',serie,periodo_id,'Jornada sintética versión 2',
+          '{monday}'::date+7,'{monday}'::date+14,jsonb_set(configuracion,'{{base,minutos}}','50'::jsonb),estado,creado_por
+        from public.jornadas_horario where id='55b6ae28-9414-4c43-90c8-38abcb517381';
+      insert into public.horarios_docentes(jornada_id,asignacion_id,dia,ordinal,desde,hasta,creado_por)
+        select '55b6ae28-9414-4c43-90c8-38abcb517382',asignacion_id,dia,ordinal,'{monday}'::date+7,hasta,creado_por
+        from public.horarios_docentes where jornada_id='55b6ae28-9414-4c43-90c8-38abcb517381';
+
     """)
     return monday.isoformat()

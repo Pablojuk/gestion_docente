@@ -223,6 +223,27 @@ public final class PilotIntegratedUiTest {
         }
     }
 
+    @Test public void acceptsConfirmedEmailAndRecoveredPasswordWithoutOpeningOtherDrafts() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        JSONObject teacher = readAccounts(context).getJSONObject("two");
+        String pin = PilotUnlockTest.readFixturePin(context);
+        assertTrue(new PilotAuthSession(context).signOut().getBoolean("localInvalidated"));
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            status(activity, "session", START);
+            login(activity, teacher.getString("email"), teacher.getString("password"));
+            status(activity, "session", "Sesión verificada en el servidor.");
+            click(activity, "Obtener autorización sin conexión");
+            status(activity, "permit", "Autorización sin conexión vigente.");
+            open(activity, pin);
+            await(activity, "document.body.textContent.includes('Sin borradores de clase guardados.')",
+                "other user's draft index was queried and isolated");
+            assertEquals("true", evaluate(activity,
+                "![...document.querySelectorAll('button')].some(b => b.textContent.includes('Recuperar borrador'))"));
+            click(activity, "Cerrar sesión");
+            status(activity, "session", START);
+        }
+    }
+
     private static void setMark(ActivityScenario<MainActivity> activity, String mark) throws Exception {
         await(activity, "Boolean(document.querySelector('select[aria-label=\"Marca de Prueba, Estudiante\"]:enabled')) && "
             + "Boolean(document.querySelector('select[aria-label=\"Marca de Prueba, Futura\"]:disabled'))",

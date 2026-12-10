@@ -15,7 +15,7 @@ const outcomes = {
 export function PilotTimetable({ storage, online }: { storage: AuthorizedAttendanceConnection; online: boolean }) {
   const [day, setDay] = useState(fechaLocal)
   const [rows, setRows] = useState<PilotScheduleClass[]>([])
-  const [drafts, setDrafts] = useState<Awaited<ReturnType<typeof storage.classDrafts>>>([])
+  const [drafts, setDrafts] = useState<Awaited<ReturnType<typeof storage.classDrafts>> | null>(null)
   const [selected, setSelected] = useState<PilotClassEditor | null>(null)
   const [values, setValues] = useState<AttendanceDraft['marks']>({})
   const [editable, setEditable] = useState(true)
@@ -104,8 +104,9 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
           <button type="button" disabled={busy || !online || !row.habilitada}
             onClick={() => void run(() => open(storage.openClass(row)))}>Abrir clase {row.ordinal}</button>
         </article>)}
-        {drafts.length > 0 && <h3>Borradores de este dispositivo</h3>}
-        {drafts.map(draft => <button type="button" key={draft.id} disabled={busy}
+        {drafts?.length === 0 && <p>Sin borradores de clase guardados.</p>}
+        {!!drafts?.length && <h3>Borradores de este dispositivo</h3>}
+        {drafts?.map(draft => <button type="button" key={draft.id} disabled={busy}
           onClick={() => void run(() => open(storage.openClassDraft(draft.id)))}>
           Recuperar borrador · {draft.asignatura} · {draft.fecha} · Hora {draft.ordinal}
         </button>)}

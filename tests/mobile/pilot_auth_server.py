@@ -2,6 +2,7 @@
 
 import base64
 import json
+from html import unescape
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -9,9 +10,12 @@ import re
 import secrets
 import subprocess
 import sys
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 from pilot_permits import PilotPermits, Rejected
 import pilot_academic
@@ -27,14 +31,14 @@ class RejectRedirects(HTTPRedirectHandler):
         return None
 
 
-def database_api(key, path, *, token=None, data=None):
+def database_api(key, path, *, token=None, data=None, method=None):
     headers = {"apikey": key, "Authorization": "Bearer " + (token or key)}
     payload = None
     if data is not None:
         payload = json.dumps(data).encode()
         headers["Content-Type"] = "application/json"
     try:
-        request = Request(GATEWAY + path, data=payload, headers=headers)
+        request = Request(GATEWAY + path, data=payload, headers=headers, method=method)
         with build_opener(RejectRedirects()).open(request, timeout=5) as response:
             body = response.read(1024 * 1024 + 1)
             if len(body) > 1024 * 1024:
@@ -118,7 +122,7 @@ def serve(key, signing_key, short_grant_marker):
                 if self.path == "/login":
                     credentials = self.read_payload()
                     email, password = credentials["email"], credentials["password"]
-                    if not re.fullmatch(r"mobile-qa-(one|two|no-role|revoked|inactive)@example\.test", email, re.I):
+                    if not re.fullmatch(r"mobile-qa-(one|two|two-updated|no-role|revoked|inactive)@example\.test", email, re.I):
                         raise Rejected(400)
                     auth = database_api(key, "/auth/v1/token?grant_type=password",
                                         data={"email": email, "password": password})
@@ -288,9 +292,14 @@ def verify_academic(config, fixture):
         assert all(row["fin"] - row["inicio"] == minutes for row in rows)
         assert rows[0]["pausas"][0]["fin"] - rows[0]["pausas"][0]["inicio"] == 30
     exception = (calendar + pilot_academic.timedelta(days=3)).isoformat()
-    assert all(row["suspendida"] and not row["habilitada"] for row in call(one, "agenda", {"fecha": exception})["clases"])
+    suspended = call(one, "agenda", {"fecha": exception})["clases"]
+    assert len(suspended) == 2 and all(row["suspendida"] and not row["habilitada"] for row in suspended)
+    next_monday = (calendar + pilot_academic.timedelta(days=7)).isoformat()
+    newer = call(one, "agenda", {"fecha": next_monday})["clases"]
+    assert len(newer) == 2 and all(row["fin"] - row["inicio"] == 50 for row in newer)
     monday = call(one, "agenda", {"fecha": day})["clases"]
     assert [row["estado_asistencia"] for row in monday] == ["con_marcas", "sin_sesion"]
+    assert {row["bloque_id"] for row in monday}.isdisjoint(row["bloque_id"] for row in newer)
     address = {"periodo": "mobile-period", "bloque": monday[0]["bloque_id"], "fecha": day}
     detail = call(one, "clase", address)
     official = detail["oficial"]
@@ -312,7 +321,91 @@ def verify_academic(config, fixture):
     assert call(one, "agenda", {"fecha": day})["clases"] == []
     denied(403, one, "clase", address)
     sql("update public.asignaciones_docente set activo=true where id_asignacion='mobile-assignment-one'")
-    print("M2.4.2: 40/45/50 minutos, recreo, excepción, misma sesión oficial, sin duplicado, cierre y cambio de asignación.")
+    if datetime.now(ZoneInfo("America/Guayaquil")).date() < calendar:
+        verify_transfer(key, config, one, official["id"], lambda: call(one, "clase", address))
+    else:
+        raise AssertionError("El ensayo necesita una clase futura para comprobar el traslado.")
+    print("M2.4.2: 40/45/50 minutos, recreo, excepción, sesión oficial, cierre, asignación e historial de traslado.")
+
+
+def verify_transfer(key, config, token, original_session, read_class):
+    credentials = {"email": "m242-rector@example.test", "password": secrets.token_urlsafe(32)}
+    administrator = database_api(config["SERVICE_ROLE_KEY"], "/auth/v1/admin/users", data={
+        **credentials, "email_confirm": True,
+    })
+    account = administrator["id"]
+    if not re.fullmatch(r"[0-9a-f-]{36}", account):
+        raise RuntimeError("Identificador de fixture inválido")
+    sql(f"""
+      insert into private.user_roles(user_id,role) values ('{account}','admin_general');
+      insert into public.paralelos(id_paralelo,nombre) values ('mobile-b','Traslado QA');
+    """)
+    admin_token = database_api(key, "/auth/v1/token?grant_type=password", data=credentials)["access_token"]
+    today = datetime.now(ZoneInfo("America/Guayaquil")).date().isoformat()
+    applied = database_api(key, "/rest/v1/rpc/gestionar_vigencia_matricula", token=admin_token, data={
+        "p_matricula": "mobile-enrollment", "p_periodo": "mobile-period", "p_curso": "mobile-course",
+        "p_paralelo": "mobile-a", "p_accion": "trasladar", "p_fecha_efectiva": today,
+        "p_curso_destino": "mobile-course", "p_paralelo_destino": "mobile-b",
+    })
+    assert applied is True
+    canonical = catalog(key, token, "sesiones_asistencia", id="eq." + original_session,
+        select="id,paralelo_id,marcas_asistencia(matricula_id,estado)")
+    assert canonical == [{"id": original_session, "paralelo_id": "mobile-a",
+                          "marcas_asistencia": [{"matricula_id": "mobile-enrollment", "estado": "FI"}]}]
+    previous_student = next(student for student in read_class()["alumnos"] if student["id"] == "mobile-enrollment")
+    assert previous_student["editable"] is False and previous_student["vigencias"][0]["hasta"] == today
+
+
+
+def capture_auth_mail(recipient, kind):
+    mailpit = "http://127.0.0.1:54324/api/v1"
+    for _ in range(30):
+        with urlopen(mailpit + "/messages", timeout=5) as response:
+            messages = json.load(response)["messages"] or []
+        for message in messages:
+            if not any(item["Address"] == recipient for item in message["To"]):
+                continue
+            with urlopen(mailpit + "/message/" + message["ID"], timeout=5) as response:
+                content = unescape(json.load(response)["HTML"])
+            for link in re.findall(r'https?://[^\s"<]+', content):
+                query = parse_qs(urlsplit(link).query)
+                if query.get("type") == [kind] and query.get("token"):
+                    return query["token"][0]
+        time.sleep(1)
+    raise RuntimeError("Mailpit no recibió el mensaje Auth esperado")
+
+
+def renew_academic_credentials(config, fixture):
+    accounts = json.loads(fixture.read_text())
+    teacher = accounts["two"]
+    key = config["ANON_KEY"]
+    original_email = teacher["email"]
+    old_password = teacher["password"]
+    sign_in = "/auth/v1/token?grant_type=password"
+    authentic = database_api(key, sign_in, data={"email": original_email, "password": old_password})
+    updated_email = "mobile-qa-two-updated@example.test"
+    database_api(key, "/auth/v1/user", token=authentic["access_token"], method="PUT", data={"email": updated_email})
+    assert database_api(key, "/auth/v1/user", token=authentic["access_token"])["email"] == original_email
+    for recipient in (original_email, updated_email):
+        otp = capture_auth_mail(recipient, "email_change")
+        database_api(key, "/auth/v1/verify", data={"token_hash": otp, "type": "email_change"})
+    updated = database_api(key, sign_in, data={"email": updated_email, "password": old_password})
+    assert identity(key, updated["access_token"])["userId"] == teacher["userId"]
+    database_api(key, "/auth/v1/recover", data={"email": updated_email})
+    recovery = capture_auth_mail(updated_email, "recovery")
+    verified = database_api(key, "/auth/v1/verify", data={"token_hash": recovery, "type": "recovery"})
+    assert verified["user"]["id"] == teacher["userId"]
+    password = secrets.token_urlsafe(32)
+    database_api(key, "/auth/v1/user", token=verified["access_token"], method="PUT", data={"password": password})
+    try:
+        database_api(key, sign_in, data={"email": updated_email, "password": old_password})
+    except Rejected as failure:
+        assert failure.status == 400
+    else:
+        raise AssertionError("Auth aceptó la contraseña anterior")
+    accounts["two"] = {**teacher, "email": updated_email, "password": password}
+    fixture.write_text(json.dumps(accounts), encoding="utf-8")
+    print("M2.4.2: doble confirmación y recuperación ejercitadas en Auth y Mailpit desechables.")
 
 
 if __name__ == "__main__":
@@ -327,6 +420,8 @@ if __name__ == "__main__":
         provision(config, Path(args[0]))
     elif action == "verify-academic":
         verify_academic(config, Path(args[0]))
+    elif action == "renew-academic-credentials":
+        renew_academic_credentials(config, Path(args[0]))
     elif action == "serve":
         serve(config["ANON_KEY"], Path(args[0]), Path(config_path).with_name("ui-short-grant"))
     else:
