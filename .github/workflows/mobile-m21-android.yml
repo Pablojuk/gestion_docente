@@ -306,8 +306,13 @@ jobs:
           timeout 240 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
           verified_boot="$(adb shell settings get global boot_count | tr -d '\r')"
           [[ "$session_boot" =~ ^[0-9]+$ && "$verified_boot" =~ ^[0-9]+$ && "$verified_boot" -gt "$session_boot" ]]
-          adb root
+          if ! timeout 15 adb root; then
+            # The emulator can restart adbd between boot_completed and the root request.
+            timeout 25 adb wait-for-device
+            timeout 15 adb root
+          fi
           timeout 60 adb wait-for-device
+          test "$(adb shell id -u | tr -d '\r')" = 0
           adb reverse tcp:54329 tcp:54329
           run_session_test realDeviceRebootRequiresSeparateServerPermit
           adb reverse --remove tcp:54329
