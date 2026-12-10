@@ -77,7 +77,15 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: SQLCipher y Keystore en Android 36 con páginas de 16 KiB
+        shell: bash
         run: |
+          sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if [ ! -x "$sdk_tools/sdkmanager" ]; then
+            sdkmanager_path="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+            test -n "$sdkmanager_path"
+            sdk_tools="$(dirname "$sdkmanager_path")"
+          fi
+          export PATH="$sdk_tools:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-36;google_apis_ps16k;x86_64'
           (set +o pipefail; yes | sdkmanager --licenses >/dev/null)
           sdkmanager --install emulator "$image"
