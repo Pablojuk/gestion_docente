@@ -75,7 +75,7 @@ final class AttendanceStore implements AutoCloseable {
         return SQLiteDatabase.openDatabase(file.getPath(), password, null, SQLiteDatabase.CREATE_IF_NECESSARY,
             (db, cause) -> { throw cause; }, new SQLiteDatabaseHook() {
                 @Override public void preKey(SQLiteConnection connection) {
-                    connection.execute("PRAGMA cipher_log_level = 'NONE'", null, null);
+                    connection.executeForString("PRAGMA cipher_log_level = 'NONE'", null, null);
                 }
                 @Override public void postKey(SQLiteConnection connection) {}
             });
