@@ -34,7 +34,12 @@ public final class PilotAuthorizedStorageTest {
         Context context = PilotAuthSessionTest.context();
         String pin = PilotUnlockTest.readFixturePin(context);
         JSONObject accounts = readAccounts(context);
-        var auth = new PilotAuthSession(context);
+        var bearer = new java.util.concurrent.atomic.AtomicReference<String>();
+        var auth = new PilotAuthSession(context, SystemClock::elapsedRealtime, (path, token, data) -> {
+            JSONObject response = PilotAuthSession.request(path, token, data);
+            if ("/login".equals(path) || "/refresh".equals(path)) bearer.set(response.getString("accessToken"));
+            return response;
+        });
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
             ready(activity);
             assertEquals("noPermit", await(activity, "open", "{}").getString("status"));
@@ -122,14 +127,11 @@ public final class PilotAuthorizedStorageTest {
             assertFalse(await(activity, "saveDraft", save(otherConnection,
                 draft("demo-session-2", "synthetic-student-2", OFFLINE_DRAFT))).has("error"));
 
-            // A damaged native anchor must close an already active connection.
-            File anchor = new File(context.getNoBackupFilesDir(), PilotPermitTime.FILE_NAME);
-            byte[] bad = Files.readAllBytes(anchor.toPath());
-            bad[bad.length - 1] ^= 1;
-            Files.write(anchor.toPath(), bad);
+            // Revoke the active fixture session at Auth, then revalidate while SQLite is open.
+            PilotAuthSession.request("/logout", bearer.get(), null);
+            assertEquals("revoked", auth.validate().getString("status"));
             assertTrue(await(activity, "readDraft", request(otherConnection, "demo-session-2")).has("error"));
             assertEquals("noPermit", await(activity, "open", "{}").getString("status"));
-            assertTrue(auth.signOut().getBoolean("remoteClosed"));
 
             authorize(auth, accounts.getJSONObject("one"));
             String openedAgain = open(activity, pin);
@@ -164,7 +166,7 @@ public final class PilotAuthorizedStorageTest {
         Context context = PilotAuthSessionTest.context();
         String pin = PilotUnlockTest.readFixturePin(context);
         var recovered = new PilotAuthSession(context);
-        assertEquals("signedOut", recovered.validate().getString("status"));
+        assertEquals("offline", recovered.validate().getString("status"));
         assertEquals("valid", recovered.offlineStatus().getString("status"));
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
             ready(activity);

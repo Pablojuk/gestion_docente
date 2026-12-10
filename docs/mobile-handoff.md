@@ -67,3 +67,9 @@ Para F, después de la autorización del propietario, proponer la persistencia n
 La variante E depende del firmante y de las cuentas del entorno desechable de la ejecución. Un APK compilado en CI no constituye un diagnóstico autónomo equivalente al APK del Bloque D ni habilita una prueba física de E por sí solo. La huella confirmada en el Galaxy corresponde al diagnóstico D.
 
 Último código probado de E `5cf2e9b084b688c778e816f9422d3c63b9171532`. La ejecución [48550040472](https://github.com/Pablojuk/gestion_docente/actions/runs/48550040472) queda como referencia para la migración, el guardado protegido y la reapertura sin gateway. [APK autorizado](https://github.com/Pablojuk/gestion_docente/actions/runs/48550040472/artifacts/16407443383) con vigencia hasta el 17 de diciembre a las 07:59:24 de Ecuador continental. El punto de continuación es la autorización de F y la definición de una prueba física reproducible de E con un entorno sintético. El alcance y las decisiones están en [Almacenamiento local](mobile-local-storage.md) y [Pruebas](mobile-testing.md).
+
+## Bloque F · Continuación
+
+El almacén `PilotSessionVault` y el flujo `PilotAuthSession` implementan la persistencia de la sesión y el cierre local. Las pruebas de Auth real, ciclo de reconexión y revocación del almacenamiento están preparadas en el workflow Android aislado. La última evidencia de APK e instrumentación aprobada sigue siendo la del Bloque E. El código y documentación de F esperan la publicación de la rama para verificar esos casos.
+
+Una vez aprobado F y autorizada la continuación, G puede revisar los estados de ciclo de vida y de cambio de cuenta. Para G y H queda abierta la evaluación de un plazo de desbloqueo apropiado durante la clase. Debe preservar el cierre al perder autorización, cambiar de cuenta o bloquear el dispositivo. El límite actual de 60 segundos permanece en F. [Modelo de seguridad](mobile-offline-security.md) · [Pruebas](mobile-testing.md)

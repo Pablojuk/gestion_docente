@@ -21,145 +21,363 @@ import java.util.Locale;
 final class PilotAuthSession {
     private static final String LOOPBACK = "http://127.0.0.1:54329";
     private static final int MAX_RESPONSE = 512 * 1024;
+    // Network waits never hold STATE. Logout can invalidate the epoch during a pending request.
+    private static final Object NETWORK = new Object();
+    private static final Object STATE = new Object();
+    private static long epoch;
+    private static Remote remote;
+    private static volatile String state = "signedOut";
+    private static boolean vaultBlocked;
+    private static volatile boolean permitsBlocked;
     private final Context context;
     private final PilotPermitTime permitTime;
-    private String accessToken;
-    private long deadline;
-    private String state = "signedOut";
+    private final PilotSessionVault vault;
+    private final java.util.function.LongSupplier elapsed;
+    private final Transport transport;
+
+    private record Remote(String access, long deadline) {
+        @Override public String toString() { return "Remote[redacted]"; }
+    }
+    private record Request(long epoch, PilotSessionVault.Entry entry, Remote remote) {}
+    record Logout(String bearer, PilotSessionVault.Entry entry, boolean localInvalidated,
+                  boolean offlineInvalidated, boolean hadSession) {
+        @Override public String toString() { return "Logout[redacted]"; }
+    }
+
+    interface Transport {
+        JSONObject send(String path, String token, JSONObject payload) throws IOException, JSONException;
+    }
 
     PilotAuthSession(Context context) {
+        this(context, SystemClock::elapsedRealtime, PilotAuthSession::request);
+    }
+
+    PilotAuthSession(Context context, java.util.function.LongSupplier elapsed, Transport transport) {
         this.context = context.getApplicationContext();
         this.permitTime = new PilotPermitTime(this.context);
+        this.vault = new PilotSessionVault(this.context);
+        this.elapsed = elapsed;
+        this.transport = transport;
+    }
+
+    long commandEpoch() {
+        synchronized (STATE) { return epoch; }
     }
 
     JSONObject signIn(String email, String password) throws JSONException {
-        if (accessToken != null) return status("signOutFirst");
+        return signIn(commandEpoch(), email, password);
+    }
+
+    JSONObject signIn(long expected, String email, String password) throws JSONException {
         if (email == null || !email.toLowerCase(Locale.ROOT).matches("[a-z0-9._+-]+@example\\.test")
                 || password == null || password.isEmpty() || password.length() > 1024) {
             return status("credentials");
         }
-        long started = SystemClock.elapsedRealtime();
-        try {
-            JSONObject login = request("/login", null, new JSONObject().put("email", email).put("password", password));
-            String receivedToken = login.getString("accessToken");
-            long expiresIn = login.getLong("expiresIn");
-            if (receivedToken.isEmpty() || expiresIn <= 0 || expiresIn > 86400) {
-                clear("expired");
-                return status(state);
+        synchronized (NETWORK) {
+            Request current = snapshot();
+            if (current.epoch() != expected) return status(state);
+            if (current.entry() != null) return status("signOutFirst");
+            synchronized (STATE) {
+                if (vaultBlocked || current.epoch() != epoch) return status(state);
             }
-            if (!permitTime.invalidate()) return status("unavailable");
-            accessToken = receivedToken;
-            deadline = started + expiresIn * 1000L;
-            return validate();
-        } catch (Rejected denied) {
-            return status(denied.code == 400 || denied.code == 401 ? "credentials" : "unavailable");
-        } catch (IOException | JSONException failure) {
-            clear("signedOut");
-            return status("unavailable");
+            long started = elapsed.getAsLong();
+            try {
+                JSONObject login = transport.send("/login", null,
+                    new JSONObject().put("email", email).put("password", password));
+                return accept(current, login, started, true);
+            } catch (Rejected denied) {
+                if (denied.code == 403) return clear(current, "revoked", true);
+                return currentStatus(current, denied.code == 400 || denied.code == 401 ? "credentials" : "unavailable");
+            } catch (NoSend offline) {
+                return currentStatus(current, "offline");
+            } catch (IOException | JSONException failure) {
+                return currentStatus(current, "unavailable");
+            }
         }
     }
 
     JSONObject validate() throws JSONException {
-        if (accessToken == null) return status(state);
-        if (SystemClock.elapsedRealtime() >= deadline) {
-            clear("expired");
-            return status(state);
+        return validate(commandEpoch());
+    }
+
+    JSONObject validate(long expected) throws JSONException {
+        synchronized (NETWORK) {
+            Request current = snapshot();
+            return current.epoch() == expected ? validate(current) : status(state);
+        }
+    }
+
+    private JSONObject validate(Request current) throws JSONException {
+        if (current.entry() == null) return currentStatus(current, state);
+        Remote cached = current.remote();
+        if (current.entry().attempts() > 0 || cached == null || elapsed.getAsLong() >= cached.deadline()) {
+            return refresh(current);
         }
         try {
-            JSONObject identity = request("/validate", accessToken, null);
-            if (SystemClock.elapsedRealtime() >= deadline) {
-                clear("expired");
-                return status(state);
+            JSONObject identity = transport.send("/validate", cached.access(), null);
+            if (elapsed.getAsLong() >= cached.deadline()) return refresh(current);
+            synchronized (STATE) {
+                if (current.epoch() != epoch) return status(state);
+                if (!sameIdentity(current.entry(), identity)) return clear(current, "revoked", true);
+                reconcilePermit(identity);
+                return status("online").put("identity", identity);
             }
-            return status("online").put("identity", identity);
         } catch (Rejected denied) {
-            if (denied.code == 401 || denied.code == 403) {
-                revokeSession();
-                return status(state);
-            }
-            return status("unavailable");
+            if (denied.code == 401) return refresh(current);
+            if (denied.code == 403) return clear(current, "revoked", true);
+            return currentStatus(current, "unavailable");
+        } catch (NoSend offline) {
+            return currentStatus(current, "offline");
         } catch (IOException | JSONException failure) {
-            return status("unavailable");
+            return currentStatus(current, "unavailable");
+        }
+    }
+
+    private JSONObject refresh(Request current) throws JSONException {
+        PilotSessionVault.Entry prior = current.entry();
+        if (prior.attempts() >= 2) return clear(current, "expired", false);
+        synchronized (STATE) {
+            if (current.epoch() != epoch) return status(state);
+            try {
+                vault.write(prior.withAttempts(prior.attempts() + 1));
+            } catch (GeneralSecurityException | IOException | JSONException failure) {
+                return clear(current, "expired", false);
+            }
+        }
+        long started = elapsed.getAsLong();
+        try {
+            JSONObject response = transport.send("/refresh", null, refreshPayload(prior));
+            return accept(current, response, started, false);
+        } catch (Rejected denied) {
+            if (denied.code == 400 || denied.code == 401 || denied.code == 403) {
+                return clear(current, "revoked", true);
+            }
+            if (denied.code == 503) return restoreAttempt(current, "unavailable");
+            return retryPending(current);
+        } catch (NoSend offline) {
+            return restoreAttempt(current, "offline");
+        } catch (IOException | JSONException uncertain) {
+            return retryPending(current);
+        }
+    }
+
+    private JSONObject restoreAttempt(Request current, String result) throws JSONException {
+        // The refresh credential did not reach Auth. Keep the existing retry budget.
+        synchronized (STATE) {
+            if (current.epoch() != epoch) return status(state);
+            try {
+                vault.write(current.entry());
+            } catch (GeneralSecurityException | IOException | JSONException failure) {
+                return clear(current, "expired", false);
+            }
+            return status(result);
+        }
+    }
+
+    private JSONObject retryPending(Request current) throws JSONException {
+        if (current.entry().attempts() == 1) return clear(current, "expired", false);
+        return currentStatus(current, "unavailable");
+    }
+
+    private JSONObject accept(Request current, JSONObject response, long started, boolean login) throws JSONException {
+        synchronized (STATE) {
+            if (current.epoch() != epoch) return status(state);
+            JSONObject identity = response.getJSONObject("identity");
+            var replacement = new PilotSessionVault.Entry(identity.getString("userId"),
+                identity.getJSONObject("institution").getString("id"), response.getString("sessionId"),
+                response.getString("refreshToken"), 0);
+            String access = response.getString("accessToken");
+            long expiresIn = response.getLong("expiresIn");
+            if (access.isEmpty() || access.length() > 8192 || expiresIn <= 0 || expiresIn > 86400
+                    || elapsed.getAsLong() >= started + expiresIn * 1000L) return status("unavailable");
+            PilotSessionVault.Entry previous = current.entry();
+            if (!login && (!sameIdentity(previous, identity) || !previous.sessionId().equals(replacement.sessionId()))) {
+                return clear(current, "revoked", true);
+            }
+            try {
+                if (login && !invalidatePermits()) return status("unavailable");
+                vault.write(replacement);
+                remote = new Remote(access, started + expiresIn * 1000L);
+                state = "online";
+                reconcilePermit(identity);
+                return status("online").put("identity", identity);
+            } catch (GeneralSecurityException | IOException | JSONException failure) {
+                return clear(current, "expired", false);
+            }
         }
     }
 
     JSONObject requestOfflinePermit() throws JSONException {
-        JSONObject session = validate();
-        if (!"online".equals(session.getString("status"))) {
-            return status("unavailable".equals(session.getString("status")) ? "unavailable" : "blocked");
-        }
-        try {
-            PilotDeviceKey device = PilotDeviceKey.load();
-            byte[] publicKey = device.publicKey();
-            PilotPermitTime.Sample started = permitTime.sample();
-            JSONObject challenge = request("/permit/challenge", accessToken,
-                new JSONObject().put("deviceKey", PilotOfflinePermit.encode(publicKey)));
-            String nonce = challenge.getString("challenge");
-            JSONObject receipt = request("/permit/issue", accessToken,
-                new JSONObject().put("challenge", nonce).put("proof", device.prove(nonce)));
-            PilotOfflinePermit.Verified permit = PilotOfflinePermit.verify(receipt.getString("permit"), PilotOfflinePermit.pinnedKey(context),
-                session.getJSONObject("identity"), PilotOfflinePermit.fingerprint(accessToken.getBytes(UTF_8)),
-                PilotOfflinePermit.fingerprint(publicKey), nonce);
-            if (SystemClock.elapsedRealtime() >= deadline) {
-                clear("expired");
+        return requestOfflinePermit(commandEpoch());
+    }
+
+    JSONObject requestOfflinePermit(long expected) throws JSONException {
+        synchronized (NETWORK) {
+            Request initiating = snapshot();
+            if (initiating.epoch() != expected) return status("blocked");
+            JSONObject session = validate(initiating);
+            if (!"online".equals(session.getString("status"))) {
+                String status = session.getString("status");
+                return status("unavailable".equals(status) || "offline".equals(status) ? "unavailable" : "blocked");
+            }
+            Request current = snapshot();
+            if (initiating.epoch() != current.epoch() || current.remote() == null) return status("blocked");
+            String access = current.remote().access();
+            try {
+                PilotDeviceKey device = PilotDeviceKey.load();
+                byte[] publicKey = device.publicKey();
+                PilotPermitTime.Sample started = permitTime.sample();
+                JSONObject challenge = transport.send("/permit/challenge", access,
+                    new JSONObject().put("deviceKey", PilotOfflinePermit.encode(publicKey)));
+                String nonce = challenge.getString("challenge");
+                JSONObject receipt = transport.send("/permit/issue", access,
+                    new JSONObject().put("challenge", nonce).put("proof", device.prove(nonce)));
+                PilotOfflinePermit.Verified permit = PilotOfflinePermit.verify(receipt.getString("permit"),
+                    PilotOfflinePermit.pinnedKey(context), session.getJSONObject("identity"),
+                    PilotOfflinePermit.fingerprint(access.getBytes(UTF_8)), PilotOfflinePermit.fingerprint(publicKey), nonce);
+                synchronized (STATE) {
+                    if (current.epoch() != epoch || elapsed.getAsLong() >= current.remote().deadline()) return status("blocked");
+                    permitTime.accept(permit, started);
+                    permitsBlocked = false;
+                    return status("verified").put("expiresAt", permit.expiresAt());
+                }
+            } catch (Rejected denied) {
+                if (denied.code == 403) clear(current, "revoked", true);
+                return status("blocked");
+            } catch (GeneralSecurityException | IOException | JSONException failure) {
                 return status("blocked");
             }
-            permitTime.accept(permit, started);
-            return status("verified").put("expiresAt", permit.expiresAt());
-        } catch (Rejected denied) {
-            if (denied.code == 401 || denied.code == 403) revokeSession();
-            return status("blocked");
-        } catch (GeneralSecurityException | IOException | JSONException failure) {
-            return status("blocked");
         }
     }
 
     PilotOfflinePermit.Access storageAccess() {
-        return permitTime.storageAccess();
+        return permitsBlocked ? null : permitTime.storageAccess();
     }
 
     String unlockBinding() {
-        return permitTime.unlockBinding();
+        var access = storageAccess();
+        return access == null ? null : access.binding();
     }
 
     JSONObject offlineStatus() throws JSONException {
-        return status(permitTime.status());
+        return status(permitsBlocked ? "blocked" : permitTime.status());
+    }
+
+    Logout beginSignOut() {
+        synchronized (STATE) {
+            Request before = snapshot();
+            boolean invalidate = invalidatePermits();
+            boolean local = vault.invalidate();
+            epoch++;
+            state = local ? "signedOut" : "unavailable";
+            vaultBlocked = !local;
+            remote = null;
+            return new Logout(before.remote() == null ? null : before.remote().access(), before.entry(),
+                local, invalidate, before.entry() != null || before.remote() != null);
+        }
+    }
+
+    JSONObject completeSignOut(Logout logout) throws JSONException {
+        synchronized (NETWORK) {
+            boolean confirmed = logout.bearer() == null && !logout.hadSession();
+            if (logout.bearer() != null) {
+                try {
+                    transport.send("/logout", logout.bearer(), null);
+                    confirmed = true;
+                } catch (IOException | JSONException failure) {
+                    // Local closure cannot be undone by a network failure.
+                }
+            }
+            if (!confirmed && logout.entry() != null && logout.entry().attempts() < 2) {
+                try {
+                    transport.send("/logout-refresh", null, refreshPayload(logout.entry()));
+                    confirmed = true;
+                } catch (IOException | JSONException failure) {
+                    // No credential is retained for a later retry.
+                }
+            }
+            return status(logout.localInvalidated() ? "signedOut" : "unavailable").put("remoteClosed", confirmed)
+                .put("localInvalidated", logout.localInvalidated()).put("offlineInvalidated", logout.offlineInvalidated());
+        }
     }
 
     JSONObject signOut() throws JSONException {
-        String token = accessToken;
-        clear("signedOut");
-        boolean offlineInvalidated = permitTime.invalidate();
-        boolean remoteClosed = token == null;
-        if (token != null) {
+        return completeSignOut(beginSignOut());
+    }
+
+    private Request snapshot() {
+        synchronized (STATE) {
             try {
-                request("/logout", token, null);
-                remoteClosed = true;
-            } catch (Rejected denied) {
-                remoteClosed = denied.code == 401 || denied.code == 403;
-            } catch (IOException | JSONException failure) {
-                // The process has already discarded the local session.
+                if (vaultBlocked) {
+                    if (!vault.invalidate()) return new Request(epoch, null, null);
+                    vaultBlocked = false;
+                    state = "expired";
+                }
+                var entry = vault.read();
+                if (entry == null) {
+                    remote = null;
+                    if ("online".equals(state)) state = "expired";
+                }
+                return new Request(epoch, entry, remote);
+            } catch (GeneralSecurityException | IOException | JSONException | RuntimeException damaged) {
+                epoch++;
+                remote = null;
+                vaultBlocked = !vault.invalidate();
+                state = vaultBlocked ? "unavailable" : "expired";
+                return new Request(epoch, null, null);
             }
         }
-        return status(state).put("remoteClosed", remoteClosed).put("offlineInvalidated", offlineInvalidated);
     }
 
-    private void revokeSession() {
-        clear("revoked");
-        permitTime.invalidate();
+    private JSONObject clear(Request current, String next, boolean revokeOffline) throws JSONException {
+        synchronized (STATE) {
+            if (current.epoch() != epoch) return status(state);
+            epoch++;
+            remote = null;
+            if (revokeOffline) invalidatePermits();
+            boolean discarded = vault.invalidate();
+            vaultBlocked = !discarded;
+            state = discarded ? next : "unavailable";
+            return status(state);
+        }
     }
 
-    private void clear(String next) {
-        accessToken = null;
-        deadline = 0;
-        state = next;
+    private boolean invalidatePermits() {
+        permitsBlocked = true;
+        return permitTime.invalidate();
+    }
+
+    private void reconcilePermit(JSONObject identity) throws JSONException {
+        PilotOfflinePermit.Access offline = storageAccess();
+        if (offline == null) return;
+        var assignments = new java.util.HashSet<String>();
+        var rows = identity.getJSONArray("assignments");
+        for (int i = 0; i < rows.length(); i++) assignments.add(rows.getJSONObject(i).getString("id"));
+        if (!offline.user().equals(identity.getString("userId"))
+                || !offline.institution().equals(identity.getJSONObject("institution").getString("id"))
+                || !assignments.equals(offline.assignments())) invalidatePermits();
+    }
+
+    private JSONObject currentStatus(Request current, String result) throws JSONException {
+        synchronized (STATE) {
+            return status(current.epoch() == epoch ? result : state);
+        }
+    }
+
+    private static boolean sameIdentity(PilotSessionVault.Entry entry, JSONObject identity) throws JSONException {
+        return entry.user().equals(identity.getString("userId"))
+            && entry.institution().equals(identity.getJSONObject("institution").getString("id"));
+    }
+
+    private static JSONObject refreshPayload(PilotSessionVault.Entry entry) throws JSONException {
+        return new JSONObject().put("refreshToken", entry.refreshToken());
     }
 
     private static JSONObject status(String value) throws JSONException {
         return new JSONObject().put("status", value);
     }
 
-    private static JSONObject request(String path, String token, JSONObject payload) throws IOException, JSONException {
+    static JSONObject request(String path, String token, JSONObject payload) throws IOException, JSONException {
         HttpURLConnection connection = (HttpURLConnection) new URL(LOOPBACK + path).openConnection(Proxy.NO_PROXY);
         try {
             connection.setInstanceFollowRedirects(false);
@@ -168,16 +386,25 @@ final class PilotAuthSession {
             connection.setUseCaches(false);
             connection.setRequestMethod("POST");
             if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
-            if (payload != null) {
-                byte[] bytes = payload.toString().getBytes(UTF_8);
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type", "application/json");
-                connection.setFixedLengthStreamingMode(bytes.length);
-                try (OutputStream stream = connection.getOutputStream()) {
-                    stream.write(bytes);
-                } finally {
-                    java.util.Arrays.fill(bytes, (byte) 0);
+            byte[] bytes = payload == null ? null : payload.toString().getBytes(UTF_8);
+            try {
+                if (bytes != null) {
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type", "application/json");
+                    connection.setFixedLengthStreamingMode(bytes.length);
                 }
+                try {
+                    connection.connect();
+                } catch (IOException offline) {
+                    throw new NoSend();
+                }
+                if (bytes != null) {
+                    try (OutputStream stream = connection.getOutputStream()) {
+                        stream.write(bytes);
+                    }
+                }
+            } finally {
+                if (bytes != null) java.util.Arrays.fill(bytes, (byte) 0);
             }
             int code = connection.getResponseCode();
             if (code == 204) return new JSONObject();
@@ -197,7 +424,9 @@ final class PilotAuthSession {
         }
     }
 
-    private static final class Rejected extends IOException {
+    private static final class NoSend extends IOException {}
+
+    static final class Rejected extends IOException {
         final int code;
 
         Rejected(int code) {

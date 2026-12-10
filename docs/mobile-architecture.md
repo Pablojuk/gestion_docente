@@ -46,3 +46,7 @@ El APK de depuración de autenticación registra un adaptador nativo separado. C
 ## M2.3 · Variante Android de almacenamiento autorizado
 
 El APK `.authorized` incorpora el piloto de autenticación, el anclaje de vigencia, el coordinador criptográfico compartido y un puente de asistencia que recibe únicamente un identificador de sesión o un borrador. La variante `.auth` conserva el puente de autenticación sin registrar el de almacenamiento autorizado. El APK de M2.1 y el diagnóstico `.unlock` ocupan sus propios espacios y claves. El diseño de [almacenamiento](mobile-local-storage.md) describe la transición versionada dentro de una aplicación.
+
+## M2.3 · Sesión remota persistente en Android
+
+`PilotAuthSession` serializa los intercambios hacia el gateway sintético y es la única autoridad de la sesión remota del piloto. `PilotSessionVault` conserva la credencial de renovación autenticada en el sandbox. El anclaje firmado, el desbloqueo local y las claves de SQLCipher mantienen sus propios controles. El contrato TypeScript solo recibe estados e identidad autorizada y distingue ausencia de red de indisponibilidad. [Arquitectura de autenticación](mobile-authentication.md)

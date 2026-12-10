@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.json.JSONObject;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -36,6 +37,10 @@ public final class PilotAuthSessionTest {
         } finally {
             if (file.exists()) assertTrue(file.delete());
         }
+    }
+
+    @Before public void clearPreviousFixtureSession() throws Exception {
+        assertTrue(new PilotAuthSession(context()).signOut().getBoolean("localInvalidated"));
     }
 
     @Test public void authorizesOnlyOwnAssignmentAndAllowsChangingAccounts() throws Exception {

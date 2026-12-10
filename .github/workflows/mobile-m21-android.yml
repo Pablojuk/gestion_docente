@@ -278,6 +278,43 @@ jobs:
           adb root
           timeout 60 adb wait-for-device
           adb reverse tcp:54329 tcp:54329
+
+          session_suite=ec.gestiondocente.piloto.PilotRemoteSessionTest
+          session_fixture() {
+            adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+          }
+          run_session_test() {
+            local method="$1"
+            adb shell am instrument -w -r -e class "$session_suite#$method" "$auth_runner" |
+              tee "$RUNNER_TEMP/m23-$method.txt"
+            grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-$method.txt"
+          }
+          for method in rotatesOnceAndRecoversAfterTheRealResponseWasLost alteredCiphertextMissingKeysAndOtherScopeFailClosed \
+                        discardsLateRefreshAndSeedsTheRealProcessRecovery; do
+            session_fixture
+            run_session_test "$method"
+          done
+          adb reverse --remove tcp:54329
+          adb shell am force-stop ec.gestiondocente.piloto.authorized
+          run_session_test noGatewayPreservesPermitAndDoesNotExtendIt
+          adb reverse tcp:54329 tcp:54329
+          run_webview_test "$auth_runner" "$session_suite#realReconnectRecoversWithoutExposingTokensToTheBridge" \
+            "$RUNNER_TEMP/m23-session-bridge.txt"
+
+          session_boot="$(adb shell settings get global boot_count | tr -d '\r')"
+          adb reboot
+          timeout 240 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+          verified_boot="$(adb shell settings get global boot_count | tr -d '\r')"
+          [[ "$session_boot" =~ ^[0-9]+$ && "$verified_boot" =~ ^[0-9]+$ && "$verified_boot" -gt "$session_boot" ]]
+          adb root
+          timeout 60 adb wait-for-device
+          adb reverse tcp:54329 tcp:54329
+          run_session_test realDeviceRebootRequiresSeparateServerPermit
+          adb reverse --remove tcp:54329
+          adb shell am force-stop ec.gestiondocente.piloto.authorized
+          run_session_test offlineLogoutRejectsRestoredCiphertext
+          adb reverse tcp:54329 tcp:54329
+
           storage_pin=$(python3 -c 'import secrets; print(secrets.randbelow(900000) + 100000)')
           echo "::add-mask::$storage_pin"
           adb shell locksettings set-pin "$storage_pin" >/dev/null

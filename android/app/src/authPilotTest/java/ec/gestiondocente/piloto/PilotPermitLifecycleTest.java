@@ -24,6 +24,7 @@ public final class PilotPermitLifecycleTest {
     @Test public void savesOnlineGrantForLaterProcesses() throws Exception {
         JSONObject account = PilotAuthSessionTest.firstAccount();
         PilotAuthSession session = new PilotAuthSession(PilotAuthSessionTest.context());
+        assertTrue(session.signOut().getBoolean("localInvalidated"));
         assertEquals("online", session.signIn(account.getString("email"), account.getString("password")).getString("status"));
         assertEquals("verified", session.requestOfflinePermit().getString("status"));
         assertEquals("valid", session.offlineStatus().getString("status"));
@@ -40,9 +41,9 @@ public final class PilotPermitLifecycleTest {
         File anchor = new File(PilotAuthSessionTest.context().getNoBackupFilesDir(), PilotPermitTime.FILE_NAME);
         byte[] before = Files.readAllBytes(anchor.toPath());
         PilotAuthSession reopened = new PilotAuthSession(PilotAuthSessionTest.context());
-        assertEquals("signedOut", reopened.validate().getString("status"));
+        assertEquals("offline", reopened.validate().getString("status"));
         assertEquals("valid", reopened.offlineStatus().getString("status"));
-        assertEquals("blocked", reopened.requestOfflinePermit().getString("status"));
+        assertEquals("unavailable", reopened.requestOfflinePermit().getString("status"));
         assertTrue(Arrays.equals(before, Files.readAllBytes(anchor.toPath())));
     }
 
@@ -62,7 +63,7 @@ public final class PilotPermitLifecycleTest {
         assertTrue(new File(PilotAuthSessionTest.context().getNoBackupFilesDir(), PilotPermitTime.FILE_NAME).isFile());
         PilotAuthSession reopened = new PilotAuthSession(PilotAuthSessionTest.context());
         assertEquals("blocked", reopened.offlineStatus().getString("status"));
-        assertEquals("blocked", reopened.requestOfflinePermit().getString("status"));
+        assertEquals("unavailable", reopened.requestOfflinePermit().getString("status"));
     }
 
     private static String readViaWebView(ActivityScenario<MainActivity> activity, boolean changeDate) throws Exception {

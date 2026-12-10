@@ -8,6 +8,7 @@ const messages = {
   signOutFirst: 'Cierra la sesión para entrar con otra cuenta.',
   expired: 'La sesión venció. Vuelve a iniciar sesión.',
   revoked: 'La sesión perdió su autorización. Vuelve a iniciar sesión.',
+  offline: 'El servidor está fuera de alcance. El permiso local conserva su vigencia si ya estaba autorizado.',
   unavailable: 'No se pudo validar la sesión. Comprueba la conexión o cierra la sesión para iniciar de nuevo.',
 }
 
@@ -31,11 +32,13 @@ export function PilotSignIn({ online }: { online: boolean }) {
   const [unlockNotice, setUnlockNotice] = useState('')
   const [pendingUnlock, setPendingUnlock] = useState(false)
   const [logoutNotice, setLogoutNotice] = useState('')
+  const [closing, setClosing] = useState(false)
   const inFlight = useRef(false)
+  const closingRequest = useRef(false)
   const currentRequest = useRef(0)
 
   const run = useCallback(async (operation: () => Promise<PilotSession>) => {
-    if (inFlight.current) return
+    if (inFlight.current || closingRequest.current) return
     inFlight.current = true
     const request = ++currentRequest.current
     setBusy(true)
@@ -46,14 +49,14 @@ export function PilotSignIn({ online }: { online: boolean }) {
       if (request === currentRequest.current) setSession({ status: 'unavailable' })
     } finally {
       inFlight.current = false
-      setBusy(false)
+      if (!closingRequest.current) setBusy(false)
     }
   }, [])
 
   useEffect(() => {
     if (!online) {
       currentRequest.current += 1
-      setSession(current => current.status === 'online' ? { status: 'unavailable' } : current)
+      setSession(current => current.status === 'online' ? { status: 'offline' } : current)
       return
     }
     const refresh = () => {
@@ -76,7 +79,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
 
   function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!online || inFlight.current) return
+    if (!online || inFlight.current || closingRequest.current) return
     const form = event.currentTarget
     const input = form.elements.namedItem('password') as HTMLInputElement
     const email = String(new FormData(form).get('email') ?? '').trim()
@@ -86,13 +89,26 @@ export function PilotSignIn({ online }: { online: boolean }) {
     void run(() => pilotAuthentication.signIn({ email, password }))
   }
 
-  function signOut() {
+  async function signOut() {
+    if (closingRequest.current) return
+    closingRequest.current = true
+    currentRequest.current += 1
+    setClosing(true)
     setUnlockNotice('')
-    void run(async () => {
+    try {
       const result = await pilotAuthentication.signOut()
-      setLogoutNotice(result.remoteClosed ? '' : 'La sesión local se cerró. No se pudo confirmar el cierre en el servidor.')
-      return result
-    })
+      setSession({ status: result.status })
+      setLogoutNotice(!result.localInvalidated || !result.offlineInvalidated
+        ? 'Android bloqueó el acceso. No se pudo confirmar la limpieza local.'
+        : result.remoteClosed ? '' : 'La sesión local se cerró. No se pudo confirmar el cierre en el servidor.')
+    } catch {
+      setSession({ status: 'unavailable' })
+      setLogoutNotice('No se pudo confirmar el cierre de sesión.')
+    } finally {
+      closingRequest.current = false
+      setClosing(false)
+      setBusy(false)
+    }
   }
 
   async function testUnlock(issue: boolean) {
@@ -135,7 +151,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={signOut} disabled={busy}>Cerrar sesión</button>
+            <button type="button" onClick={signOut} disabled={closing}>Cerrar sesión</button>
           </>
         ) : (
           <>
@@ -144,10 +160,10 @@ export function PilotSignIn({ online }: { online: boolean }) {
             <form className="auth-form" autoComplete="off" onSubmit={signIn}>
               <label>Correo de prueba<input name="email" type="email" required maxLength={254} /></label>
               <label>Contraseña<input name="password" type="password" required maxLength={1024} /></label>
-              <button type="submit" disabled={!online || busy}>Ingresar</button>
+              <button type="submit" disabled={!online || busy || closing}>Ingresar</button>
             </form>
-            {session.status === 'unavailable' || session.status === 'signOutFirst' ? (
-              <button type="button" onClick={signOut} disabled={busy}>Cerrar sesión local</button>
+            {session.status === 'offline' || session.status === 'unavailable' || session.status === 'signOutFirst' ? (
+              <button type="button" onClick={signOut} disabled={closing}>Cerrar sesión local</button>
             ) : null}
           </>
         )}

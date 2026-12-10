@@ -14,7 +14,7 @@ public final class PilotNoNetworkTest {
     @Test public void firstSignInRequiresSupabase() throws Exception {
         PilotAuthSession session = new PilotAuthSession(PilotAuthSessionTest.context());
         JSONObject result = session.signIn("mobile-qa-one@example.test", "unusable-input");
-        assertEquals("unavailable", result.getString("status"));
+        assertEquals("offline", result.getString("status"));
         assertFalse(result.has("identity"));
         assertEquals("signedOut", session.validate().getString("status"));
     }

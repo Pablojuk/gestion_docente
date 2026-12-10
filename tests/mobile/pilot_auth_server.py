@@ -1,5 +1,6 @@
 """GitHub Actions fixture gateway. This server is only for the isolated debug APK."""
 
+import base64
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,7 +41,9 @@ def database_api(key, path, *, token=None, data=None):
             return json.loads(body) if body else None
     except HTTPError as error:
         raise Rejected(error.code if error.code in {400, 401, 403} else 502) from None
-    except (URLError, TimeoutError, ValueError):
+    except URLError as error:
+        raise Rejected(503 if isinstance(error.reason, ConnectionRefusedError) else 502) from None
+    except (TimeoutError, ValueError):
         raise Rejected(502) from None
 
 
@@ -80,6 +83,26 @@ def identity(key, token):
     }
 
 
+def session_result(key, auth):
+    try:
+        token = auth["access_token"]
+        profile = identity(key, token)
+        # Auth and the RLS RPC validated the token and its session before we read the ID.
+        encoded = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        return {"accessToken": token, "refreshToken": auth["refresh_token"], "expiresIn": auth["expires_in"],
+                "sessionId": claims["session_id"], "identity": profile}
+    except (ValueError, KeyError, TypeError, IndexError):
+        raise Rejected(502) from None
+
+
+def refreshed(key, payload):
+    refresh = payload.get("refreshToken")
+    if set(payload) != {"refreshToken"} or not isinstance(refresh, str) or not re.fullmatch(r"[A-Za-z0-9._~-]{8,4096}", refresh):
+        raise Rejected(400)
+    return database_api(key, "/auth/v1/token?grant_type=refresh_token", data={"refresh_token": refresh})
+
+
 def serve(key, signing_key):
     permits = PilotPermits(signing_key)
 
@@ -94,7 +117,19 @@ def serve(key, signing_key):
                         raise Rejected(400)
                     auth = database_api(key, "/auth/v1/token?grant_type=password",
                                         data={"email": email, "password": password})
-                    result = {"accessToken": auth["access_token"], "expiresIn": auth["expires_in"]}
+                    result = session_result(key, auth)
+                elif self.path == "/refresh":
+                    auth = refreshed(key, self.read_payload())
+                    try:
+                        result = session_result(key, auth)
+                    except Rejected as error:
+                        # Rotation may already have committed even if identity lookup cannot connect.
+                        if error.status == 503:
+                            raise Rejected(502) from None
+                        raise
+                elif self.path == "/logout-refresh":
+                    auth = refreshed(key, self.read_payload())
+                    database_api(key, "/auth/v1/logout?scope=local", token=auth["access_token"], data={})
                 elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:

@@ -25,15 +25,18 @@ public final class PilotAuthPlugin extends Plugin {
 
     @PluginMethod public void signIn(PluginCall call) {
         onUiLock();
-        run(call, () -> session.signIn(call.getString("email"), call.getString("password")));
+        long expected = session.commandEpoch();
+        run(call, () -> session.signIn(expected, call.getString("email"), call.getString("password")));
     }
 
     @PluginMethod public void validate(PluginCall call) {
-        run(call, session::validate);
+        long expected = session.commandEpoch();
+        run(call, () -> session.validate(expected));
     }
 
     @PluginMethod public void requestOfflinePermit(PluginCall call) {
-        run(call, session::requestOfflinePermit);
+        long expected = session.commandEpoch();
+        run(call, () -> session.requestOfflinePermit(expected));
     }
 
     @PluginMethod public void offlineStatus(PluginCall call) {
@@ -42,7 +45,8 @@ public final class PilotAuthPlugin extends Plugin {
 
     @PluginMethod public void signOut(PluginCall call) {
         onUiLock();
-        run(call, session::signOut);
+        var logout = session.beginSignOut();
+        run(call, () -> session.completeSignOut(logout));
     }
 
     @PluginMethod public void localUnlockAvailability(PluginCall call) {

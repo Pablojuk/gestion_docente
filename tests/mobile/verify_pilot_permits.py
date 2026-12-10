@@ -50,7 +50,9 @@ def verify(config_path, fixture_path, public_path):
     gateway(challenge_path, data=request_key, expect=denied)
     gateway(issue_path, expect=denied)
     for name in ("no-role", "inactive"):
-        token = login(name)
+        credentials = {k: accounts[name][k] for k in ("email", "password")}
+        gateway("/login", data=credentials, expect=(403,))
+        token = database_api(anon, "/auth/v1/token?grant_type=password", data=credentials)["access_token"]
         gateway(challenge_path, token, request_key, expect=denied)
         gateway(issue_path, token, expect=denied)
         database_api(anon, "/auth/v1/logout?scope=local", token=token, data={})

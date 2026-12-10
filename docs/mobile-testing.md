@@ -162,3 +162,16 @@ El primer intento, [48548720744](https://github.com/Pablojuk/gestion_docente/act
 | Teléfono físico | D tiene validación manual de huella. SQLCipher en E, reinicio, cambios biométricos y suspensión prolongada en el Galaxy quedan pendientes. |
 
 Artefacto [`gestion-docente-m23-authorized-storage-android-debug`](https://github.com/Pablojuk/gestion_docente/actions/runs/48550040472/artifacts/16407443383) con `authorized.apk`. Caduca el 17 de diciembre de 2026 a las 07:59:24 de Ecuador continental. Huella SHA-256 del ZIP: `fe1b68bd4e655369e0a074dbdf1a5e76d0216d01df12eab366623a1159852395`.
+
+## M2.3 · Bloque F
+
+| Prueba | Estado |
+|---|---|
+| TypeScript, build web y móvil, 38 pruebas académicas, sintaxis Java, Python y Bash | Ejecutadas en Work. Aprobadas. La revisión Java comprueba la sintaxis, sin compilar contra el SDK Android. |
+| Gateway HTTP en local | Aprobó con Auth simulado el formato de sesión, el cierre HTTP y la distinción de caída antes del intercambio y tras una rotación. |
+| Renovación y rotación con Auth real | Instrumentación preparada. Incluye reposición desde un proceso nuevo, regreso de conectividad, reinicio, solicitudes simultáneas, revocación y cierre remoto. |
+| Recorrido con fallos simulados | Instrumentación preparada. Simula el vencimiento del access token, pérdida de la respuesta real de rotación, respuesta tardía, error upstream antes de enviar, sustitución de archivos, pérdida de clave y ámbito incorrecto. |
+| Puente, respaldo y SQLite | Instrumentación preparada. Verifica que el puente no devuelve tokens, que el almacén queda excluido del respaldo y que la conexión rechaza el acceso tras revocar la sesión activa. |
+| APK F y regresiones de A a E | Pendientes de la ejecución del workflow. La evidencia aprobada del Bloque E corresponde a la revisión anterior. |
+
+La validación física del Galaxy se limita por ahora a la huella de D. Para una etapa posterior, usar un anfitrión de pruebas ya autorizado con un Supabase desechable y un emisor efímero. Emparejar el APK de integración con su clave pública y transportar el tráfico por un túnel local controlado. Sembrar exclusivamente cuentas y borradores sintéticos. Probar cuenta, huella y reapertura al retirar el túnel, luego repetir tras reinicio, cambio biométrico y suspensión prolongada. Retirar el túnel, el firmante y la base de prueba al finalizar. El APK de CI que se conserva como evidencia depende de su propio firmante y gateway; una prueba física reproducible requiere un entorno equivalente y su APK correspondiente.
