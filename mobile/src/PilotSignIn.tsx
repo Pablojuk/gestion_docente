@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { App as NativeApp } from '@capacitor/app'
-import { pilotAuthentication, type PilotSession } from './pilotAuthentication'
+import { pilotAuthentication, type LocalUnlockResult, type PilotSession } from './pilotAuthentication'
 
 const messages = {
   signedOut: 'Inicia sesión con tu cuenta sintética.',
@@ -11,9 +11,25 @@ const messages = {
   unavailable: 'No se pudo validar la sesión. Comprueba la conexión o cierra la sesión para iniciar de nuevo.',
 }
 
+const unlockMessages: Record<LocalUnlockResult, string> = {
+  biometric: 'Biometría fuerte disponible.',
+  credential: 'Credencial del dispositivo disponible.',
+  noCredential: 'Configura una credencial segura en Android.',
+  unavailable: 'El dispositivo no ofrece el desbloqueo criptográfico requerido.',
+  locked: 'Desbloqueo local bloqueado.',
+  unlocked: 'Operación criptográfica de prueba completada.',
+  noPermit: 'Solicita un permiso vigente con la sesión en línea.',
+  cancelled: 'Se canceló el desbloqueo.',
+  lockout: 'Android bloqueó temporalmente el método de desbloqueo.',
+  busy: 'Hay una solicitud de desbloqueo en curso.',
+  keyUnavailable: 'La clave requiere una recuperación autorizada.',
+}
+
 export function PilotSignIn({ online }: { online: boolean }) {
   const [session, setSession] = useState<PilotSession>({ status: 'signedOut' })
   const [busy, setBusy] = useState(false)
+  const [unlockNotice, setUnlockNotice] = useState('')
+  const [pendingUnlock, setPendingUnlock] = useState(false)
   const [logoutNotice, setLogoutNotice] = useState('')
   const inFlight = useRef(false)
   const currentRequest = useRef(0)
@@ -71,11 +87,31 @@ export function PilotSignIn({ online }: { online: boolean }) {
   }
 
   function signOut() {
+    setUnlockNotice('')
     void run(async () => {
       const result = await pilotAuthentication.signOut()
       setLogoutNotice(result.remoteClosed ? '' : 'La sesión local se cerró. No se pudo confirmar el cierre en el servidor.')
       return result
     })
+  }
+
+  async function testUnlock(issue: boolean) {
+    if (pendingUnlock) return
+    setPendingUnlock(true)
+    try {
+      if (issue) {
+        const permit = await pilotAuthentication.requestOfflinePermit()
+        setUnlockNotice(permit.status === 'verified' ? 'Permiso de prueba recibido.' : unlockMessages.noPermit)
+      } else {
+        const result = await pilotAuthentication.requestLocalUnlock()
+        const current = result.status === 'unlocked' ? await pilotAuthentication.localUnlockStatus() : result
+        setUnlockNotice(unlockMessages[current.status])
+      }
+    } catch {
+      setUnlockNotice(unlockMessages.unavailable)
+    } finally {
+      setPendingUnlock(false)
+    }
   }
 
   return (
@@ -115,6 +151,17 @@ export function PilotSignIn({ online }: { online: boolean }) {
             ) : null}
           </>
         )}
+        <section aria-label="Prueba de desbloqueo local">
+          {session.status === 'online' && (
+            <button type="button" disabled={pendingUnlock} onClick={() => void testUnlock(true)}>
+              Solicitar permiso de prueba
+            </button>
+          )}
+          <button type="button" disabled={pendingUnlock} onClick={() => void testUnlock(false)}>
+            Probar desbloqueo local
+          </button>
+          {unlockNotice && <p role="status">{unlockNotice}</p>}
+        </section>
       </main>
       <footer role="status">{online ? 'Conexión disponible' : 'Sin conexión · Acceso bloqueado'}</footer>
     </div>

@@ -17,12 +17,14 @@ import java.util.concurrent.RejectedExecutionException;
 public final class PilotAuthPlugin extends Plugin {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private PilotAuthSession session;
+    private PilotNativeUnlock local;
 
     @Override public void load() {
         session = new PilotAuthSession(getContext());
     }
 
     @PluginMethod public void signIn(PluginCall call) {
+        onUiLock();
         run(call, () -> session.signIn(call.getString("email"), call.getString("password")));
     }
 
@@ -39,7 +41,40 @@ public final class PilotAuthPlugin extends Plugin {
     }
 
     @PluginMethod public void signOut(PluginCall call) {
+        onUiLock();
         run(call, session::signOut);
+    }
+
+    @PluginMethod public void localUnlockAvailability(PluginCall call) {
+        getActivity().runOnUiThread(() -> replyLocal(call, local().availability()));
+    }
+
+    @PluginMethod public void localUnlockStatus(PluginCall call) {
+        getActivity().runOnUiThread(() -> replyLocal(call, local().status()));
+    }
+
+    @PluginMethod public void requestLocalUnlock(PluginCall call) {
+        getActivity().runOnUiThread(() -> local().request(status -> replyLocal(call, status)));
+    }
+
+    @PluginMethod public void lockLocal(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (local != null) local.lock();
+            replyLocal(call, "locked");
+        });
+    }
+
+    private PilotNativeUnlock local() {
+        if (local == null) local = new PilotNativeUnlock(getActivity(), session::unlockBinding);
+        return local;
+    }
+
+    private void onUiLock() {
+        getActivity().runOnUiThread(() -> { if (local != null) local.lock(); });
+    }
+
+    private static void replyLocal(PluginCall call, String status) {
+        call.resolve(new JSObject().put("status", status));
     }
 
     private void run(PluginCall call, Operation operation) {
@@ -61,6 +96,7 @@ public final class PilotAuthPlugin extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
+        if (local != null) local.close();
         worker.shutdownNow();
     }
 

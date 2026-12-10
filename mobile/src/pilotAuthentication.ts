@@ -15,10 +15,19 @@ export type PilotSession = { status: 'online'; identity: PilotIdentity } | { sta
 type PilotPermitVerification = { status: 'verified'; expiresAt: number } |
   { status: 'blocked' | 'unavailable' }
 
+export type LocalUnlockAvailability = 'biometric' | 'credential' | 'noCredential' | 'unavailable'
+export type LocalUnlockStatus = 'locked' | 'unlocked'
+export type LocalUnlockResult = LocalUnlockStatus | LocalUnlockAvailability |
+  'noPermit' | 'cancelled' | 'lockout' | 'busy' | 'keyUnavailable'
+
 interface PilotAuthentication {
   signIn(credentials: { email: string; password: string }): Promise<PilotSession>
   validate(): Promise<PilotSession>
   requestOfflinePermit(): Promise<PilotPermitVerification>
+  localUnlockAvailability(): Promise<{ status: LocalUnlockAvailability }>
+  localUnlockStatus(): Promise<{ status: LocalUnlockStatus }>
+  requestLocalUnlock(): Promise<{ status: LocalUnlockResult }>
+  lockLocal(): Promise<{ status: 'locked' }>
   offlineStatus(): Promise<{ status: 'valid' | 'expired' | 'blocked' }>
   signOut(): Promise<{ status: 'signedOut'; remoteClosed: boolean; offlineInvalidated: boolean }>
 }

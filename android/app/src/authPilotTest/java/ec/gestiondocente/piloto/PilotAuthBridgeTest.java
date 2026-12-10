@@ -56,6 +56,18 @@ public final class PilotAuthBridgeTest {
                 Thread.sleep(100);
             } while (System.nanoTime() < deadline);
             assertEquals("\"denied\"", result);
+            evaluate(scenario, """
+                window.Capacitor.nativePromise('PilotAuth', 'requestLocalUnlock',
+                  {authenticated:true, status:'unlocked', user:'fake', expiresAt:99999999999})
+                    .then(value => { window.pilotLocalProbe = value.status; },
+                          () => { window.pilotLocalProbe = 'failed'; });
+                """);
+            do {
+                result = evaluate(scenario, "window.pilotLocalProbe");
+                if (!"null".equals(result)) break;
+                Thread.sleep(100);
+            } while (System.nanoTime() < deadline);
+            assertEquals("\"noPermit\"", result);
         }
     }
 

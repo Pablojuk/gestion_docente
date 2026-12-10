@@ -39,6 +39,14 @@ final class PilotDeviceKey {
         return new PilotDeviceKey((KeyStore.PrivateKeyEntry) entry);
     }
 
+    static synchronized byte[] existingPublicKey() throws GeneralSecurityException, IOException {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        var certificate = store.getCertificate(ALIAS);
+        if (certificate == null || !store.isKeyEntry(ALIAS)) throw new GeneralSecurityException("Clave local no disponible");
+        return certificate.getPublicKey().getEncoded();
+    }
+
     byte[] publicKey() {
         return key.getCertificate().getPublicKey().getEncoded();
     }

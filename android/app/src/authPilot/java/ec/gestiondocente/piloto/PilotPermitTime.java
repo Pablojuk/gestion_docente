@@ -7,13 +7,17 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+
+import org.json.JSONException;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -35,7 +39,7 @@ final class PilotPermitTime {
 
     interface Clock { Sample read(); }
 
-    private record Anchor(int boot, long acceptedMs, long limitMs, long issuedAt, long expiresAt) {
+    private record Anchor(int boot, long acceptedMs, long limitMs, long issuedAt, long expiresAt, String compact) {
         boolean wellFormed() {
             return boot >= 0 && acceptedMs >= 0 && limitMs > acceptedMs &&
                 limitMs - acceptedMs <= PilotOfflinePermit.MAX_AGE_SECONDS * 1000L &&
@@ -44,15 +48,17 @@ final class PilotPermitTime {
         }
 
         byte[] encode() {
-            return ByteBuffer.allocate(BODY_BYTES).putInt(boot).putLong(acceptedMs)
-                .putLong(limitMs).putLong(issuedAt).putLong(expiresAt).array();
+            byte[] receipt = compact.getBytes(StandardCharsets.US_ASCII);
+            return ByteBuffer.allocate(BODY_BYTES + receipt.length).putInt(boot).putLong(acceptedMs)
+                .putLong(limitMs).putLong(issuedAt).putLong(expiresAt).put(receipt).array();
         }
 
         static Anchor decode(byte[] body) throws GeneralSecurityException {
-            if (body.length != BODY_BYTES) throw denied();
+            if (body.length < BODY_BYTES || body.length > BODY_BYTES + PilotOfflinePermit.MAX_WIRE_LENGTH) throw denied();
             ByteBuffer buffer = ByteBuffer.wrap(body);
             Anchor anchor = new Anchor(buffer.getInt(), buffer.getLong(), buffer.getLong(),
-                buffer.getLong(), buffer.getLong());
+                buffer.getLong(), buffer.getLong(), new String(body, BODY_BYTES, body.length - BODY_BYTES,
+                    StandardCharsets.US_ASCII));
             if (!anchor.wellFormed()) throw denied();
             return anchor;
         }
@@ -97,7 +103,7 @@ final class PilotPermitTime {
             Anchor prior = readOrInvalidate();
             if (prior != null && permit.issuedAt() <= prior.issuedAt()) throw denied();
             Anchor anchor = new Anchor(now.boot(), now.elapsedMs(), started.elapsedMs() + usableMs,
-                permit.issuedAt(), permit.expiresAt());
+                permit.issuedAt(), permit.expiresAt(), permit.compact());
             write(anchor);
             last = now;
         }
@@ -108,18 +114,36 @@ final class PilotPermitTime {
             try {
                 Anchor anchor = readOrInvalidate();
                 if (anchor == null) return "blocked";
-                Sample now = sample();
-                if (anchor.boot() != now.boot() || now.elapsedMs() < anchor.acceptedMs() ||
-                    (last != null && last.boot() == now.boot() && now.elapsedMs() < last.elapsedMs())) {
-                    throw denied();
-                }
-                last = now;
-                return now.elapsedMs() >= anchor.limitMs() ? "expired" : "valid";
+                return isCurrent(anchor) ? "valid" : "expired";
             } catch (GeneralSecurityException | IOException failure) {
                 invalidate();
                 return "blocked";
             }
         }
+    }
+
+    String unlockBinding() {
+        synchronized (PilotPermitTime.class) {
+            try {
+                Anchor anchor = readOrInvalidate();
+                if (anchor == null || !isCurrent(anchor) || anchor.compact().isEmpty()) return null;
+                return PilotOfflinePermit.recheckForUnlock(context,
+                    new PilotOfflinePermit.Verified(anchor.issuedAt(), anchor.expiresAt(), anchor.compact()));
+            } catch (GeneralSecurityException | IOException | JSONException failure) {
+                invalidate();
+                return null;
+            }
+        }
+    }
+
+    private boolean isCurrent(Anchor anchor) throws GeneralSecurityException {
+        Sample now = sample();
+        if (anchor.boot() != now.boot() || now.elapsedMs() < anchor.acceptedMs() ||
+            (last != null && last.boot() == now.boot() && now.elapsedMs() < last.elapsedMs())) {
+            throw denied();
+        }
+        last = now;
+        return now.elapsedMs() < anchor.limitMs();
     }
 
     boolean invalidate() {
@@ -163,14 +187,17 @@ final class PilotPermitTime {
     private Anchor read() throws GeneralSecurityException, IOException {
         byte[] encoded;
         try (var input = file.openRead()) {
-            encoded = new byte[IV_BYTES + TAG_BITS / 8 + BODY_BYTES];
-            int offset = 0;
-            while (offset < encoded.length) {
-                int count = input.read(encoded, offset, encoded.length - offset);
-                if (count < 0) throw denied();
-                offset += count;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] chunk = new byte[1024];
+            int count;
+            while ((count = input.read(chunk)) != -1) {
+                if (bytes.size() + count > IV_BYTES + TAG_BITS / 8 + BODY_BYTES + PilotOfflinePermit.MAX_WIRE_LENGTH) {
+                    throw denied();
+                }
+                bytes.write(chunk, 0, count);
             }
-            if (input.read() != -1) throw denied();
+            encoded = bytes.toByteArray();
+            if (encoded.length < IV_BYTES + TAG_BITS / 8 + BODY_BYTES) throw denied();
         }
         SecretKey key = (SecretKey) keyStore().getKey(KEY_ALIAS, null);
         if (key == null) throw denied();

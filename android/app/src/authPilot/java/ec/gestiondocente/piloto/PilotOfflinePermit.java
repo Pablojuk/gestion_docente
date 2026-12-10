@@ -26,7 +26,7 @@ import java.util.UUID;
 
 final class PilotOfflinePermit {
     static final long MAX_AGE_SECONDS = 72 * 60 * 60;
-    private static final int MAX_WIRE_LENGTH = 64 * 1024;
+    static final int MAX_WIRE_LENGTH = 64 * 1024;
     private static final int FLAGS = Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING;
 
     static PublicKey pinnedKey(Context context) throws IOException, GeneralSecurityException {
@@ -42,27 +42,13 @@ final class PilotOfflinePermit {
         }
     }
 
-    record Verified(long issuedAt, long expiresAt) {}
+    record Verified(long issuedAt, long expiresAt, String compact) {
+        Verified(long issuedAt, long expiresAt) { this(issuedAt, expiresAt, ""); }
+    }
 
     static Verified verify(String compact, PublicKey pinned, JSONObject identity, String session, String key,
                        String nonce) throws GeneralSecurityException, JSONException {
-        if (!(pinned instanceof RSAPublicKey) || ((RSAPublicKey) pinned).getModulus().bitLength() < 2048
-                || compact.length() > MAX_WIRE_LENGTH) throw denied();
-        String[] parts = compact.split("\\.", -1);
-        if (parts.length != 3 || parts[0].length() > 256) throw denied();
-
-        JSONObject header = new JSONObject(new String(decode(parts[0]), UTF_8));
-        if (header.length() != 3 || !"gd-offline+jwt".equals(header.opt("typ"))
-                || !"RS256".equals(header.opt("alg"))
-                || !fingerprint(pinned.getEncoded()).equals(header.opt("kid"))) throw denied();
-        Signature signature = Signature.getInstance("SHA256withRSA");
-        signature.initVerify(pinned);
-        signature.update((parts[0] + "." + parts[1]).getBytes(US_ASCII));
-        byte[] signed = decode(parts[2]);
-        if (signed.length != (((RSAPublicKey) pinned).getModulus().bitLength() + 7) / 8
-                || !signature.verify(signed)) throw denied();
-
-        JSONObject claims = new JSONObject(new String(decode(parts[1]), UTF_8));
+        JSONObject claims = verifiedClaims(compact, pinned);
         if (claims.length() != 14 || number(claims, "v") != 1
                 || !"gd-mobile-pilot-issuer".equals(claims.opt("iss"))
                 || !"gd-android-offline".equals(claims.opt("aud"))
@@ -93,7 +79,43 @@ final class PilotOfflinePermit {
         long expires = number(claims, "exp");
         // The signed issuance of the fresh challenge is the time authority.
         if (issued <= 0 || expires <= issued || expires - issued > MAX_AGE_SECONDS) throw denied();
-        return new Verified(issued, expires);
+        return new Verified(issued, expires, compact);
+    }
+
+    static String recheckForUnlock(Context context, Verified anchor)
+        throws GeneralSecurityException, IOException, JSONException {
+        JSONObject claims = verifiedClaims(anchor.compact(), pinnedKey(context));
+        if (number(claims, "iat") != anchor.issuedAt() || number(claims, "exp") != anchor.expiresAt()
+            || !fingerprint(PilotDeviceKey.existingPublicKey()).equals(claims.opt("device"))) throw denied();
+        // Only the successful online verification seals these claims into the time anchor.
+        JSONArray binding = new JSONArray();
+        for (String field : new String[] { "jti", "sub", "institution", "device" }) {
+            Object value = claims.opt(field);
+            if (!(value instanceof String) || ((String) value).isEmpty()) throw denied();
+            binding.put(value);
+        }
+        return fingerprint(binding.toString().getBytes(UTF_8));
+    }
+
+    private static JSONObject verifiedClaims(String compact, PublicKey pinned)
+        throws GeneralSecurityException, JSONException {
+        if (!(pinned instanceof RSAPublicKey) || ((RSAPublicKey) pinned).getModulus().bitLength() < 2048
+                || compact.length() > MAX_WIRE_LENGTH) throw denied();
+        String[] parts = compact.split("\\.", -1);
+        if (parts.length != 3 || parts[0].length() > 256) throw denied();
+
+        JSONObject header = new JSONObject(new String(decode(parts[0]), UTF_8));
+        if (header.length() != 3 || !"gd-offline+jwt".equals(header.opt("typ"))
+                || !"RS256".equals(header.opt("alg"))
+                || !fingerprint(pinned.getEncoded()).equals(header.opt("kid"))) throw denied();
+        Signature signature = Signature.getInstance("SHA256withRSA");
+        signature.initVerify(pinned);
+        signature.update((parts[0] + "." + parts[1]).getBytes(US_ASCII));
+        byte[] signed = decode(parts[2]);
+        if (signed.length != (((RSAPublicKey) pinned).getModulus().bitLength() + 7) / 8
+                || !signature.verify(signed)) throw denied();
+
+        return new JSONObject(new String(decode(parts[1]), UTF_8));
     }
 
     static String fingerprint(byte[] data) throws GeneralSecurityException {

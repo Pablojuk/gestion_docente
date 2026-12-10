@@ -1,0 +1,172 @@
+package ec.gestiondocente.piloto;
+
+import static org.junit.Assert.*;
+
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import androidx.lifecycle.Lifecycle;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.KeyStore;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+@RunWith(AndroidJUnit4.class)
+public final class PilotUnlockTest {
+    @Test public void deviceWithoutCredentialIsBlocked() {
+        Context context = PilotAuthSessionTest.context();
+        assertFalse(context.getSystemService(KeyguardManager.class).isDeviceSecure());
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(screen -> {
+                var unlock = new PilotNativeUnlock(screen, () -> "instrumentation-only");
+                try {
+                    assertEquals("noCredential", unlock.availability());
+                    unlock.request(value -> assertEquals("noCredential", value));
+                    assertEquals("locked", unlock.status());
+                } finally {
+                    unlock.close();
+                }
+            });
+        }
+    }
+
+    @Test public void realCredentialControlsKeystoreAndRevokesOnLifecycleAndPermitChanges() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        assertTrue(context.getSystemService(KeyguardManager.class).isDeviceSecure());
+        assertNotEquals(androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS,
+            androidx.biometric.BiometricManager.from(context).canAuthenticate(
+                androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG));
+        File pinFile = new File(context.getNoBackupFilesDir(), "ci-unlock-pin");
+        String pin;
+        try {
+            pin = Files.readString(pinFile.toPath()).trim();
+            assertTrue(pin.matches("[1-9][0-9]{5}"));
+        } finally {
+            assertTrue(pinFile.delete());
+        }
+        String binding = new PilotAuthSession(context).unlockBinding();
+        assertNotNull("A signed permit from real Supabase is needed", binding);
+        var current = new AtomicReference<>(binding);
+        var reference = new AtomicReference<PilotNativeUnlock>();
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(screen -> reference.set(new PilotNativeUnlock(screen, current::get)));
+            PilotNativeUnlock unlock = reference.get();
+            try {
+                var unapproved = PilotUnlockKey.operation(context, PilotUnlockKey.Mode.CREDENTIAL, true);
+                assertThrows(Exception.class, () -> unapproved.doFinal(new byte[32]));
+                activity.onActivity(screen -> assertEquals("credential", unlock.availability()));
+
+                CompletableFuture<String> cancelled = prompt(activity, unlock);
+                waitForCredentialInput(cancelled);
+                shell("input keyevent 4");
+                assertEquals("cancelled", cancelled.get(20, TimeUnit.SECONDS));
+                activity.onActivity(screen -> assertEquals("locked", unlock.status()));
+
+                CompletableFuture<String> proof = prompt(activity, unlock);
+                waitForCredentialInput(proof);
+                enterPin("000000");
+                assertFalse("Wrong credential must not unlock", completesAsUnlocked(proof, 1));
+                waitForCredentialInput(proof);
+                enterPin(pin);
+                assertEquals("unlocked", proof.get(20, TimeUnit.SECONDS));
+                activity.onActivity(screen -> assertEquals("unlocked", unlock.status()));
+                var secondUnapproved = PilotUnlockKey.operation(context, PilotUnlockKey.Mode.CREDENTIAL, false);
+                assertThrows(Exception.class, () -> secondUnapproved.doFinal(new byte[32]));
+
+                activity.moveToState(Lifecycle.State.CREATED);
+                activity.moveToState(Lifecycle.State.RESUMED);
+                activity.onActivity(screen -> assertEquals("locked", unlock.status()));
+
+                CompletableFuture<String> duringDialog = prompt(activity, unlock);
+                waitForCredentialInput(duringDialog);
+                // Model a permit expiring while the real system dialog is open.
+                current.set(null);
+                enterPin(pin);
+                assertEquals("locked", duringDialog.get(20, TimeUnit.SECONDS));
+                activity.onActivity(screen -> unlock.request(value -> assertEquals("noPermit", value)));
+
+                current.set(binding);
+                CompletableFuture<String> changed = prompt(activity, unlock);
+                waitForCredentialInput(changed);
+                enterPin(pin);
+                assertEquals("unlocked", changed.get(20, TimeUnit.SECONDS));
+                current.set("other-account-fixture");
+                activity.onActivity(screen -> assertEquals("locked", unlock.status()));
+
+                KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+                store.load(null);
+                store.deleteEntry(PilotUnlockKey.Mode.CREDENTIAL.alias);
+                activity.onActivity(screen -> unlock.request(value -> assertEquals("keyUnavailable", value)));
+                assertFalse(store.containsAlias(PilotUnlockKey.Mode.CREDENTIAL.alias));
+
+                String logs = shell("logcat -d -v raw --pid=" + android.os.Process.myPid());
+                assertFalse(logs.contains(binding));
+                assertFalse(logs.contains(pin));
+            } finally {
+                activity.onActivity(screen -> unlock.close());
+                assertTrue(PilotUnlockKey.enrollment(context, PilotUnlockKey.Mode.CREDENTIAL).delete());
+            }
+        }
+    }
+
+    private static CompletableFuture<String> prompt(ActivityScenario<MainActivity> activity, PilotNativeUnlock unlock) {
+        CompletableFuture<String> result = new CompletableFuture<>();
+        activity.onActivity(screen -> unlock.request(result::complete));
+        return result;
+    }
+
+    private static boolean completesAsUnlocked(CompletableFuture<String> result, int seconds) throws Exception {
+        try {
+            return "unlocked".equals(result.get(seconds, TimeUnit.SECONDS));
+        } catch (java.util.concurrent.TimeoutException stillWaiting) {
+            return false;
+        }
+    }
+
+    private static void waitForCredentialInput(CompletableFuture<String> result) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 15_000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (result.isDone()) fail("Credential prompt ended before input: " + result.getNow("missing"));
+            var automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+            if (focusPassword(automation.getRootInActiveWindow())) return;
+            SystemClock.sleep(150);
+        }
+        fail("Android credential input did not appear");
+    }
+
+    private static boolean focusPassword(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        if (node.isEditable() && node.isPassword()) {
+            return node.isFocused() || node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (focusPassword(node.getChild(i))) return true;
+        }
+        return false;
+    }
+
+    private static void enterPin(String pin) throws Exception {
+        shell("input text " + pin);
+        shell("input keyevent 66");
+    }
+
+    private static String shell(String command) throws Exception {
+        try (var output = new ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
+            return new String(output.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

@@ -22,7 +22,7 @@ permissions:
 jobs:
   android-storage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,6 +88,11 @@ jobs:
           openssl pkey -in "$keys/private.pem" -pubout -outform DER -out "$keys/public/pilot-permit-signer.der"
           python3 -m venv "$RUNNER_TEMP/m23-permit-venv"
           "$RUNNER_TEMP/m23-permit-venv/bin/python" -m pip --quiet install --disable-pip-version-check --only-binary=:all: 'cryptography==50.0.2'
+      - name: Instalar SDK de compilación Android 36.1 para AndroidX Biometric
+        run: |
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          test -n "$sdkmanager"
+          "$sdkmanager" --install 'platforms;android-36.1'
       - name: Compilar APK aislado de autenticación
         working-directory: android
         run: |
@@ -106,6 +111,33 @@ jobs:
           python3 tests/mobile/check_sqlcipher_apk.py "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+      - name: Compilar y verificar el APK autónomo de diagnóstico
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" -PmobileUnlockDiagnostic=true :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$aapt" dump badging "$apk" | grep -F "package: name='ec.gestiondocente.piloto.unlock'"
+          "$aapt" dump badging "$apk" | grep -F "launchable-activity: name='ec.gestiondocente.piloto.UnlockDiagnosticActivity'"
+          "$aapt" dump permissions "$apk" >"$RUNNER_TEMP/m23-diagnostic-permissions.txt"
+          ! grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/m23-diagnostic-permissions.txt"
+          python3 - "$apk" <<'PY_CHECK'
+          import sys
+          from zipfile import ZipFile
+          with ZipFile(sys.argv[1]) as apk:
+              assert not any(path.endswith("libsqlcipher.so") or path.startswith("assets/public/") for path in apk.namelist())
+              dex = b"".join(apk.read(path) for path in apk.namelist() if path.endswith(".dex"))
+              assert b"pilot-permit-signer.der" not in dex and b"127.0.0.1:54329" not in dex
+              assert b"AttendanceLocalPlugin;" not in dex and b"PilotAuthPlugin;" not in dex
+          PY_CHECK
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          cp "$apk" "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestion-docente-m23-unlock-diagnostic-android-debug
+          path: ${{ runner.temp }}/m23-package/unlock-diagnostic.apk
+          retention-days: 7
+          if-no-files-found: error
       - name: Habilitar aceleración KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -169,6 +201,7 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
+          adb shell settings put system screen_off_timeout 600000
           adb install "$RUNNER_TEMP/m23-package/auth.apk"
           adb install "$RUNNER_TEMP/m23-package/test.apk"
           auth_runner=ec.gestiondocente.piloto.auth.test/androidx.test.runner.AndroidJUnitRunner
@@ -259,6 +292,21 @@ jobs:
           adb shell cmd alarm set-timezone UTC
           adb shell settings put global auto_time 1
           adb shell settings put global auto_time_zone 1
+
+          unlock_suite=ec.gestiondocente.piloto.PilotUnlockTest
+          run_webview_test "$auth_runner" "$unlock_suite#deviceWithoutCredentialIsBlocked" "$RUNNER_TEMP/m23-no-device-credential.txt"
+          pin=$(python3 -c 'import secrets; print(secrets.randbelow(900000) + 100000)')
+          echo "::add-mask::$pin"
+          adb shell locksettings set-pin "$pin" >/dev/null
+          printf '%s' "$pin" | adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+          adb shell wm dismiss-keyguard
+          if run_webview_test "$auth_runner" "$unlock_suite#realCredentialControlsKeystoreAndRevokesOnLifecycleAndPermitChanges" "$RUNNER_TEMP/m23-device-credential.txt"; then
+            adb shell locksettings clear --old "$pin" >/dev/null
+          else
+            adb shell locksettings clear --old "$pin" >/dev/null || true
+            exit 1
+          fi
+          unset pin
 
           before_boot="$(adb shell settings get global boot_count | tr -d '\r')"
           adb reboot

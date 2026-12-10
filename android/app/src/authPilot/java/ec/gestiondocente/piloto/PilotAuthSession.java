@@ -114,6 +114,10 @@ final class PilotAuthSession {
         }
     }
 
+    String unlockBinding() {
+        return permitTime.unlockBinding();
+    }
+
     JSONObject offlineStatus() throws JSONException {
         return status(permitTime.status());
     }

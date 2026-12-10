@@ -1,11 +1,19 @@
 apply plugin: 'com.android.application'
 
 def mobileAuthPilot = providers.gradleProperty('mobileAuthPilot').orNull == 'true'
+def mobileUnlockDiagnostic = providers.gradleProperty('mobileUnlockDiagnostic').orNull == 'true'
+if (mobileAuthPilot && mobileUnlockDiagnostic) throw new GradleException('Choose only one pilot')
 def mobilePermitTrustDir = providers.gradleProperty('mobilePermitTrustDir').orNull
 
 android {
     namespace = "ec.gestiondocente.piloto"
-    compileSdk = rootProject.ext.compileSdkVersion
+    if (mobileAuthPilot || mobileUnlockDiagnostic) {
+        compileSdk {
+            version = release(36) { minorApiLevel = 1 }
+        }
+    } else {
+        compileSdk = rootProject.ext.compileSdkVersion
+    }
     defaultConfig {
         applicationId "ec.gestiondocente.piloto"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -20,8 +28,18 @@ android {
         }
     }
     sourceSets {
+        if (mobileUnlockDiagnostic) {
+            main.assets.setSrcDirs([])
+            main.java.exclude('**/AttendanceLocalPlugin.java', '**/AttendanceStore.java', '**/DatabaseKeys.java')
+        }
         debug {
-            java.srcDir(mobileAuthPilot ? 'src/authPilot/java' : 'src/storagePilot/java')
+            if (mobileAuthPilot) java.srcDir('src/authPilot/java')
+            if (!mobileAuthPilot && !mobileUnlockDiagnostic) java.srcDir('src/storagePilot/java')
+            if (mobileAuthPilot || mobileUnlockDiagnostic) java.srcDir('src/unlockShared/java')
+            if (mobileUnlockDiagnostic) {
+                java.srcDir('src/unlockDiagnostic/java')
+                manifest.srcFile('src/unlockDiagnostic/AndroidManifest.xml')
+            }
             if (mobileAuthPilot) {
                 manifest.srcFile('src/authPilot/AndroidManifest.xml')
                 res.srcDir('src/authPilot/res')
@@ -36,6 +54,7 @@ android {
     buildTypes {
         debug {
             if (mobileAuthPilot) applicationIdSuffix '.auth'
+            if (mobileUnlockDiagnostic) applicationIdSuffix '.unlock'
         }
         release {
             minifyEnabled false
@@ -56,8 +75,11 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
-    implementation 'net.zetetic:sqlcipher-android:4.21.0'
-    implementation 'androidx.sqlite:sqlite:2.7.0'
+    if (mobileAuthPilot || mobileUnlockDiagnostic) implementation 'androidx.biometric:biometric:1.4.0'
+    if (!mobileUnlockDiagnostic) {
+        implementation 'net.zetetic:sqlcipher-android:4.21.0'
+        implementation 'androidx.sqlite:sqlite:2.7.0'
+    }
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
