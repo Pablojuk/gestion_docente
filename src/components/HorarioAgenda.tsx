@@ -127,7 +127,7 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
         trimestre={{ id_trimestre: clase.trimestre_id, nombre: clase.trimestre_nombre ?? 'Trimestre',
           fecha_inicio: clase.trimestre_inicio, fecha_fin: clase.trimestre_fin }}
         clase={{ id: clase.bloque_id, fecha: clase.fecha, hora: clase.ordinal, habilitada: clase.habilitada,
-          onSaved: () => setActualizacion(v => v + 1) }} />
+          onRefresh: () => setActualizacion(v => v + 1) }} />
     </section>}
   </section>
 }

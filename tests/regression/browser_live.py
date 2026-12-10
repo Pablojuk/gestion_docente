@@ -130,6 +130,7 @@ def verify_live_timetable(browser, app, route, config):
     expect(dlg.get_by_role("alert")).to_contain_text("La sesión cambió.")
     dlg.get_by_role("button", name="Recargar").click()
     expect(page.get_by_role("button", name=prefix + "2 · Falta justificada")).to_be_visible()
+    expect(second_class.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
     page.get_by_role("button", name="Volver al horario").click()
 
     def bulletin_cells():
@@ -137,7 +138,7 @@ def verify_live_timetable(browser, app, route, config):
         page.get_by_label("Período lectivo").select_option("qa-period")
         page.get_by_label("Tipo de reporte").select_option("asistencia")
         page.get_by_label("Período del reporte").select_option("qa-t1")
-        report = page.frame_locator("iframe.boletines-vista")
+        report = page.frame_locator('iframe.boletines-vista[title^="Asistencia"]')
         cells = report.locator("table.principal tbody tr").filter(has_text="Prueba, Estudiante Uno").locator("td")
         expect(cells).to_have_count(9)
         return [cell.strip() for cell in cells.all_text_contents()]

@@ -200,7 +200,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
       <label>Período lectivo<select value={pid} onChange={e => cambiarPeriodo(e.target.value)} disabled={ocupado}>
         {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin}</option>)}
       </select></label>
-      <label>Curso<select value={curso} onChange={e => { setIdCurso(e.target.value); setIdParalelo(''); setIdAsignatura('') }}
+      <label>Curso<select aria-label="Curso" value={curso} onChange={e => { setIdCurso(e.target.value); setIdParalelo(''); setIdAsignatura('') }}
         disabled={ocupado || !cursos.length}>
         {cursos.length !== 1 && <option value="">Selecciona un curso</option>}
         {cursos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
@@ -210,7 +210,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
         <option value="">Selecciona un paralelo</option>
         {paralelos.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
       </select></label>}
-      <label>Asignatura<select value={grupo?.asignatura_id ?? ''} onChange={e => setIdAsignatura(e.target.value)}
+      <label>Asignatura<select aria-label="Asignatura" value={grupo?.asignatura_id ?? ''} onChange={e => setIdAsignatura(e.target.value)}
         disabled={ocupado || !asignaturas.length}>
         {asignaturas.length !== 1 && <option value="">{paralelo ? 'Selecciona una asignatura' : 'Selecciona el curso y su paralelo'}</option>}
         {asignaturas.map(g => <option key={g.asignatura_id} value={g.asignatura_id}>{g.asignatura_nombre}</option>)}
@@ -241,7 +241,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
 }
 
 export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
-  clase?: { id: string; fecha: string; hora: number; habilitada: boolean; onSaved: () => void }
+  clase?: { id: string; fecha: string; hora: number; habilitada: boolean; onRefresh: () => void }
   periodo: Periodo; grupo: Grupo; trimestre: Trimestre; onBusy: (busy: boolean) => void
 }) {
   const [datos, setDatos] = useState<Carga<{ alumnos: AlumnoAsistencia[]; sesiones: Sesion[] }>>({ estado: 'cargando' })
@@ -276,7 +276,11 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
     return () => request.abort()
   }, [contexto, version, fechaClase, horaClase])
 
-  function recargar() { setDatos({ estado: 'cargando' }); setVersion(v => v + 1) }
+  function recargar() {
+    setDatos({ estado: 'cargando' })
+    setVersion(v => v + 1)
+    clase?.onRefresh()
+  }
 
   async function aplicarCambio(enviar: () => PromiseLike<{ error: { code: string; message: string } | null }>, confirmar: () => string) {
     if (guardando) return
@@ -303,7 +307,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
     void aplicarCambio(() => clase && accion !== 'eliminar'
       ? guardarAsistenciaHorario(clase.id, clase.fecha, accion, sesion, marcas)
       : cambiarAsistencia(contexto, accion, sesion, marcas), () => {
-      clase?.onSaved()
+      clase?.onRefresh()
       if (accion === 'crear') setMesElegido(sesion.fecha.slice(0, 7))
       return accion === 'eliminar' ? 'Sesión eliminada.' : 'Asistencia guardada.'
     })

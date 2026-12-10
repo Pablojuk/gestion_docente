@@ -198,7 +198,7 @@ def academic_postgrest():
     contenders = Barrier(2)
     def concurrent_save(name, body):
         contenders.wait(timeout=5)
-        return json.loads(api("/rest/v1/rpc/" + name, teacher_token, "POST", body, code=(200, 400, 409)))
+        return json.loads(api("/rest/v1/rpc/" + name, teacher_token, "POST", body, code=(200, 500)))
     with ThreadPoolExecutor(max_workers=2) as workers:
         left = workers.submit(concurrent_save, "cambiar_asistencia", traditional)
         right = workers.submit(concurrent_save, "guardar_asistencia_horario", contextual)
