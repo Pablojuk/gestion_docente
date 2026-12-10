@@ -193,3 +193,22 @@ F quedó verificado sobre `84b65cb4760646e443c705c440d0c3ebd14f8473` en la [ejec
 Código probado `a497d007042ba2060bbb4a9f5f1d63be707cecbe`. [Ejecución 48559034011](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011) · [Trabajo Android](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011/job/149196021819)
 
 El ZIP contiene `authorized.apk` y caduca en GitHub el 17 de diciembre de 2026 a las 08:49:28 de Ecuador continental. SHA-256 del ZIP `e23e498070bc5afca0614f6ab7cfee6741535e303af29d52e02999468f11b370`. Requiere coincidir con el gateway y el firmante sintéticos de la prueba. [APK de integración](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011/artifacts/16412756366)
+
+## M2.3 · Bloque H
+
+La ampliación de CI usa el APK autorizado y pruebas de instrumentación que operan el DOM del formulario real de React dentro de la WebView. Capacitor y Android ejecutan las operaciones con Supabase Auth y SQLite de integración. El diálogo de credencial pertenece al sistema. La prueba de reapertura retira el túnel ADB al gateway y fuerza el cierre del proceso antes de iniciar una instrumentación nueva. Una tercera instrumentación recupera Auth con el túnel restaurado y revoca la sesión en Supabase.
+
+| Comprobación | Alcance |
+|---|---|
+| Formulario y almacenamiento | Contraseña incorrecta, cuenta sin rol, acceso válido, permiso firmado, cancelación y credencial, consulta, guardado y pausa. |
+| Reapertura offline y bloqueo | Recuperación del borrador tras detener el proceso y retirar el gateway, seguida de retirada del DOM al vencer el desbloqueo nativo. |
+| Reconexión, revocación y cuentas | Revalidación tras restituir el túnel, revocación real, acceso del propietario, cambio entre dos docentes sintéticos, cierre y retirada del DOM. La separación criptográfica de ámbitos conserva la instrumentación de E. |
+| Vigencia del permiso | Aviso de vencimiento y expiración de un permiso de 22 segundos emitido y firmado por el mismo gateway de pruebas. El reloj Android de H es real. C conserva sus pruebas separadas con reloj simulado y reinicio del emulador. |
+| Exposición | Inspección de DOM, almacenamiento web y logs del proceso, más controles de CSP, DEX y assets ya existentes. |
+| Teléfono físico | Pendiente la integración de SQLite, cambios de biometría, reinicio, suspensión prolongada, conectividad, multiventana y bloqueo de pantalla. La huella física previa corresponde a D. [Procedimiento de ensayo](mobile-handoff.md#ensayo-físico-de-integración-pendiente) |
+
+Resultado local observado en la revisión de H. TypeScript, build móvil y las 38 pruebas académicas aprobaron. La ejecución consolidada correspondiente es [48564986820](https://github.com/Pablojuk/gestion_docente/actions/runs/48566823216).
+
+La [primera ejecución 48563326109](https://github.com/Pablojuk/gestion_docente/actions/runs/48563326109), sobre `fdfb63d`, aprobó la compilación y 38 pruebas académicas. La instrumentación de migración de E agotó la espera del puente al volver a abrir el diálogo después de cancelarlo, antes de ejecutar H. La revisión `6549715` excluye el formulario de la WebView al identificar la ventana del PIN y recrea la actividad tras cancelar. Las comprobaciones de seguridad se conservan.
+
+La [segunda ejecución 48564986820](https://github.com/Pablojuk/gestion_docente/actions/runs/48564986820) aprobó 23 ejecuciones instrumentales, incluidas las regresiones de SQLite y ciclo de vida de E y G, y las 38 pruebas académicas. La primera prueba de interfaz se detuvo al preparar la cuenta sintética porque Android no implementa `Files.readString`. La revisión `633d1c7f4182566eb2b2a3837fc3f7d30f454780` usa un lector compatible con el emulador y permite archivar el APK tras pasar las verificaciones de empaquetado. El resultado de la instrumentación se registra aparte.

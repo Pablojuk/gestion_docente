@@ -82,3 +82,9 @@ La variante de almacenamiento autorizado quedó implementada inicialmente en `45
 ## M2.3 · Bloque G
 
 **Bloque G implementado y verificado en el piloto Android emulado.** Incorpora revalidación nativa al reanudar y al detectar conectividad validada, cierre de conexiones al pausar o bloquear la pantalla, y expiración nativa de hasta 60 segundos. El código `a497d007042ba2060bbb4a9f5f1d63be707cecbe` aprobó 37 ejecuciones instrumentales y 38 pruebas académicas. Se verificó con una sesión real aislada que el acceso se cierra tras revocarla y que el propietario recupera su borrador cifrado después de reautenticarse. La validación física de G sigue pendiente. H requiere autorización. [CI 48559034011](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011) · [Registro de pruebas](mobile-testing.md#m23--bloque-g)
+
+## M2.3 · Bloque H
+
+Integración mínima del formulario, autorización offline, desbloqueo del sistema y borradores sintéticos. Las 38 pruebas académicas, TypeScript y el build móvil aprobaron localmente. El estado de Android y del APK se contrasta con la [ejecución 48566823216](https://github.com/Pablojuk/gestion_docente/actions/runs/48566823216). [Pruebas](mobile-testing.md#m23--bloque-h) · [Continuación](mobile-handoff.md#bloque-h--punto-de-continuación)
+
+**Estado de validación.** H está implementado. La revisión `633d1c7f4182566eb2b2a3837fc3f7d30f454780` espera el resultado del recorrido integrado. La comprobación de Android y la aprobación de la fase se registran cuando se obtenga evidencia.
