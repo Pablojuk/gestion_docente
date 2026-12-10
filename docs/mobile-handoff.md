@@ -48,3 +48,12 @@ El código nativo y el flujo probados están en `e65694f572968fac9856aa7f69c33d7
 - B y C están completados en el entorno desechable. Todavía no se autoriza abrir datos offline. El APK de autenticación mantiene el puente de almacenamiento fuera de la aplicación operativa. Requiere validaciones físicas y un diseño de servidor institucional antes de un uso real.
 
 **Próxima decisión del propietario.** Autorizar en otra solicitud el Bloque D o priorizar primero un ensayo Android físico para contrastar el ciclo de vida y el acceso a Keystore. No se comenzó D.
+
+## Cierre verificado del Bloque D
+
+La rama `feature/mobile-offline-first` conserva el código probado `ec1d9faa9118654d4a4ff3fb4e407d7435410269` y esta documentación de cierre. [CI global](https://github.com/Pablojuk/gestion_docente/actions/runs/48475129588) · [APK autónomo](https://github.com/Pablojuk/gestion_docente/actions/runs/48475129588/artifacts/16367204155).
+
+- `android/app/src/unlockShared/` contiene el coordinador del diálogo AndroidX y la clave Keystore por operación. `authPilot/` comprueba el permiso firmado, el ámbito y la vigencia. `unlockDiagnostic/` contiene la actividad autónoma. `PilotUnlockTest.java` usa la credencial real del emulador, con reloj simulado exclusivamente para acelerar el vencimiento.
+- `mobile/src/pilotAuthentication.ts` y `PilotSignIn.tsx` ofrecen al piloto la consulta y el diálogo, sin conceder acceso académico. `android/app/build.gradle` fija Biometric 1.4.0, compilación 36.1, SDK objetivo 36 y mínimo 24. El [workflow Android](../.github/workflows/mobile-m21-android.yml) construye y verifica ambos APK nuevos.
+- En emulador pasaron el rechazo criptográfico sin autenticar, la credencial válida, cancelación, credencial incorrecta, vencimiento durante el diálogo, bloqueo por pausa, pérdida de clave, logs y regresión B/C. La huella fuerte y el comportamiento de invalidación en el Galaxy requieren [ensayo físico](mobile-authentication.md#prueba-física-en-el-galaxy-s21-ultra).
+- El APK integrado sigue separado de las claves y conexiones de SQLite. El diseño para ese enlace está en [Preparación para E](mobile-offline-security.md#preparación-para-e). E requiere autorización expresa.

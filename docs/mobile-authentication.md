@@ -35,3 +35,21 @@ La ejecución [48468805075](https://github.com/Pablojuk/gestion_docente/actions/
 ## Bloque C · Consulta temporal independiente
 
 La sesión remota y el anclaje de vigencia conservan ciclos de vida independientes. El proceso nuevo sigue sin token de Supabase. Puede consultar si un permiso previamente emitido conserva vigencia temporal en el mismo arranque. `PilotAuth.offlineStatus()` informa `valid`, `expired` o `blocked` y no acepta parámetros de tiempo o identidad. `signOut()` informa por separado la invalidación local y el resultado del cierre remoto. La renovación exige sesión en línea validada y un desafío del emisor. La UI y el acceso académico permanecen en sus flujos previos. [Modelo temporal](mobile-offline-security.md)
+
+## Bloque D · Operación sintética protegida
+
+`PilotAuth` ofrece `localUnlockAvailability`, `requestLocalUnlock`, `localUnlockStatus` y `lockLocal`. La interfaz permite solicitar un permiso en línea y ensayar el diálogo del sistema. La salida de la prueba es un estado de interfaz. El servidor conserva la autoridad para emitir y renovar. El desbloqueo local no genera un nuevo permiso y el APK de autenticación sigue sin registrar `AttendanceLocal`. [Controles nativos y preparación para E](mobile-offline-security.md)
+
+El APK autónomo, cuando se genera, usa el mismo coordinador y claves del motor Android bajo otro identificador. La actividad de diagnóstico trabaja con un contexto sintético fijo, carece de permiso de red y no incluye el gateway, Supabase ni SQLCipher. Prueba exclusivamente el método de autenticación local, sin afirmar que ejercita permiso firmado o acceso académico.
+
+### Prueba física en el Galaxy S21 Ultra
+
+Usa el artefacto `gestion-docente-m23-unlock-diagnostic-android-debug` de la ejecución enlazada en [Pruebas móviles](mobile-testing.md). Extrae e instala `unlock-diagnostic.apk` y abre **Diagnóstico de desbloqueo**.
+
+1. Pulsa **Consultar método**. Anota si Android indica biometría fuerte, credencial segura o método no disponible.
+2. Pulsa **Probar desbloqueo** y cancela el diálogo. Comprueba **Bloqueado** en **Consultar estado**.
+3. Haz una prueba con un dedo que el teléfono no reconozca, o con una credencial incorrecta una sola vez si ese es el método seleccionado. Completa otra prueba con el método correcto en el diálogo del sistema. El resultado esperado es **Prueba criptográfica completada**.
+4. Pulsa Inicio y vuelve a la app. Usa **Consultar estado** para confirmar que volvió a **Bloqueado**. Repite después de bloquear y desbloquear la pantalla.
+5. Registra la versión de Android, el método mostrado y el resultado de cada paso. Las capturas pueden omitir cualquier pantalla donde se introduzca una credencial.
+
+Esta variante funciona en modo avión y prueba una clave local propia, separada del piloto de autenticación. El APK de autenticación y permisos de CI sí depende de su gateway y firmante desechables.

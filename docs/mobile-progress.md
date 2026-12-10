@@ -59,3 +59,12 @@ El commit `40613085a7f57e64e477196cdc517765eb1e3b09` añade la emisión JWS de p
 ### Cierre del Bloque C
 
 **Completado en CI para Android sintético.** La implementación comenzó tras registrar el cierre de B en `94ffc33`. [48470262892](https://github.com/Pablojuk/gestion_docente/actions/runs/48470262892) verificó `e65694f` con el reloj monotónico, la protección Keystore, el rechazo de referencias anteriores, cambios reales en la fecha y la zona horaria de la VM, reapertura del proceso y nueva validación en línea obligatoria tras reinicio. La autenticación y la consulta de vigencia quedan separadas del acceso a SQLite. La evidencia física y los bloques D a H siguen pendientes. [Transferencia](mobile-handoff.md) · [Pruebas](mobile-testing.md)
+
+## M2.3 · Cierre del Bloque D
+
+**Completado en el piloto Android.** [48475129588](https://github.com/Pablojuk/gestion_docente/actions/runs/48475129588) verificó `ec1d9fa` con el diálogo y una credencial reales del emulador, cifrado AES-GCM por operación y protección de la vigencia. Aprobó 27 ejecuciones instrumentales y 38 pruebas TypeScript. El APK autónomo arrancó y pasó los controles de separación. Quedan pendientes la huella fuerte y la validez de claves en teléfono físico. [Pruebas](mobile-testing.md) · [Transferencia](mobile-handoff.md)
+
+- `69c4e9d` implementó el desbloqueo nativo y el APK separado.
+- `d06e368` corrigió la lectura del fixture Android y añadió el arranque y la comprobación de permiso de red del diagnóstico.
+- `392c64a` conservó la reutilización de caché de Gradle y usó un [espejo público de Maven Central](https://docs.cloud.google.com/docs/buildpacks/java#google-cloud-hosted-maven-central-mirror).
+- `ec1d9fa` separó el vencimiento y el recorrido de credencial en instrumentaciones independientes. Los controles de B y C se conservaron. E queda pendiente de autorización.
