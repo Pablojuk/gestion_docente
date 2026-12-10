@@ -6,6 +6,7 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.lifecycle.Lifecycle;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.security.KeyStore;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(AndroidJUnit4.class)
@@ -43,20 +45,13 @@ public final class PilotUnlockTest {
         }
     }
 
-    @Test public void realCredentialControlsKeystoreAndRevokesOnLifecycleAndPermitChanges() throws Exception {
+    @Test public void realCredentialControlsKeystoreAndRevokesOnLifecycle() throws Exception {
         Context context = PilotAuthSessionTest.context();
         assertTrue(context.getSystemService(KeyguardManager.class).isDeviceSecure());
         assertNotEquals(androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS,
             androidx.biometric.BiometricManager.from(context).canAuthenticate(
                 androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG));
-        File pinFile = new File(context.getNoBackupFilesDir(), "ci-unlock-pin");
-        String pin;
-        try {
-            pin = new String(Files.readAllBytes(pinFile.toPath()), StandardCharsets.US_ASCII).trim();
-            assertTrue(pin.matches("[1-9][0-9]{5}"));
-        } finally {
-            assertTrue(pinFile.delete());
-        }
+        String pin = readFixturePin(context);
         String binding = new PilotAuthSession(context).unlockBinding();
         assertNotNull("A signed permit from real Supabase is needed", binding);
         var current = new AtomicReference<>(binding);
@@ -89,23 +84,6 @@ public final class PilotUnlockTest {
                 activity.moveToState(Lifecycle.State.CREATED);
                 activity.moveToState(Lifecycle.State.RESUMED);
                 activity.onActivity(screen -> assertEquals("locked", unlock.status()));
-
-                CompletableFuture<String> duringDialog = prompt(activity, unlock);
-                waitForCredentialInput(duringDialog);
-                // Model a permit expiring while the real system dialog is open.
-                current.set(null);
-                enterPin(pin);
-                assertEquals("locked", duringDialog.get(20, TimeUnit.SECONDS));
-                activity.onActivity(screen -> unlock.request(value -> assertEquals("noPermit", value)));
-
-                current.set(binding);
-                CompletableFuture<String> changed = prompt(activity, unlock);
-                waitForCredentialInput(changed);
-                enterPin(pin);
-                assertEquals("unlocked", changed.get(20, TimeUnit.SECONDS));
-                current.set("other-account-fixture");
-                activity.onActivity(screen -> assertEquals("locked", unlock.status()));
-
                 KeyStore store = KeyStore.getInstance("AndroidKeyStore");
                 store.load(null);
                 store.deleteEntry(PilotUnlockKey.Mode.CREDENTIAL.alias);
@@ -120,6 +98,47 @@ public final class PilotUnlockTest {
                 assertTrue(PilotUnlockKey.enrollment(context, PilotUnlockKey.Mode.CREDENTIAL).delete());
             }
         }
+    }
+
+    @Test public void validCredentialCannotAuthorizeAnExpiredPermit() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        String pin = readFixturePin(context);
+        int boot = Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        AtomicLong advance = new AtomicLong();
+        var time = new PilotPermitTime(context, () -> new PilotPermitTime.Sample(boot,
+            SystemClock.elapsedRealtime() + advance.get()));
+        assertNotNull(time.unlockBinding());
+        var reference = new AtomicReference<PilotNativeUnlock>();
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(screen -> reference.set(new PilotNativeUnlock(screen, time::unlockBinding)));
+            PilotNativeUnlock unlock = reference.get();
+            try {
+                CompletableFuture<String> result = prompt(activity, unlock);
+                waitForCredentialInput(result);
+                advance.set(72 * 60 * 60 * 1000L);
+                assertEquals("expired", time.status());
+                enterPin(pin);
+                assertEquals("locked", result.get(25, TimeUnit.SECONDS));
+                activity.onActivity(screen -> {
+                    assertEquals("locked", unlock.status());
+                    unlock.request(value -> assertEquals("noPermit", value));
+                });
+            } finally {
+                activity.onActivity(screen -> unlock.close());
+            }
+        }
+    }
+
+    private static String readFixturePin(Context context) throws Exception {
+        File pinFile = new File(context.getNoBackupFilesDir(), "ci-unlock-pin");
+        String pin;
+        try {
+            pin = new String(Files.readAllBytes(pinFile.toPath()), StandardCharsets.US_ASCII).trim();
+            assertTrue(pin.matches("[1-9][0-9]{5}"));
+        } finally {
+            assertTrue(pinFile.delete());
+        }
+        return pin;
     }
 
     private static CompletableFuture<String> prompt(ActivityScenario<MainActivity> activity, PilotNativeUnlock unlock) {

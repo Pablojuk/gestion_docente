@@ -305,14 +305,15 @@ jobs:
           pin=$(python3 -c 'import secrets; print(secrets.randbelow(900000) + 100000)')
           echo "::add-mask::$pin"
           adb shell locksettings set-pin "$pin" >/dev/null
-          printf '%s' "$pin" | adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
           adb shell wm dismiss-keyguard
-          if run_webview_test "$auth_runner" "$unlock_suite#realCredentialControlsKeystoreAndRevokesOnLifecycleAndPermitChanges" "$RUNNER_TEMP/m23-device-credential.txt"; then
-            adb shell locksettings clear --old "$pin" >/dev/null
-          else
-            adb shell locksettings clear --old "$pin" >/dev/null || true
-            exit 1
-          fi
+          for method in validCredentialCannotAuthorizeAnExpiredPermit realCredentialControlsKeystoreAndRevokesOnLifecycle; do
+            printf '%s' "$pin" | adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+            if ! run_webview_test "$auth_runner" "$unlock_suite#$method" "$RUNNER_TEMP/m23-$method.txt"; then
+              adb shell locksettings clear --old "$pin" >/dev/null || true
+              exit 1
+            fi
+          done
+          adb shell locksettings clear --old "$pin" >/dev/null
           unset pin
 
           before_boot="$(adb shell settings get global boot_count | tr -d '\r')"
