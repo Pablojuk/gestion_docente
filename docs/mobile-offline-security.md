@@ -28,11 +28,11 @@ El formato es JWS compacto con tipo `gd-offline+jwt` y algoritmo fijo RS256 (RSA
 
 La prueba de posesión registra desafíos efímeros en memoria. Su consumo es atómico dentro del gateway y el mismo desafío no puede emitir un segundo permiso. En producción harían falta un emisor detrás de TLS, almacenamiento de desafíos con consumo atómico entre instancias, límites por cuenta y una revisión de autorización transaccional. Esta prueba acredita posesión de la clave presentada. No acredita por sí sola hardware seguro o integridad remota del dispositivo. El APK Android genera su clave dentro de Keystore y el ensayo instrumental verifica ese recorrido en el emulador.
 
-### Rotación y control temporal pendiente
+### Rotación y transición al control temporal
 
 Para este piloto se crea una clave nueva por ejecución. Solo su APK de prueba confía en ella. La clave privada nunca se incorpora al proyecto ni a los artefactos. Para una futura rotación con clientes instalados, distribuir primero un conjunto de claves confiables por entorno, seleccionar estrictamente por `kid`, firmar con la clave nueva cuando los clientes la reconozcan y retirar la anterior tras el vencimiento máximo de los permisos, salvo revocación anticipada por incidente. El APK nunca debe aceptar una clave de verificación descargada del mismo mensaje que debe verificar.
 
-La verificación inicial aplica `iat` y `exp` con la fecha de pared al recibir el permiso. El APK no inicia una autorización reutilizable. El Bloque C debe establecer el anclaje monotónico, la referencia de arranque, la protección contra rollback, la sustitución de permisos y el comportamiento ante cierre del proceso o pérdida de continuidad. Ante referencias inciertas, deberá exigir validación en línea. Cambiar la fecha del teléfono no debe renovar ni prolongar un permiso cuando ese bloque se implemente.
+En el Bloque B, la verificación inicial todavía consultaba la fecha de pared. El Bloque C reemplaza esa comprobación temporal por el diseño descrito abajo. Las verificaciones de firma, identidad, recurso, sesión, dispositivo y desafío se conservan.
 
 ## Alcance de la garantía
 
@@ -43,3 +43,15 @@ Antes de incorporar datos reales deben aprobarse la autoridad emisora y su gesti
 ## Aislamiento de puente verificado
 
 El Bloque B queda verificado en [Android 36 a 16 KiB](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075). Se mantienen el enlace del permiso al dispositivo y al desafío y el rechazo del puente de almacenamiento en el APK de autenticación. El control de vigencia tras reanudar o reiniciar corresponde al Bloque C.
+
+## Control temporal nativo · Bloque C
+
+1. El código nativo toma una muestra de `elapsedRealtime()` y `BOOT_COUNT` antes de iniciar la solicitud de desafío. El servidor emite el JWS tras validar Auth, el alcance y la prueba de posesión. La pareja firmada `iat` y `exp` fija la vida autorizada. Un desafío fresco, validado y ligado al dispositivo y a esta solicitud permite usar `iat` como referencia del emisor.
+2. El intervalo firmado debe ser positivo y de hasta 72 horas. Android le resta un segundo por la precisión de los instantes Unix y cuenta, de forma conservadora, desde el principio de la solicitud. Rechaza la respuesta si el intercambio dura más de 60 segundos, ya consumió su vigencia, cambió el arranque o retrocedió el reloj monotónico. El límite se alcanza en el primer instante monotónico igual o posterior al calculado.
+3. El APK conserva solo el anclaje temporal. El archivo en `noBackupFilesDir` se escribe atómicamente, se cifra y autentica mediante AES-GCM con una clave no exportable de Android Keystore y se vincula a la clave pública del emisor incluida en el APK. La clave de envoltura se reemplaza antes de grabar un anclaje nuevo. Un anclaje copiado de una emisión anterior falla incluso si se restaura su archivo.
+4. Se mantiene la vigencia al minimizar y al abrir otro proceso del mismo arranque, incluida la suspensión del dispositivo. Un arranque distinto, pérdida del archivo o del contador de arranque, inconsistencia o fallo de autenticación del archivo obliga a pedir un permiso nuevo en línea. El cierre de sesión, una nueva sesión en línea y la revocación detectada por el gateway retiran el anclaje anterior. Una reinstalación carece del archivo y de la clave de la instalación anterior. El reloj de pared y la zona horaria no son entradas de estas decisiones.
+5. Solo el método nativo de emisión, tras autenticación en línea, puede instalar un anclaje. Una emisión del mismo segundo o anterior a la almacenada se rechaza, además de la comprobación del desafío único. El puente dispone de una consulta de estado de solo lectura. No devuelve el permiso, credenciales o información del almacén.
+
+Un rechazo remoto durante una desconexión se conoce al restablecer la red. Si Android no puede ofrecer un contador de arranque fiable, el piloto falla cerrado. Un respaldo completo de dispositivo comprometido, una modificación privilegiada de Keystore o del reloj o la manipulación del proceso nativo quedan fuera de la garantía. En un corte durante la sustitución puede perderse la disponibilidad del último anclaje. El usuario deberá autorizarlo en línea de nuevo. El anclaje temporal por sí solo no permite liberar SQLite ni sirve como desbloqueo. El piloto usa un servidor de prueba de loopback y no acredita condiciones de uso institucional.
+
+[SystemClock y suspensión](https://developer.android.com/reference/android/os/SystemClock) · [Settings.Global.BOOT_COUNT](https://developer.android.com/reference/android/provider/Settings.Global#BOOT_COUNT) · [Android Keystore](https://developer.android.com/privacy-and-security/keystore)

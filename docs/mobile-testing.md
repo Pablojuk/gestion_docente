@@ -101,3 +101,26 @@ La prueba con backend real invoca la sesión nativa y comprueba el registro del 
 | [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075), `80f226b` | Suite global aprobada, `PAGE_SIZE=16384`, mismo proveedor de WebView y emulador con 4 GiB. Constructor de plataforma 1/1. Aislamiento del puente de autenticación 1/1. Primer ingreso sin red 1/1. Vectores JWS 3/3. Sesión y permiso con Supabase real 3/3. Almacenamiento 3/3 más puente WebView 1/1. Pasaron también el ensayo del emisor, 38 pruebas TypeScript y los controles de ambos APK. |
 
 La prueba de aislamiento confirma con Capacitor que `PilotAuth` está disponible, `AttendanceLocal` está ausente y una invocación nativa desde JavaScript de ese último puente se rechaza. La ejecución separada y el ajuste de memoria resuelven la regresión de CI observada. Los registros anteriores no permiten atribuirla a una excepción concreta, al proveedor ni a un OOM. Se conservan los extractos de `logcat -b crash` filtrados y el motivo de salida para fallos futuros. Queda pendiente repetir el ensayo en un equipo físico. [APK verificado](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075/artifacts/16365152274).
+
+## M2.3 · Bloque C
+
+**Completado en CI para el piloto Android sintético.** [48470262892](https://github.com/Pablojuk/gestion_docente/actions/runs/48470262892) aprobó `e65694f572968fac9856aa7f69c33d778c8d2bf0` con Android 36, x86-64 y `PAGE_SIZE=16384`. Aprobó 24 casos instrumentales contabilizados por ejecución, incluidos los cuatro casos de C con reloj simulado y Keystore real. La simulación vive en `authPilotTest`. El APK usa la fuente de tiempo nativa, sin inyección de reloj desde JavaScript.
+
+| Prueba obligatoria | Tipo y resultado |
+|---|---|
+| 1. Permiso vigente | Instrumentación con Supabase desechable, desafío, firma y Android Keystore reales. Vigencia confirmada. |
+| 2. Expiración en el límite | Reloj monotónico simulado, Keystore real. Válido un milisegundo antes y expirado al alcanzar el límite, también al abrir una instancia nueva. |
+| 3. Límite de 72 horas | Rechazo de JWS sobredimensionado y del mismo intervalo en el controlador temporal con reloj simulado. También rechazó el intercambio agotado. |
+| 4 y 5. Fecha hacia el pasado y el futuro | Cambios reales de −5 y +5 días en el emulador mediante ADB. La instrumentación leyó el nuevo reloj de pared y confirmó el anclaje sin cambios. |
+| 6. Zona horaria | Cambio real a `Pacific/Kiritimati`. La instrumentación confirmó la zona y que el permiso seguía vigente. |
+| 7. Minimización y reanudación | Transición de `ActivityScenario` a `CREATED` y de regreso a `RESUMED` con WebView real. La consulta devolvió el mismo estado. |
+| 8. Cierre y reapertura | `am force-stop` y nueva instrumentación sin ruta al gateway. La vigencia sobrevivió al proceso en el mismo arranque y el token de Auth no se conservó. |
+| 9. Reinicio | Reinicio real del emulador con incremento de `BOOT_COUNT` y verificación de 16 KiB. El archivo permanecía presente y la autorización anterior quedó bloqueada. |
+| 10. Pérdida de referencia | Contador de arranque ausente y retroceso monotónico simulados, más una eliminación real del archivo en la instrumentación. Requirieron nueva validación. |
+| 11. Renovación exclusivamente en línea | Sin conexión al gateway y en un proceso nuevo, la solicitud fue bloqueada. El anclaje se comparó byte a byte y no cambió. |
+| 12. Permisos anteriores | Rechazo de una emisión anterior y de archivos copiados tras sustitución, invalidación local y detección de pérdida. Keystore y archivos reales con muestras monotónicas simuladas. |
+| 13. Renovación válida | Nueva emisión con autenticación y validación reales en el Supabase desechable. La sesión en línea obtuvo una vigencia posterior y su cierre retiró el permiso. |
+| 14. Regresión criptográfica y de puentes | Aprobaron los vectores JWS, el ensayo del emisor, el recorrido con dispositivo y sesión, y la separación del puente de almacenamiento en WebView. |
+| 15. Parámetros desde JavaScript | WebView real, `Date.now()` alterado y parámetros de tiempo falsos en la consulta. El estado se calculó en Android y el archivo no cambió. |
+
+Pasaron también TypeScript, el build web, 38 pruebas de regresión y los controles de firma, assets y alineación APK en CI. Se reusó el stack sintético necesario para Auth; no se volvió a ejecutar la batería académica completa. [Descargar APK de autenticación de ensayo](https://github.com/Pablojuk/gestion_docente/actions/runs/48470262892/artifacts/16366390238). La reinstalación, el arranque de diferentes OEM, la suspensión prolongada y el comportamiento de Keystore en dispositivos físicos quedan pendientes de verificación. El APK depende del gateway local y del firmante efímero de su ejecución.

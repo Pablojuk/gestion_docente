@@ -31,3 +31,7 @@ El flujo de B reutiliza el job Android y el Supabase local desechable del Bloque
 ### Validación del aislamiento de WebView
 
 La ejecución [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075) aprobó el Bloque B. La prueba independiente comprueba el registro nativo de `PilotAuth`, la ausencia de `AttendanceLocal` y el rechazo de una invocación JavaScript directa a ese puente. El APK de ensayo usa el firmante efímero de esa ejecución y el gateway local sintético. [APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075/artifacts/16365152274).
+
+## Bloque C · Consulta temporal independiente
+
+La sesión remota y el anclaje de vigencia conservan ciclos de vida independientes. El proceso nuevo sigue sin token de Supabase. Puede consultar si un permiso previamente emitido conserva vigencia temporal en el mismo arranque. `PilotAuth.offlineStatus()` informa `valid`, `expired` o `blocked` y no acepta parámetros de tiempo o identidad. `signOut()` informa por separado la invalidación local y el resultado del cierre remoto. La renovación exige sesión en línea validada y un desafío del emisor. La UI y el acceso académico permanecen en sus flujos previos. [Modelo temporal](mobile-offline-security.md)

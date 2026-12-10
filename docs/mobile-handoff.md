@@ -38,3 +38,13 @@ Cuando se retome C, diseñar continuidad monotónica, política de cierre del pr
 La ejecución global [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075) aprobó el código `80f226b2bc7453709ce3057676a6f5b94320025b`. El fallo previo quedó reproducido en [48468109885](https://github.com/Pablojuk/gestion_docente/actions/runs/48468109885) con el backend apagado. Se estabilizó la ejecución con instrumentaciones aisladas, una prueba independiente del constructor de WebView y 4 GiB de RAM en la VM del emulador. Se desconocen la excepción o señal exactas del fallo anterior. [APK de autenticación de ensayo](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075/artifacts/16365152274).
 
 C comienza desde esta revisión aprobada. Debe fijar una vigencia temporal nativa en el mismo arranque, verificar pérdida de continuidad y revocación y conservar cerrado el almacén del APK de autenticación.
+
+## Cierre verificado del Bloque C
+
+El código nativo y el flujo probados están en `e65694f572968fac9856aa7f69c33d778c8d2bf0`. [CI global de C](https://github.com/Pablojuk/gestion_docente/actions/runs/48470262892) · [APK de ensayo](https://github.com/Pablojuk/gestion_docente/actions/runs/48470262892/artifacts/16366390238). El commit de cierre de B, anterior a la implementación de C, es `94ffc33b175ce559a7c45a7e7d5231b2b8973d04`. La cabeza documental posterior en `feature/mobile-offline-first` contiene la evidencia completa.
+
+- `PilotPermitTime.java` contiene el reloj nativo y el anclaje cifrado. `PilotOfflinePermit.java` valida el contrato firmado. `PilotAuthSession.java` acepta un anclaje solo tras una emisión en línea y gestiona su invalidación.
+- `PilotPermitTimeTest.java` usa muestras de reloj simuladas con Keystore real. `PilotPermitLifecycleTest.java` prueba el ciclo real de Android desde el workflow. El resultado incluye cierre de proceso, cambio real de fecha y zona y reinicio de la VM. [Pruebas](mobile-testing.md) · [Diseño](mobile-offline-security.md)
+- B y C están completados en el entorno desechable. Todavía no se autoriza abrir datos offline. El APK de autenticación mantiene el puente de almacenamiento fuera de la aplicación operativa. Requiere validaciones físicas y un diseño de servidor institucional antes de un uso real.
+
+**Próxima decisión del propietario.** Autorizar en otra solicitud el Bloque D o priorizar primero un ensayo Android físico para contrastar el ciclo de vida y el acceso a Keystore. No se comenzó D.

@@ -55,3 +55,7 @@ El commit `40613085a7f57e64e477196cdc517765eb1e3b09` añade la emisión JWS de p
 ### Cierre del Bloque B
 
 **Completado.** La suite global aprobó `80f226b` en [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075). Se reprodujo el cierre sin Supabase, se aisló la prueba WebView, se añadió una sonda de plataforma y se ejecutó el emulador de 16 KiB con 4 GiB de RAM. Los registros iniciales carecían de señal o excepción que confirmara una causa de bajo nivel. Se conservaron y ampliaron las aserciones del puente; no cambió el código de autenticación del APK. Se habilita el trabajo de C en la rama piloto.
+
+### Cierre del Bloque C
+
+**Completado en CI para Android sintético.** La implementación comenzó tras registrar el cierre de B en `94ffc33`. [48470262892](https://github.com/Pablojuk/gestion_docente/actions/runs/48470262892) verificó `e65694f` con el reloj monotónico, la protección Keystore, el rechazo de referencias anteriores, cambios reales en la fecha y la zona horaria de la VM, reapertura del proceso y nueva validación en línea obligatoria tras reinicio. La autenticación y la consulta de vigencia quedan separadas del acceso a SQLite. La evidencia física y los bloques D a H siguen pendientes. [Transferencia](mobile-handoff.md) · [Pruebas](mobile-testing.md)
