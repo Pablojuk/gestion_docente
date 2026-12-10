@@ -74,6 +74,10 @@ La prueba de desbloqueo permanece en memoria por hasta 60 segundos. Requiere la 
 
 En la ruta biométrica exclusiva se pide a Keystore invalidación al inscribirse una huella nueva cuando la plataforma lo soporta. La variante de credencial liga la clave al bloqueo seguro del dispositivo. Agregar biometría no revoca necesariamente esa clave, pues la biometría no está autorizada para usarla. Quitar o restablecer la credencial puede invalidarla. Los cambios de credencial que preserven el identificador de seguridad del dispositivo pueden mantener la misma clave, y toda nueva operación sigue exigiendo la credencial vigente. Se necesita validar estos comportamientos y el respaldo de hardware en fabricantes y teléfonos concretos. La garantía excluye un Android o proceso privilegiado comprometido.
 
+### Evidencia física manual del Bloque D
+
+El propietario confirmó el 10 de diciembre de 2026 que el desbloqueo por huella funcionó en su Samsung Galaxy S21 Ultra con el APK autónomo. Esta comprobación es independiente de las 27 ejecuciones instrumentales del emulador. Siguen pendientes los efectos de cambios en el registro biométrico, el reinicio y la suspensión prolongada en ese teléfono. El diagnóstico valida el desbloqueo local. La comprobación física de SQLCipher corresponde a E.
+
 ## Preparación para E
 
 La apertura de SQLite debería comprobar nativamente el permiso completo, el ámbito de la base y el desbloqueo vigente en el momento de liberar su clave. Cada combinación usuario e institución necesitará su propia envoltura e identificador de generación. La conexión quedaría ligada al ámbito, al JTI y a la generación que la abrió. Cierre de sesión, pausa, revocación y vencimiento deben invalidarla, cerrar SQLite y liberar las copias de clave que controla el proceso.

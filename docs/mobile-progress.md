@@ -62,7 +62,7 @@ El commit `40613085a7f57e64e477196cdc517765eb1e3b09` añade la emisión JWS de p
 
 ## M2.3 · Cierre del Bloque D
 
-**Completado en el piloto Android.** [48475129588](https://github.com/Pablojuk/gestion_docente/actions/runs/48475129588) verificó `ec1d9fa` con el diálogo y una credencial reales del emulador, cifrado AES-GCM por operación y protección de la vigencia. Aprobó 27 ejecuciones instrumentales y 38 pruebas TypeScript. El APK autónomo arrancó y pasó los controles de separación. Quedan pendientes la huella fuerte y la validez de claves en teléfono físico. [Pruebas](mobile-testing.md) · [Transferencia](mobile-handoff.md)
+**Completado en el piloto Android.** [48475129588](https://github.com/Pablojuk/gestion_docente/actions/runs/48475129588) verificó `ec1d9fa` con el diálogo y una credencial reales del emulador, cifrado AES-GCM por operación y protección de la vigencia. Aprobó 27 ejecuciones instrumentales y 38 pruebas TypeScript. El APK autónomo arrancó y pasó los controles de separación. El 10 de diciembre de 2026 el propietario confirmó manualmente el desbloqueo por huella en el Galaxy S21 Ultra con ese APK autónomo. Siguen pendientes las pruebas físicas de invalidación de claves por cambios biométricos, reinicio y suspensión prolongada. La comprobación no cubrió SQLCipher. [Pruebas](mobile-testing.md) · [Transferencia](mobile-handoff.md)
 
 - `69c4e9d` implementó el desbloqueo nativo y el APK separado.
 - `d06e368` corrigió la lectura del fixture Android y añadió el arranque y la comprobación de permiso de red del diagnóstico.
