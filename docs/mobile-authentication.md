@@ -53,3 +53,9 @@ Usa el artefacto `gestion-docente-m23-unlock-diagnostic-android-debug` de la eje
 5. Registra la versión de Android, el método mostrado y el resultado de cada paso. Las capturas pueden omitir cualquier pantalla donde se introduzca una credencial.
 
 Esta variante funciona en modo avión y prueba una clave local propia, separada del piloto de autenticación. El APK de autenticación y permisos de CI sí depende de su gateway y firmante desechables.
+
+## Bloque E · Uso del permiso para abrir SQLite
+
+La variante de integración incorpora `PilotAuthorizedAttendance`. El puente revalida la firma del permiso sellado, la referencia monotónica, el dispositivo, el ámbito y el JTI antes de iniciar el desbloqueo. La llamada `open()` carece de parámetros de identidad. Puede responder `verificationRequired` al preparar un sobre nuevo. Una segunda llamada muestra el diálogo para descifrar el sobre y abrir SQLite. Solo una apertura aprobada devuelve el identificador de conexión.
+
+El diálogo usa biometría fuerte o la credencial segura del dispositivo cuando está soportada criptográficamente. Cada generación conserva el método con el que se creó. Una clave perdida, un cambio no compatible o un dispositivo sin bloqueo seguro requieren una recuperación autorizada. La aprobación del desafío del Bloque D por sí sola nunca devuelve una conexión. [Almacenamiento local](mobile-local-storage.md) · [Pruebas](mobile-testing.md)

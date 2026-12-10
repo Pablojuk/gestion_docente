@@ -68,3 +68,9 @@ El commit `40613085a7f57e64e477196cdc517765eb1e3b09` añade la emisión JWS de p
 - `d06e368` corrigió la lectura del fixture Android y añadió el arranque y la comprobación de permiso de red del diagnóstico.
 - `392c64a` conservó la reutilización de caché de Gradle y usó un [espejo público de Maven Central](https://docs.cloud.google.com/docs/buildpacks/java#google-cloud-hosted-maven-central-mirror).
 - `ec1d9fa` separó el vencimiento y el recorrido de credencial en instrumentaciones independientes. Los controles de B y C se conservaron. E queda pendiente de autorización.
+
+## M2.3 · Bloque E
+
+La variante de almacenamiento autorizado quedó implementada inicialmente en `45666c1`. Se añadió el descifrado autenticado de la clave SQLCipher, la transición de envolturas, la comprobación nativa de alcance por sesión y matrícula y el cierre de conexiones. Las pruebas en el entorno desechable están en [48548720744](https://github.com/Pablojuk/gestion_docente/actions/runs/48548720744).
+
+**Bloque E completado en el piloto Android.** Código probado `5cf2e9b084b688c778e816f9422d3c63b9171532`. [CI 48550040472](https://github.com/Pablojuk/gestion_docente/actions/runs/48550040472) aprobó las dos pruebas de integración de E y las regresiones. El primer intento se detuvo al repetir el diálogo. El segundo reutilizó el coordinador, acotó el tiempo de espera y verificó la reapertura tras detener el proceso y retirar el gateway. Se conserva la versión de diagnóstico D. F queda pendiente de autorización.

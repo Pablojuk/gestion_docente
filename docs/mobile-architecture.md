@@ -42,3 +42,7 @@ La evaluación de SQLite Community 8.1.1 se verificó contra el paquete publicad
 ## M2.3 · Autenticación Android
 
 El APK de depuración de autenticación registra un adaptador nativo separado. Consulta Supabase local a través de un gateway limitado al loopback del runner. El contrato TypeScript recibe estado e identidad simplificada. El token queda en memoria nativa y la WebView conserva su política de conexiones. El APK no registra el puente de almacenamiento legado mientras se prepara su autorización nativa. [Autenticación](mobile-authentication.md) · [Seguridad offline](mobile-offline-security.md)
+
+## M2.3 · Variante Android de almacenamiento autorizado
+
+El APK `.authorized` incorpora el piloto de autenticación, el anclaje de vigencia, el coordinador criptográfico compartido y un puente de asistencia que recibe únicamente un identificador de sesión o un borrador. La variante `.auth` conserva el puente de autenticación sin registrar el de almacenamiento autorizado. El APK de M2.1 y el diagnóstico `.unlock` ocupan sus propios espacios y claves. El diseño de [almacenamiento](mobile-local-storage.md) describe la transición versionada dentro de una aplicación.

@@ -23,3 +23,18 @@ El archivo de base y su envoltura se guardan en `noBackupFilesDir`. El manifiest
 ## Verificación en ejecución
 
 En [48450469904](https://github.com/Pablojuk/gestion_docente/actions/runs/48450469904) el emulador confirmó 16 KiB y detectó que el PRAGMA `cipher_log_level` devuelve texto. Se pasó a usar `executeForString` antes de la clave, conservando el nivel `NONE` y el destino Java silencioso. [48451157987](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987) aprobó las cuatro pruebas sin cambios en sus aserciones. El ensayo cubre el almacenamiento y el puente en el emulador, incluidos los indicadores definidos del log. El respaldo físico de Keystore, la pérdida del dispositivo y el almacenamiento iOS requieren verificaciones separadas.
+
+## Almacenamiento con permiso y desbloqueo criptográfico · M2.3 E
+
+La variante `ec.gestiondocente.piloto.authorized` registra `PilotAuthorizedAttendance` y usa un sandbox distinto. La base se identifica mediante una huella del par institución y usuario firmado. Solo las asignaciones sintéticas autorizadas se resuelven a sesiones del catálogo nativo y a sus matrículas. La WebView puede leer sesiones y leer o guardar los borradores autorizados. Carece de una operación para registrar sesiones o seleccionar una identidad. Los registros anteriores sin correspondencia con el catálogo sintético se conservan en la base y quedan fuera de la vista autorizada.
+
+El sobre v2 contiene versión, modo de autenticación, generación UUID, IV y clave SQLCipher cifrada con AES-GCM. El ámbito, la generación y el modo están en los datos autenticados. La apertura usa el descifrado de Keystore dentro del `CryptoObject` aprobado por Android. La variante reutiliza SQLCipher y su esquema v1 → v2. Cada conexión conserva el identificador opaco, el ámbito, el permiso firmado y la generación. Las operaciones revalidan estos datos. Pausa, pantalla apagada, cierre de sesión, pérdida de alias, revocación detectada y vencimiento cierran o invalidan la conexión. La aplicación limpia los bytes de clave que controla al cerrar.
+
+### Transición de una envoltura v1 en el mismo sandbox
+
+1. Conservar la base y el sobre v1. Una autenticación del sistema autoriza el cifrado de la misma clave en un sobre v2 separado y atómico.
+2. Una segunda autenticación autoriza el descifrado del sobre v2. Abrir la misma base, migrar el esquema en su transacción y ejecutar `quick_check`. Los borradores se conservan. Las sesiones de la prueba solo se insertan si faltan.
+3. Activar esa generación mediante un alias de Keystore que funciona como índice de compromiso. Verificar que la generación activa coincide y retirar los archivos del sobre anterior. Si se interrumpe el retiro, reintentar después de abrir la misma generación con autenticación.
+4. Si falta la generación comprometida, su envoltura o su clave de Keystore, cerrar el acceso. Restaurar una copia del sobre v1 no abre el acceso. La base queda intacta para una recuperación autorizada.
+
+La variante de M2.1 tiene otro identificador y otras claves del sistema. El ensayo de migración trabaja con una base y una envoltura v1 sintéticas válidas creadas dentro del sandbox de E. La migración entre aplicaciones instaladas requerirá un procedimiento autorizado de transferencia, consentimiento, recuperación y verificación de origen.
