@@ -23,7 +23,7 @@ La protección conserva borradores previamente guardados. Los cambios que queden
 
 ## Ensayo físico posterior
 
-En M2.4.3, preparar un anfitrión de laboratorio autorizado con el stack desechable, el gateway en loopback y un firmante efímero. Generar un APK emparejado con su clave pública DER y conservar el servidor activo durante el ensayo en línea. Usar USB y el túnel privado `adb reverse tcp:54329 tcp:54329`. Instalar únicamente la variante sintética identificada en el informe de CI. El APK archivado por Actions sigue ligado al firmante y al backend efímeros que se retiran al finalizar el job.
+En M2.4.3, preparar un anfitrión de laboratorio autorizado con el stack desechable, el gateway en loopback y un firmante efímero. Generar un APK emparejado con su clave pública DER y conservar el servidor activo durante el ensayo en línea. Usar USB y el túnel privado `adb reverse tcp:54329 tcp:54329`. Instalar únicamente la variante sintética identificada en el informe de CI. Si el teléfono ya tiene ese paquete con otra firma de depuración, preparar un perfil de ensayo separado o un APK firmado con la clave de laboratorio compatible. Conservar los borradores de la instalación previa. El APK que archive Actions quedará ligado al firmante y al backend efímeros que se retiran al finalizar el job.
 
 1. Verificar la firma, el resumen SHA-256, el paquete y el commit del APK emparejado. Usar cuentas sintéticas de ese stack y una credencial Android.
 2. Iniciar sesión, obtener permiso, desbloquear y consultar una fecha de prueba. Abrir una clase, guardar un borrador, enviarlo y contrastar su identificador y revisión desde la entrada tradicional.
@@ -35,3 +35,7 @@ En M2.4.3, preparar un anfitrión de laboratorio autorizado con el stack desecha
 La nota de cierre o continuidad identifica el commit probado, la ejecución y el estado de cada bloque.
 
 El candidato `b215262187d57b781114df808e052a445bd796af` aprobó localmente TypeScript, la compilación del bundle móvil y la comprobación sintáctica de los fixtures. La primera compilación e instrumentación están en [Actions 48629707426](https://github.com/Pablojuk/gestion_docente/actions/runs/48629707426). Para continuar, revisar el paso de integración del emulador Android 36 de 16 KiB y contrastar los resultados con la regresión base. Si la ejecución falla, conservar el último resultado demostrado y localizar la primera aserción fallida antes de reintentar.
+
+La ampliación `bd9dcb6b20d60fec7f05abc95eeb4859a24d8510` prepara el escenario de doble confirmación y recuperación por Mailpit, el inicio de sesión Android con las credenciales resultantes y un contraste de aislamiento del índice de borradores. Añade comprobaciones de cambio de versión de jornada y de la matrícula trasladada en el contrato de lectura del APK. [Regresión ampliada 48630982459](https://github.com/Pablojuk/gestion_docente/actions/runs/48630982459)
+
+Las modificaciones remotas de permiso se aplican cuando la sesión se revalida en línea. Un permiso aún vigente conserva su ventana offline aprobada y la revocación posterior retira el acceso al detectar su estado. Los borradores afectados quedan cifrados bajo su usuario e institución.
