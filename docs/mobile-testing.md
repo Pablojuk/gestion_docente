@@ -178,3 +178,18 @@ Artefacto [`gestion-docente-m23-authorized-storage-android-debug`](https://githu
 La validación física del Galaxy se limita por ahora a la huella de D. Para una etapa posterior, usar un anfitrión de pruebas ya autorizado con un Supabase desechable y un emisor efímero. Emparejar el APK de integración con su clave pública y transportar el tráfico por un túnel local controlado. Sembrar exclusivamente cuentas y borradores sintéticos. Probar cuenta, huella y reapertura al retirar el túnel, luego repetir tras reinicio, cambio biométrico y suspensión prolongada. Retirar el túnel, el firmante y la base de prueba al finalizar. El APK de CI que se conserva como evidencia depende de su propio firmante y gateway; una prueba física reproducible requiere un entorno equivalente y su APK correspondiente.
 
 F quedó verificado sobre `84b65cb4760646e443c705c440d0c3ebd14f8473` en la [ejecución 48555697613](https://github.com/Pablojuk/gestion_docente/actions/runs/48555697613). El artefacto contiene `authorized.apk`. Caduca el 17 de diciembre de 2026 a las 08:30:14 de Ecuador continental. SHA-256 del ZIP `da70a399b44f787d3db6b46b030b5144792d64f8c5359edb09d905f1b2898a8e`. [Artefacto del APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48555697613/artifacts/16408869956)
+
+## M2.3 · Bloque G
+
+| Comprobación | Evidencia |
+|---|---|
+| Cierre de F | La ejecución [48555697613](https://github.com/Pablojuk/gestion_docente/actions/runs/48555697613) concluyó satisfactoriamente. Se conserva ese punto de partida. |
+| Compilación y regresión A–F | Aprobadas 37 ejecuciones instrumentales y 38 pruebas académicas con cero fallos. Pasaron TypeScript, compilación, firma del APK, alineación nativa de 16 KiB y revisión de DEX y assets. |
+| Revalidación en primer plano | Aprobada con una sesión real revocada en Supabase desechable mientras la actividad estaba en segundo plano. La reanudación hizo que Android cerrara el acceso sin invocar la validación desde JavaScript. F conserva su cobertura de reconexión. La comprobación dedicada de G ejercitó la reanudación. |
+| Desbloqueo y pantalla | Aprobadas la expiración tras 60 segundos monotónicos pese a las lecturas, el cierre al apagar la pantalla del emulador con el permiso aún vigente y la comprobación de `FLAG_SECURE`. |
+| Aislamiento y borradores | Aprobada la regresión de cuentas separadas. El propietario volvió a abrir el mismo borrador cifrado tras reautenticarse y después de vencer el desbloqueo. |
+| Dispositivo físico | Pendientes la prueba integral de SQLite, el cambio biométrico, el reinicio y la suspensión prolongada, y el comportamiento con multi-ventana, pantalla bloqueada y cambios de red en un teléfono real. La huella física previa corresponde a D. |
+
+Código probado `a497d007042ba2060bbb4a9f5f1d63be707cecbe`. [Ejecución 48559034011](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011) · [Trabajo Android](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011/job/149196021819)
+
+El ZIP contiene `authorized.apk` y caduca en GitHub el 17 de diciembre de 2026 a las 08:49:28 de Ecuador continental. SHA-256 del ZIP `e23e498070bc5afca0614f6ab7cfee6741535e303af29d52e02999468f11b370`. Requiere coincidir con el gateway y el firmante sintéticos de la prueba. [APK de integración](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011/artifacts/16412756366)

@@ -77,4 +77,8 @@ La variante de almacenamiento autorizado quedó implementada inicialmente en `45
 
 ## M2.3 · Bloque F
 
-**Bloque F completado en el piloto Android.** El código `84b65cb4760646e443c705c440d0c3ebd14f8473` aprobó 36 ejecuciones instrumentales y 38 pruebas académicas. Se verificaron la rotación con Auth real, recuperación tras cierre del proceso y reinicio, revocación y cierre local sin gateway. El APK de integración conserva sus requisitos de entorno sintético. G queda pendiente de autorización. [CI 48555697613](https://github.com/Pablojuk/gestion_docente/actions/runs/48555697613) · [Registro de pruebas](mobile-testing.md)
+**Bloque F completado en el piloto Android.** El código `84b65cb4760646e443c705c440d0c3ebd14f8473` aprobó 36 ejecuciones instrumentales y 38 pruebas académicas. Se verificaron la rotación con Auth real, recuperación tras cierre del proceso y reinicio, revocación y cierre local sin gateway. El APK de integración conserva sus requisitos de entorno sintético. [CI 48555697613](https://github.com/Pablojuk/gestion_docente/actions/runs/48555697613) · [Registro de pruebas](mobile-testing.md)
+
+## M2.3 · Bloque G
+
+**Bloque G implementado y verificado en el piloto Android emulado.** Incorpora revalidación nativa al reanudar y al detectar conectividad validada, cierre de conexiones al pausar o bloquear la pantalla, y expiración nativa de hasta 60 segundos. El código `a497d007042ba2060bbb4a9f5f1d63be707cecbe` aprobó 37 ejecuciones instrumentales y 38 pruebas académicas. Se verificó con una sesión real aislada que el acceso se cierra tras revocarla y que el propietario recupera su borrador cifrado después de reautenticarse. La validación física de G sigue pendiente. H requiere autorización. [CI 48559034011](https://github.com/Pablojuk/gestion_docente/actions/runs/48559034011) · [Registro de pruebas](mobile-testing.md#m23--bloque-g)
