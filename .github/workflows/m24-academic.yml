@@ -44,7 +44,7 @@ jobs:
           npm run build -- --manifest
           node tests/regression/measure-bundle.mjs | tee academic-bundle.json
       - name: Pruebas académicas de TypeScript
-        run: node --test --test-reporter=tap tests/regression/academics.test.mjs | tee academic-typescript.tap
+        run: node --test --test-reporter=tap tests/regression/academics.test.mjs tests/regression/horario.test.mjs | tee academic-typescript.tap
       - uses: actions/upload-artifact@v4
         if: always()
         with:

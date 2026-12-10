@@ -1,0 +1,11 @@
+.horario-page { --horario-borde: #d2dce7; --horario-tinta: #173b58; }
+.horario-panel { padding: 1rem; margin-block: 1rem; }
+.horario-campos { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin-block: .7rem; }
+.horario-page label { display: grid; gap: .3rem; }
+.horario-page input:not([type=checkbox]), .horario-page select { min-width: 0; min-height: 2.5rem; padding: .4rem; border: 1px solid var(--horario-borde); border-radius: .4rem; }
+.horario-dias, .horario-acciones { display: flex; gap: .6rem; flex-wrap: wrap; margin-block: .7rem; }
+.horario-dias label { display: flex; align-items: center; gap: .25rem; }
+.horario-versiones, .horario-bloques { padding: 0; list-style: none; }
+.horario-versiones li, .horario-bloques li { display: flex; justify-content: space-between; gap: .4rem; flex-wrap: wrap; align-items: center; padding: .45rem .65rem; margin-block: .25rem; border: 1px solid var(--horario-borde); border-radius: .4rem; }
+.horario-bloques li:not([data-tipo=clase]), .horario-pausa { background: #edf7f6; color: #174c50; }
+.horario-page fieldset { min-width: 0; border: 0; padding: 0; }

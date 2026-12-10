@@ -15,6 +15,7 @@ const CertificadosPage = lazy(() => import('./CertificadosPage'))
 const HistorialDocumentalPage = lazy(() => import('./HistorialDocumentalPage'))
 const DetalleNotasPage = lazy(() => import('./DetalleNotasPage'))
 const BoletinesPage = lazy(() => import('./BoletinesPage'))
+const HorarioPage = lazy(() => import('./HorarioPage'))
 const AsistenciaPage = lazy(() => import('./AsistenciaPage'))
 const CalificacionesPage = lazy(() => import('./CalificacionesPage'))
 const StudentsPage = lazy(() => import('./StudentsPage').then(module => ({ default: module.StudentsPage })))
@@ -22,7 +23,7 @@ const MatriculasPage = lazy(() => import('./MatriculasPage'))
 const DistributivoPage = lazy(() => import('./DistributivoPage').then(module => ({ default: module.DistributivoPage })))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'asistencia' | 'boletines' | 'certificados' | 'detalle-notas' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'horario' | 'asistencia' | 'boletines' | 'certificados' | 'detalle-notas' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -34,6 +35,7 @@ const navigation: NavItem[] = [
   { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
   { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
+  { key: 'horario', label: 'Horario de clases', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Configura jornadas y consulta el horario.' },
   { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Certificados', description: 'Prepara boletines trimestrales y anuales.' },
   { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Certificados', description: 'Genera certificados según el nivel educativo.' },
@@ -64,7 +66,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
     if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas' || item.key === 'documentos' || item.key === 'certificados') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
-    if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
+    if ((item.key === 'configuracion' || item.key === 'docentes' || item.key === 'horario') && !isAdmin) return []
     return [item]
   }), [isAdmin, isTeacher, canViewGrades, canViewAcademicLists])
   const activeItem = visibleNavigation.find(item => item.key === selectedKey) ?? visibleNavigation[0]
@@ -204,6 +206,8 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
             <Suspense fallback={<p role="status">Abriendo Historial documental…</p>}>
               <HistorialDocumentalPage canManage={isAdmin} />
             </Suspense>
+          ) : activeKey === 'horario' && isAdmin ? (
+            <Suspense fallback={<p role="status">Abriendo el horario…</p>}><HorarioPage /></Suspense>
           ) : activeKey === 'asistencia' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Asistencia…</p>}>
               <AsistenciaPage canManage={isAdmin} />
