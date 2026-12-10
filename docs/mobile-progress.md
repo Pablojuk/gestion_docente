@@ -16,3 +16,11 @@
 | Revisión documental de cierre | Registra la evidencia de CI, los artefactos, el alcance de la verificación y la evaluación documental de un candidato SQLite para M2. |
 
 La verificación de ramas confirmó que `main` seguía en `f9e5e8c7c71f283bfa546a6bdafefce7d6777022` y la rama de referencia en `6b04b879637e9cbaf77a2e8457c86ddb82cb7058`. La M1 queda disponible para revisión con datos sintéticos. La validación de uso en dispositivos y la autorización de M2 siguen pendientes.
+
+## M2.1 · Almacenamiento cifrado Android
+
+- [`65b4763`](https://github.com/Pablojuk/gestion_docente/commit/65b4763dbd90562359b912fef97c8a19ee77e88d) incorporó el almacén SQLCipher, la envoltura de claves con Keystore, el adaptador, las pruebas y el flujo Android.
+- [`1e0c156`](https://github.com/Pablojuk/gestion_docente/commit/1e0c156c4d321736bbf18c9c4ba1e02537a558b2) declaró AndroidX SQLite en el classpath. La compilación de la aplicación Android se completó en esta revisión.
+- [`c7f1e61`](https://github.com/Pablojuk/gestion_docente/commit/c7f1e6116fb163a9d948453c6108c128a06882a4) corrigió la importación de la excepción SQLite en la instrumentación.
+- El alcance se limita a Android y datos sintéticos. El estado comprobado se registra en [mobile-testing.md](mobile-testing.md). La transferencia de sesión está en [mobile-handoff.md](mobile-handoff.md). M2.2 queda pendiente de autorización.
+- [`2681941`](https://github.com/Pablojuk/gestion_docente/commit/268194125d9115a59fab4eee8a762f7ec2d757f8) limita el comando Gradle al módulo real de la app. La última ejecución se detuvo al recibir HTTP 429 de Maven Central. M2.1 queda parcial y lista para repetir el trabajo de Android cuando se restablezca la resolución de dependencias.

@@ -7,7 +7,7 @@
 | Android | Runner `ubuntu-24.04`, Node 22, JDK 21 y SDK Android 36. `npm run mobile:sync -- android` seguido de `./gradlew --no-daemon assembleDebug` en `android/`. El APK se firma con la clave de depuración de cada runner. |
 | iOS | Runner `macos-26`, Node 22, Xcode 26+ y SPM. `npm run mobile:sync -- ios` seguido de `xcodebuild` para `iphonesimulator` con firma desactivada. Produce `App.app` comprimida. |
 
-`.github/workflows/mobile-m1.yml` se activa por cambios del piloto o sus dependencias en `feature/mobile-offline-first`. El workflow valida el paquete local antes de archivar y conserva los artefactos siete días. Los resultados se registran en [mobile-testing.md](mobile-testing.md).
+El flujo M1 queda disponible en ejecución manual en `feature/mobile-offline-first`. M2.1 usa un flujo propio limitado a Android. El workflow valida el paquete local antes de archivar y conserva los artefactos siete días. Los resultados se registran en [mobile-testing.md](mobile-testing.md).
 
 El repositorio es público y los runners estándar Linux y macOS están cubiertos por GitHub Actions para repositorios públicos. `macos-26` es el runner estándar ARM64. Se evita activar runners grandes, cuentas comerciales, firma de distribución o publicación en tiendas. [Runners y condiciones](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job) · [Disponibilidad de macOS 26](https://github.blog/changelog/2026-02-26-macos-26-is-now-generally-available-for-github-hosted-runners/)
 

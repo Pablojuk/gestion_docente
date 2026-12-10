@@ -34,3 +34,7 @@ M2 requiere aprobación expresa. Se priorizará comprobar cifrado, claves, aisla
 
 `@capacitor-community/sqlite` 8.1.1 es un candidato para M2. Declara Capacitor Core 8 o posterior y licencia MIT. El repositorio del complemento documenta cifrado nativo mediante SQLCipher, cuyo código Community se distribuye con BSD de tres cláusulas. Esta revisión documental no valida integración binaria. Antes de elegirlo se debe comprobar SPM, Android con páginas de memoria de 16 KB, procedencia y actualización de las bibliotecas nativas, gestión de claves por usuario, prueba de cifrado efectivo y migración entre dos versiones instaladas. El complemento de claves se decidirá según su capacidad de aplicar las políticas de Keychain y Keystore.
 [Versiones de SQLite Community](https://github.com/capacitor-community/sqlite/releases) · [Configuración y cifrado](https://github.com/capacitor-community/sqlite/blob/master/docs/DatabaseEncryption.md) · [SQLCipher Community](https://github.com/sqlcipher/sqlcipher)
+
+## Implementación M2.1 en Android
+
+La evaluación de SQLite Community 8.1.1 se verificó contra el paquete publicado. M2.1 usa el binding nativo SQLCipher 4.21.0 por medio de un plugin Capacitor local. La clave de cada base queda dentro de Android, protegida en reposo con Android Keystore y aislada por usuario e institución sintéticos. La interfaz TypeScript de persistencia no depende de React. iOS queda pendiente de validación. [Diseño de almacenamiento M2.1](mobile-local-storage.md)
