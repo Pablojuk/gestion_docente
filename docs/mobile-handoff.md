@@ -108,3 +108,5 @@ El fallo de Chromium en el correo confirmado se remonta a la discrepancia entre 
 ## Integración Android de M2.4.2
 
 La continuidad está en `feature/mobile-m24-integration`, derivada de `99a9ddc`. El [diseño y registro de M2.4.2](m242-android.md) documenta el puente, la reconciliación y la futura prueba física. M2.4.1 conserva su aprobación en la web aislada. M2.4.3 y M3 requieren autorización expresa.
+
+**M2.4.2 aprobada en Android aislado.** Código probado `410ae59d50a3b84d6ab59a43cc67d995fb33f332`. [GitHub Actions](https://github.com/Pablojuk/gestion_docente/actions/runs/48672780087) · [APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48672780087/artifacts/16468983709) · [Dictamen y SHA-256](m242-android.md#cierre-de-la-integración-aislada). Para M2.4.3 obtener autorización y preparar un entorno sintético y un APK con firmante emparejado para el Galaxy S21 Ultra. La integración Android ya cuenta con evidencia aislada. La validación física y el despliegue conservan sus autorizaciones separadas.
