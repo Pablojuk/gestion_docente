@@ -54,28 +54,32 @@ export function PilotSignIn({ online }: { online: boolean }) {
   }, [])
 
   useEffect(() => {
+    let active = true
+    const validation = pilotAuthentication.addListener('sessionValidated', next => {
+      if (active && !closingRequest.current && !inFlight.current && !document.hidden) setSession(next)
+    }).catch(() => undefined)
+    void validation.then(() => {
+      if (active && !document.hidden) void run(() => pilotAuthentication.validate())
+    })
+    const app = NativeApp.addListener('appStateChange', ({ isActive }) => {
+      if (!active || isActive) return
+      currentRequest.current += 1
+      setUnlockNotice('')
+      setSession(current => current.status === 'online' ? { status: 'unavailable' } : current)
+    }).catch(() => undefined)
+    return () => {
+      active = false
+      void validation.then(handle => handle?.remove()).catch(() => undefined)
+      void app.then(handle => handle?.remove()).catch(() => undefined)
+    }
+  }, [run])
+
+  useEffect(() => {
     if (!online) {
       currentRequest.current += 1
       setSession(current => current.status === 'online' ? { status: 'offline' } : current)
-      return
     }
-    const refresh = () => {
-      if (!document.hidden) void run(() => pilotAuthentication.validate())
-    }
-    refresh()
-    const timer = window.setInterval(refresh, 30_000)
-    const listener = NativeApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) refresh()
-      else {
-        currentRequest.current += 1
-        setSession(current => current.status === 'online' ? { status: 'unavailable' } : current)
-      }
-    }).catch(() => undefined)
-    return () => {
-      window.clearInterval(timer)
-      void listener.then(handle => handle?.remove()).catch(() => undefined)
-    }
-  }, [online, run])
+  }, [online])
 
   function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -179,7 +183,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
           {unlockNotice && <p role="status">{unlockNotice}</p>}
         </section>
       </main>
-      <footer role="status">{online ? 'Conexión disponible' : 'Sin conexión · Acceso bloqueado'}</footer>
+      <footer role="status">{online ? 'Conexión disponible' : 'Sin conexión con el servidor'}</footer>
     </div>
   )
 }

@@ -3,12 +3,15 @@ package ec.gestiondocente.piloto;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.os.PowerManager;
+import android.view.WindowManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.json.JSONObject;
 import org.json.JSONTokener;
@@ -178,6 +181,80 @@ public final class PilotAuthorizedStorageTest {
             assertFalse(await(activity, "close", new JSONObject().put("connection", connection).toString()).has("error"));
             assertTrue(await(activity, "readDraft", request(connection, "demo-session-2")).has("error"));
         }
+    }
+
+    @Test public void lifecycleClosesOnResumeRevocationTimeoutAndScreenOff() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        String pin = PilotUnlockTest.readFixturePin(context);
+        JSONObject account = readAccounts(context).getJSONObject("two");
+        var bearer = new java.util.concurrent.atomic.AtomicReference<String>();
+        var auth = new PilotAuthSession(context, SystemClock::elapsedRealtime, (path, token, data) -> {
+            JSONObject response = PilotAuthSession.request(path, token, data);
+            if ("/login".equals(path) || "/refresh".equals(path)) bearer.set(response.getString("accessToken"));
+            return response;
+        });
+        assertEquals("online", auth.validate().getString("status"));
+        assertNotNull("The test needs a session recovered from the previous process", bearer.get());
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            ready(activity);
+            activity.onActivity(screen -> assertTrue((screen.getWindow().getAttributes().flags
+                & WindowManager.LayoutParams.FLAG_SECURE) != 0));
+            String before = open(activity, pin);
+            assertDraftTwo(activity, before);
+
+            activity.moveToState(Lifecycle.State.CREATED);
+            PilotAuthSession.request("/logout", bearer.get(), null);
+            activity.moveToState(Lifecycle.State.RESUMED);
+            // Only the native foreground observer can discover this revocation.
+            long revalidationDeadline = SystemClock.elapsedRealtime() + 20_000;
+            while (!"blocked".equals(auth.offlineStatus().getString("status"))
+                    && SystemClock.elapsedRealtime() < revalidationDeadline) {
+                SystemClock.sleep(100);
+            }
+            assertEquals("blocked", auth.offlineStatus().getString("status"));
+            assertTrue(await(activity, "readDraft", request(before, "demo-session-2")).has("error"));
+            assertEquals("noPermit", await(activity, "open", "{}").getString("status"));
+
+            authorize(auth, account);
+            String timed = open(activity, pin);
+            assertDraftTwo(activity, timed);
+            long opened = SystemClock.elapsedRealtime();
+            long timeout = opened + 63_000;
+            while (SystemClock.elapsedRealtime() < timeout) {
+                // Actual access does not reset the 60-second deadline.
+                if (await(activity, "readDraft", request(timed, "demo-session-2")).has("error")) break;
+                SystemClock.sleep(750);
+            }
+            assertTrue("The foreground connection must survive normal reads before its deadline",
+                SystemClock.elapsedRealtime() - opened >= 55_000);
+            assertEquals("locked", invoke(activity, "PilotAuth", "localUnlockStatus", "{}").getString("status"));
+            assertTrue(await(activity, "readDraft", request(timed, "demo-session-2")).has("error"));
+
+            String screenConnection = open(activity, pin);
+            assertDraftTwo(activity, screenConnection);
+            var nativeAuth = new java.util.concurrent.atomic.AtomicReference<PilotAuthPlugin>();
+            activity.onActivity(screen -> nativeAuth.set((PilotAuthPlugin)
+                screen.getBridge().getPlugin("PilotAuth").getInstance()));
+            PowerManager power = context.getSystemService(PowerManager.class);
+            try {
+                PilotUnlockTest.shell("input keyevent KEYCODE_SLEEP");
+                long screenDeadline = SystemClock.elapsedRealtime() + 10_000;
+                while (power.isInteractive() && SystemClock.elapsedRealtime() < screenDeadline) SystemClock.sleep(100);
+                assertFalse("The emulator must switch the display off", power.isInteractive());
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(() ->
+                    assertEquals("locked", nativeAuth.get().local().status()));
+                assertEquals("valid", auth.offlineStatus().getString("status"));
+            } finally {
+                PilotUnlockTest.shell("input keyevent KEYCODE_WAKEUP");
+                assertTrue(auth.signOut().getBoolean("localInvalidated"));
+            }
+        }
+    }
+
+    private static void assertDraftTwo(ActivityScenario<MainActivity> activity, String connection) throws Exception {
+        assertEquals(OFFLINE_DRAFT, await(activity, "readDraft", request(connection, "demo-session-2"))
+            .getJSONObject("value").getJSONObject("marks").getJSONObject("synthetic-student-2")
+            .getString("observacion"));
     }
 
     private static JSONObject readAccounts(Context context) throws Exception {

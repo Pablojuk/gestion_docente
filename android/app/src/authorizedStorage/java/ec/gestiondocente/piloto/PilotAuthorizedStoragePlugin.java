@@ -144,7 +144,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             synchronized (PilotPermitTime.class) {
                 Connection current = connection;
                 if (!valid(current)) {
-                    closeActive();
+                    if (current != null) unlock.lock();
                     reject(call);
                     return;
                 }
@@ -184,7 +184,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
 
     private void revalidate() {
         if (valid(connection)) handler.postDelayed(verify, 1000);
-        else closeActive();
+        else if (connection != null) unlock.lock();
     }
 
     private void closeActive() {

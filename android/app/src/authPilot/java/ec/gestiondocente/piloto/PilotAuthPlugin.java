@@ -18,9 +18,57 @@ public final class PilotAuthPlugin extends Plugin {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private PilotAuthSession session;
     private PilotNativeUnlock local;
+    private PilotAuthLifecycle lifecycle;
+    private boolean validationInFlight;
+    private boolean validationPending;
 
     @Override public void load() {
         session = new PilotAuthSession(getContext());
+        getActivity().runOnUiThread(() -> lifecycle = new PilotAuthLifecycle(getActivity(), this::revalidateInForeground));
+    }
+
+    private void revalidateInForeground() {
+        if (lifecycle == null || !lifecycle.isForeground()) return;
+        if (validationInFlight) {
+            validationPending = true;
+            return;
+        }
+        validationInFlight = true;
+        long generation = lifecycle.generation();
+        long expected = session.commandEpoch();
+        try {
+            worker.execute(() -> {
+                JSONObject result;
+                try {
+                    result = session.validate(expected);
+                } catch (JSONException | RuntimeException failure) {
+                    result = null;
+                }
+                JSONObject checked = result;
+                long completedEpoch = session.commandEpoch();
+                getActivity().runOnUiThread(() -> {
+                    validationInFlight = false;
+                    reconcileLocalAuthorization();
+                    boolean again = validationPending;
+                    validationPending = false;
+                    if (lifecycle == null || !lifecycle.isForeground()) return;
+                    if (again) revalidateInForeground();
+                    if (checked == null || lifecycle.generation() != generation
+                            || completedEpoch != session.commandEpoch()) return;
+                    try {
+                        notifyListeners("sessionValidated", JSObject.fromJSONObject(checked));
+                    } catch (JSONException ignored) {
+                        // A UI notification is optional; all access decisions are native.
+                    }
+                });
+            });
+        } catch (RejectedExecutionException closed) {
+            validationInFlight = false;
+        }
+    }
+
+    private void reconcileLocalAuthorization() {
+        if (local != null) local.reconcileAuthorization();
     }
 
     @PluginMethod public void signIn(PluginCall call) {
@@ -89,7 +137,9 @@ public final class PilotAuthPlugin extends Plugin {
         try {
             worker.execute(() -> {
                 try {
-                    call.resolve(JSObject.fromJSONObject(operation.execute()));
+                    JSObject result = JSObject.fromJSONObject(operation.execute());
+                    getActivity().runOnUiThread(this::reconcileLocalAuthorization);
+                    call.resolve(result);
                 } catch (JSONException | RuntimeException failure) {
                     reject(call);
                 }
@@ -104,6 +154,10 @@ public final class PilotAuthPlugin extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
+        if (lifecycle != null) {
+            lifecycle.close();
+            lifecycle = null;
+        }
         if (local != null) local.close();
         worker.shutdownNow();
     }

@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 export interface PilotIdentity {
   userId: string
@@ -23,6 +23,7 @@ export type LocalUnlockResult = LocalUnlockStatus | LocalUnlockAvailability |
 interface PilotAuthentication {
   signIn(credentials: { email: string; password: string }): Promise<PilotSession>
   validate(): Promise<PilotSession>
+  addListener(event: 'sessionValidated', listener: (session: PilotSession) => void): Promise<PluginListenerHandle>
   requestOfflinePermit(): Promise<PilotPermitVerification>
   localUnlockAvailability(): Promise<{ status: LocalUnlockAvailability }>
   localUnlockStatus(): Promise<{ status: LocalUnlockStatus }>

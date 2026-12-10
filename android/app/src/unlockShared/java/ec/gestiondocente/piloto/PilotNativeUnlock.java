@@ -9,6 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import androidx.biometric.BiometricManager;
@@ -32,9 +35,12 @@ import javax.crypto.Cipher;
 /** UI-thread coordinator. Proof and the scoped, temporary result are kept in native memory. */
 final class PilotNativeUnlock {
     private static final long MAX_UNLOCK_MS = 60_000;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable expire = this::revokeGrant;
     private final FragmentActivity activity;
     private final Supplier<String> currentBinding;
     private final KeyguardManager keyguard;
+    private final PowerManager power;
     private final BiometricManager biometrics;
     private final BroadcastReceiver screenOff;
     private Runnable onRelock = () -> {};
@@ -58,6 +64,7 @@ final class PilotNativeUnlock {
     }
 
     private void revokeGrant() {
+        handler.removeCallbacks(expire);
         grant = null;
         onRelock.run();
     }
@@ -66,6 +73,7 @@ final class PilotNativeUnlock {
         this.activity = activity;
         this.currentBinding = currentBinding;
         this.keyguard = activity.getSystemService(KeyguardManager.class);
+        this.power = activity.getSystemService(PowerManager.class);
         this.biometrics = BiometricManager.from(activity);
         screenOff = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) { lock(); }
@@ -83,7 +91,7 @@ final class PilotNativeUnlock {
     }
 
     String status() {
-        if (grant != null && (!foreground() || keyguard == null || keyguard.isDeviceLocked()
+        if (grant != null && (!activeScreen()
             || !grant.binding().equals(currentBinding.get()) || SystemClock.elapsedRealtime() >= grant.until()
             || (grant.witness()
                 ? grant.mode() != mode() || !PilotUnlockKey.exists(activity, grant.mode())
@@ -91,6 +99,14 @@ final class PilotNativeUnlock {
             revokeGrant();
         }
         return grant == null ? "locked" : "unlocked";
+    }
+
+    void reconcileAuthorization() {
+        if (pending != null && !pending.binding().equals(currentBinding.get())) {
+            lock();
+        } else if (grant != null) {
+            status();
+        }
     }
 
     boolean permitsStorage(String binding) {
@@ -103,7 +119,7 @@ final class PilotNativeUnlock {
             return;
         }
         revokeGrant();
-        if (!foreground()) {
+        if (!activeScreen()) {
             completed.accept("locked");
             return;
         }
@@ -132,7 +148,7 @@ final class PilotNativeUnlock {
             return;
         }
         revokeGrant();
-        if (!foreground() || !binding.equals(currentBinding.get())) {
+        if (!activeScreen() || !binding.equals(currentBinding.get())) {
             completed.accept("locked");
             return;
         }
@@ -177,7 +193,7 @@ final class PilotNativeUnlock {
     }
 
     private void verify(Request request, BiometricPrompt.CryptoObject crypto) {
-        if (!foreground() || keyguard == null || keyguard.isDeviceLocked() ||
+        if (!activeScreen() ||
             (request.storage() == null ? request.mode() != mode() : !supported(request.mode()))
             || !request.binding().equals(currentBinding.get())) {
             finish(request, "locked");
@@ -187,6 +203,7 @@ final class PilotNativeUnlock {
             finish(request, "keyUnavailable");
             return;
         }
+        long until = SystemClock.elapsedRealtime() + MAX_UNLOCK_MS;
         if (request.storage() != null) {
             try {
                 request.storage().execute(crypto.getCipher());
@@ -194,12 +211,11 @@ final class PilotNativeUnlock {
                 finish(request, "keyUnavailable");
                 return;
             }
-            if (!request.binding().equals(currentBinding.get())) {
+            if (!request.binding().equals(currentBinding.get()) || SystemClock.elapsedRealtime() >= until) {
                 finish(request, "locked");
                 return;
             }
-            grant = new Grant(request.binding(), request.mode(), SystemClock.elapsedRealtime() + MAX_UNLOCK_MS, false);
-            finish(request, "unlocked");
+            grant(request, false, until);
             return;
         }
         byte[] context = request.binding().getBytes(StandardCharsets.UTF_8);
@@ -220,7 +236,12 @@ final class PilotNativeUnlock {
             Arrays.fill(nonce, (byte) 0);
             if (witness != null) Arrays.fill(witness, (byte) 0);
         }
-        grant = new Grant(request.binding(), request.mode(), SystemClock.elapsedRealtime() + MAX_UNLOCK_MS, true);
+        grant(request, true, until);
+    }
+
+    private void grant(Request request, boolean witness, long until) {
+        grant = new Grant(request.binding(), request.mode(), until, witness);
+        handler.postDelayed(expire, Math.max(0, until - SystemClock.elapsedRealtime()));
         finish(request, "unlocked");
     }
 
@@ -269,7 +290,9 @@ final class PilotNativeUnlock {
         return mode == PilotUnlockKey.Mode.BIOMETRIC ? BIOMETRIC_STRONG : DEVICE_CREDENTIAL;
     }
 
-    private boolean foreground() {
-        return activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+    private boolean activeScreen() {
+        return activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+            && power != null && power.isInteractive()
+            && keyguard != null && !keyguard.isDeviceLocked() && !keyguard.isKeyguardLocked();
     }
 }
