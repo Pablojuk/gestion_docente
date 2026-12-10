@@ -37,7 +37,7 @@ jobs:
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verificar empaquetado y alineación nativa
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
