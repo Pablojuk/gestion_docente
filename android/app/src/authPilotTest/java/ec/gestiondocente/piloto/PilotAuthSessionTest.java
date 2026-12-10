@@ -2,13 +2,10 @@ package ec.gestiondocente.piloto;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 
-import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -75,15 +72,6 @@ public final class PilotAuthSessionTest {
         assertFalse(receipt.has("accessToken"));
         assertTrue(session.signOut().getBoolean("remoteClosed"));
         assertEquals("blocked", session.requestOfflinePermit(context).getString("status"));
-    }
-
-    @Test public void doesNotRegisterTheStorageBridgeInTheAuthApk() {
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity -> {
-                assertNotNull(activity.getBridge().getPlugin("PilotAuth"));
-                assertNull(activity.getBridge().getPlugin("AttendanceLocal"));
-            });
-        }
     }
 
     private static JSONObject signIn(PilotAuthSession session, JSONObject account) throws Exception {

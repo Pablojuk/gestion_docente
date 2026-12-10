@@ -10,6 +10,7 @@ on:
       - 'capacitor.config.ts'
       - 'tests/mobile/check_sqlcipher_apk.py'
       - 'tests/mobile/check_auth_apk.py'
+      - 'tests/mobile/webview_crash_summary.py'
       - 'tests/mobile/pilot_auth_server.py'
       - 'tests/mobile/pilot_permits.py'
       - 'tests/mobile/verify_pilot_permits.py'
@@ -117,8 +118,7 @@ jobs:
           auth_temp=$(mktemp -d "$RUNNER_TEMP/m23-stack.XXXXXX")
           export PILOT_AUTH_PYTHON="$RUNNER_TEMP/m23-permit-venv/bin/python"
           export PILOT_SIGNING_KEY="$RUNNER_TEMP/m23-permit-keys/private.pem"
-          bash tests/mobile/pilot-auth-stack.sh "$auth_temp" >"$auth_temp/stack.log" 2>&1 &
-          stack_pid=$!
+          stack_pid=""
           stop_stack() {
             if [ -n "$stack_pid" ]; then
               kill "$stack_pid" 2>/dev/null || true
@@ -172,10 +172,26 @@ jobs:
           adb install "$RUNNER_TEMP/m23-package/auth.apk"
           adb install "$RUNNER_TEMP/m23-package/test.apk"
           auth_runner=ec.gestiondocente.piloto.auth.test/androidx.test.runner.AndroidJUnitRunner
+          # Isolate WebView from session fixtures and Docker and retain a crash signature.
+          run_webview_test() {
+            local android_runner="$1" android_test="$2" report="$3"
+            adb logcat -b crash -c
+            if adb shell am instrument -w -r -e class "$android_test" "$android_runner" | tee "$report" &&
+              grep -Eq '^OK \(1 test\)' "$report"; then
+              return
+            fi
+            adb shell dumpsys webviewupdate | sed -n '/Current WebView package/p'
+            adb logcat -b crash -d -v brief | python3 tests/mobile/webview_crash_summary.py
+            adb logcat -b events -d -v brief -s am_kill am_proc_died | grep -E 'ec\.gestiondocente\.piloto' | tail -15 || true
+            return 1
+          }
+          run_webview_test "$auth_runner" ec.gestiondocente.piloto.PilotAuthBridgeTest "$RUNNER_TEMP/m23-auth-bridge.txt"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotNoNetworkTest "$auth_runner" | tee "$RUNNER_TEMP/m23-offline.txt"
           grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-offline.txt"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotOfflinePermitTest "$auth_runner" | tee "$RUNNER_TEMP/m23-permit.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-permit.txt"
+          bash tests/mobile/pilot-auth-stack.sh "$auth_temp" >"$auth_temp/stack.log" 2>&1 &
+          stack_pid=$!
           if ! timeout 480 bash -c '
             until grep -q "Supabase Auth y RPC: sesión real validada" "$1/stack.log" &&
               curl --noproxy "*" --max-time 2 -s -X POST http://127.0.0.1:54329/validate -o /dev/null -w "%{http_code}" | grep -Fxq 401; do
@@ -192,15 +208,19 @@ jobs:
           adb reverse tcp:54329 tcp:54329
           adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotAuthSessionTest "$auth_runner" | tee "$RUNNER_TEMP/m23-online.txt"
-          grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m23-online.txt"
+          grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-online.txt"
           adb reverse --remove tcp:54329
           echo "auth_passed=true" >>"$GITHUB_OUTPUT"
           # La regresión del WebView de M2.1 corre tras liberar los servicios Docker.
           stop_stack
           adb install "$RUNNER_TEMP/m21-package/storage.apk"
           adb install "$RUNNER_TEMP/m21-package/test.apk"
-          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
-          grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"
+          storage_runner=ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner
+          storage_suite=ec.gestiondocente.piloto.AttendanceStoreTest
+          storage_bridge="$storage_suite#capacitorBridgeDoesNotLogPayloadOrKey"
+          adb shell am instrument -w -r -e class "$storage_suite" -e notClass "$storage_bridge" "$storage_runner" | tee "$RUNNER_TEMP/m21-test.txt"
+          grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m21-test.txt"
+          run_webview_test "$storage_runner" "$storage_bridge" "$RUNNER_TEMP/m21-storage-bridge.txt"
       - uses: actions/upload-artifact@v4
         if: always() && steps.integrated.outputs.auth_passed == 'true'
         with:
