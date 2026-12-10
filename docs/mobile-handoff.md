@@ -98,3 +98,9 @@ Antes de iniciar M3 se requiere autorización expresa y acordar el plan de prueb
 ## Continuación de M2.4
 
 Trabajar en `feature/admin-accounts-timetable`, derivada de `3737ba0f71f6b22b0346acedd1a80e000ec55124`. El último candidato Android de M2.3 sigue siendo `e0f76224d09cf8cc4d9b8a9c60e83cffa4305327`. M2.4 tiene una validación propia en la web y en Supabase desechable. Consultar el [registro de M2.4](m24-validacion.md), los [controles de cuentas](m24-cuentas-docentes.md) y el [flujo de jornadas y asistencia](m24-jornadas-horario-asistencia.md). Antes de continuar, verificar el HEAD de la rama, su ejecución y las validaciones pendientes. La integración con Android, la prueba física, la fusión, producción y M3 tienen autorizaciones separadas.
+
+### Diagnóstico y continuación web
+
+El fallo de Chromium en el correo confirmado se remonta a la discrepancia entre el origen web del ensayo y la lista de orígenes de la función de cuentas. La corrección de CI usa el origen local exacto y contrasta Auth, respuesta de la función y diálogo. Consultar el [registro de M2.4](m24-validacion.md) para el commit probado, la regresión final y cualquier validación pendiente. El punto de continuación de Android sigue siendo el piloto M2.3 descrito arriba.
+
+**Cierre web de M2.4.** Código probado `2b0e136ce4d7cead213f132b595b3766179701dd`. [Regresión final aprobada](https://github.com/Pablojuk/gestion_docente/actions/runs/48625958712) · [Evidencia web](https://github.com/Pablojuk/gestion_docente/actions/runs/48625958712/artifacts/16446285425) · [Dictámenes y alcance](m24-validacion.md). La integración Android y su prueba física quedan pendientes. El piloto Android anterior conserva su propia evidencia. Cualquier avance a M3 o despliegue exige autorización expresa.
