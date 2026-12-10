@@ -2,7 +2,7 @@
 
 ## Punto de partida
 
-Trabajar sobre `feature/mobile-offline-first`. El último código nativo ensamblado es `c7f1e6116fb163a9d948453c6108c128a06882a4`. La revisión `268194125d9115a59fab4eee8a762f7ec2d757f8` modifica solo el flujo de CI y aprobó la compilación web y las 38 pruebas TypeScript. El commit documental posterior queda como cabeza de la rama. La base de M2.1 fue `619548265f0361edf0e76189577d287676b3cd74`. El código M1 se verificó en `1fa8dd2`. Los resultados comprobados y el último código probado están en [mobile-testing.md](mobile-testing.md).
+Trabajar sobre `feature/mobile-offline-first`. El último código nativo validado es `5425c5975c60e205b5524e30aa5abb7486c811c0`, probado en [48451157987](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987). El ajuste final del workflow está en `8919cd8`. La revisión documental posterior registra el cierre. La base de M2.1 fue `619548265f0361edf0e76189577d287676b3cd74`. La evidencia y los resultados completos se conservan en [mobile-testing.md](mobile-testing.md).
 
 ## Archivos y dependencias
 
@@ -19,8 +19,6 @@ El [diseño de almacenamiento](mobile-local-storage.md) incluye el motivo de des
 
 ## Continuación
 
-Una futura sesión puede verificar primero el último run y usar el mismo workflow Android. La rama solo admite datos sintéticos. No activar M2.2, el backend de producción, los cambios en `main`, la publicación o la sincronización sin una autorización nueva.
+**M2.1 completada en Android.** GitHub Actions verificó firma y ZIP/ELF a 16 KiB, instaló ambos APK en Android 36 y registró `PAGE_SIZE=16384` y `OK (4 tests)`. La prueba cubrió SQLCipher, Keystore, persistencia tras reapertura, aislamiento, migración y el log del puente con datos sintéticos. El [artefacto de depuración](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987/artifacts/16355919082) corresponde al commit validado.
 
-**Resultado actual**. M2.1 parcial. El diseño mantiene las claves nativas y se ensamblaron el APK y la instrumentación en el intento 2 de [48437594895](https://github.com/Pablojuk/gestion_docente/actions/runs/48437594895/attempts/2). No se alcanzó la verificación del APK ni el arranque del emulador. [48438415868](https://github.com/Pablojuk/gestion_docente/actions/runs/48438415868) es la ejecución adecuada para reintentar. Se detuvo tras respuestas HTTP 429 de Maven Central.
-
-**Próxima tarea concreta**. Una vez disponible Maven Central, reejecutar el trabajo de Android sobre `2681941`. Confirmar primero el artefacto y la alineación ZIP/ELF. Confirmar luego `PAGE_SIZE=16384` y `OK (4 tests)` en la instrumentación. Si el límite de Maven persiste en otra sesión autorizada, valorar cachear Gradle o usar la URL alternativa oficial de Maven Central con las mismas coordenadas, sin cambiar las versiones del producto. Registrar las comprobaciones nativas reales antes de cerrar M2.1.
+**M2.2 pendiente de autorización.** Propuesta para iOS: SQLCipher con claves únicamente nativas protegidas por Keychain, aislamiento por institución y usuario, migración del esquema y pruebas de persistencia, clave incorrecta y logs en Simulator. Mantener el piloto sintético. La publicación y el backend de producción conservan sus autorizaciones separadas.

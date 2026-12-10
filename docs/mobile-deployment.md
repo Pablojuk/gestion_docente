@@ -23,3 +23,13 @@ Disponibles desde [la ejecución 48434918135](https://github.com/Pablojuk/gestio
 |---|---|
 | [gestion-docente-m1-android-debug](https://github.com/Pablojuk/gestion_docente/actions/runs/48434918135/artifacts/16348619713) | ZIP con `app-debug.apk`. |
 | [gestion-docente-m1-ios-simulator](https://github.com/Pablojuk/gestion_docente/actions/runs/48434918135/artifacts/16348223171) | ZIP de `App.app` para iOS Simulator ARM64, sin firma de dispositivo. |
+
+
+## Artefactos de M2.1
+
+| Ejecución | APK Android de depuración | Verificación |
+|---|---|---|
+| [48451157987](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987) | [Descargar APK verificado](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987/artifacts/16355919082) | Firma, bundle y ZIP/ELF de 16 KiB aprobados. Android 36 informó `PAGE_SIZE=16384`. Instrumentación `OK (4 tests)`. |
+| [48438415868 · intento 2](https://github.com/Pablojuk/gestion_docente/actions/runs/48438415868/attempts/2) | [Descargar APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48438415868/artifacts/16354384031) | Compilación y verificación ZIP/ELF del APK. El emulador se detuvo al crear el AVD. |
+
+Los artefactos se generan con datos sintéticos y firma de depuración. El último artefacto vence el 17 de diciembre de 2026 a las 01:48 UTC. El resultado del emulador se registra en [mobile-testing.md](mobile-testing.md).
