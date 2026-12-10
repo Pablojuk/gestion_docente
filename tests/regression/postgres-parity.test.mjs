@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readdirSync } from 'node:fs'
 import { gradeCases, regular, specialCases } from './grade-cases.mjs'
 import { sql } from './postgres.mjs'
 
-const migrations = sql('select count(*) from supabase_migrations.schema_migrations;')
-test('DB-01 las 53 versiones están registradas en el destino desechable', () => assert.equal(migrations, '53'))
+test('DB-01 el historial aislado coincide exactamente con las migraciones versionadas', () => {
+  const expected = readdirSync(new URL('../../supabase/migrations/', import.meta.url))
+    .filter(name => /^\d+_.+\.sql$/.test(name)).map(name => name.split('_')[0]).sort()
+  assert.deepEqual(sql('select version from supabase_migrations.schema_migrations order by version;').split('\n'), expected)
+})
 
 const inputs = [...gradeCases, ...specialCases].map(c => ({
   id: c.id, insumos: c.insumos ?? regular, notes: c.notes, improvements: c.improvements ?? {},

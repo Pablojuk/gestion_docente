@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   bloquesJornada, diasSemana, hoyEcuador, textoHora, type Bloque, type Jornada, type Pausa, type Plan,
 } from '../features/horario/jornadas'
-import { activarJornada, guardarJornada, listarJornadas } from '../features/horario/repository'
+import { activarJornada, guardarJornada, listarJornadas, preverActivacion } from '../features/horario/repository'
 
 type Borrador = Parameters<typeof guardarJornada>[0]
 
@@ -15,7 +15,7 @@ function Numero({ label, value, min = 1, max, change }: { label: ReactNode; valu
   return <label>{label}<input type="number" required min={min} max={max} value={Number.isFinite(value) ? value : ''} onChange={e => change(e.target.valueAsNumber)} /></label>
 }
 
-function PlanEditor({ plan, change }: { plan: Plan; change: (plan: Plan) => void }) {
+export function PlanEditor({ plan, change }: { plan: Plan; change: (plan: Plan) => void }) {
   function editarPausa(index: number, pausa: Pausa) {
     change({ ...plan, pausas: plan.pausas.map((item, i) => i === index ? pausa : item) })
   }
@@ -58,7 +58,7 @@ function PlanEditor({ plan, change }: { plan: Plan; change: (plan: Plan) => void
   </>
 }
 
-function VistaPrevia({ bloques }: { bloques: Bloque[] }) {
+export function VistaPrevia({ bloques }: { bloques: Bloque[] }) {
   const pedagogicos = bloques.filter(b => b.tipo === 'clase').reduce((total, b) => total + b.fin - b.inicio, 0)
   const descansos = bloques.filter(b => b.tipo === 'recreo').reduce((total, b) => total + b.fin - b.inicio, 0)
   const inicio = bloques[0]?.inicio ?? 0
@@ -115,12 +115,12 @@ export function JornadasPanel({ periodo, periodos, alCambiar }: {
     validacion = error instanceof Error ? error.message : 'Configuración no válida.'
   }
 
-  async function efectuar(tarea: () => Promise<void>, exito: string) {
+  async function efectuar(tarea: () => Promise<void | boolean>, exito: string) {
     if (busy) return
     setBusy(true)
     setFeedback(undefined)
     try {
-      await tarea()
+      if (await tarea() === false) return
       setFeedback({ error: false, texto: exito })
       setVersion(v => v + 1)
       alCambiar?.()
@@ -182,8 +182,20 @@ export function JornadasPanel({ periodo, periodos, alCambiar }: {
       <div className="horario-acciones">
         <button className="grades-secondary-button" type="submit" disabled={busy || Boolean(validacion)}>Guardar borrador</button>
         <button className="grades-secondary-button" type="button" disabled={busy || dirty || !guardada} onClick={() => {
-          if (!guardada || !window.confirm('¿Publicar esta versión desde la fecha indicada?')) return
-          void efectuar(async () => { await activarJornada(guardada); setBorrador(inicial(periodo)); setDia(0) }, 'Jornada publicada.')
+          if (!guardada) return
+          void efectuar(async () => {
+            const impacto = await preverActivacion(guardada.id)
+            if (impacto.incompatibles || impacto.con_asistencia) {
+              throw new Error(`Bloques sin correspondencia: ${impacto.incompatibles}. Bloques con asistencia: ${impacto.con_asistencia}.`)
+            }
+            if (!window.confirm(`Se trasladarán ${impacto.afectados} bloques futuros por número de período. ¿Publicar si la validación transaccional confirma que no hay conflictos?`)) {
+              return false
+            }
+            await activarJornada(guardada)
+            setBorrador(inicial(periodo))
+            setDia(0)
+            return true
+          }, 'Jornada publicada.')
         }}>Activar configuración</button>
       </div>
     </form>

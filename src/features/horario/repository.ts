@@ -29,3 +29,40 @@ export async function activarJornada(jornada: Jornada) {
   const { error } = await cliente().rpc('activar_jornada_horario', { p_id: jornada.id, p_revision: jornada.revision })
   if (error) throw error
 }
+
+export type BloqueDocente = {
+  id: string; jornada_id: string; asignacion_id: string; dia: number; ordinal: number; desde: string; hasta: string
+}
+export type AsignacionHorario = {
+  id_asignacion: string; docente_id: string; curso_id: string; paralelo_id: string; activo: boolean
+  docente: { nombres: string; apellidos: string; activo: boolean }; curso: { nombre: string }
+  paralelo: { nombre: string }; asignatura: { nombre: string }
+}
+
+export async function cargarPlanificacion(periodo: string, jornada: string) {
+  const sup = cliente()
+  const [bloques, asignaciones, excepciones] = await Promise.all([
+    sup.from('horarios_docentes').select('id,jornada_id,asignacion_id,dia,ordinal,desde,hasta').eq('jornada_id', jornada)
+      .order('dia').order('ordinal').order('desde').overrideTypes<BloqueDocente[], { merge: false }>(),
+    sup.from('asignaciones_docente').select('id_asignacion,docente_id,curso_id,paralelo_id,activo,docente:docentes(nombres,apellidos,activo),curso:cursos(nombre),paralelo:paralelos(nombre),asignatura:asignaturas(nombre)')
+      .eq('periodo_id', periodo).order('id_asignacion').overrideTypes<AsignacionHorario[], { merge: false }>(),
+    sup.from('excepciones_horario').select('fecha,motivo,plan').eq('jornada_id', jornada).order('fecha'),
+  ])
+  if (bloques.error || asignaciones.error || excepciones.error) throw bloques.error ?? asignaciones.error ?? excepciones.error
+  return { bloques: bloques.data ?? [], asignaciones: asignaciones.data ?? [], excepciones: excepciones.data ?? [] }
+}
+
+export async function preverActivacion(id: string) {
+  const { data, error } = await cliente().rpc('prever_activacion_jornada', { p_id: id })
+  if (error) throw error
+  return data as { afectados: number; incompatibles: number; con_asistencia: number }
+}
+
+export async function ejecutarPlanificacion(
+  accion: 'guardar_bloques_horario' | 'finalizar_bloque_horario' | 'configurar_excepcion_horario' | 'copiar_semana_horario',
+  parametros: Record<string, unknown>,
+) {
+  const { data, error } = await cliente().rpc(accion, parametros)
+  if (error) throw error
+  return data
+}

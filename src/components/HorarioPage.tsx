@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { HorariosAdminPanel } from './HorariosAdminPanel'
 import { JornadasPanel } from './JornadasPanel'
 import './calificaciones.css'
 import './horario.css'
@@ -9,6 +10,7 @@ type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; esta
 export default function HorarioPage() {
   const [periodos, setPeriodos] = useState<Periodo[]>([])
   const [periodo, setPeriodo] = useState('')
+  const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   useEffect(() => {
     let vigente = true
@@ -28,8 +30,8 @@ export default function HorarioPage() {
       {!periodos.length && <option value="">Sin período seleccionado</option>}
       {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin} · {p.estado}</option>)}
     </select></label>
-    {periodo && <JornadasPanel key={periodo} periodo={periodo} periodos={periodos.map(p => ({
+    {periodo && <><JornadasPanel key={periodo} periodo={periodo} periodos={periodos.map(p => ({
       id: p.id_periodo, nombre: `${p.anio_inicio}–${p.anio_fin}`,
-    }))} />}
+    }))} alCambiar={() => setRevision(r => r + 1)} /><HorariosAdminPanel key={periodo} periodo={periodo} revision={revision} /></>}
   </section>
 }

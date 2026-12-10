@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { createServer } from 'vite'
 
-const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom' })
+const server = await createServer({ configFile: false, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, appType: 'custom' })
 after(() => server.close())
 const { bloquesJornada, planDelDia } = await server.ssrLoadModule('/src/features/horario/jornadas.ts')
 const pausa = { despues: 4, minutos: 30, tipo: 'recreo', nombre: '' }
