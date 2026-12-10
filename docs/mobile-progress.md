@@ -77,4 +77,4 @@ La variante de almacenamiento autorizado quedó implementada inicialmente en `45
 
 ## M2.3 · Bloque F
 
-Implementación preparada en la rama de trabajo. Incluye persistencia nativa, rotación serializada, protección de la generación, recuperación con Auth y cierre local que invalida las solicitudes anteriores. TypeScript, los builds web y móvil y las 38 pruebas académicas aprobaron en el espacio local. La validación instrumental de F y el APK correspondiente requieren la ejecución de CI. [Registro de pruebas](mobile-testing.md)
+**Bloque F completado en el piloto Android.** El código `84b65cb4760646e443c705c440d0c3ebd14f8473` aprobó 36 ejecuciones instrumentales y 38 pruebas académicas. Se verificaron la rotación con Auth real, recuperación tras cierre del proceso y reinicio, revocación y cierre local sin gateway. El APK de integración conserva sus requisitos de entorno sintético. G queda pendiente de autorización. [CI 48555697613](https://github.com/Pablojuk/gestion_docente/actions/runs/48555697613) · [Registro de pruebas](mobile-testing.md)
