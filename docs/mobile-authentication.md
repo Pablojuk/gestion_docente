@@ -27,3 +27,7 @@ En [GitHub Actions](https://github.com/Pablojuk/gestion_docente/actions/runs/484
 El [registro de pruebas](mobile-testing.md) identifica la revisión probada y distingue verificación local, CI y teléfono físico. Referencia para el ciclo remoto de tokens. [Sesiones de Supabase](https://supabase.com/docs/guides/auth/sessions)
 
 El flujo de B reutiliza el job Android y el Supabase local desechable del Bloque A. Cada ejecución genera un firmante RSA en el directorio temporal del runner y empaqueta en el APK de autenticación solo su clave pública DER. El APK resultante corresponde al firmante de esa ejecución. Una nueva ejecución con otra clave requiere su APK correspondiente. El gateway sigue siendo HTTP de loopback para ensayos exclusivamente sintéticos. La emisión y la verificación con Keystore aprobaron en CI. La suite global se detuvo durante el arranque de la WebView y no archivó el APK de autenticación de B. [Pruebas móviles](mobile-testing.md)
+
+### Validación del aislamiento de WebView
+
+La ejecución [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075) aprobó el Bloque B. La prueba independiente comprueba el registro nativo de `PilotAuth`, la ausencia de `AttendanceLocal` y el rechazo de una invocación JavaScript directa a ese puente. El APK de ensayo usa el firmante efímero de esa ejecución y el gateway local sintético. [APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075/artifacts/16365152274).

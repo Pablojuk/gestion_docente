@@ -32,3 +32,9 @@ El código de B está en `40613085a7f57e64e477196cdc517765eb1e3b09`. El emisor v
 B queda parcial por la regresión global de WebView. El último código ejercitado es `058a2e9e9a74c0f7500bc86408480960d4e8b6b2`. En el reintento aprobaron el emisor con Auth y PostgREST reales, el permiso integrado con Android Keystore y los vectores del verificador. El proceso se cerró al arrancar la prueba de registro de puentes del APK de autenticación. Se consumieron dos intentos. Para continuar, separar esa prueba de interfaz en una ejecución de instrumentación propia y obtener un diagnóstico de `logcat -b crash` en el emulador con datos sintéticos, sin registrar credenciales. Mantener la prueba y volver a verificar que el APK de autenticación no registra `AttendanceLocal`.
 
 Cuando se retome C, diseñar continuidad monotónica, política de cierre del proceso, reinicio e invalidación antes de activar permisos reutilizables. Probar con referencias de tiempo normales y simuladas. El APK de autenticación debe conservar la separación de SQLite hasta las etapas posteriores.
+
+## Cierre verificado del Bloque B
+
+La ejecución global [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075) aprobó el código `80f226b2bc7453709ce3057676a6f5b94320025b`. El fallo previo quedó reproducido en [48468109885](https://github.com/Pablojuk/gestion_docente/actions/runs/48468109885) con el backend apagado. Se estabilizó la ejecución con instrumentaciones aisladas, una prueba independiente del constructor de WebView y 4 GiB de RAM en la VM del emulador. Se desconocen la excepción o señal exactas del fallo anterior. [APK de autenticación de ensayo](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075/artifacts/16365152274).
+
+C comienza desde esta revisión aprobada. Debe fijar una vigencia temporal nativa en el mismo arranque, verificar pérdida de continuidad y revocación y conservar cerrado el almacén del APK de autenticación.

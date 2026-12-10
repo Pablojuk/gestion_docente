@@ -92,3 +92,12 @@ La prueba con backend real invoca la sesión nativa y comprueba el registro del 
 | Matriz del verificador | Las tres pruebas instrumentales con vectores sintéticos cubrieron firma válida sin red, firma y alcance alterados, algoritmo y clave desconocidos, otro emisor, audiencia y entorno, otro usuario, institución, sesión, dispositivo y desafío, versión inválida, plazo excesivo y permiso vencido al recibirlo. |
 | Empaquetado | Aprobados compilación, firma, bundle, ZIP/ELF de 16 KiB y escaneo de los dos APK. CI comparó la clave pública empaquetada con la del emisor para el APK de autenticación. El artefacto de autenticación no se archivó porque no terminó la suite que incluye el arranque de la WebView. |
 | Control temporal offline y verificación física | Pendientes. Las pruebas de duración firmada y de vencimiento al recibir el permiso pertenecen al Bloque B. |
+
+### Cierre del Bloque B · Android 36 y 16 KiB
+
+| Verificación | Resultado |
+|---|---|
+| [48468109885](https://github.com/Pablojuk/gestion_docente/actions/runs/48468109885), `d49173b` | `PilotAuthBridgeTest#doesNotRegisterTheStorageBridgeInTheAuthApk` se cerró con WebView 133.0.6943.137 sin credenciales, sin Docker y antes de las otras instrumentaciones. Android registró `am_proc_died`; el búfer de crash no dio una firma utilizable. |
+| [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075), `80f226b` | Suite global aprobada, `PAGE_SIZE=16384`, mismo proveedor de WebView y emulador con 4 GiB. Constructor de plataforma 1/1. Aislamiento del puente de autenticación 1/1. Primer ingreso sin red 1/1. Vectores JWS 3/3. Sesión y permiso con Supabase real 3/3. Almacenamiento 3/3 más puente WebView 1/1. Pasaron también el ensayo del emisor, 38 pruebas TypeScript y los controles de ambos APK. |
+
+La prueba de aislamiento confirma con Capacitor que `PilotAuth` está disponible, `AttendanceLocal` está ausente y una invocación nativa desde JavaScript de ese último puente se rechaza. La ejecución separada y el ajuste de memoria resuelven la regresión de CI observada. Los registros anteriores no permiten atribuirla a una excepción concreta, al proveedor ni a un OOM. Se conservan los extractos de `logcat -b crash` filtrados y el motivo de salida para fallos futuros. Queda pendiente repetir el ensayo en un equipo físico. [APK verificado](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075/artifacts/16365152274).

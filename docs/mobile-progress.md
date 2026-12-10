@@ -51,3 +51,7 @@ El commit `40613085a7f57e64e477196cdc517765eb1e3b09` añade la emisión JWS de p
 **Bloque B parcial.** La emisión, la prueba de posesión con Keystore y la verificación nativa se aprobaron sobre `058a2e9e9a74c0f7500bc86408480960d4e8b6b2` en [48458413869](https://github.com/Pablojuk/gestion_docente/actions/runs/48458413869). El segundo intento falló al arrancar la WebView para verificar el registro de puentes. La suite global quedó sin aprobación. Se documenta el bloqueo para continuar sin gastar un tercer intento.
 
 **Bloque C no iniciado.** Se concentra el presupuesto de esta sesión en cerrar la verificación del Bloque B. El prototipo no activa ni persiste un permiso offline. La siguiente implementación debe comenzar por el anclaje monotónico, la continuidad tras reapertura, el tratamiento de reinicios y la invalidación de permisos anteriores.
+
+### Cierre del Bloque B
+
+**Completado.** La suite global aprobó `80f226b` en [48468805075](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075). Se reprodujo el cierre sin Supabase, se aisló la prueba WebView, se añadió una sonda de plataforma y se ejecutó el emulador de 16 KiB con 4 GiB de RAM. Los registros iniciales carecían de señal o excepción que confirmara una causa de bajo nivel. Se conservaron y ampliaron las aserciones del puente; no cambió el código de autenticación del APK. Se habilita el trabajo de C en la rama piloto.

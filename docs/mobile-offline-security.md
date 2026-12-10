@@ -39,3 +39,7 @@ La verificación inicial aplica `iat` y `exp` con la fecha de pared al recibir e
 El desbloqueo autoriza el uso temporal de material local previamente autorizado. La renovación exige validación en línea. Las escrituras futuras de sincronización requerirán autorización independiente del servidor y revisión del alcance vigente. Una revocación remota durante un período sin red solo se conoce al reconectar. Un sistema operativo comprometido, código nativo manipulado o un atacante con acceso privilegiado al proceso quedan fuera de la garantía de un piloto Android.
 
 Antes de incorporar datos reales deben aprobarse la autoridad emisora y su gestión de claves, los contratos de revisión de permisos, los límites de operación offline y la política de recuperación autorizada. También deben pasar las pruebas instrumentales y físicas sobre el ciclo de vida, el reloj, Keystore, la migración y el aislamiento. Se requiere autorización específica para acceder a servicios o datos institucionales.
+
+## Aislamiento de puente verificado
+
+El Bloque B queda verificado en [Android 36 a 16 KiB](https://github.com/Pablojuk/gestion_docente/actions/runs/48468805075). Se mantienen el enlace del permiso al dispositivo y al desafío y el rechazo del puente de almacenamiento en el APK de autenticación. El control de vigencia tras reanudar o reiniciar corresponde al Bloque C.
