@@ -15,7 +15,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -61,13 +63,13 @@ public final class PilotIntegratedUiTest {
                 })()
                 """);
             await(activity, "Boolean(document.querySelector('textarea'))", "observation field");
-            evaluate(activity, """
+            evaluate(activity, String.format(Locale.ROOT, """
                 (() => {
                     const field = document.querySelector('textarea');
                     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, %s);
                     field.dispatchEvent(new Event('input', { bubbles: true }));
                 })()
-                """.formatted(JSONObject.quote(NOTE)));
+                """, JSONObject.quote(NOTE)));
             click(activity, "Guardar borrador");
             status(activity, "storage", "Borrador guardado en este dispositivo.");
 
@@ -176,14 +178,14 @@ public final class PilotIntegratedUiTest {
 
     private static void login(ActivityScenario<MainActivity> activity, String email, String password) throws Exception {
         await(activity, "Boolean(document.querySelector('button[type=submit]:enabled'))", "login form enabled");
-        evaluate(activity, """
+        evaluate(activity, String.format(Locale.ROOT, """
             (() => {
                 const form = document.querySelector('input[name=email]').form;
                 form.elements.email.value = %s;
                 form.elements.password.value = %s;
                 form.requestSubmit();
             })()
-            """.formatted(JSONObject.quote(email), JSONObject.quote(password)));
+            """, JSONObject.quote(email), JSONObject.quote(password)));
     }
 
     private static void confirm(ActivityScenario<MainActivity> activity, String pin) throws Exception {
@@ -210,19 +212,19 @@ public final class PilotIntegratedUiTest {
     }
 
     private static void assertNoSecretInWebView(ActivityScenario<MainActivity> activity, String password) throws Exception {
-        assertEquals("true", evaluate(activity, """
+        assertEquals("true", evaluate(activity, String.format(Locale.ROOT, """
             (() => {
                 const value = document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage);
                 return !value.includes(%s) && !value.includes(%s)
                     && !/eyJ[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+[.][A-Za-z0-9_-]+/.test(value);
             })()
-            """.formatted(JSONObject.quote(password), JSONObject.quote(NOTE))));
+            """, JSONObject.quote(password), JSONObject.quote(NOTE))));
     }
 
     private static JSONObject readAccounts(Context context) throws Exception {
         File fixture = new File(context.getNoBackupFilesDir(), "ci-auth-fixture.json");
         try {
-            return new JSONObject(Files.readString(fixture.toPath()));
+            return new JSONObject(new String(Files.readAllBytes(fixture.toPath()), StandardCharsets.UTF_8));
         } finally {
             assertTrue(fixture.delete());
         }

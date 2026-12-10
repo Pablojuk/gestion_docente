@@ -110,6 +110,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/m23-package/authorized.apk"
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/m23-package/test.apk"
       - name: Verificar paquete aislado y firma del almacenamiento autorizado
+        id: authorized_packaging
         run: |
           apk="$RUNNER_TEMP/m23-package/authorized.apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='ec.gestiondocente.piloto.authorized'"
@@ -156,7 +157,6 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Auth local, permisos y regresión SQLCipher en Android 36 de 16 KiB
-        id: integrated
         shell: bash
         run: |
           auth_temp=$(mktemp -d "$RUNNER_TEMP/m23-stack.XXXXXX")
@@ -377,7 +377,6 @@ jobs:
           adb shell wm dismiss-keyguard
           unset storage_pin
           test "$storage_result" = passed
-          echo "auth_passed=true" >>"$GITHUB_OUTPUT"
 
           temporal_suite=ec.gestiondocente.piloto.PilotPermitLifecycleTest
           run_temporal_test() {
@@ -459,7 +458,7 @@ jobs:
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m21-test.txt"
           run_webview_test "$storage_runner" "$storage_bridge" "$RUNNER_TEMP/m21-storage-bridge.txt"
       - uses: actions/upload-artifact@v4
-        if: always() && steps.integrated.outputs.auth_passed == 'true'
+        if: always() && steps.authorized_packaging.outcome == 'success'
         with:
           name: gestion-docente-m23-authorized-storage-android-debug
           path: ${{ runner.temp }}/m23-package/authorized.apk
