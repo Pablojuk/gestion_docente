@@ -110,14 +110,21 @@ final class PilotPermitTime {
     }
 
     String status() {
+        return window().status();
+    }
+
+    record Window(String status, long remainingSeconds) {}
+
+    Window window() {
         synchronized (PilotPermitTime.class) {
             try {
                 Anchor anchor = readOrInvalidate();
-                if (anchor == null) return "blocked";
-                return isCurrent(anchor) ? "valid" : "expired";
+                if (anchor == null) return new Window("blocked", 0);
+                if (!isCurrent(anchor)) return new Window("expired", 0);
+                return new Window("valid", (anchor.limitMs() - last.elapsedMs() + 999) / 1000);
             } catch (GeneralSecurityException | IOException failure) {
                 invalidate();
-                return "blocked";
+                return new Window("blocked", 0);
             }
         }
     }

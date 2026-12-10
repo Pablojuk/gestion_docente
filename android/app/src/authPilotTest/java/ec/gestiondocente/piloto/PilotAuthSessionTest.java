@@ -60,7 +60,7 @@ public final class PilotAuthSessionTest {
         PilotAuthSession session = new PilotAuthSession(context());
         assertEquals("credentials", session.signIn(accounts.getJSONObject("one").getString("email"),
             "incorrect-test-password").getString("status"));
-        assertEquals("revoked", signIn(session, accounts.getJSONObject("no-role")).getString("status"));
+        assertEquals("forbidden", signIn(session, accounts.getJSONObject("no-role")).getString("status"));
         assertFalse(session.validate().has("identity"));
     }
 

@@ -79,3 +79,9 @@ footer { margin-block-start: auto; font-size: .875rem; }
   padding: 0.5rem 0.75rem;
   font: inherit;
 }
+
+.pilot-panel { margin-block: 1rem; }
+.pilot-panel button, .pilot-actions button { margin-block: .3rem; }
+.pilot-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pilot-panel fieldset { min-width: 0; }
+.pilot-panel select, .pilot-panel textarea { min-height: 44px; font: inherit; }

@@ -100,7 +100,9 @@ class PilotPermits:
             self.pending[nonce] = Challenge(key, session_reference(token), binding(profile), now + CHALLENGE_AGE)
         return {"challenge": nonce}
 
-    def issue(self, token, profile, data):
+    def issue(self, token, profile, data, *, lifetime=MAX_AGE):
+        if not 1 < lifetime <= MAX_AGE:
+            raise ValueError("Vigencia del emisor de prueba fuera de alcance")
         if set(data) != {"challenge", "proof"}:
             raise Rejected(400)
         nonce = data["challenge"]
@@ -126,7 +128,7 @@ class PilotPermits:
             "sub": user, "institution": institution, "role": role,
             "scope": sorted(row["id"] for row in profile["assignments"]),
             "session": entry.session, "device": fingerprint(public_bytes(entry.key)),
-            "nonce": nonce, "iat": issued, "exp": issued + MAX_AGE,
+            "nonce": nonce, "iat": issued, "exp": issued + lifetime,
         }
         signing_input = ".".join(b64(json.dumps(part, separators=(",", ":")).encode()) for part in (header, claims))
         signature = self.signer.sign(signing_input.encode("ascii"), padding.PKCS1v15(), hashes.SHA256())

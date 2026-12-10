@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 
 type Institution = 'demo-school-a' | 'demo-school-b'
@@ -51,24 +51,38 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 }
 
 /** The authorized pilot derives identity and scope from the signed native permit. */
-export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'>
+export type AuthorizedSession = { id: string; title: string; students: string[] }
+export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & {
+  listSessions(): Promise<AuthorizedSession[]>
+  matchesClosure(event: { connection: string }): boolean
+}
 type AuthorizedOpen = { status: 'open'; connection: string; version: number } | {
   status: 'verificationRequired' | 'noPermit' | 'locked' | 'cancelled' |
     'lockout' | 'unavailable' | 'noCredential' | 'keyUnavailable' | 'busy' | 'biometric' | 'credential'
 }
-type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAttendanceConnection } |
+export type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAttendanceConnection } |
   Exclude<AuthorizedOpen, { status: 'open' }>
 
 const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
+  listSessions(input: { connection: string }): Promise<{ sessions: AuthorizedSession[] }>
+  addListener(event: 'storageClosed', listener: (event: { connection: string }) => void): Promise<PluginListenerHandle>
   readSession(input: { connection: string; id: string }): Promise<{ value: SesionAsistencia | null }>
   readDraft(input: { connection: string; id: string }): Promise<{ value: AttendanceDraft | null }>
   saveDraft(input: { connection: string; value: AttendanceDraft }): Promise<void>
   close(input: { connection: string }): Promise<void>
 }>('PilotAuthorizedAttendance')
 
+export function hasAuthorizedAttendance() {
+  return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('PilotAuthorizedAttendance')
+}
+
+export function onAuthorizedAttendanceClosed(listener: (event: { connection: string }) => void) {
+  return authorized.addListener('storageClosed', listener)
+}
+
 export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResult> {
-  if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('PilotAuthorizedAttendance')) {
+  if (!hasAuthorizedAttendance()) {
     return { status: 'unavailable' }
   }
   const opened = await authorized.open()
@@ -78,6 +92,8 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
     status: 'open',
     storage: {
       schemaVersion: version,
+      listSessions: async () => (await authorized.listSessions({ connection })).sessions,
+      matchesClosure: event => event.connection === connection,
       readSession: async id => (await authorized.readSession({ connection, id })).value,
       readDraft: async id => (await authorized.readDraft({ connection, id })).value,
       saveDraft: value => authorized.saveDraft({ connection, value }),

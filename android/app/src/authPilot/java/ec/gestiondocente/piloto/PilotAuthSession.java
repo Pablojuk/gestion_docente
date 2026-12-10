@@ -86,7 +86,7 @@ final class PilotAuthSession {
                     new JSONObject().put("email", email).put("password", password));
                 return accept(current, login, started, true);
             } catch (Rejected denied) {
-                if (denied.code == 403) return clear(current, "revoked", true);
+                if (denied.code == 403) return clear(current, "forbidden", true);
                 return currentStatus(current, denied.code == 400 || denied.code == 401 ? "credentials" : "unavailable");
             } catch (NoSend offline) {
                 return currentStatus(current, "offline");
@@ -260,7 +260,11 @@ final class PilotAuthSession {
     }
 
     JSONObject offlineStatus() throws JSONException {
-        return status(permitsBlocked ? "blocked" : permitTime.status());
+        if (permitsBlocked) return status("blocked");
+        var window = permitTime.window();
+        JSONObject view = status(window.status());
+        if ("valid".equals(window.status())) view.put("remainingSeconds", window.remainingSeconds());
+        return view;
     }
 
     Logout beginSignOut() {

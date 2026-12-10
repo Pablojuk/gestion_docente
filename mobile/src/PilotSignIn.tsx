@@ -1,138 +1,175 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { App as NativeApp } from '@capacitor/app'
-import { pilotAuthentication, type LocalUnlockResult, type PilotSession } from './pilotAuthentication'
+import { hasAuthorizedAttendance } from './localAttendance'
+import { PilotAttendance } from './PilotAttendance'
+import { pilotAuthentication, type PilotOfflineStatus, type PilotSession } from './pilotAuthentication'
 
 const messages = {
   signedOut: 'Inicia sesión con tu cuenta sintética.',
-  credentials: 'Comprueba el correo de prueba y la contraseña.',
-  signOutFirst: 'Cierra la sesión para entrar con otra cuenta.',
-  expired: 'La sesión venció. Vuelve a iniciar sesión.',
-  revoked: 'La sesión perdió su autorización. Vuelve a iniciar sesión.',
-  offline: 'El servidor está fuera de alcance. El permiso local conserva su vigencia si ya estaba autorizado.',
-  unavailable: 'No se pudo validar la sesión. Comprueba la conexión o cierra la sesión para iniciar de nuevo.',
+  credentials: 'El correo o la contraseña son incorrectos.',
+  forbidden: 'Esta cuenta no tiene permisos de docente en el piloto.',
+  signOutFirst: 'Cierra la sesión anterior para entrar con otra cuenta.',
+  expired: 'La sesión con el servidor venció. Vuelve a iniciar sesión para renovarla.',
+  revoked: 'La sesión fue revocada. Vuelve a iniciar sesión.',
+  offline: 'El servidor está fuera de alcance.',
+  unavailable: 'El servidor está temporalmente inaccesible o no pudo verificar la sesión.',
 }
 
-const unlockMessages: Record<LocalUnlockResult, string> = {
-  biometric: 'Biometría fuerte disponible.',
-  credential: 'Credencial del dispositivo disponible.',
-  noCredential: 'Configura una credencial segura en Android.',
-  unavailable: 'El dispositivo no ofrece el desbloqueo criptográfico requerido.',
-  locked: 'Desbloqueo local bloqueado.',
-  unlocked: 'Operación criptográfica de prueba completada.',
-  noPermit: 'Solicita un permiso vigente con la sesión en línea.',
-  cancelled: 'Se canceló el desbloqueo.',
-  lockout: 'Android bloqueó temporalmente el método de desbloqueo.',
-  busy: 'Hay una solicitud de desbloqueo en curso.',
-  keyUnavailable: 'La clave requiere una recuperación autorizada.',
-}
+const blocked: PilotOfflineStatus = { status: 'blocked' }
+const warningSeconds = 60 * 60
 
 export function PilotSignIn({ online }: { online: boolean }) {
   const [session, setSession] = useState<PilotSession>({ status: 'signedOut' })
-  const [busy, setBusy] = useState(false)
-  const [unlockNotice, setUnlockNotice] = useState('')
-  const [pendingUnlock, setPendingUnlock] = useState(false)
-  const [logoutNotice, setLogoutNotice] = useState('')
+  const [permit, setPermit] = useState<PilotOfflineStatus>(blocked)
+  const [busy, setBusy] = useState(true)
   const [closing, setClosing] = useState(false)
-  const inFlight = useRef(false)
-  const closingRequest = useRef(false)
-  const currentRequest = useRef(0)
+  const [recovered, setRecovered] = useState(false)
+  const [notice, setNotice] = useState('')
+  const mounted = useRef(false)
+  const command = useRef(0)
+  const pending = useRef<number | null>(null)
+  const logout = useRef(false)
+  const activeAccount = useRef(false)
+  const protectedPilot = hasAuthorizedAttendance()
 
-  const run = useCallback(async (operation: () => Promise<PilotSession>) => {
-    if (inFlight.current || closingRequest.current) return
-    inFlight.current = true
-    const request = ++currentRequest.current
-    setBusy(true)
-    try {
-      const next = await operation()
-      if (request === currentRequest.current) setSession(next)
-    } catch {
-      if (request === currentRequest.current) setSession({ status: 'unavailable' })
-    } finally {
-      inFlight.current = false
-      if (!closingRequest.current) setBusy(false)
+  const showSession = useCallback((next: PilotSession, restored: boolean) => {
+    if (next.status === 'online') {
+      if (!activeAccount.current) setRecovered(restored)
+      activeAccount.current = true
+    } else if (next.status === 'revoked' || next.status === 'forbidden' || next.status === 'signedOut') {
+      setPermit(blocked)
+      activeAccount.current = false
+      setRecovered(false)
     }
+    setSession(next)
   }, [])
 
-  useEffect(() => {
-    let active = true
-    const validation = pilotAuthentication.addListener('sessionValidated', next => {
-      if (active && !closingRequest.current && !inFlight.current && !document.hidden) setSession(next)
-    }).catch(() => undefined)
-    void validation.then(() => {
-      if (active && !document.hidden) void run(() => pilotAuthentication.validate())
-    })
-    const app = NativeApp.addListener('appStateChange', ({ isActive }) => {
-      if (!active || isActive) return
-      currentRequest.current += 1
-      setUnlockNotice('')
-      setSession(current => current.status === 'online' ? { status: 'unavailable' } : current)
-    }).catch(() => undefined)
-    return () => {
-      active = false
-      void validation.then(handle => handle?.remove()).catch(() => undefined)
-      void app.then(handle => handle?.remove()).catch(() => undefined)
+  const readPermit = useCallback(async (version: number) => {
+    const current = await pilotAuthentication.offlineStatus().catch((): PilotOfflineStatus => blocked)
+    if (mounted.current && command.current === version && !logout.current) setPermit(current)
+  }, [])
+
+  const run = useCallback(async (operation: () => Promise<PilotSession>, restored = false) => {
+    if (pending.current !== null || logout.current) return
+    const version = ++command.current
+    pending.current = version
+    setBusy(true)
+    try {
+      const next = await operation().catch((): PilotSession => ({ status: 'unavailable' }))
+      if (mounted.current && version === command.current) {
+        showSession(next, restored)
+        await readPermit(version)
+      }
+    } finally {
+      if (pending.current === version) {
+        pending.current = null
+        if (mounted.current) setBusy(false)
+      }
     }
-  }, [run])
+  }, [readPermit, showSession])
 
   useEffect(() => {
-    if (!online) {
-      currentRequest.current += 1
-      setSession(current => current.status === 'online' ? { status: 'offline' } : current)
+    let subscribed = true
+    mounted.current = true
+    const listener = pilotAuthentication.addListener('sessionValidated', next => {
+      if (!subscribed || logout.current || pending.current !== null) return
+      showSession(next, true)
+      void readPermit(++command.current)
+    }).catch(() => undefined)
+    void listener.then(() => {
+      if (subscribed) void run(() => pilotAuthentication.validate(), true)
+    })
+    const refresh = () => {
+      if (!document.hidden && !logout.current && pending.current === null) void readPermit(command.current)
     }
-  }, [online])
+    const timer = window.setInterval(refresh, 5_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      subscribed = false
+      mounted.current = false
+      command.current += 1
+      pending.current = null
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      void listener.then(handle => handle?.remove()).catch(() => undefined)
+    }
+  }, [readPermit, run, showSession])
 
   function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!online || inFlight.current || closingRequest.current) return
+    if (pending.current !== null || logout.current) return
     const form = event.currentTarget
     const input = form.elements.namedItem('password') as HTMLInputElement
     const email = String(new FormData(form).get('email') ?? '').trim()
     const password = input.value
     input.value = ''
-    setLogoutNotice('')
+    setNotice('')
     void run(() => pilotAuthentication.signIn({ email, password }))
   }
 
-  async function signOut() {
-    if (closingRequest.current) return
-    closingRequest.current = true
-    currentRequest.current += 1
-    setClosing(true)
-    setUnlockNotice('')
+  async function requestPermit() {
+    if (pending.current !== null || logout.current || session.status !== 'online') return
+    const version = ++command.current
+    pending.current = version
+    setBusy(true)
+    setNotice('')
     try {
-      const result = await pilotAuthentication.signOut()
-      setSession({ status: result.status })
-      setLogoutNotice(!result.localInvalidated || !result.offlineInvalidated
-        ? 'Android bloqueó el acceso. No se pudo confirmar la limpieza local.'
-        : result.remoteClosed ? '' : 'La sesión local se cerró. No se pudo confirmar el cierre en el servidor.')
+      const issued = await pilotAuthentication.requestOfflinePermit()
+      if (!mounted.current || version !== command.current) return
+      if (issued.status !== 'verified') {
+        const next = await pilotAuthentication.validate()
+        if (!mounted.current || version !== command.current) return
+        showSession(next, false)
+        setNotice('No se pudo obtener la autorización sin conexión.')
+      }
+      await readPermit(version)
     } catch {
-      setSession({ status: 'unavailable' })
-      setLogoutNotice('No se pudo confirmar el cierre de sesión.')
+      if (mounted.current && version === command.current) setNotice('No se pudo comprobar la autorización.')
     } finally {
-      closingRequest.current = false
-      setClosing(false)
-      setBusy(false)
+      if (pending.current === version) {
+        pending.current = null
+        if (mounted.current) setBusy(false)
+      }
     }
   }
 
-  async function testUnlock(issue: boolean) {
-    if (pendingUnlock) return
-    setPendingUnlock(true)
+  async function signOut(changeAccount: boolean) {
+    if (logout.current) return
+    logout.current = true
+    const version = ++command.current
+    pending.current = null
+    setClosing(true)
+    setPermit(blocked)
+    setRecovered(false)
+    setNotice('')
+    activeAccount.current = false
     try {
-      if (issue) {
-        const permit = await pilotAuthentication.requestOfflinePermit()
-        setUnlockNotice(permit.status === 'verified' ? 'Permiso de prueba recibido.' : unlockMessages.noPermit)
-      } else {
-        const result = await pilotAuthentication.requestLocalUnlock()
-        const current = result.status === 'unlocked' ? await pilotAuthentication.localUnlockStatus() : result
-        setUnlockNotice(unlockMessages[current.status])
-      }
+      const result = await pilotAuthentication.signOut()
+      if (!mounted.current || version !== command.current) return
+      const confirmed = result.localInvalidated && result.offlineInvalidated
+      setSession({ status: confirmed ? result.status : 'unavailable' })
+      setNotice(!confirmed ? 'Acceso bloqueado. Vuelve a intentar el cierre local.'
+        : changeAccount ? 'Sesión cerrada. Ya puedes ingresar con otra cuenta.'
+        : result.remoteClosed ? 'Sesión cerrada.' : 'Sesión local cerrada. Cierre remoto sin confirmar.')
     } catch {
-      setUnlockNotice(unlockMessages.unavailable)
+      if (mounted.current && version === command.current) {
+        setSession({ status: 'unavailable' })
+        setNotice('Acceso bloqueado. Vuelve a intentar el cierre local.')
+      }
     } finally {
-      setPendingUnlock(false)
+      logout.current = false
+      if (mounted.current && version === command.current) {
+        setClosing(false)
+        setBusy(false)
+      }
     }
   }
+
+  const onlineSession = session.status === 'online'
+  const localPermit = permit.status === 'valid'
+  const canUseLocal = localPermit && !closing && session.status !== 'signedOut' &&
+    session.status !== 'revoked' && session.status !== 'forbidden'
+  const showSignOut = onlineSession || canUseLocal ||
+    ['offline', 'unavailable', 'signOutFirst', 'expired'].includes(session.status)
 
   return (
     <div className="pilot">
@@ -141,49 +178,46 @@ export function PilotSignIn({ online }: { online: boolean }) {
         <p className="subtitle">Piloto Android · Cuentas sintéticas</p>
       </header>
       <main aria-labelledby="screen-title">
-        <h1 id="screen-title">{session.status === 'online' ? 'Sesión en línea' : 'Iniciar sesión'}</h1>
-        {session.status === 'online' ? (
-          <>
-            <p><strong>{session.identity.teacher.name}</strong></p>
-            <p>{session.identity.institution.name} · Docente</p>
-            <p>Asignaciones autorizadas: {session.identity.assignments.length}</p>
-            <ul className="records">
-              {session.identity.assignments.map(assignment => (
-                <li key={assignment.id}>
-                  <strong>{assignment.course} · {assignment.parallel}</strong>
-                  <span>{assignment.subject} · {assignment.period}</span>
-                </li>
-              ))}
-            </ul>
-            <button type="button" onClick={signOut} disabled={closing}>Cerrar sesión</button>
-          </>
-        ) : (
-          <>
-            <p role="status">{busy ? 'Verificando sesión…' : messages[session.status]}</p>
-            {logoutNotice && <p role="status">{logoutNotice}</p>}
-            <form className="auth-form" autoComplete="off" onSubmit={signIn}>
-              <label>Correo de prueba<input name="email" type="email" required maxLength={254} /></label>
-              <label>Contraseña<input name="password" type="password" required maxLength={1024} /></label>
-              <button type="submit" disabled={!online || busy || closing}>Ingresar</button>
-            </form>
-            {session.status === 'offline' || session.status === 'unavailable' || session.status === 'signOutFirst' ? (
-              <button type="button" onClick={signOut} disabled={closing}>Cerrar sesión local</button>
-            ) : null}
-          </>
+        <h1 id="screen-title">{onlineSession || canUseLocal ? 'Acceso docente' : 'Iniciar sesión'}</h1>
+        <p role="status" data-testid="pilot-session">
+          {closing ? 'Cerrando sesión…' : busy ? 'Verificando acceso…'
+            : session.status === 'online' ? recovered ? 'Sesión recuperada y verificada.' : 'Sesión verificada en el servidor.'
+              : messages[session.status]}
+        </p>
+        {!closing && notice && <p role="status">{notice}</p>}
+        {!closing && !onlineSession && !canUseLocal && (
+          <form className="auth-form" autoComplete="off" onSubmit={signIn}>
+            <label>Correo de prueba<input name="email" type="email" required maxLength={254} /></label>
+            <label>Contraseña<input name="password" type="password" required maxLength={1024} /></label>
+            <button type="submit" disabled={busy}>Ingresar</button>
+          </form>
         )}
-        <section aria-label="Prueba de desbloqueo local">
-          {session.status === 'online' && (
-            <button type="button" disabled={pendingUnlock} onClick={() => void testUnlock(true)}>
-              Solicitar permiso de prueba
-            </button>
-          )}
-          <button type="button" disabled={pendingUnlock} onClick={() => void testUnlock(false)}>
-            Probar desbloqueo local
-          </button>
-          {unlockNotice && <p role="status">{unlockNotice}</p>}
-        </section>
+        {!closing && (
+          <section className="pilot-panel" aria-label="Autorización sin conexión">
+            <p role="status" data-testid="pilot-permit">
+              {permit.status === 'valid' ? permit.remainingSeconds <= warningSeconds
+                ? 'La autorización sin conexión está próxima a vencer.'
+                : 'Autorización sin conexión vigente.'
+                : permit.status === 'expired' ? 'La autorización sin conexión venció.'
+                  : 'Sin autorización para trabajar sin conexión.'}
+            </p>
+            {onlineSession && (!localPermit || permit.remainingSeconds <= warningSeconds) && (
+              <button type="button" disabled={busy} onClick={() => void requestPermit()}>
+                {localPermit ? 'Renovar autorización' : 'Obtener autorización sin conexión'}
+              </button>
+            )}
+          </section>
+        )}
+        {canUseLocal && protectedPilot && <PilotAttendance />}
+        {canUseLocal && !protectedPilot && <p>Esta variante del piloto verifica la sesión y la autorización.</p>}
+        {showSignOut && !closing && (
+          <div className="pilot-actions">
+            <button type="button" onClick={() => void signOut(false)}>Cerrar sesión</button>
+            <button type="button" onClick={() => void signOut(true)}>Cambiar de cuenta</button>
+          </div>
+        )}
       </main>
-      <footer role="status">{online ? 'Conexión disponible' : 'Sin conexión con el servidor'}</footer>
+      <footer role="status">{online ? 'Conexión de red disponible' : 'Sin conexión de red'}</footer>
     </div>
   )
 }

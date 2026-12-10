@@ -45,16 +45,15 @@ public final class PilotAuthPlugin extends Plugin {
                     result = null;
                 }
                 JSONObject checked = result;
-                long completedEpoch = session.commandEpoch();
                 getActivity().runOnUiThread(() -> {
                     validationInFlight = false;
                     reconcileLocalAuthorization();
                     boolean again = validationPending;
                     validationPending = false;
                     if (lifecycle == null || !lifecycle.isForeground()) return;
-                    if (again) revalidateInForeground();
-                    if (checked == null || lifecycle.generation() != generation
-                            || completedEpoch != session.commandEpoch()) return;
+                    boolean current = expected == session.commandEpoch();
+                    if (again || !current) revalidateInForeground();
+                    if (checked == null || lifecycle.generation() != generation || !current) return;
                     try {
                         notifyListeners("sessionValidated", JSObject.fromJSONObject(checked));
                     } catch (JSONException ignored) {
@@ -88,7 +87,11 @@ public final class PilotAuthPlugin extends Plugin {
     }
 
     @PluginMethod public void offlineStatus(PluginCall call) {
-        run(call, session::offlineStatus);
+        try {
+            call.resolve(JSObject.fromJSONObject(session.offlineStatus()));
+        } catch (JSONException | RuntimeException failure) {
+            reject(call);
+        }
     }
 
     @PluginMethod public void signOut(PluginCall call) {

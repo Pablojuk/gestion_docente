@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -108,6 +109,17 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     @PluginMethod public void readSession(PluginCall call) { read(call, AttendanceStore.Kind.SESSION); }
     @PluginMethod public void readDraft(PluginCall call) { read(call, AttendanceStore.Kind.DRAFT); }
 
+    @PluginMethod public void listSessions(PluginCall call) {
+        withConnection(call, current -> {
+            JSArray items = new JSArray();
+            for (var session : PilotAttendanceScope.sessions(current.permit())) {
+                items.put(new JSObject().put("id", session.id()).put("title", session.title())
+                    .put("students", new JSArray(session.students())));
+            }
+            call.resolve(new JSObject().put("sessions", items));
+        });
+    }
+
     private void read(PluginCall call, AttendanceStore.Kind kind) {
         withConnection(call, current -> {
             var session = PilotAttendanceScope.require(current.permit(), call.getString("id"));
@@ -194,6 +206,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         if (previous != null) {
             try { previous.database().close(); }
             catch (RuntimeException ignored) { /* The key buffer is cleared by AttendanceStore.close(). */ }
+            notifyListeners("storageClosed", new JSObject().put("connection", previous.id()));
         }
     }
 

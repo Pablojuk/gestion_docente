@@ -339,6 +339,39 @@ jobs:
             run_webview_test "$auth_runner" "$e_suite#lifecycleClosesOnResumeRevocationTimeoutAndScreenOff" \
               "$RUNNER_TEMP/m23-authorized-lifecycle.txt" || storage_result=failed
           fi
+          # Actual React form with isolated Auth, a real PIN and encrypted storage.
+          if [ "$storage_result" = passed ]; then
+            h_suite=ec.gestiondocente.piloto.PilotIntegratedUiTest
+            write_h_pin() {
+              printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+            }
+            write_h_pin
+            session_fixture
+            run_webview_test "$auth_runner" "$h_suite#loginCancelSaveAndBackgroundFromTheForm" \
+              "$RUNNER_TEMP/m23-ui-online.txt" || storage_result=failed
+            if [ "$storage_result" = passed ]; then
+              adb reverse --remove tcp:54329
+              adb shell am force-stop ec.gestiondocente.piloto.authorized
+              write_h_pin
+              run_webview_test "$auth_runner" "$h_suite#recoversDraftInNewProcessWithoutServerAndHidesItAtTimeout" \
+                "$RUNNER_TEMP/m23-ui-offline.txt" || storage_result=failed
+              adb reverse tcp:54329 tcp:54329
+            fi
+            if [ "$storage_result" = passed ]; then
+              adb shell am force-stop ec.gestiondocente.piloto.authorized
+              write_h_pin
+              session_fixture
+              run_webview_test "$auth_runner" "$h_suite#revalidatesAfterReconnectThenRevokesChangesAccountAndSignsOut" \
+                "$RUNNER_TEMP/m23-ui-reconnect.txt" || storage_result=failed
+            fi
+            if [ "$storage_result" = passed ]; then
+              session_fixture
+              touch "$auth_temp/ui-short-grant"
+              run_webview_test "$auth_runner" "$h_suite#warnsAndExpiresUsingAnActuallySignedShortGrant" \
+                "$RUNNER_TEMP/m23-ui-permit-expiry.txt" || storage_result=failed
+              rm -f "$auth_temp/ui-short-grant"
+            fi
+          fi
           adb shell locksettings clear --old "$storage_pin" >/dev/null
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard

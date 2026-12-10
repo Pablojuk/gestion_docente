@@ -8,9 +8,10 @@ export interface PilotIdentity {
   assignments: { id: string; period: string; course: string; parallel: string; subject: string }[]
 }
 
-type BlockedStatus = 'signedOut' | 'credentials' | 'signOutFirst' | 'expired' | 'revoked' | 'offline' | 'unavailable'
+type BlockedStatus = 'signedOut' | 'credentials' | 'forbidden' | 'signOutFirst' | 'expired' | 'revoked' | 'offline' | 'unavailable'
 
 export type PilotSession = { status: 'online'; identity: PilotIdentity } | { status: BlockedStatus }
+export type PilotOfflineStatus = { status: 'valid'; remainingSeconds: number } | { status: 'expired' | 'blocked' }
 
 type PilotPermitVerification = { status: 'verified'; expiresAt: number } |
   { status: 'blocked' | 'unavailable' }
@@ -29,7 +30,7 @@ interface PilotAuthentication {
   localUnlockStatus(): Promise<{ status: LocalUnlockStatus }>
   requestLocalUnlock(): Promise<{ status: LocalUnlockResult }>
   lockLocal(): Promise<{ status: 'locked' }>
-  offlineStatus(): Promise<{ status: 'valid' | 'expired' | 'blocked' }>
+  offlineStatus(): Promise<PilotOfflineStatus>
   signOut(): Promise<{ status: 'signedOut' | 'unavailable'; remoteClosed: boolean; localInvalidated: boolean; offlineInvalidated: boolean }>
 }
 

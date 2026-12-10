@@ -103,7 +103,7 @@ def refreshed(key, payload):
     return database_api(key, "/auth/v1/token?grant_type=refresh_token", data={"refresh_token": refresh})
 
 
-def serve(key, signing_key):
+def serve(key, signing_key, short_grant_marker):
     permits = PilotPermits(signing_key)
 
     class Handler(BaseHTTPRequestHandler):
@@ -141,9 +141,14 @@ def serve(key, signing_key):
                         profile = identity(key, token)
                         if self.path == "/validate":
                             result = profile
+                        elif self.path.endswith("/challenge"):
+                            result = permits.challenge(token, profile, self.read_payload())
                         else:
-                            operation = permits.challenge if self.path.endswith("/challenge") else permits.issue
-                            result = operation(token, profile, self.read_payload())
+                            payload = self.read_payload()
+                            if short_grant_marker.is_file():
+                                result = permits.issue(token, profile, payload, lifetime=22)
+                            else:
+                                result = permits.issue(token, profile, payload)
                 else:
                     raise Rejected(404)
                 status = 204 if result is None else 200
@@ -248,6 +253,6 @@ if __name__ == "__main__":
     if action == "provision":
         provision(config, Path(args[0]))
     elif action == "serve":
-        serve(config["ANON_KEY"], Path(args[0]))
+        serve(config["ANON_KEY"], Path(args[0]), Path(config_path).with_name("ui-short-grant"))
     else:
         raise SystemExit("Acción desconocida")
