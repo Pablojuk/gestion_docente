@@ -2,6 +2,7 @@ package ec.gestiondocente.piloto;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import android.content.Context;
 import android.os.SystemClock;
 
 import org.json.JSONException;
@@ -14,6 +15,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
+import java.security.GeneralSecurityException;
 import java.util.Locale;
 
 final class PilotAuthSession {
@@ -69,6 +71,35 @@ final class PilotAuthSession {
             return status("unavailable");
         } catch (IOException | JSONException failure) {
             return status("unavailable");
+        }
+    }
+
+    JSONObject requestOfflinePermit(Context context) throws JSONException {
+        JSONObject session = validate();
+        if (!"online".equals(session.getString("status"))) {
+            return status("unavailable".equals(session.getString("status")) ? "unavailable" : "blocked");
+        }
+        try {
+            PilotDeviceKey device = PilotDeviceKey.load();
+            byte[] publicKey = device.publicKey();
+            JSONObject challenge = request("/permit/challenge", accessToken,
+                new JSONObject().put("deviceKey", PilotOfflinePermit.encode(publicKey)));
+            String nonce = challenge.getString("challenge");
+            JSONObject receipt = request("/permit/issue", accessToken,
+                new JSONObject().put("challenge", nonce).put("proof", device.prove(nonce)));
+            long expires = PilotOfflinePermit.verify(receipt.getString("permit"), PilotOfflinePermit.pinnedKey(context),
+                session.getJSONObject("identity"), PilotOfflinePermit.fingerprint(accessToken.getBytes(UTF_8)),
+                PilotOfflinePermit.fingerprint(publicKey), nonce);
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                clear("expired");
+                return status("blocked");
+            }
+            return status("verified").put("expiresAt", expires);
+        } catch (Rejected denied) {
+            if (denied.code == 401 || denied.code == 403) clear("revoked");
+            return status("blocked");
+        } catch (GeneralSecurityException | IOException | JSONException failure) {
+            return status("blocked");
         }
     }
 

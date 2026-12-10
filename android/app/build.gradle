@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
 
 def mobileAuthPilot = providers.gradleProperty('mobileAuthPilot').orNull == 'true'
+def mobilePermitTrustDir = providers.gradleProperty('mobilePermitTrustDir').orNull
 
 android {
     namespace = "ec.gestiondocente.piloto"
@@ -24,6 +25,7 @@ android {
             if (mobileAuthPilot) {
                 manifest.srcFile('src/authPilot/AndroidManifest.xml')
                 res.srcDir('src/authPilot/res')
+                if (mobilePermitTrustDir != null) assets.srcDir(mobilePermitTrustDir)
             }
         }
         release.java.srcDir('src/storagePilot/java')

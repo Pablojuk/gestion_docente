@@ -12,15 +12,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from pilot_permits import PilotPermits, Rejected
+
 GATEWAY = "http://127.0.0.1:54321"
 DEBUG_PORT = 54329
 CONTAINER = "supabase_db_gd-mobile-auth-test"
 MAX_ASSIGNMENTS = 200
-
-
-class Rejected(Exception):
-    def __init__(self, status):
-        self.status = status
 
 
 class RejectRedirects(HTTPRedirectHandler):
@@ -83,31 +80,35 @@ def identity(key, token):
     }
 
 
-def serve(key):
+def serve(key, signing_key):
+    permits = PilotPermits(signing_key)
+
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             result = None
             try:
                 if self.path == "/login":
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if not 0 < length <= 8192:
-                        raise Rejected(400)
-                    credentials = json.loads(self.rfile.read(length))
+                    credentials = self.read_payload()
                     email, password = credentials["email"], credentials["password"]
-                    if not re.fullmatch(r"mobile-qa-(one|two|no-role|revoked)@example\.test", email, re.I):
+                    if not re.fullmatch(r"mobile-qa-(one|two|no-role|revoked|inactive)@example\.test", email, re.I):
                         raise Rejected(400)
                     auth = database_api(key, "/auth/v1/token?grant_type=password",
                                         data={"email": email, "password": password})
                     result = {"accessToken": auth["access_token"], "expiresIn": auth["expires_in"]}
-                elif self.path in {"/validate", "/logout"}:
+                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
                         raise Rejected(401)
                     token = authorization[len("Bearer "):]
-                    if self.path == "/validate":
-                        result = identity(key, token)
-                    else:
+                    if self.path == "/logout":
                         database_api(key, "/auth/v1/logout?scope=local", token=token, data={})
+                    else:
+                        profile = identity(key, token)
+                        if self.path == "/validate":
+                            result = profile
+                        else:
+                            operation = permits.challenge if self.path.endswith("/challenge") else permits.issue
+                            result = operation(token, profile, self.read_payload())
                 else:
                     raise Rejected(404)
                 status = 204 if result is None else 200
@@ -125,6 +126,15 @@ def serve(key):
             if result is not None:
                 self.wfile.write(data)
 
+        def read_payload(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192:
+                raise Rejected(400)
+            result = json.loads(self.rfile.read(length))
+            if not isinstance(result, dict):
+                raise Rejected(400)
+            return result
+
         def log_message(self, *args):
             pass
 
@@ -141,7 +151,7 @@ def sql(statement):
 
 def provision(config, fixture):
     accounts = {}
-    for name in ("one", "two", "no-role", "revoked"):
+    for name in ("one", "two", "no-role", "revoked", "inactive"):
         account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
         user = database_api(config["SERVICE_ROLE_KEY"], "/auth/v1/admin/users",
                             data={**account, "email_confirm": True})
@@ -170,6 +180,8 @@ def provision(config, fixture):
             insert into public.asignaciones_docente(id_asignacion,docente_id,asignatura_id,curso_id,paralelo_id,periodo_id)
                 values ('mobile-assignment-{name}','mobile-qa-{name}','mobile-{subject}','mobile-course','mobile-a','mobile-period');
         """)
+    sql(f"update public.profiles set is_active=false where id='{accounts['inactive']['userId']}'")
+    sql(f"insert into private.user_roles(user_id,role) values ('{accounts['inactive']['userId']}','docente')")
     public = config["ANON_KEY"]
     revoked = accounts.pop("revoked")
     credentials = {field: revoked[field] for field in ("email", "password")}
@@ -201,6 +213,6 @@ if __name__ == "__main__":
     if action == "provision":
         provision(config, Path(args[0]))
     elif action == "serve":
-        serve(config["ANON_KEY"])
+        serve(config["ANON_KEY"], Path(args[0]))
     else:
         raise SystemExit("Acción desconocida")

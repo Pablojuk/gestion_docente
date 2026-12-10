@@ -26,6 +26,10 @@ public final class PilotAuthPlugin extends Plugin {
         run(call, session::validate);
     }
 
+    @PluginMethod public void requestOfflinePermit(PluginCall call) {
+        run(call, () -> session.requestOfflinePermit(getContext()));
+    }
+
     @PluginMethod public void signOut(PluginCall call) {
         run(call, session::signOut);
     }

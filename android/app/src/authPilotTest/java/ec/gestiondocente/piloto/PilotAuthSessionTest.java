@@ -62,6 +62,21 @@ public final class PilotAuthSessionTest {
         assertFalse(session.validate().has("identity"));
     }
 
+    @Test public void issuesAndVerifiesPermitWithKeystoreAndRealSupabase() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        PilotAuthSession session = new PilotAuthSession();
+        assertEquals("blocked", session.requestOfflinePermit(context).getString("status"));
+        JSONObject account = accounts.getJSONObject("one");
+        assertIdentity(signIn(session, account), account, "mobile-assignment-one");
+        JSONObject receipt = session.requestOfflinePermit(context);
+        assertEquals("verified", receipt.getString("status"));
+        assertTrue(receipt.getLong("expiresAt") > System.currentTimeMillis() / 1000L);
+        assertFalse(receipt.has("permit"));
+        assertFalse(receipt.has("accessToken"));
+        assertTrue(session.signOut().getBoolean("remoteClosed"));
+        assertEquals("blocked", session.requestOfflinePermit(context).getString("status"));
+    }
+
     @Test public void doesNotRegisterTheStorageBridgeInTheAuthApk() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {

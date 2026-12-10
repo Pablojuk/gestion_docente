@@ -32,8 +32,8 @@ if ! cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgpro
     exit 1
 fi
 cli status -o json >"$scratch/status.json"
-python3 -u tests/mobile/pilot_auth_server.py provision "$scratch/status.json" "$scratch/accounts.json"
-python3 -u tests/mobile/pilot_auth_server.py serve "$scratch/status.json" &
+"${PILOT_AUTH_PYTHON:?}" -u tests/mobile/pilot_auth_server.py provision "$scratch/status.json" "$scratch/accounts.json"
+"$PILOT_AUTH_PYTHON" -u tests/mobile/pilot_auth_server.py serve "$scratch/status.json" "${PILOT_SIGNING_KEY:?}" &
 gateway_pid=$!
 trap 'kill "$gateway_pid" 2>/dev/null || true; exit 143' TERM
 wait "$gateway_pid"

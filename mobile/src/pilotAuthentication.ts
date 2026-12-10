@@ -12,9 +12,13 @@ type BlockedStatus = 'signedOut' | 'credentials' | 'signOutFirst' | 'expired' | 
 
 export type PilotSession = { status: 'online'; identity: PilotIdentity } | { status: BlockedStatus }
 
+type PilotPermitVerification = { status: 'verified'; expiresAt: number } |
+  { status: 'blocked' | 'unavailable' }
+
 interface PilotAuthentication {
   signIn(credentials: { email: string; password: string }): Promise<PilotSession>
   validate(): Promise<PilotSession>
+  requestOfflinePermit(): Promise<PilotPermitVerification>
   signOut(): Promise<{ status: 'signedOut'; remoteClosed: boolean }>
 }
 
