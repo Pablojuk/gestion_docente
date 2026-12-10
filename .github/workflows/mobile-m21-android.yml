@@ -110,7 +110,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: SQLCipher, Keystore y Auth local en Android 36 con páginas de 16 KiB
+      - name: Auth local, permisos y regresión SQLCipher en Android 36 de 16 KiB
+        id: integrated
         shell: bash
         run: |
           auth_temp=$(mktemp -d "$RUNNER_TEMP/m23-stack.XXXXXX")
@@ -118,9 +119,15 @@ jobs:
           export PILOT_SIGNING_KEY="$RUNNER_TEMP/m23-permit-keys/private.pem"
           bash tests/mobile/pilot-auth-stack.sh "$auth_temp" >"$auth_temp/stack.log" 2>&1 &
           stack_pid=$!
+          stop_stack() {
+            if [ -n "$stack_pid" ]; then
+              kill "$stack_pid" 2>/dev/null || true
+              wait "$stack_pid" 2>/dev/null || true
+              stack_pid=""
+            fi
+          }
           cleanup() {
-            kill "$stack_pid" 2>/dev/null || true
-            wait "$stack_pid" 2>/dev/null || true
+            stop_stack
             if [ -n "${emulator_pid:-}" ]; then kill "$emulator_pid" 2>/dev/null || true; fi
             rm -rf "$auth_temp"
           }
@@ -162,10 +169,6 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          adb install "$RUNNER_TEMP/m21-package/storage.apk"
-          adb install "$RUNNER_TEMP/m21-package/test.apk"
-          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
-          grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"
           adb install "$RUNNER_TEMP/m23-package/auth.apk"
           adb install "$RUNNER_TEMP/m23-package/test.apk"
           auth_runner=ec.gestiondocente.piloto.auth.test/androidx.test.runner.AndroidJUnitRunner
@@ -191,7 +194,15 @@ jobs:
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotAuthSessionTest "$auth_runner" | tee "$RUNNER_TEMP/m23-online.txt"
           grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m23-online.txt"
           adb reverse --remove tcp:54329
+          echo "auth_passed=true" >>"$GITHUB_OUTPUT"
+          # La regresión del WebView de M2.1 corre tras liberar los servicios Docker.
+          stop_stack
+          adb install "$RUNNER_TEMP/m21-package/storage.apk"
+          adb install "$RUNNER_TEMP/m21-package/test.apk"
+          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
+          grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"
       - uses: actions/upload-artifact@v4
+        if: always() && steps.integrated.outputs.auth_passed == 'true'
         with:
           name: gestion-docente-m23-auth-android-debug
           path: ${{ runner.temp }}/m23-package/auth.apk
