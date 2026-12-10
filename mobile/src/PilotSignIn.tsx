@@ -208,7 +208,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
             )}
           </section>
         )}
-        {canUseLocal && protectedPilot && <PilotAttendance />}
+        {canUseLocal && protectedPilot && <PilotAttendance online={onlineSession} />}
         {canUseLocal && !protectedPilot && <p>Esta variante del piloto verifica la sesión y la autorización.</p>}
         {showSignOut && !closing && (
           <div className="pilot-actions">

@@ -309,6 +309,26 @@ final class PilotAuthSession {
         return completeSignOut(beginSignOut());
     }
 
+    JSONObject academic(long expected, String path, JSONObject payload) throws JSONException {
+        synchronized (NETWORK) {
+            if (!"online".equals(validate(expected).optString("status"))) return status("unavailable");
+            Request current = snapshot();
+            if (current.epoch() != expected || current.remote() == null) return status("unavailable");
+            try {
+                JSONObject response = transport.send(path, current.remote().access(), payload);
+                synchronized (STATE) {
+                    return epoch == expected && elapsed.getAsLong() < current.remote().deadline()
+                        ? status("received").put("value", response) : status("unavailable");
+                }
+            } catch (Rejected denied) {
+                return currentStatus(current, denied.code == 409 ? "conflict"
+                    : denied.code == 400 || denied.code == 403 ? "rejected" : "unavailable");
+            } catch (IOException | JSONException failure) {
+                return currentStatus(current, "unavailable");
+            }
+        }
+    }
+
     private Request snapshot() {
         synchronized (STATE) {
             try {

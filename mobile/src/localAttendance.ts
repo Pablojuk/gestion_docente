@@ -1,5 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
+import type { AlumnoAsistencia, MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
+
+import type { ClaseHorario } from '../../src/features/horario/repository'
 
 type Institution = 'demo-school-a' | 'demo-school-b'
 type User = 'demo-user-a' | 'demo-user-b'
@@ -52,8 +54,22 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 
 /** The authorized pilot derives identity and scope from the signed native permit. */
 export type AuthorizedSession = { id: string; title: string; students: string[] }
+export type PilotScheduleClass = ClaseHorario & { periodo: string }
+type AcademicFailure = { status: 'unavailable' | 'rejected' | 'conflict' }
+export type PilotClassEditor = {
+  status: 'received'; id: string; reconciled?: boolean; marcas?: AttendanceDraft['marks']; estado?: 'local' | 'pending'
+  contexto: { clase: PilotScheduleClass; alumnos: AlumnoAsistencia[]; oficial: SesionAsistencia | null }
+}
+type PilotClassDraft = { id: string; fecha: string; ordinal: number; asignatura: string; estado: 'local' | 'pending' }
+
 export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & {
   listSessions(): Promise<AuthorizedSession[]>
+  agenda(fecha: string): Promise<{ status: 'received'; clases: PilotScheduleClass[] } | AcademicFailure>
+  openClass(clase: PilotScheduleClass): Promise<PilotClassEditor | AcademicFailure>
+  classDrafts(): Promise<PilotClassDraft[]>
+  openClassDraft(id: string): Promise<PilotClassEditor | AcademicFailure>
+  saveClassDraft(id: string, marcas: AttendanceDraft['marks']): Promise<'local' | 'pending'>
+  submitClassDraft(id: string): Promise<{ status: 'confirmed'; sesion: string } | AcademicFailure>
   matchesClosure(event: { connection: string }): boolean
 }
 type AuthorizedOpen = { status: 'open'; connection: string; version: number } | {
@@ -66,6 +82,12 @@ export type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAtten
 const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
   listSessions(input: { connection: string }): Promise<{ sessions: AuthorizedSession[] }>
+  agenda(input: { connection: string; fecha: string }): ReturnType<AuthorizedAttendanceConnection['agenda']>
+  openClass(input: { connection: string; periodo: string; bloque: string; fecha: string }): ReturnType<AuthorizedAttendanceConnection['openClass']>
+  classDrafts(input: { connection: string }): Promise<{ drafts: PilotClassDraft[] }>
+  openClassDraft(input: { connection: string; id: string }): ReturnType<AuthorizedAttendanceConnection['openClassDraft']>
+  saveClassDraft(input: { connection: string; id: string; marcas: AttendanceDraft['marks'] }): Promise<{ status: 'local' | 'pending' }>
+  submitClassDraft(input: { connection: string; id: string }): ReturnType<AuthorizedAttendanceConnection['submitClassDraft']>
   addListener(event: 'storageClosed', listener: (event: { connection: string }) => void): Promise<PluginListenerHandle>
   readSession(input: { connection: string; id: string }): Promise<{ value: SesionAsistencia | null }>
   readDraft(input: { connection: string; id: string }): Promise<{ value: AttendanceDraft | null }>
@@ -93,6 +115,12 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
     storage: {
       schemaVersion: version,
       listSessions: async () => (await authorized.listSessions({ connection })).sessions,
+      agenda: fecha => authorized.agenda({ connection, fecha }),
+      openClass: ({ periodo, bloque_id, fecha }) => authorized.openClass({ connection, periodo, bloque: bloque_id, fecha }),
+      classDrafts: async () => (await authorized.classDrafts({ connection })).drafts,
+      openClassDraft: id => authorized.openClassDraft({ connection, id }),
+      saveClassDraft: async (id, marcas) => (await authorized.saveClassDraft({ connection, id, marcas })).status,
+      submitClassDraft: id => authorized.submitClassDraft({ connection, id }),
       matchesClosure: event => event.connection === connection,
       readSession: async id => (await authorized.readSession({ connection, id })).value,
       readDraft: async id => (await authorized.readDraft({ connection, id })).value,

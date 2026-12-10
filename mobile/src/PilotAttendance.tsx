@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as NativeApp } from '@capacitor/app'
+import { PilotTimetable } from './PilotTimetable'
 import type { SesionAsistencia } from '../../src/features/asistencia/repository'
 import {
   onAuthorizedAttendanceClosed, openAuthorizedAttendance, type AttendanceDraft,
@@ -23,7 +24,7 @@ const unlockMessages: Record<Exclude<AuthorizedStorageResult['status'], 'open'>,
 type Selected = { record: SesionAsistencia; roster: AuthorizedSession }
 const marks = { P: 'Presente', AT: 'Atraso', FI: 'Falta injustificada', FJ: 'Falta justificada' } as const
 
-export function PilotAttendance() {
+export function PilotAttendance({ online }: { online: boolean }) {
   const [sessions, setSessions] = useState<AuthorizedSession[] | null>(null)
   const [selected, setSelected] = useState<Selected | null>(null)
   const [draft, setDraft] = useState<AttendanceDraft | null>(null)
@@ -173,6 +174,7 @@ export function PilotAttendance() {
       ) : (
         <div data-testid="pilot-academic">
           <p>Almacenamiento autorizado</p>
+          {connection.current && <PilotTimetable storage={connection.current} online={online} />}
           {sessions.map(item => (
             <button type="button" key={item.id} onClick={() => void consult(item)} disabled={busy}>{item.title}</button>
           ))}

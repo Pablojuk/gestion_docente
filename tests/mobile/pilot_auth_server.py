@@ -14,6 +14,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pilot_permits import PilotPermits, Rejected
+import pilot_academic
 
 GATEWAY = "http://127.0.0.1:54321"
 DEBUG_PORT = 54329
@@ -40,6 +41,10 @@ def database_api(key, path, *, token=None, data=None):
                 raise Rejected(502)
             return json.loads(body) if body else None
     except HTTPError as error:
+        if path == "/rest/v1/rpc/guardar_asistencia_horario":
+            detail = json.loads(error.read(8192))
+            if detail.get("code") in {"40001", "23505"}:
+                raise Rejected(409) from None
         raise Rejected(error.code if error.code in {400, 401, 403} else 502) from None
     except URLError as error:
         raise Rejected(503 if isinstance(error.reason, ConnectionRefusedError) else 502) from None
@@ -130,7 +135,8 @@ def serve(key, signing_key, short_grant_marker):
                 elif self.path == "/logout-refresh":
                     auth = refreshed(key, self.read_payload())
                     database_api(key, "/auth/v1/logout?scope=local", token=auth["access_token"], data={})
-                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue"}:
+                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue",
+                                   "/academic/agenda", "/academic/clase", "/academic/submit"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
                         raise Rejected(401)
@@ -139,7 +145,12 @@ def serve(key, signing_key, short_grant_marker):
                         database_api(key, "/auth/v1/logout?scope=local", token=token, data={})
                     else:
                         profile = identity(key, token)
-                        if self.path == "/validate":
+                        if self.path.startswith("/academic/"):
+                            result = pilot_academic.dispatch(
+                                lambda path, **args: database_api(key, path, token=token, **args),
+                                lambda table, **args: catalog(key, token, table, **args),
+                                self.path, profile, self.read_payload())
+                        elif self.path == "/validate":
                             result = profile
                         elif self.path.endswith("/challenge"):
                             result = permits.challenge(token, profile, self.read_payload())
@@ -222,6 +233,8 @@ def provision(config, fixture):
         """)
     sql(f"update public.profiles set is_active=false where id='{accounts['inactive']['userId']}'")
     sql(f"insert into private.user_roles(user_id,role) values ('{accounts['inactive']['userId']}','docente')")
+    if os.environ.get("GITHUB_REF") == "refs/heads/feature/mobile-m24-integration":
+        accounts["academicDate"] = pilot_academic.seed(sql, accounts["one"]["userId"])
     public = config["ANON_KEY"]
     revoked = accounts.pop("revoked")
     credentials = {field: revoked[field] for field in ("email", "password")}
@@ -242,6 +255,66 @@ def provision(config, fixture):
     print("Supabase Auth y RPC: sesión real validada y revocación rechazada.")
 
 
+def verify_academic(config, fixture):
+    accounts = json.loads(fixture.read_text())
+    day = accounts["academicDate"]
+    key = config["ANON_KEY"]
+    first = accounts["one"]
+    def sign_in(account):
+        return database_api(key, "/auth/v1/token?grant_type=password",
+            data={field: account[field] for field in ("email", "password")})["access_token"]
+    one, two = sign_in(first), sign_in(accounts["two"])
+
+    def call(token, operation, payload):
+        profile = identity(key, token)
+        return pilot_academic.dispatch(
+            lambda path, **args: database_api(key, path, token=token, **args),
+            lambda table, **args: catalog(key, token, table, **args),
+            "/academic/" + operation, profile, payload)
+
+    def denied(status, token, operation, body):
+        try:
+            call(token, operation, body)
+        except Rejected as failure:
+            assert failure.status == status
+        else:
+            raise AssertionError("La operación negativa debía rechazarse")
+
+    calendar = pilot_academic.date.fromisoformat(day)
+    for offset, minutes in ((0, 45), (1, 40), (2, 50)):
+        at = (calendar + pilot_academic.timedelta(days=offset)).isoformat()
+        rows = call(one, "agenda", {"fecha": at})["clases"]
+        assert [row["ordinal"] for row in rows] == [1, 2]
+        assert all(row["fin"] - row["inicio"] == minutes for row in rows)
+        assert rows[0]["pausas"][0]["fin"] - rows[0]["pausas"][0]["inicio"] == 30
+    exception = (calendar + pilot_academic.timedelta(days=3)).isoformat()
+    assert all(row["suspendida"] and not row["habilitada"] for row in call(one, "agenda", {"fecha": exception})["clases"])
+    monday = call(one, "agenda", {"fecha": day})["clases"]
+    assert [row["estado_asistencia"] for row in monday] == ["con_marcas", "sin_sesion"]
+    address = {"periodo": "mobile-period", "bloque": monday[0]["bloque_id"], "fecha": day}
+    detail = call(one, "clase", address)
+    official = detail["oficial"]
+    assert official["id"] == monday[0]["sesion_id"] and official["hora"] == 1
+    assert official["revision"] == 1 and official["marcas_asistencia"] == [
+        {"estado": "FI", "observacion": "", "matricula_id": "mobile-enrollment"},
+    ]
+    traditional = catalog(key, one, "sesiones_asistencia", periodo_id="eq.mobile-period",
+                          fecha="eq." + day, select="id,revision")
+    assert traditional == [{"id": official["id"], "revision": 1}]
+    denied(403, two, "clase", address)
+    submitted = {**address, "asignacion": "mobile-assignment-one", "id": official["id"],
+                 "accion": "marcar", "revision": 0, "marcas": {"mobile-enrollment": {"estado": "P", "observacion": ""}}}
+    denied(409, one, "submit", submitted)
+    sql("update public.periodos_lectivos set estado='cerrado' where id_periodo='mobile-period'")
+    denied(403, one, "submit", {**submitted, "revision": 1})
+    sql("update public.periodos_lectivos set estado='activo' where id_periodo='mobile-period'")
+    sql("update public.asignaciones_docente set activo=false where id_asignacion='mobile-assignment-one'")
+    assert call(one, "agenda", {"fecha": day})["clases"] == []
+    denied(403, one, "clase", address)
+    sql("update public.asignaciones_docente set activo=true where id_asignacion='mobile-assignment-one'")
+    print("M2.4.2: 40/45/50 minutos, recreo, excepción, misma sesión oficial, sin duplicado, cierre y cambio de asignación.")
+
+
 if __name__ == "__main__":
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Este fixture solo se ejecuta en el runner aislado.")
@@ -252,6 +325,8 @@ if __name__ == "__main__":
         raise SystemExit("La API del runner debe estar en loopback.")
     if action == "provision":
         provision(config, Path(args[0]))
+    elif action == "verify-academic":
+        verify_academic(config, Path(args[0]))
     elif action == "serve":
         serve(config["ANON_KEY"], Path(args[0]), Path(config_path).with_name("ui-short-grant"))
     else:

@@ -148,6 +148,15 @@ final class AttendanceStore implements AutoCloseable {
         }
     }
 
+    java.util.List<String> contextualDraftIds() {
+        var ids = new java.util.ArrayList<String>();
+        try (Cursor cursor = database.query(Kind.DRAFT.table, new String[] { "id" }, "id LIKE ?",
+            new String[] { "sesion-m24-%" }, null, null, "id", "250")) {
+            while (cursor.moveToNext()) ids.add(cursor.getString(0));
+        }
+        return ids;
+    }
+
     private static void validateId(String id) {
         if (id == null || !id.matches("(?:sesion|demo-session)-[a-z0-9-]{1,40}")) {
             throw new IllegalArgumentException("Invalid pilot session");

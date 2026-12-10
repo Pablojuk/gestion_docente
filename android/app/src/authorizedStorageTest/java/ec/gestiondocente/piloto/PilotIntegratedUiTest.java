@@ -161,6 +161,81 @@ public final class PilotIntegratedUiTest {
         }
     }
 
+    @Test public void writesOfficialSessionAndSavesSecondClassOfflineDraft() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        JSONObject accounts = readAccounts(context);
+        JSONObject teacher = accounts.getJSONObject("one");
+        String pin = PilotUnlockTest.readFixturePin(context);
+        unlockDeviceIfNeeded(context, pin);
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            status(activity, "session", START);
+            login(activity, teacher.getString("email"), teacher.getString("password"));
+            status(activity, "session", "Sesión verificada en el servidor.");
+            click(activity, "Obtener autorización sin conexión");
+            status(activity, "permit", "Autorización sin conexión vigente.");
+            open(activity, pin);
+            String area = "document.querySelector('[aria-label=\"Horario académico Android\"]')";
+            evaluate(activity, """
+                (() => {
+                    const input = document.querySelector('input[type=date]');
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, %s);
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                })()
+                """.formatted(JSONObject.quote(accounts.getString("academicDate"))));
+            click(activity, "Consultar horario");
+            status(activity, "timetable", "Horario consultado.");
+            await(activity, area + ".querySelectorAll('article').length === 2 && "
+                + area + ".textContent.includes('Recreo QA')", "two assigned consecutive classes and break");
+            click(activity, "Abrir clase 1");
+            status(activity, "timetable", "Clase consultada.");
+            setMark(activity, "FI");
+            click(activity, "Guardar borrador de clase");
+            status(activity, "timetable", "Borrador local guardado.");
+            click(activity, "Enviar registro al servidor");
+            status(activity, "timetable", "Registro confirmado por el servidor.");
+            await(activity, area + ".textContent.includes('Sesión oficial registrada')", "server session");
+            click(activity, "Abrir clase 2");
+            status(activity, "timetable", "Clase consultada.");
+            setMark(activity, "FJ");
+            click(activity, "Guardar borrador de clase");
+            status(activity, "timetable", "Borrador local guardado.");
+            assertNoSecretInWebView(activity, teacher.getString("password"));
+        }
+    }
+
+    @Test public void recoversContextualDraftAfterForceStopWithoutGateway() throws Exception {
+        String pin = PilotUnlockTest.readFixturePin(PilotAuthSessionTest.context());
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            status(activity, "session", "El servidor está fuera de alcance.");
+            assertProtectedContentAbsent(activity);
+            open(activity, pin);
+            String button = "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Recuperar borrador')"
+                + " && b.textContent.includes('Hora 2'))";
+            await(activity, "Boolean(" + button + ")", "protected contextual draft");
+            evaluate(activity, "(" + button + ").click()");
+            status(activity, "timetable", "Borrador local recuperado.");
+            await(activity, "document.querySelector('select[aria-label=\"Marca de Prueba, Estudiante\"]')?.value === 'FJ'"
+                + " && [...document.querySelectorAll('button')].some(b => b.textContent === 'Enviar registro al servidor' && b.disabled)",
+                "draft available offline and server write blocked");
+            click(activity, "Bloquear aplicación");
+            assertProtectedContentAbsent(activity);
+        }
+    }
+
+    private static void setMark(ActivityScenario<MainActivity> activity, String mark) throws Exception {
+        await(activity, "Boolean(document.querySelector('select[aria-label=\"Marca de Prueba, Estudiante\"]:enabled')) && "
+            + "Boolean(document.querySelector('select[aria-label=\"Marca de Prueba, Futura\"]:disabled'))",
+            "editable date scope and exclusion before enrollment");
+        evaluate(activity, """
+            (() => {
+                const field = document.querySelector('select[aria-label="Marca de Prueba, Estudiante"]');
+                field.value = %s;
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+            })()
+            """.formatted(JSONObject.quote(mark)));
+    }
+
     private static void unlockDeviceIfNeeded(Context context, String pin) throws Exception {
         var keyguard = context.getSystemService(KeyguardManager.class);
         if (keyguard.isKeyguardLocked()) {

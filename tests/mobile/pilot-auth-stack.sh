@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
-test "${GITHUB_REF:-}" = refs/heads/feature/mobile-offline-first
+case "${GITHUB_REF:-}" in
+  refs/heads/feature/mobile-offline-first|refs/heads/feature/mobile-m24-integration) ;;
+  *) exit 1 ;;
+esac
 test ! -e supabase/.temp/project-ref
 test -d "${RUNNER_TEMP:?}"
 test "$#" -eq 1
@@ -28,7 +31,7 @@ trap cleanup EXIT
 trap 'exit 143' TERM
 if ! cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy,edge-runtime >"$scratch/start.log" 2>&1; then
     # Keep start.log private. A failed startup can include local credentials.
-    echo 'No se pudo arrancar el stack desechable de M2.3.' >&2
+    echo 'No se pudo arrancar el stack desechable de Android.' >&2
     exit 1
 fi
 cli status -o json >"$scratch/status.json"

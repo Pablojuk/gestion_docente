@@ -119,6 +119,34 @@ public final class PilotAuthPlugin extends Plugin {
         });
     }
 
+    void academic(String path, JSONObject payload, java.util.function.Consumer<JSONObject> reply) {
+        if (lifecycle == null || !lifecycle.isForeground()) {
+            reply.accept(null);
+            return;
+        }
+        long expected = session.commandEpoch();
+        long generation = lifecycle.generation();
+        try {
+            worker.execute(() -> {
+                JSONObject result;
+                try {
+                    result = session.academic(expected, path, payload);
+                } catch (JSONException | RuntimeException failure) {
+                    result = null;
+                }
+                JSONObject response = result;
+                getActivity().runOnUiThread(() -> {
+                    reconcileLocalAuthorization();
+                    boolean current = lifecycle != null && lifecycle.isForeground()
+                        && lifecycle.generation() == generation && session.commandEpoch() == expected;
+                    reply.accept(current ? response : null);
+                });
+            });
+        } catch (RejectedExecutionException closed) {
+            reply.accept(null);
+        }
+    }
+
     PilotOfflinePermit.Access storageAccess() {
         return session.storageAccess();
     }
