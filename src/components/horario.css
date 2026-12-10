@@ -9,3 +9,13 @@
 .horario-versiones li, .horario-bloques li { display: flex; justify-content: space-between; gap: .4rem; flex-wrap: wrap; align-items: center; padding: .45rem .65rem; margin-block: .25rem; border: 1px solid var(--horario-borde); border-radius: .4rem; }
 .horario-bloques li:not([data-tipo=clase]), .horario-pausa { background: #edf7f6; color: #174c50; }
 .horario-page fieldset { min-width: 0; border: 0; padding: 0; }
+
+.horario-agenda, .horario-asistencia { margin-block: 1rem; }
+.horario-controles { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: .75rem; }
+.horario-controles label { display: grid; gap: .25rem; }
+.horario-agenda-dias, .horario-agenda-mes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.horario-agenda-mes { grid-template-columns: repeat(7, minmax(5.2rem, 1fr)); overflow-x: auto; }
+.horario-cartilla { display: grid; text-align: start; align-content: start; gap: .4rem; border: 1px solid #a7c7ce; border-radius: .5rem; padding: .75rem; margin-block: .35rem; background: #f1f9fa; color: #143047; }
+.horario-cartilla .grades-secondary-button { justify-self: start; min-height: 44px; }
+.horario-cartilla[aria-current="date"] { border-width: 2px; border-color: #087e85; }
+.horario-pausa { margin-block: .4rem; padding: .35rem .65rem; border-inline-start: .2rem solid #0c8584; }

@@ -63,10 +63,10 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const canViewAcademicLists = canViewAllGroups || isTeacher
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
-    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas' || item.key === 'documentos' || item.key === 'certificados') && !canViewGrades) return []
+    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'detalle-notas' || item.key === 'documentos' || item.key === 'certificados' || item.key === 'horario') && !canViewGrades) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
-    if ((item.key === 'configuracion' || item.key === 'docentes' || item.key === 'horario') && !isAdmin) return []
+    if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
     return [item]
   }), [isAdmin, isTeacher, canViewGrades, canViewAcademicLists])
   const activeItem = visibleNavigation.find(item => item.key === selectedKey) ?? visibleNavigation[0]
@@ -206,8 +206,8 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
             <Suspense fallback={<p role="status">Abriendo Historial documental…</p>}>
               <HistorialDocumentalPage canManage={isAdmin} />
             </Suspense>
-          ) : activeKey === 'horario' && isAdmin ? (
-            <Suspense fallback={<p role="status">Abriendo el horario…</p>}><HorarioPage /></Suspense>
+          ) : activeKey === 'horario' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo el horario…</p>}><HorarioPage canManage={isAdmin} /></Suspense>
           ) : activeKey === 'asistencia' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Asistencia…</p>}>
               <AsistenciaPage canManage={isAdmin} />

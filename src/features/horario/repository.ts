@@ -66,3 +66,26 @@ export async function ejecutarPlanificacion(
   if (error) throw error
   return data
 }
+
+export type ClaseHorario = {
+  bloque_id: string; fecha: string; ordinal: number; inicio: number; fin: number; motivo: string | null
+  habilitada: boolean; curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
+  asignatura_id: string; asignatura_nombre: string; docente_nombre: string
+  trimestre_id: string | null; trimestre_nombre: string | null
+  trimestre_inicio: string | null; trimestre_fin: string | null
+  sesion_id: string | null; estado_asistencia: 'sin_sesion' | 'sesion_creada' | 'con_marcas'
+  pausas: { tipo: string; nombre: string; inicio: number; fin: number }[]
+}
+
+export async function consultarHorario(periodo: string, desde: string, hasta: string, signal: AbortSignal) {
+  const clases: ClaseHorario[] = []
+  const limite = 500
+  for (let pagina = 0; ; pagina += limite) {
+    const { data, error } = await cliente().rpc('consultar_horario', {
+      p_periodo: periodo, p_desde: desde, p_hasta: hasta,
+    }).range(pagina, pagina + limite - 1).abortSignal(signal)
+    if (error || !Array.isArray(data)) throw error ?? new Error('Respuesta de horario inválida.')
+    clases.push(...data as ClaseHorario[])
+    if (data.length < limite) return clases
+  }
+}

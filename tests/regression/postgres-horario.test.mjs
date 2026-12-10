@@ -52,3 +52,40 @@ test('HOR-02 publicación, copia controlada, conflicto, historial y rechazo a do
     select pg_temp.reject_it($query$select public.finalizar_bloque_horario('b74a2a13-14f0-4947-b1d2-de7044c8aaf1',${lunes}+7)$query$,'42501');
   rollback;`)
 })
+
+test('HOR-03 asistencia desde horario y flujo tradicional comparten sesión, vigencia y revisión', () => {
+  const sesion = '00000000-0000-4000-8000-000000000093'
+  const uno = '{"qa-m1":{"estado":"FI","observacion":"Sintética"}}'
+  const dos = '{"qa-m1":{"estado":"FJ","observacion":"Justificada"}}'
+  const fuera = '{"qa-m2":{"estado":"FI","observacion":""}}'
+  const crear = (marks, date = lunes) =>
+    `public.guardar_asistencia_horario((select id from qa_clase),${date},'${sesion}','crear',0,'${marks}')`
+  sql(`begin; ${fixture} ${helpers}
+    set local role authenticated; select pg_temp.asumir_sesion('${admin}');
+    select public.gestionar_vigencia_matricula('qa-m1','qa-period','CUR-001','qa-a','confirmar','2024-01-01');
+    select public.gestionar_vigencia_matricula('qa-m2','qa-period','CUR-001','qa-a','retirar','2024-01-03');
+    create temporary table qa_jornada as select public.guardar_jornada_horario(null,null,'qa-period',null,'Matutina',
+      ${lunes},${lunes}+28,${plan(45)}) j;
+    select public.activar_jornada_horario((select (j).id from qa_jornada),1);
+    create temporary table qa_clase as select unnest(public.guardar_bloques_horario((select (j).id from qa_jornada),
+      ${asignacion},1,1,1,${lunes},${lunes}+28,null)) id;
+    select public.configurar_excepcion_horario((select (j).id from qa_jornada),${lunes}+7,'Suspensión QA',null,false);
+    select pg_temp.asumir_sesion('00000000-0000-4000-8000-000000000073');
+    select pg_temp.check_it((select count(*) from public.consultar_horario('qa-period',${lunes},${lunes}))=0,'docente ajeno sin lectura');
+    select pg_temp.reject_it($query$select ${crear(uno)}$query$,'42501');
+    select pg_temp.asumir_sesion('${docente}');
+    select pg_temp.check_it((select h->>'estado_asistencia' from public.consultar_horario('qa-period',${lunes},${lunes}) h)='sin_sesion','agenda solo lectura');
+    select pg_temp.check_it((select count(*) from public.sesiones_asistencia where periodo_id='qa-period')=0,'sin sesión al navegar');
+    select pg_temp.reject_it($query$select ${crear(uno,lunes+'+7')}$query$,'42501');
+    select pg_temp.reject_it($query$select ${crear(fuera)}$query$,'22023');
+    select pg_temp.check_it(${crear(uno)}=1,'creación explícita');
+    select pg_temp.reject_it($query$select ${crear(uno)}$query$,'40001');
+    select pg_temp.check_it(public.cambiar_asistencia('qa-period','qa-t1','CUR-001','qa-a','ASIG-001',
+      '${sesion}','marcar',1,${lunes},1,'','${dos}')=2,'edición tradicional de la misma sesión');
+    select pg_temp.reject_it($query$select public.guardar_asistencia_horario((select id from qa_clase),${lunes},
+      '${sesion}','marcar',1,'${uno}')$query$,'40001');
+    select pg_temp.check_it((select h->>'sesion_id' from public.consultar_horario('qa-period',${lunes},${lunes}) h)='${sesion}','identidad canónica');
+    select pg_temp.check_it((select estado from public.marcas_asistencia where sesion_id='${sesion}' and matricula_id='qa-m1')='FJ','marca canónica');
+    select pg_temp.check_it((select count(*) from public.sesiones_asistencia where periodo_id='qa-period')=1,'sin duplicados');
+  rollback;`)
+})
