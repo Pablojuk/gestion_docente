@@ -111,15 +111,32 @@ final class AttendanceStore implements AutoCloseable {
         }
     }
 
+    void seedSession(String id, JSONObject value) {
+        write(Kind.SESSION, id, value, SQLiteDatabase.CONFLICT_IGNORE);
+    }
+
     void put(Kind kind, String id, JSONObject value) {
+        write(kind, id, value, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    private void write(Kind kind, String id, JSONObject value, int conflict) {
         validateId(id);
         String body = value.toString();
         if (body.length() > 64 * 1024) throw new IllegalArgumentException("Pilot record too large");
         ContentValues row = new ContentValues();
         row.put("id", id);
         row.put("body", body);
-        if (database.insertWithOnConflict(kind.table, null, row, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
+        if (database.insertWithOnConflict(kind.table, null, row, conflict) == -1
+                && (conflict != SQLiteDatabase.CONFLICT_IGNORE || !contains(kind, id))) {
             throw new IllegalStateException("Pilot record write failed");
+        }
+    }
+
+    boolean contains(Kind kind, String id) {
+        validateId(id);
+        try (Cursor cursor = database.query(kind.table, new String[] { "id" }, "id = ?",
+            new String[] { id }, null, null, null)) {
+            return cursor.moveToFirst();
         }
     }
 

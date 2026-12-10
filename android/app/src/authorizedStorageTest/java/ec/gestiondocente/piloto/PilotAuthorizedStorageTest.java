@@ -28,6 +28,7 @@ public final class PilotAuthorizedStorageTest {
     private static final String CANARY = "synthetic-m23-e-legacy-canary";
     private static final String SESSION = "demo-session-1";
     private static final String STUDENT = "synthetic-student-1";
+    private static final String OFFLINE_DRAFT = "synthetic-m23-e-process-reopen";
 
     @Test public void realPermitAndCredentialProtectMigrationAndDrafts() throws Exception {
         Context context = PilotAuthSessionTest.context();
@@ -50,7 +51,7 @@ public final class PilotAuthorizedStorageTest {
             byte[] oldEnvelope = Files.readAllBytes(legacy.toPath());
 
             begin(activity, "open", "{}");
-            awaitPin(activity, null);
+            awaitPin(null);
             PilotUnlockTest.shell("input keyevent 4");
             assertEquals("cancelled", finish(activity).getString("status"));
             assertTrue(legacy.isFile());
@@ -96,6 +97,8 @@ public final class PilotAuthorizedStorageTest {
             assertEquals("keyUnavailable", await(activity, "open", "{}").getString("status"));
             assertTrue(base.isFile());
             Files.write(v2.toPath(), sealed);
+            activity.recreate();
+            ready(activity);
             String restored = open(activity, pin);
             assertFalse(legacy.exists());
             assertNotEquals(first, restored);
@@ -116,6 +119,8 @@ public final class PilotAuthorizedStorageTest {
             assertEquals("demo-session-2", await(activity, "readSession", request(otherConnection, "demo-session-2"))
                 .getJSONObject("value").getString("id"));
             assertTrue(await(activity, "readDraft", request(restored, SESSION)).has("error"));
+            assertFalse(await(activity, "saveDraft", save(otherConnection,
+                draft("demo-session-2", "synthetic-student-2", OFFLINE_DRAFT))).has("error"));
 
             // A damaged native anchor must close an already active connection.
             File anchor = new File(context.getNoBackupFilesDir(), PilotPermitTime.FILE_NAME);
@@ -151,6 +156,25 @@ public final class PilotAuthorizedStorageTest {
             assertFalse(log.contains(CANARY));
             assertFalse(log.contains(pin));
             assertFalse(log.contains(permit.binding()));
+            authorize(auth, accounts.getJSONObject("two"));
+        }
+    }
+
+    @Test public void reopensAfterProcessExitWithoutTheGateway() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        String pin = PilotUnlockTest.readFixturePin(context);
+        var recovered = new PilotAuthSession(context);
+        assertEquals("signedOut", recovered.validate().getString("status"));
+        assertEquals("valid", recovered.offlineStatus().getString("status"));
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            ready(activity);
+            String connection = open(activity, pin);
+            assertEquals(OFFLINE_DRAFT, await(activity, "readDraft", request(connection, "demo-session-2"))
+                .getJSONObject("value").getJSONObject("marks").getJSONObject("synthetic-student-2")
+                .getString("observacion"));
+            assertTrue(await(activity, "readSession", request(connection, SESSION)).has("error"));
+            assertFalse(await(activity, "close", new JSONObject().put("connection", connection).toString()).has("error"));
+            assertTrue(await(activity, "readDraft", request(connection, "demo-session-2")).has("error"));
         }
     }
 
@@ -179,15 +203,19 @@ public final class PilotAuthorizedStorageTest {
 
     private static JSONObject unlock(ActivityScenario<MainActivity> activity, String pin) throws Exception {
         begin(activity, "open", "{}");
-        awaitPin(activity, pin);
+        awaitPin(pin);
         return finish(activity);
     }
 
-    private static void awaitPin(ActivityScenario<MainActivity> activity, String pin) throws Exception {
+    private static void awaitPin(String pin) throws Exception {
         var waiting = new CompletableFuture<Void>();
         // Credential input is an Android system window. Avoid polling the WebView while it owns focus.
         PilotUnlockTest.waitForCredentialInput(waiting);
-        if (pin != null) PilotUnlockTest.enterPin(pin);
+        if (pin != null) {
+            // Give the credential window time to commit focus before sending hardware input.
+            SystemClock.sleep(300);
+            PilotUnlockTest.enterPin(pin);
+        }
     }
 
     private static JSONObject draft(String session, String student, String note) throws Exception {

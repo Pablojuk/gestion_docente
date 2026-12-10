@@ -145,16 +145,17 @@ final class PilotNativeUnlock {
 
     private void launch(Request request) {
         try {
-            BiometricPrompt authenticate = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
-                new BiometricPrompt.AuthenticationCallback() {
+            if (activePrompt == null) activePrompt = new BiometricPrompt(activity,
+                ContextCompat.getMainExecutor(activity), new BiometricPrompt.AuthenticationCallback() {
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                        if (pending != request) return;
-                        verify(request, result.getCryptoObject());
+                        Request current = pending;
+                        if (current != null) verify(current, result.getCryptoObject());
                     }
 
                     @Override public void onAuthenticationError(int code, CharSequence ignored) {
-                        if (pending != request) return;
-                        finish(request, switch (code) {
+                        Request current = pending;
+                        if (current == null) return;
+                        finish(current, switch (code) {
                             case BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_USER_CANCELED,
                                  BiometricPrompt.ERROR_CANCELED -> "cancelled";
                             case BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> "lockout";
@@ -167,8 +168,7 @@ final class PilotNativeUnlock {
                 .setAllowedAuthenticators(authenticator(request.mode()));
             if (request.mode() == PilotUnlockKey.Mode.BIOMETRIC) prompt.setNegativeButtonText("Cancelar");
             pending = request;
-            activePrompt = authenticate;
-            authenticate.authenticate(prompt.build(), new BiometricPrompt.CryptoObject(request.operation()));
+            activePrompt.authenticate(prompt.build(), new BiometricPrompt.CryptoObject(request.operation()));
         } catch (RuntimeException failure) {
             pending = null;
             activePrompt = null;
@@ -229,8 +229,7 @@ final class PilotNativeUnlock {
         Request request = pending;
         BiometricPrompt prompt = activePrompt;
         pending = null;
-        activePrompt = null;
-        if (prompt != null) prompt.cancelAuthentication();
+        if (request != null && prompt != null) prompt.cancelAuthentication();
         if (request != null) request.completed().accept("cancelled");
     }
 
@@ -242,7 +241,6 @@ final class PilotNativeUnlock {
 
     private void finish(Request request, String status) {
         pending = null;
-        activePrompt = null;
         request.completed().accept(status);
     }
 

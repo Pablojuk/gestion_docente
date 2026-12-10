@@ -23,6 +23,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private boolean opening;
     private Connection connection;
     private final Runnable verify = this::revalidate;
+    private final Runnable cancelPending = () -> { if (opening && unlock != null) unlock.lock(); };
 
     private record Connection(String id, PilotOfflinePermit.Access permit, PilotStorageKeys keys,
                               PilotStorageKeys.Envelope envelope, AttendanceStore database) {}
@@ -54,6 +55,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             }
             var cipher = envelope == null ? keys.prepare(mode) : keys.decrypt(envelope);
             opening = true;
+            handler.postDelayed(cancelPending, 40_000);
             biometric.requestStorage(permit.binding(), mode, cipher, approved -> {
                 synchronized (PilotPermitTime.class) {
                     if (!permit.equals(auth.storageAccess())) throw new GeneralSecurityException("Permiso reemplazado");
@@ -65,7 +67,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                     try {
                         store.verifyIntegrity();
                         for (var item : sessions) {
-                            store.put(AttendanceStore.Kind.SESSION, item.id(), item.record());
+                            store.seedSession(item.id(), item.record());
                         }
                         if (!permit.equals(auth.storageAccess())) throw new GeneralSecurityException("Permiso vencido");
                         keys.commit(envelope);
@@ -76,6 +78,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                     }
                 }
             }, state -> {
+                handler.removeCallbacks(cancelPending);
                 opening = false;
                 if (!"unlocked".equals(state)) {
                     closeActive();
@@ -95,6 +98,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                 }
             });
         } catch (GeneralSecurityException | IOException | RuntimeException failure) {
+            handler.removeCallbacks(cancelPending);
             opening = false;
             closeActive();
             status(call, "keyUnavailable");
@@ -107,8 +111,13 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private void read(PluginCall call, AttendanceStore.Kind kind) {
         withConnection(call, current -> {
             var session = PilotAttendanceScope.require(current.permit(), call.getString("id"));
-            JSONObject data = current.database().read(kind, session.id());
-            if (data != null && kind == AttendanceStore.Kind.DRAFT) session.checkDraft(data);
+            JSONObject data;
+            if (kind == AttendanceStore.Kind.SESSION) {
+                data = current.database().contains(kind, session.id()) ? session.record() : null;
+            } else {
+                data = current.database().read(kind, session.id());
+                if (data != null) session.checkDraft(data);
+            }
             call.resolve(new JSObject().put("value", data == null ? JSONObject.NULL : data));
         });
     }
@@ -189,7 +198,10 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
-        getActivity().runOnUiThread(this::closeActive);
+        getActivity().runOnUiThread(() -> {
+            handler.removeCallbacks(cancelPending);
+            closeActive();
+        });
     }
 
     private static void status(PluginCall call, String value) {
