@@ -15,7 +15,7 @@ SIGNATURE = re.compile(
     r"\bstatus=[0-9]+\b|"
     r"\b(?:platform constructor|activity launch) (?:entered|returned)\b|"
     r"\b(?:LOW_MEMORY|OUT_OF_MEMORY|RENDERER_CRASH|Creating the WebView in the browser process)\b|"
-    r"\blib(?:webviewchromium|monochrome|trichrome|c)\.so\b"
+    r"\blib(?:webviewchromium|monochrome|trichrome|sqlcipher|art|c)\.so\b"
 )
 for line in sys.stdin:
     if match := SIGNATURE.search(line):

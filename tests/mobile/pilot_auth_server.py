@@ -122,7 +122,7 @@ def serve(key, signing_key, short_grant_marker):
                 if self.path == "/login":
                     credentials = self.read_payload()
                     email, password = credentials["email"], credentials["password"]
-                    if not re.fullmatch(r"mobile-qa-(one|two|two-updated|academic|no-role|revoked|inactive)@example\.test", email, re.I):
+                    if not re.fullmatch(r"mobile-qa-(one|two|academic-peer-updated|academic-peer|academic|no-role|revoked|inactive)@example\.test", email, re.I):
                         raise Rejected(400)
                     auth = database_api(key, "/auth/v1/token?grant_type=password",
                                         data={"email": email, "password": password})
@@ -209,7 +209,7 @@ def provision(config, fixture):
     integration = os.environ.get("GITHUB_REF") == "refs/heads/feature/mobile-m24-integration"
     names = ["one", "two", "no-role", "revoked", "inactive"]
     if integration:
-        names.append("academic")
+        names.extend(("academic", "academic-peer"))
     for name in names:
         account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
         user = database_api(config["SERVICE_ROLE_KEY"], "/auth/v1/admin/users",
@@ -232,7 +232,7 @@ def provision(config, fixture):
     """)
     assignments = [("one", "math"), ("two", "lang"), ("revoked", "math")]
     if integration:
-        assignments.append(("academic", "math"))
+        assignments.extend((("academic", "math"), ("academic-peer", "lang")))
     for name, subject in assignments:
         user_id = accounts[name]["userId"]
         sql(f"""
@@ -384,13 +384,13 @@ def capture_auth_mail(recipient, kind):
 
 def renew_academic_credentials(config, fixture):
     accounts = json.loads(fixture.read_text())
-    teacher = accounts["two"]
+    teacher = accounts["academic-peer"]
     key = config["ANON_KEY"]
     original_email = teacher["email"]
     old_password = teacher["password"]
     sign_in = "/auth/v1/token?grant_type=password"
     authentic = database_api(key, sign_in, data={"email": original_email, "password": old_password})
-    updated_email = "mobile-qa-two-updated@example.test"
+    updated_email = "mobile-qa-academic-peer-updated@example.test"
     database_api(key, "/auth/v1/user", token=authentic["access_token"], method="PUT", data={"email": updated_email})
     assert database_api(key, "/auth/v1/user", token=authentic["access_token"])["email"] == original_email
     for recipient in (original_email, updated_email):
@@ -410,7 +410,7 @@ def renew_academic_credentials(config, fixture):
         assert failure.status == 400
     else:
         raise AssertionError("Auth aceptó la contraseña anterior")
-    accounts["two"] = {**teacher, "email": updated_email, "password": password}
+    accounts["academic-peer"] = {**teacher, "email": updated_email, "password": password}
     fixture.write_text(json.dumps(accounts), encoding="utf-8")
     print("M2.4.2: doble confirmación y recuperación ejercitadas en Auth y Mailpit desechables.")
 

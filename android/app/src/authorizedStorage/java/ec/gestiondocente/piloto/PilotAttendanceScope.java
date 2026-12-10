@@ -44,7 +44,8 @@ final class PilotAttendanceScope {
             if (permit.assignments().contains(entry.assignment())) allowed.add(entry);
         }
         // The M2.4.2 fixture works with real contextual classes, not the legacy static catalog.
-        if (allowed.isEmpty() && !permit.assignments().contains("mobile-assignment-academic")) throw denied();
+        if (allowed.isEmpty() && !permit.assignments().contains("mobile-assignment-academic")
+                && !permit.assignments().contains("mobile-assignment-academic-peer")) throw denied();
         return allowed;
     }
 

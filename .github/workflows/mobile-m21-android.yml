@@ -325,9 +325,39 @@ jobs:
           echo "::add-mask::$storage_pin"
           adb shell locksettings set-pin "$storage_pin" >/dev/null
           adb shell wm dismiss-keyguard
+          storage_result=passed
+          h_suite=ec.gestiondocente.piloto.PilotIntegratedUiTest
+          write_h_pin() {
+            printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+          }
+          if [ "$GITHUB_REF" = refs/heads/feature/mobile-m24-integration ]; then
+            write_h_pin
+            session_fixture
+            run_webview_test "$auth_runner" "$h_suite#writesOfficialSessionAndSavesSecondClassOfflineDraft" \
+              "$RUNNER_TEMP/m242-ui-online.txt" || storage_result=failed
+            if [ "$storage_result" = passed ]; then
+              adb reverse --remove tcp:54329
+              adb shell am force-stop ec.gestiondocente.piloto.authorized
+              write_h_pin
+              run_webview_test "$auth_runner" "$h_suite#recoversContextualDraftAfterForceStopWithoutGateway" \
+                "$RUNNER_TEMP/m242-ui-offline.txt" || storage_result=failed
+              adb reverse tcp:54329 tcp:54329
+            fi
+            if [ "$storage_result" = passed ]; then
+              "$PILOT_AUTH_PYTHON" tests/mobile/pilot_auth_server.py verify-academic "$auth_temp/status.json" "$auth_temp/accounts.json" \
+                | tee "$RUNNER_TEMP/m242-academic.txt"
+              "$PILOT_AUTH_PYTHON" tests/mobile/pilot_auth_server.py renew-academic-credentials "$auth_temp/status.json" "$auth_temp/accounts.json" \
+                | tee "$RUNNER_TEMP/m242-accounts.txt"
+              adb shell am force-stop ec.gestiondocente.piloto.authorized
+              write_h_pin
+              session_fixture
+              run_webview_test "$auth_runner" "$h_suite#acceptsConfirmedEmailAndRecoveredPasswordWithoutOpeningOtherDrafts" \
+                "$RUNNER_TEMP/m242-ui-accounts.txt" || storage_result=failed
+            fi
+          fi
+          test "$storage_result" = passed
           printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
           adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
-          storage_result=passed
           e_suite=ec.gestiondocente.piloto.PilotAuthorizedStorageTest
           run_webview_test "$auth_runner" "$e_suite#realPermitAndCredentialProtectMigrationAndDrafts" \
             "$RUNNER_TEMP/m23-authorized-storage.txt" || storage_result=failed
@@ -347,10 +377,6 @@ jobs:
           fi
           # Actual React form with isolated Auth, a real PIN and encrypted storage.
           if [ "$storage_result" = passed ]; then
-            h_suite=ec.gestiondocente.piloto.PilotIntegratedUiTest
-            write_h_pin() {
-              printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
-            }
             write_h_pin
             session_fixture
             run_webview_test "$auth_runner" "$h_suite#loginCancelSaveAndBackgroundFromTheForm" \
@@ -376,31 +402,6 @@ jobs:
               run_webview_test "$auth_runner" "$h_suite#warnsAndExpiresUsingAnActuallySignedShortGrant" \
                 "$RUNNER_TEMP/m23-ui-permit-expiry.txt" || storage_result=failed
               rm -f "$auth_temp/ui-short-grant"
-            fi
-          fi
-          if [ "$GITHUB_REF" = refs/heads/feature/mobile-m24-integration ] && [ "$storage_result" = passed ]; then
-            write_h_pin
-            session_fixture
-            run_webview_test "$auth_runner" "$h_suite#writesOfficialSessionAndSavesSecondClassOfflineDraft" \
-              "$RUNNER_TEMP/m242-ui-online.txt" || storage_result=failed
-            if [ "$storage_result" = passed ]; then
-              adb reverse --remove tcp:54329
-              adb shell am force-stop ec.gestiondocente.piloto.authorized
-              write_h_pin
-              run_webview_test "$auth_runner" "$h_suite#recoversContextualDraftAfterForceStopWithoutGateway" \
-                "$RUNNER_TEMP/m242-ui-offline.txt" || storage_result=failed
-              adb reverse tcp:54329 tcp:54329
-            fi
-            if [ "$storage_result" = passed ]; then
-              "$PILOT_AUTH_PYTHON" tests/mobile/pilot_auth_server.py verify-academic "$auth_temp/status.json" "$auth_temp/accounts.json" \
-                | tee "$RUNNER_TEMP/m242-academic.txt"
-              "$PILOT_AUTH_PYTHON" tests/mobile/pilot_auth_server.py renew-academic-credentials "$auth_temp/status.json" "$auth_temp/accounts.json" \
-                | tee "$RUNNER_TEMP/m242-accounts.txt"
-              adb shell am force-stop ec.gestiondocente.piloto.authorized
-              write_h_pin
-              session_fixture
-              run_webview_test "$auth_runner" "$h_suite#acceptsConfirmedEmailAndRecoveredPasswordWithoutOpeningOtherDrafts" \
-                "$RUNNER_TEMP/m242-ui-accounts.txt" || storage_result=failed
             fi
           fi
           adb shell locksettings clear --old "$storage_pin" >/dev/null

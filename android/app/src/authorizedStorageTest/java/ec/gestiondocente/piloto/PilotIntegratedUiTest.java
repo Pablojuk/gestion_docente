@@ -167,6 +167,7 @@ public final class PilotIntegratedUiTest {
         JSONObject teacher = accounts.getJSONObject("academic");
         String pin = PilotUnlockTest.readFixturePin(context);
         unlockDeviceIfNeeded(context, pin);
+        assertTrue(new PilotAuthSession(context).signOut().getBoolean("localInvalidated"));
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
             status(activity, "session", START);
             login(activity, teacher.getString("email"), teacher.getString("password"));
@@ -225,7 +226,7 @@ public final class PilotIntegratedUiTest {
 
     @Test public void acceptsConfirmedEmailAndRecoveredPasswordWithoutOpeningOtherDrafts() throws Exception {
         Context context = PilotAuthSessionTest.context();
-        JSONObject teacher = readAccounts(context).getJSONObject("two");
+        JSONObject teacher = readAccounts(context).getJSONObject("academic-peer");
         String pin = PilotUnlockTest.readFixturePin(context);
         assertTrue(new PilotAuthSession(context).signOut().getBoolean("localInvalidated"));
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
