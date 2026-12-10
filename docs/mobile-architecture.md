@@ -30,7 +30,7 @@ La futura integración requiere definir un dominio autorizado para App Links y U
 
 ACA-01, ACA-02, la consolidación de ACA-03 y ACA-04 quedan pendientes. Los cierres, reaperturas, supletorios oficiales, proyectos colaborativos, certificados definitivos, matrículas, usuarios y permisos siguen en línea. Ionic React queda como opción si surge una necesidad concreta de interfaz.
 
-La incorporación de autenticación offline, cola académica y sincronización sigue la [hoja de ruta móvil](mobile-roadmap.md). Android es la plataforma activa. M2.3 requiere el prompt específico del propietario y M2.2 queda aplazada.
+La incorporación de autenticación offline, cola académica y sincronización sigue la [hoja de ruta móvil](mobile-roadmap.md). Android es la plataforma activa. M2.3 está autorizada para Android con cuentas sintéticas. M2.2 queda aplazada.
 
 `@capacitor-community/sqlite` 8.1.1 es un candidato para M2. Declara Capacitor Core 8 o posterior y licencia MIT. El repositorio del complemento documenta cifrado nativo mediante SQLCipher, cuyo código Community se distribuye con BSD de tres cláusulas. Esta revisión documental no valida integración binaria. Antes de elegirlo se debe comprobar SPM, Android con páginas de memoria de 16 KB, procedencia y actualización de las bibliotecas nativas, gestión de claves por usuario, prueba de cifrado efectivo y migración entre dos versiones instaladas. El complemento de claves se decidirá según su capacidad de aplicar las políticas de Keychain y Keystore.
 [Versiones de SQLite Community](https://github.com/capacitor-community/sqlite/releases) · [Configuración y cifrado](https://github.com/capacitor-community/sqlite/blob/master/docs/DatabaseEncryption.md) · [SQLCipher Community](https://github.com/sqlcipher/sqlcipher)
@@ -38,3 +38,7 @@ La incorporación de autenticación offline, cola académica y sincronización s
 ## Implementación M2.1 en Android
 
 La evaluación de SQLite Community 8.1.1 se verificó contra el paquete publicado. M2.1 usa el binding nativo SQLCipher 4.21.0 por medio de un plugin Capacitor local. La clave de cada base queda dentro de Android, protegida en reposo con Android Keystore y aislada por usuario e institución sintéticos. La interfaz TypeScript de persistencia se mantiene independiente de React y de la plataforma. El puente Capacitor, SQLCipher y Keystore quedan detrás del adaptador Android. El futuro adaptador iOS deberá respetar la misma interfaz. [Diseño de almacenamiento M2.1](mobile-local-storage.md)
+
+## M2.3 · Autenticación Android
+
+El APK de depuración de autenticación registra un adaptador nativo separado. Consulta Supabase local a través de un gateway limitado al loopback del runner. El contrato TypeScript recibe estado e identidad simplificada. El token queda en memoria nativa y la WebView conserva su política de conexiones. El APK no registra el puente de almacenamiento legado mientras se prepara su autorización nativa. [Autenticación](mobile-authentication.md) · [Seguridad offline](mobile-offline-security.md)

@@ -31,5 +31,13 @@ La verificación de ramas confirmó que `main` seguía en `f9e5e8c7c71f283bfa546
 ## Prioridad Android · 9 de diciembre de 2026
 
 - Android concentra las implementaciones y pruebas móviles. M2.2 queda aplazada. Se conservan el proyecto iOS, sus configuraciones y la evidencia de M1.
-- M2.3 es la siguiente etapa, exclusivamente para Android. Su inicio queda pendiente del prompt específico del propietario.
+- M2.3 fue autorizada después de esta decisión, exclusivamente para Android con cuentas y datos sintéticos.
 - La [hoja de ruta móvil](mobile-roadmap.md) registra la secuencia, las condiciones de aislamiento y las adaptaciones pendientes para iOS.
+
+## M2.3 · Inicio y evidencia física previa
+
+El propietario reportó siete comprobaciones satisfactorias del APK M2.1 en el Samsung Galaxy S21 Ultra. Activó el modo avión y desactivó el Wi-Fi, cerró por completo la app, la abrió sin red, consultó las dos sesiones sintéticas, navegó con Atrás, minimizó y reanudó la app y comprobó que detectó el regreso de la conectividad. Son pruebas manuales reportadas por el propietario. El cifrado físico y la instrumentación no se evaluaron en ese ensayo.
+
+El propietario observó contraste insuficiente en los iconos de las barras de estado y navegación sobre el fondo claro. La corrección queda para M3.
+
+El Bloque A incorpora la autenticación real en línea del APK de depuración, la consulta de roles y asignaciones con el token del docente y su cierre de sesión. Commit de implementación `b2a616d`. Pasaron las comprobaciones locales de TypeScript, los builds web y móvil y las 38 pruebas académicas. La primera ejecución compiló ambos APK. El proceso del emulador terminó durante la prueba del puente de M2.1. La revisión `b985be3` agrega la institución sintética y se verifica en [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698). [Autenticación](mobile-authentication.md) · [Pruebas](mobile-testing.md)

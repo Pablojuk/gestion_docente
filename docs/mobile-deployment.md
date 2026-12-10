@@ -35,3 +35,7 @@ Disponibles desde [la ejecución 48434918135](https://github.com/Pablojuk/gestio
 | [48438415868 · intento 2](https://github.com/Pablojuk/gestion_docente/actions/runs/48438415868/attempts/2) | [Descargar APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48438415868/artifacts/16354384031) | Compilación y verificación ZIP/ELF del APK. El emulador se detuvo al crear el AVD. |
 
 Los artefactos se generan con datos sintéticos y firma de depuración. El último artefacto vence el 17 de diciembre de 2026 a las 01:48 UTC. El resultado del emulador se registra en [mobile-testing.md](mobile-testing.md).
+
+## APK de autenticación M2.3
+
+El workflow Android genera la variante de depuración con `-PmobileAuthPilot=true` y el identificador `ec.gestiondocente.piloto.auth`. La conexión se limita al loopback con `adb reverse tcp:54329 tcp:54329` dentro del runner. El entorno Supabase local y las cuentas se crean por ejecución. El artefacto de prueba se archiva al aprobar la instrumentación y requiere un entorno equivalente para iniciar sesión. [Flujo y límites](mobile-authentication.md)

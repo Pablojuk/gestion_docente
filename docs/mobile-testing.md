@@ -15,7 +15,7 @@ La evidencia de [Fase 4](https://github.com/Pablojuk/gestion_docente/actions/run
 
 ## Pruebas pendientes
 
-- Arranque en frío sin red, regreso físico de Android, pausa y reanudación, orientación, legibilidad y áreas seguras en ejecución nativa. Los artefactos se compilaron y verificaron. Quedan pendientes su instalación y ejecución en simulador o dispositivos.
+- La evidencia física posterior cubrió arranque offline, Atrás, pausa y reanudación. Quedan pendientes orientación, legibilidad y áreas seguras, según el ensayo físico registrado abajo.
 - Futuros flujos de acceso y recuperación móviles, incluyendo retornos en arranque en frío y en reanudación. En M1 la recuperación sigue exclusivamente en la web.
 - Cifrado, aislamiento, migraciones locales, cola y sincronización quedan sujetos a las pruebas de sus etapas y a aprobación expresa.
 
@@ -45,3 +45,30 @@ La evidencia de [Fase 4](https://github.com/Pablojuk/gestion_docente/actions/run
 | `capacitorBridgeDoesNotLogPayloadOrKey` | Escritura y lectura tras reabrir desde Capacitor. El log del proceso no contenía el canario ni las dos representaciones comprobadas de su clave. |
 
 La evidencia de ejecución corresponde al emulador x86_64 y a datos sintéticos. ARM64 se verificó en el APK mediante ELF. Dispositivos físicos y otras condiciones de almacenamiento o de logs quedan para las etapas posteriores. Las verificaciones de iOS, autenticación offline y sincronización tienen su propia autorización y alcance.
+
+## Prueba física manual reportada · Samsung Galaxy S21 Ultra
+
+El propietario instaló el APK de M2.1 y reportó los siete resultados satisfactorios siguientes.
+
+1. Activación del modo avión y desactivación del Wi-Fi.
+2. Cierre completo de la aplicación.
+3. Arranque sin conexión a Internet.
+4. Consulta offline de las dos sesiones sintéticas.
+5. Navegación con el botón Atrás de Android.
+6. Minimización y reanudación.
+7. Detección del retorno de la conectividad.
+
+El ensayo cubre navegación y conectividad observadas por el propietario. La verificación del cifrado en teléfono físico sigue pendiente. Los iconos de las barras de estado y navegación tuvieron contraste insuficiente sobre el fondo claro. La corrección visual queda para M3.
+
+## M2.3 · Bloque A
+
+| Comprobación | Estado |
+|---|---|
+| `npm ci`, TypeScript, compilaciones web y móvil y comprobación del build web | Ejecutadas localmente. Aprobadas. |
+| Pruebas académicas TypeScript | Ejecutadas localmente. 38 de 38 aprobadas. |
+| Piloto web de asistencia | Regresión local en Chromium aprobada. Navegación, vigencia, modo offline y ausencia de solicitudes externas. |
+| Interfaz de autenticación | Chromium con puente simulado. Pasaron bloqueo sin red, contraseña rechazada, limpieza del campo, ocultación de identidad y reconexión. Este ensayo verifica la interfaz. |
+| Compilación y escaneo de los dos APK Android | Aprobados en [48454599284](https://github.com/Pablojuk/gestion_docente/actions/runs/48454599284) sobre `b2a616d`. Firma, ZIP/ELF de 16 KiB, bundle y escaneo de DEX y assets. |
+| Intento inicial de instrumentación | El emulador informó `PAGE_SIZE=16384`. Los tres primeros casos de almacenamiento pasaron y el proceso terminó al probar el puente WebView. Ese intento no llegó a la instrumentación de Auth. |
+| Auth real, PostgREST y revocación en Supabase local | La revisión `b985be3` agrega el registro sintético de institución al esquema que comienza vacío. Nueva ejecución [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698) en verificación. |
+| Autorización offline, reloj, biometría, gestión persistente de tokens y transición de claves | Pendientes. |

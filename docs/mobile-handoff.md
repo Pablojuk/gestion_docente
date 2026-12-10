@@ -23,4 +23,4 @@ El [diseño de almacenamiento](mobile-local-storage.md) incluye el motivo de des
 
 **M2.2 aplazada.** Se conserva el proyecto iOS de M1. Las adaptaciones y pruebas pendientes quedan en la [hoja de ruta móvil](mobile-roadmap.md).
 
-**M2.3 es la siguiente etapa.** Su alcance es autenticación y autorización offline exclusivamente en Android. Esperar el prompt específico del propietario antes de iniciarla. Se mantienen el piloto aislado con datos sintéticos y las autorizaciones separadas para publicación y backend de producción.
+**M2.3 autorizada en Android.** El Bloque A parte de `300c519` y añade un APK de depuración para autenticación en línea, separado del piloto de almacenamiento. El código está en `b2a616d` y el ajuste de fixture en `b985be3`. El [flujo de autenticación](mobile-authentication.md) y el [registro de pruebas](mobile-testing.md) distinguen lo implementado de la verificación pendiente. La autorización offline, el desbloqueo nativo y las modificaciones del almacén esperan el cierre del Bloque A.
