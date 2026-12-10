@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { App as NativeApp } from '@capacitor/app'
 import type { EstadoAsistencia } from '../../src/lib/asistencia'
 import { consultarSesionSintetica, sesionesSinteticas } from './syntheticAttendance'
+import { hasNativeAuthentication } from './pilotAuthentication'
+import { PilotSignIn } from './PilotSignIn'
 import './styles.css'
 
 const estados: Record<EstadoAsistencia, string> = {
@@ -35,9 +37,8 @@ function useConnectivity() {
   return online
 }
 
-function MobilePilot() {
+function MobilePilot({ online }: { online: boolean }) {
   const [hash, setHash] = useState(() => window.location.hash)
-  const online = useConnectivity()
   const session = sesionesSinteticas.find(item => hash === `#sesion/${item.id}`)
   const rows = session ? consultarSesionSintetica(session) : []
 
@@ -93,8 +94,13 @@ function MobilePilot() {
   )
 }
 
+function MobileEntry() {
+  const online = useConnectivity()
+  return hasNativeAuthentication() ? <PilotSignIn online={online} /> : <MobilePilot online={online} />
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MobilePilot />
+    <MobileEntry />
   </StrictMode>,
 )

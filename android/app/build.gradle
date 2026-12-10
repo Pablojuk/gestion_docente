@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
 
+def mobileAuthPilot = providers.gradleProperty('mobileAuthPilot').orNull == 'true'
+
 android {
     namespace = "ec.gestiondocente.piloto"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,7 +18,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    sourceSets {
+        debug {
+            java.srcDir(mobileAuthPilot ? 'src/authPilot/java' : 'src/storagePilot/java')
+            if (mobileAuthPilot) {
+                manifest.srcFile('src/authPilot/AndroidManifest.xml')
+                res.srcDir('src/authPilot/res')
+            }
+        }
+        release.java.srcDir('src/storagePilot/java')
+        if (mobileAuthPilot) {
+            androidTest.java.srcDir('src/authPilotTest/java')
+        }
+    }
     buildTypes {
+        debug {
+            if (mobileAuthPilot) applicationIdSuffix '.auth'
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

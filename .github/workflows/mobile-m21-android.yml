@@ -1,4 +1,4 @@
-name: Almacenamiento Android M2.1
+name: Piloto Android aislado
 
 on:
   push:
@@ -9,6 +9,9 @@ on:
       - 'mobile/**'
       - 'capacitor.config.ts'
       - 'tests/mobile/check_sqlcipher_apk.py'
+      - 'tests/mobile/check_auth_apk.py'
+      - 'tests/mobile/pilot_auth_server.py'
+      - 'tests/mobile/pilot-auth-stack.sh'
 
 permissions:
   contents: read
@@ -16,7 +19,7 @@ permissions:
 jobs:
   android-storage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +40,7 @@ jobs:
       - run: npm ci
       - name: TypeScript, web y contratos académicos
         run: |
+          npm run typecheck
           npm run build
           python3 tests/mobile/check_web_build.py
           node --test tests/regression/academics.test.mjs
@@ -63,6 +67,7 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           python3 tests/mobile/check_package.py dist-mobile "$apk"
           python3 tests/mobile/check_sqlcipher_apk.py "$apk"
+          python3 tests/mobile/check_auth_apk.py "$apk" --storage
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - uses: actions/upload-artifact@v4
@@ -71,14 +76,41 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
           if-no-files-found: error
+      - name: Compilar APK aislado de autenticación
+        working-directory: android
+        run: |
+          mkdir -p "$RUNNER_TEMP/m21-package" "$RUNNER_TEMP/m23-package"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/m21-package/storage.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/m21-package/test.apk"
+          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" -PmobileAuthPilot=true :app:assembleDebug :app:assembleDebugAndroidTest
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/m23-package/auth.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/m23-package/test.apk"
+      - name: Verificar paquete aislado y firma de autenticación
+        run: |
+          apk="$RUNNER_TEMP/m23-package/auth.apk"
+          python3 tests/mobile/check_package.py dist-mobile "$apk"
+          python3 tests/mobile/check_auth_apk.py "$apk"
+          python3 tests/mobile/check_sqlcipher_apk.py "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - name: Habilitar aceleración KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: SQLCipher y Keystore en Android 36 con páginas de 16 KiB
+      - name: SQLCipher, Keystore y Auth local en Android 36 con páginas de 16 KiB
         shell: bash
         run: |
+          auth_temp=$(mktemp -d "$RUNNER_TEMP/m23-stack.XXXXXX")
+          bash tests/mobile/pilot-auth-stack.sh "$auth_temp" >"$auth_temp/stack.log" 2>&1 &
+          stack_pid=$!
+          cleanup() {
+            kill "$stack_pid" 2>/dev/null || true
+            wait "$stack_pid" 2>/dev/null || true
+            if [ -n "${emulator_pid:-}" ]; then kill "$emulator_pid" 2>/dev/null || true; fi
+            rm -rf "$auth_temp"
+          }
+          trap cleanup EXIT
           sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           if [ ! -x "$sdk_tools/sdkmanager" ]; then
             sdkmanager_path="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
@@ -100,7 +132,6 @@ jobs:
           emulator -avd gd-m21 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader >"$RUNNER_TEMP/m21-emulator.txt" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
           export ANDROID_SERIAL=emulator-5554
           if ! timeout 240 bash -c '
             until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do
@@ -117,7 +148,34 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
-          adb install android/app/build/outputs/apk/debug/app-debug.apk
-          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb install "$RUNNER_TEMP/m21-package/storage.apk"
+          adb install "$RUNNER_TEMP/m21-package/test.apk"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
           grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"
+          adb install "$RUNNER_TEMP/m23-package/auth.apk"
+          adb install "$RUNNER_TEMP/m23-package/test.apk"
+          auth_runner=ec.gestiondocente.piloto.auth.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotNoNetworkTest "$auth_runner" | tee "$RUNNER_TEMP/m23-offline.txt"
+          grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-offline.txt"
+          if ! timeout 480 bash -c '
+            until grep -q "Supabase Auth y RPC: sesión real validada" "$1/stack.log" &&
+              curl --noproxy "*" --max-time 2 -s -X POST http://127.0.0.1:54329/validate -o /dev/null -w "%{http_code}" | grep -Fxq 401; do
+              kill -0 "$2" 2>/dev/null || exit 1
+              sleep 3
+            done
+          ' _ "$auth_temp" "$stack_pid"; then
+            echo 'El backend aislado no pasó la preparación de Auth/RPC o no abrió su puerto de loopback.'
+            exit 1
+          fi
+          grep -F 'Supabase Auth y RPC: sesión real validada' "$auth_temp/stack.log"
+          adb reverse tcp:54329 tcp:54329
+          adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotAuthSessionTest "$auth_runner" | tee "$RUNNER_TEMP/m23-online.txt"
+          grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-online.txt"
+          adb reverse --remove tcp:54329
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestion-docente-m23-auth-android-debug
+          path: ${{ runner.temp }}/m23-package/auth.apk
+          retention-days: 7
+          if-no-files-found: error

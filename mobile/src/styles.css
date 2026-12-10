@@ -60,3 +60,22 @@ a { color: #124983; touch-action: manipulation; }
 a:focus-visible, h1:focus-visible { outline: 2px solid #124983; outline-offset: 3px; }
 
 footer { margin-block-start: auto; font-size: .875rem; }
+
+.auth-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 24rem;
+  margin-block: 1rem;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.auth-form input,
+.pilot button {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+}

@@ -1,0 +1,204 @@
+"""GitHub Actions fixture gateway. This server is only for the isolated debug APK."""
+
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+GATEWAY = "http://127.0.0.1:54321"
+DEBUG_PORT = 54329
+CONTAINER = "supabase_db_gd-mobile-auth-test"
+MAX_ASSIGNMENTS = 200
+
+
+class Rejected(Exception):
+    def __init__(self, status):
+        self.status = status
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def database_api(key, path, *, token=None, data=None):
+    headers = {"apikey": key, "Authorization": "Bearer " + (token or key)}
+    payload = None
+    if data is not None:
+        payload = json.dumps(data).encode()
+        headers["Content-Type"] = "application/json"
+    try:
+        request = Request(GATEWAY + path, data=payload, headers=headers)
+        with build_opener(RejectRedirects()).open(request, timeout=5) as response:
+            body = response.read(1024 * 1024 + 1)
+            if len(body) > 1024 * 1024:
+                raise Rejected(502)
+            return json.loads(body) if body else None
+    except HTTPError as error:
+        raise Rejected(error.code if error.code in {400, 401, 403} else 502) from None
+    except (URLError, TimeoutError, ValueError):
+        raise Rejected(502) from None
+
+
+def catalog(key, token, table, **query):
+    return database_api(key, f"/rest/v1/{table}?" + urlencode(query), token=token)
+
+
+def identity(key, token):
+    user = database_api(key, "/auth/v1/user", token=token)
+    roles = database_api(key, "/rest/v1/rpc/roles_de_sesion", token=token, data={})
+    if not any(role["role"] == "docente" for role in roles):
+        raise Rejected(403)
+    institutions = catalog(key, token, "institucion", select="id_institucion,nombre", limit=2)
+    teachers = catalog(key, token, "docentes", select="id_docente,nombres,apellidos",
+                       user_id="eq." + user["id"], activo="eq.true", limit=2)
+    if len(institutions) != 1 or len(teachers) != 1:
+        raise Rejected(403)
+    institution, teacher = institutions[0], teachers[0]
+    if institution["nombre"] != "Institución sintética M2.3" or not teacher["id_docente"].startswith("mobile-qa-"):
+        raise Rejected(403)
+    assignments = catalog(key, token, "asignaciones_docente",
+                          select="id_asignacion,periodo_id,curso_id,paralelo_id,asignatura_id",
+                          docente_id="eq." + teacher["id_docente"], activo="eq.true", order="id_asignacion",
+                          limit=MAX_ASSIGNMENTS + 1)
+    if len(assignments) > MAX_ASSIGNMENTS:
+        raise Rejected(502)
+    return {
+        "userId": user["id"],
+        "institution": {"id": institution["id_institucion"], "name": institution["nombre"]},
+        "teacher": {"id": teacher["id_docente"], "name": teacher["nombres"] + " " + teacher["apellidos"]},
+        "role": "docente",
+        "assignments": [
+            {"id": row["id_asignacion"], "period": row["periodo_id"], "course": row["curso_id"],
+             "parallel": row["paralelo_id"], "subject": row["asignatura_id"]}
+            for row in assignments
+        ],
+    }
+
+
+def serve(key):
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            result = None
+            try:
+                if self.path == "/login":
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < length <= 8192:
+                        raise Rejected(400)
+                    credentials = json.loads(self.rfile.read(length))
+                    email, password = credentials["email"], credentials["password"]
+                    if not re.fullmatch(r"mobile-qa-(one|two|no-role|revoked)@example\.test", email, re.I):
+                        raise Rejected(400)
+                    auth = database_api(key, "/auth/v1/token?grant_type=password",
+                                        data={"email": email, "password": password})
+                    result = {"accessToken": auth["access_token"], "expiresIn": auth["expires_in"]}
+                elif self.path in {"/validate", "/logout"}:
+                    authorization = self.headers.get("Authorization", "")
+                    if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
+                        raise Rejected(401)
+                    token = authorization[len("Bearer "):]
+                    if self.path == "/validate":
+                        result = identity(key, token)
+                    else:
+                        database_api(key, "/auth/v1/logout?scope=local", token=token, data={})
+                else:
+                    raise Rejected(404)
+                status = 204 if result is None else 200
+            except Rejected as error:
+                status = error.status
+            except (ValueError, KeyError, TypeError):
+                status = 400
+            self.send_response(status)
+            self.send_header("Cache-Control", "no-store")
+            if result is not None:
+                data = json.dumps(result).encode()
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if result is not None:
+                self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", DEBUG_PORT), Handler) as server:
+        server.serve_forever()
+
+
+def sql(statement):
+    subprocess.run(
+        ["docker", "exec", "-i", CONTAINER, "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+        input=statement, text=True, check=True, capture_output=True,
+    )
+
+
+def provision(config, fixture):
+    accounts = {}
+    for name in ("one", "two", "no-role", "revoked"):
+        account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
+        user = database_api(config["SERVICE_ROLE_KEY"], "/auth/v1/admin/users",
+                            data={**account, "email_confirm": True})
+        user_id = user["id"]
+        if not re.fullmatch(r"[0-9a-f-]{36}", user_id):
+            raise RuntimeError("Identificador de fixture inválido")
+        accounts[name] = {**account, "userId": user_id}
+
+    sql("""
+        update public.institucion set nombre='Institución sintética M2.3';
+        insert into public.cursos(id_curso,nombre,nivel) values ('mobile-course','Curso sintético','EGB');
+        insert into public.paralelos(id_paralelo,nombre) values ('mobile-a','Piloto M2.3');
+        insert into public.asignaturas(id_asignatura,nombre,codigo) values
+          ('mobile-math','Matemática sintética','M23-M'), ('mobile-lang','Lengua sintética','M23-L');
+        insert into public.periodos_lectivos(id_periodo,anio_inicio,anio_fin,estado)
+          values ('mobile-period',2098,2099,'activo');
+    """)
+    for name, subject in (("one", "math"), ("two", "lang"), ("revoked", "math")):
+        user_id = accounts[name]["userId"]
+        sql(f"""
+            insert into private.user_roles(user_id,role) values ('{user_id}','docente');
+            insert into public.docentes(id_docente,nombres,apellidos,identificacion,user_id)
+                values ('mobile-qa-{name}','Docente','{name}','M23-{name}','{user_id}');
+            insert into public.asignaciones_docente(id_asignacion,docente_id,asignatura_id,curso_id,paralelo_id,periodo_id)
+                values ('mobile-assignment-{name}','mobile-qa-{name}','mobile-{subject}','mobile-course','mobile-a','mobile-period');
+        """)
+    public = config["ANON_KEY"]
+    revoked = accounts.pop("revoked")
+    credentials = {field: revoked[field] for field in ("email", "password")}
+    real_session = database_api(public, "/auth/v1/token?grant_type=password", data=credentials)
+    token = real_session["access_token"]
+    if identity(public, token)["userId"] != revoked["userId"]:
+        raise RuntimeError("La sesión real no devolvió el docente esperado")
+    # Revoca con Auth real y conserva el JWT anterior para comprobar el RPC institucional.
+    database_api(public, "/auth/v1/logout?scope=local", token=token, data={})
+    try:
+        identity(public, token)
+    except Rejected as error:
+        if error.status not in {401, 403}:
+            raise
+    else:
+        raise RuntimeError("El servidor aceptó una sesión revocada")
+    fixture.write_text(json.dumps(accounts), encoding="utf-8")
+    print("Supabase Auth y RPC: sesión real validada y revocación rechazada.")
+
+
+if __name__ == "__main__":
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SystemExit("Este fixture solo se ejecuta en el runner aislado.")
+    action, config_path, *args = sys.argv[1:]
+    config = json.loads(Path(config_path).read_text())
+    reported = urlsplit(config.get("API_URL", config.get("REST_URL", "")))
+    if reported.scheme != "http" or reported.hostname not in {"127.0.0.1", "localhost"} or reported.port != 54321:
+        raise SystemExit("La API del runner debe estar en loopback.")
+    if action == "provision":
+        provision(config, Path(args[0]))
+    elif action == "serve":
+        serve(config["ANON_KEY"])
+    else:
+        raise SystemExit("Acción desconocida")
