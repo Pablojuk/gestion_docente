@@ -51,3 +51,18 @@ Verificar ajustes hospedados de expiración, redirecciones, SMTP y origen exacto
 - Conservar el historial aplicado. Favorecer una corrección hacia adelante que retenga controles de identidad, RLS, instantáneas y fechas confirmadas. El ajuste del contador no requiere reescribir códigos existentes. Mantener preservadas las vigencias nuevas y su vínculo con asistencia. Una reversión de frontend o Edge requiere una combinación probada compatible con las RPC y las instantáneas existentes. `f9e5e8c` sirve como referencia previa, con incompatibilidades después de los pasos 3 y 7.
 - Una restauración real exige aprobación explícita del punto de corte. Primero verificarla en el destino de recuperación. Si hubo escrituras posteriores, detener cambios de tráfico hasta identificar, custodiar y conciliar altas, vigencias, marcas, cierres y documentos del intervalo. El propietario debe aceptar cualquier pérdida inevitable. El plan evita borrar vigencias, volver a permisos históricos, reactivar el emisor HTML o modificar el libro de migraciones como atajo.
 - Si falla el acceso administrativo, usar el canal de recuperación verificado. Cotejar identidad fuera de banda y verificar el acceso recuperado en una sesión independiente antes de retomar operaciones.
+
+## Candidato futuro M2.4
+
+Este apartado extiende el inventario de la rama de desarrollo. La última observación de producción sigue siendo el cotejo histórico de 45 versiones del 9 de diciembre de 2026. La rama candidata de M2.4 contiene 57 migraciones. Si una nueva lectura autorizada confirma aquellas 45, la diferencia sería de 12, con ocho de la Fase 5 y estas cuatro, en orden.
+
+| Orden | Versión | Dependencia y comprobación |
+| --- | --- | --- |
+| 9 | `20261210151000_directorio_cuentas_docentes` | Auth, roles y sesiones previas. Coordinar la función `account-management`, correo SMTP, doble confirmación de cambios y el retorno de recuperación. |
+| 10 | `20261210152000_jornadas_versionadas` | Períodos lectivos, permisos administrativos y fechas institucionales. Revisar configuraciones, validación e historial. |
+| 11 | `20261210153000_horarios_docentes` | Jornadas, asignaciones y sesiones previas. Revisar conflictos, codocencia e historial con fixtures sintéticos. |
+| 12 | `20261210154000_asistencia_desde_horario` | Horarios, vigencias de matrícula, sesión única y revisión canónica. Verificar las dos entradas y documentos. |
+
+En caso de fallo posterior al despliegue del candidato, suspender las escrituras afectadas y evaluar qué cambios se confirmaron. La reversión coordinada del frontend y las Edge Functions devuelve los puntos de entrada disponibles si se verificó compatibilidad. Evitar borrar tablas, marcas, jornadas históricas o migraciones registradas como reacción automática. Una restauración integral requiere un respaldo verificado y evaluar las operaciones que se registraron desde que se generó. El estado de Auth y el correo enviado requieren conciliación independiente cuando una operación cruza servicios.
+
+Se conservan como bloqueantes la identidad administrativa verificada, una vía independiente de recuperación, un respaldo real recuperable, una restauración comprobada y la autorización expresa sobre el candidato exacto. Véase el [registro de validación M2.4](../m24-validacion.md).

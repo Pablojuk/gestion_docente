@@ -88,3 +88,7 @@ La variante de almacenamiento autorizado quedó implementada inicialmente en `45
 **Bloque H completado y M2.3 completada en el piloto Android aislado.** Los bloques A a G conservan sus evidencias. El código `e0f76224d09cf8cc4d9b8a9c60e83cffa4305327` aprobó 41 ejecuciones instrumentales y 38 pruebas académicas. Las cuatro nuevas recorrieron el formulario real, el acceso cifrado, la recuperación sin servidor, la revocación, el cambio de cuenta, el cierre y los vencimientos. La prueba física integral queda pendiente. [CI 48606403349](https://github.com/Pablojuk/gestion_docente/actions/runs/48606403349) · [Registro de pruebas](mobile-testing.md#m23--bloque-h)
 
 M3 requiere autorización expresa. El alcance técnico aprobado sigue limitado a Android y datos sintéticos. [Continuación](mobile-handoff.md#bloque-h--punto-de-continuación)
+
+## M2.4 · Cuentas docentes, jornadas y horario
+
+La rama de trabajo independiente contiene el directorio administrativo, el versionado de horarios y la entrada de asistencia por clase. El [registro de M2.4](m24-validacion.md) recoge commits, evidencias y cobertura pendiente por bloque. La prueba física de Android y el despliegue productivo mantienen sus requisitos.
