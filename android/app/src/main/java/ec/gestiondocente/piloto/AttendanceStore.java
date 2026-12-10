@@ -1,0 +1,135 @@
+package ec.gestiondocente.piloto;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+
+import net.zetetic.database.Logger;
+import net.zetetic.database.NoopTarget;
+import net.zetetic.database.sqlcipher.SQLiteConnection;
+import net.zetetic.database.sqlcipher.SQLiteDatabase;
+import net.zetetic.database.sqlcipher.SQLiteDatabaseHook;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
+
+final class AttendanceStore implements AutoCloseable {
+    static final int SCHEMA_VERSION = 2;
+
+    enum Kind {
+        SESSION("sessions"), DRAFT("drafts");
+
+        final String table;
+        Kind(String table) { this.table = table; }
+    }
+
+    static {
+        System.loadLibrary("sqlcipher");
+        Logger.setTarget(new NoopTarget());
+    }
+
+    private final SQLiteDatabase database;
+    private final byte[] password;
+
+    private AttendanceStore(SQLiteDatabase database, byte[] password) {
+        this.database = database;
+        this.password = password;
+    }
+
+    static File fileFor(Context context, String institution, String user) {
+        if (!"demo-school-a".equals(institution) && !"demo-school-b".equals(institution)) {
+            throw new IllegalArgumentException("Invalid pilot institution");
+        }
+        if (!"demo-user-a".equals(user) && !"demo-user-b".equals(user)) {
+            throw new IllegalArgumentException("Invalid pilot user");
+        }
+        return new File(context.getNoBackupFilesDir(), "m21-" + institution + "-" + user + ".db");
+    }
+
+    static AttendanceStore open(Context context, String institution, String user, int version)
+        throws IOException, GeneralSecurityException {
+        if (version < 1 || version > SCHEMA_VERSION) throw new IllegalArgumentException("Invalid schema");
+        File file = fileFor(context, institution, user);
+        byte[] password = DatabaseKeys.loadOrCreate(file);
+        SQLiteDatabase database = null;
+        try {
+            database = openDatabase(file, password);
+            migrate(database, version);
+            return new AttendanceStore(database, password);
+        } catch (RuntimeException | Error failure) {
+            try {
+                if (database != null) database.close();
+            } finally {
+                Arrays.fill(password, (byte) 0);
+            }
+            throw failure;
+        }
+    }
+
+    static SQLiteDatabase openDatabase(File file, byte[] password) {
+        return SQLiteDatabase.openDatabase(file.getPath(), password, null, SQLiteDatabase.CREATE_IF_NECESSARY,
+            (db, cause) -> { throw cause; }, new SQLiteDatabaseHook() {
+                @Override public void preKey(SQLiteConnection connection) {
+                    connection.execute("PRAGMA cipher_log_level = 'NONE'", null, null);
+                }
+                @Override public void postKey(SQLiteConnection connection) {}
+            });
+    }
+
+    private static void migrate(SQLiteDatabase database, int version) {
+        database.beginTransaction();
+        try {
+            int current = database.getVersion();
+            if (current > version) throw new IllegalStateException("Database schema is newer");
+            if (current < 1) database.execSQL("CREATE TABLE drafts (id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)");
+            if (current < 2 && version >= 2) {
+                database.execSQL("CREATE TABLE sessions (id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)");
+            }
+            if (current != version) database.setVersion(version);
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
+    }
+
+    int version() { return database.getVersion(); }
+
+    void put(Kind kind, String id, JSONObject value) {
+        validateId(id);
+        String body = value.toString();
+        if (body.length() > 64 * 1024) throw new IllegalArgumentException("Pilot record too large");
+        ContentValues row = new ContentValues();
+        row.put("id", id);
+        row.put("body", body);
+        if (database.insertWithOnConflict(kind.table, null, row, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
+            throw new IllegalStateException("Pilot record write failed");
+        }
+    }
+
+    JSONObject read(Kind kind, String id) throws JSONException {
+        validateId(id);
+        try (Cursor cursor = database.query(kind.table, new String[] { "body" }, "id = ?",
+            new String[] { id }, null, null, null)) {
+            return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
+        }
+    }
+
+    private static void validateId(String id) {
+        if (id == null || !id.matches("(?:sesion|demo-session)-[a-z0-9-]{1,40}")) {
+            throw new IllegalArgumentException("Invalid pilot session");
+        }
+    }
+
+    @Override public void close() {
+        try {
+            database.close();
+        } finally {
+            Arrays.fill(password, (byte) 0);
+        }
+    }
+}

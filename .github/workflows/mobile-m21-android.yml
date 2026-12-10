@@ -1,0 +1,70 @@
+name: Almacenamiento Android M2.1
+
+on:
+  push:
+    branches: [feature/mobile-offline-first]
+    paths:
+      - '.github/workflows/mobile-m21-android.yml'
+      - 'android/**'
+      - 'mobile/**'
+      - 'capacitor.config.ts'
+      - 'tests/mobile/check_sqlcipher_apk.py'
+
+permissions:
+  contents: read
+
+jobs:
+  android-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: TypeScript, web y contratos académicos
+        run: |
+          npm run build
+          python3 tests/mobile/check_web_build.py
+          node --test tests/regression/academics.test.mjs
+      - run: npm run mobile:sync -- android
+      - name: Compilar APK y pruebas instrumentales
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Verificar empaquetado y alineación nativa
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          python3 tests/mobile/check_package.py dist-mobile "$apk"
+          python3 tests/mobile/check_sqlcipher_apk.py "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestion-docente-m21-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+      - name: Habilitar aceleración KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: SQLCipher y Keystore en Android 36 con páginas de 16 KiB
+        uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
+        with:
+          api-level: 36
+          target: google_apis_ps16k
+          arch: x86_64
+          disable-animations: true
+          script: |
+            test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
+            grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"

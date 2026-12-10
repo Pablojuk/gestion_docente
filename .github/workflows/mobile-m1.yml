@@ -1,22 +1,7 @@
 name: Piloto móvil M1
 
 on:
-  push:
-    branches: [feature/mobile-offline-first]
-    paths:
-      - '.github/workflows/mobile-m1.yml'
-      - 'android/**'
-      - 'ios/**'
-      - 'mobile/**'
-      - 'src/**'
-      - 'tests/mobile/**'
-      - 'tests/regression/**'
-      - 'package*.json'
-      - 'tsconfig*.json'
-      - 'vite*.config.ts'
-      - 'capacitor.config.ts'
-      - 'index.html'
-      - 'public/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,6 +12,7 @@ defaults:
 
 jobs:
   web-and-pilot:
+    if: github.ref == 'refs/heads/feature/mobile-offline-first'
     name: Web y piloto en navegadores
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -54,6 +40,7 @@ jobs:
           python tests/mobile/browser_pilot.py
 
   android:
+    if: github.ref == 'refs/heads/feature/mobile-offline-first'
     name: APK Android de depuración
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -85,6 +72,7 @@ jobs:
           retention-days: 7
 
   ios:
+    if: github.ref == 'refs/heads/feature/mobile-offline-first'
     name: App iOS para simulador
     runs-on: macos-26
     timeout-minutes: 25
