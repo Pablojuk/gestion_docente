@@ -7,7 +7,7 @@ El 9 de diciembre de 2026, el propietario priorizó Android porque el personal d
 | M1 | Piloto multiplataforma sintético | Verificado para Android e iOS Simulator. Véase el [registro de pruebas](mobile-testing.md). |
 | M2.1 | Almacenamiento cifrado en Android | Completada en Android con datos sintéticos. Véase el [diseño de almacenamiento](mobile-local-storage.md). |
 | M2.2 | Almacenamiento cifrado en iOS | Aplazada. Deja de ser un requisito para avanzar con Android. |
-| M2.3 | Autenticación y autorización offline en Android | Parcialmente completada. Bloques A a G verificados en el piloto Android aislado. Huella del Bloque D confirmada manualmente en el Galaxy S21 Ultra. Validación física de SQLite y del ciclo de vida pendiente. Bloque H implementado y en validación de integración. |
+| M2.3 | Autenticación y autorización offline en Android | Completada en el piloto Android aislado. Bloques A a H verificados en el emulador. Huella del Bloque D confirmada manualmente en el Galaxy S21 Ultra. Validación física de SQLite y del ciclo de vida pendiente. |
 | M3 | Interfaz y experiencia de usuario móvil | Prevista para Android. Requiere autorización expresa, revisión de la evidencia de H y planificación de la prueba física. |
 | M4 | Sincronización automática de asistencia | Prevista para Android. |
 | M5 | Concurrencia, idempotencia y resolución de conflictos | Prevista para Android y sus integraciones con el servidor. |
