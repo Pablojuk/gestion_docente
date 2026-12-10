@@ -22,6 +22,7 @@ enable_signup = true
 [auth.email]
 enabled = true
 enable_confirmations = false
+double_confirm_changes = true
 
 [storage]
 enabled = true

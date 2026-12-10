@@ -4,6 +4,7 @@ import {
   UserRound, UserRoundCheck, UserRoundX, X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { CuentaDocenteDialog } from './CuentaDocenteDialog'
 import { AccesoDocenteDialog } from './AccesoDocenteDialog'
 
 type Docente = {
@@ -51,6 +52,7 @@ export function DocentesPage() {
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Docente | null>(null)
+  const [cuenta, setCuenta] = useState<Docente | null>(null)
   const [acceso, setAcceso] = useState<Docente | null>(null)
   const [form, setForm] = useState<DocenteForm>(emptyForm)
   const [saving, setSaving] = useState(false)
@@ -174,6 +176,7 @@ export function DocentesPage() {
   async function toggleActive(item: Docente) {
     if (!supabase) return
     const next = !item.activo
+    if (!window.confirm(next ? '¿Reactivar la ficha docente?' : '¿Desactivar la ficha y conservar su historial? Para suspender el acceso a Auth usa Administrar cuenta.')) return
     const { error } = await supabase
       .from('docentes')
       .update({ activo: next, updated_at: new Date().toISOString() })
@@ -188,6 +191,15 @@ export function DocentesPage() {
       type: 'success',
       text: next ? 'Docente reactivado correctamente.' : 'Docente desactivado. Se conservará su historial académico.',
     })
+  }
+
+  async function eliminar(item: Docente) {
+    if (!supabase || !window.confirm(`¿Eliminar definitivamente la ficha de ${item.nombres} ${item.apellidos}?`)) return
+    const { data, error } = await supabase.from('docentes').delete().eq('id_docente', item.id_docente).select('id_docente')
+    setFeedback(error || data?.length !== 1
+      ? { type: 'error', text: error?.code === '23503' ? 'La ficha tiene historial o dependencias. Usa Desactivar.' : 'No se confirmó la eliminación.' }
+      : { type: 'success', text: 'Ficha sin cuenta ni historial eliminada.' })
+    await loadDocentes()
   }
 
   return (
@@ -247,14 +259,19 @@ export function DocentesPage() {
                     <td><div className="teachers-account-cell">
                       {item.user_id ? <span className="teachers-account linked"><UserRoundCheck size={14} /> Vinculada</span> : <span className="teachers-account pending"><UserRoundX size={14} /> Pendiente</span>}
                       {item.correo_contacto && <small>{item.correo_contacto}</small>}
-                      {item.activo && (!item.user_id || item.correo_contacto) && <button
-                        type="button" className="teachers-secondary-button" onClick={() => setAcceso(item)}
-                        aria-label={(item.user_id ? 'Enlace de primer ingreso para ' : 'Habilitar acceso para ') + item.nombres + ' ' + item.apellidos}>
-                        {item.user_id ? 'Enlace de primer ingreso' : 'Habilitar acceso'}
-                      </button>}
                     </div></td>
                     <td><span className={item.activo ? 'teachers-status active' : 'teachers-status inactive'}>{item.activo ? 'Activo' : 'Inactivo'}</span></td>
-                    <td><div className="teachers-actions"><button type="button" onClick={() => openEdit(item)} title="Editar docente" aria-label={`Editar a ${item.nombres} ${item.apellidos}`}><Edit3 size={15} /></button><button type="button" onClick={() => void toggleActive(item)} title={item.activo ? 'Desactivar docente' : 'Reactivar docente'} aria-label={item.activo ? 'Desactivar docente' : 'Reactivar docente'}>{item.activo ? <UserRoundX size={15} /> : <UserRoundCheck size={15} />}</button></div></td>
+                    <td><details className="teachers-account-cell">
+                      <summary>Acciones de {item.nombres}</summary>
+                      <button className="teachers-secondary-button" type="button" onClick={() => openEdit(item)}><Edit3 size={15} /> Editar ficha</button>
+                      {item.user_id && <button className="teachers-secondary-button" type="button" onClick={() => setCuenta(item)}>Administrar cuenta</button>}
+                      {item.activo && (!item.user_id || item.correo_contacto) && <button className="teachers-secondary-button"
+                        type="button" onClick={() => setAcceso(item)}>{item.user_id ? 'Enlace de primer ingreso' : 'Habilitar acceso'}</button>}
+                      <button className="teachers-secondary-button" type="button" onClick={() => void toggleActive(item)}>
+                        {item.activo ? 'Desactivar ficha' : 'Reactivar ficha'}
+                      </button>
+                      {!item.user_id && <button className="teachers-secondary-button" type="button" onClick={() => void eliminar(item)}>Eliminar ficha sin historial</button>}
+                    </details></td>
                   </tr>
                 ))}
               </tbody>
@@ -263,6 +280,8 @@ export function DocentesPage() {
         )}
       </div>
 
+      {cuenta?.user_id && <CuentaDocenteDialog userId={cuenta.user_id} activo={cuenta.activo}
+        nombre={cuenta.nombres + ' ' + cuenta.apellidos} cerrar={() => setCuenta(null)} onChange={() => { void loadDocentes() }} />}
       {acceso && <AccesoDocenteDialog id={acceso.id_docente} nombre={acceso.nombres + ' ' + acceso.apellidos}
         correoInicial={acceso.correo_contacto ?? ''} vinculada={Boolean(acceso.user_id)}
         cerrar={() => setAcceso(null)} onHabilitado={() => { void loadDocentes() }} />}

@@ -9,6 +9,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
 const ConfiguracionPage = lazy(() => import('./ConfiguracionPage').then(module => ({ default: module.ConfiguracionPage })))
+const CambioCorreoDocente = lazy(() => import('./CambioCorreoDocente').then(module => ({ default: module.CambioCorreoDocente })))
 const DocentesPage = lazy(() => import('./DocentesPage').then(module => ({ default: module.DocentesPage })))
 const CertificadosPage = lazy(() => import('./CertificadosPage'))
 const HistorialDocumentalPage = lazy(() => import('./HistorialDocumentalPage'))
@@ -174,6 +175,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
         </header>
 
         <div className="page-content">
+          {isTeacher && <Suspense fallback={null}><CambioCorreoDocente key={user.id} /></Suspense>}
           {activeKey === 'docentes' ? (
             <Suspense fallback={<p role="status">Abriendo Docentes…</p>}>
               <DocentesPage />

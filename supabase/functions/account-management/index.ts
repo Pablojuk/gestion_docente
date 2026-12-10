@@ -15,14 +15,6 @@ function response(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
 }
 
-function makeTemporaryPassword() {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-";
-  const raw = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
-  return `T9!${raw}a`;
-}
-
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
   if (origin && origin !== corsHeaders["Access-Control-Allow-Origin"]) {
@@ -83,8 +75,8 @@ Deno.serve(async (req: Request) => {
     });
     if (adminCheckError || isAdmin !== true) return response(403, { error: "Solo un administrador institucional puede gestionar cuentas." });
 
-    const reason = String(payload.reason ?? "").trim();
-    if (reason.length < 8 || reason.length > 500) return response(400, { error: "Indica un motivo de al menos 8 caracteres." });
+    // El motivo de auditoría es una etiqueta del servidor y no texto libre.
+    const reason = "Operación autorizada desde el directorio docente.";
 
     if (action === "list") {
       const { data: teachers, error } = await admin
@@ -131,7 +123,7 @@ Deno.serve(async (req: Request) => {
 
     if (action === "history") {
       const { data, error } = await admin.from("account_security_audit")
-        .select("id,action,reason,details,created_at,actor_user_id")
+        .select("id,action,created_at,actor_user_id")
         .eq("target_user_id", targetId)
         .order("created_at", { ascending: false })
         .limit(50);
@@ -139,24 +131,40 @@ Deno.serve(async (req: Request) => {
       return response(200, { history: data ?? [] });
     }
 
-    if (!["reset_password", "suspend", "reactivate", "change_email"].includes(action)) {
+    const directoryAction: Record<string, string> = {
+      inspect: "consultar", revoke_sessions: "revocar", request_email_change: "solicitar_correo", reconcile_email: "reconciliar",
+    };
+    if (Object.hasOwn(directoryAction, action)) {
+      const { data, error } = await admin.rpc("gestionar_cuenta_docente", {
+        p_actor: callerId, p_sesion: sessionId, p_target: targetId, p_accion: directoryAction[action],
+        p_email: action === "request_email_change" ? String(payload.email ?? "").trim().toLowerCase() : null,
+      });
+      if (error) return response(error.code === "42501" ? 403 : 409, {
+        error: "La acción no es compatible con el estado de la cuenta. Comprueba su autorización y confirmación.",
+      });
+      return response(200, data);
+    }
+
+    if (!["reset_password", "suspend", "reactivate"].includes(action)) {
       return response(400, { error: "Operación no reconocida." });
     }
     const id = String(payload.operation_id ?? "");
     if (!validUuid.test(id)) return response(400, { error: "La solicitud requiere un identificador de operación válido." });
-    const email = action === "change_email" ? String(payload.email ?? "").trim().toLowerCase() : "";
-    if (action === "change_email" && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-      return response(400, { error: "Ingresa un correo válido." });
+    const recovery = action === "reset_password";
+    const email = targetAuth.user.email;
+    const { data: state, error: securityError } = await admin.from("account_security_state")
+      .select("is_suspended").eq("user_id", targetId).maybeSingle();
+    if (securityError) throw securityError;
+    if (recovery && (!teacherLink.activo || !email || !targetAuth.user.email_confirmed_at ||
+        (targetAuth.user.banned_until && Date.parse(targetAuth.user.banned_until) > Date.now()) || state?.is_suspended)) {
+      return response(409, { error: "La recuperación requiere una ficha activa y un correo confirmado en Auth." });
     }
-    if (action === "suspend" && !teacherLink.activo) {
-      return response(400, { error: "El docente está inactivo en el directorio." });
-    }
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([reason, email])));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([String(payload.reason ?? "").slice(0, 500), recovery ? email : null])));
     const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     const worker = crypto.randomUUID();
     const { data: status, error: claimError } = await admin.rpc("iniciar_operacion_cuenta", {
       p_id: id, p_actor: callerId, p_sesion: sessionId, p_target: targetId,
-      p_action: action, p_fingerprint: fingerprint, p_worker: worker,
+      p_action: recovery ? "recovery_email" : action, p_fingerprint: fingerprint, p_worker: worker,
     });
     if (claimError?.code === "42501") return response(403, { error: "Cuenta u operación no autorizada." });
     if (claimError?.code === "23505") return response(409, { error: "El identificador ya se encuentra en uso." });
@@ -169,11 +177,12 @@ Deno.serve(async (req: Request) => {
       return response(409, { status, error });
     }
 
-    const password = action === "reset_password" ? makeTemporaryPassword() : undefined;
-    const update = password ? { password }
-      : action === "change_email" ? { email, email_confirm: true }
-      : { ban_duration: action === "suspend" ? "876000h" : "none" };
-    const { error: authError } = await admin.auth.admin.updateUserById(targetId, update);
+    const recoveryClient = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { error: authError } = recovery && email
+      ? await recoveryClient.auth.resetPasswordForEmail(email, {
+        redirectTo: Deno.env.get("APP_RECOVERY_URL") ?? "https://pablojuk.github.io/gestion_docente/?auth=reset-password",
+      })
+      : await admin.auth.admin.updateUserById(targetId, { ban_duration: action === "suspend" ? "876000h" : "none" });
     const finish = { p_id: id, p_worker: worker, p_reason: reason };
     if (authError) {
       // Una respuesta explícita de Auth permite volver a ejecutar la misma intención.
@@ -191,8 +200,7 @@ Deno.serve(async (req: Request) => {
 
     return response(200, {
       status: "completed",
-      message: password ? "Contraseña temporal generada. Entrégala al docente por un canal seguro." : "Operación registrada.",
-      ...(password ? { temporary_password: password } : {}),
+      message: recovery ? "Supabase aceptó el envío al correo confirmado del titular." : "Operación registrada.",
     });
 
   } catch (error) {

@@ -3,6 +3,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
+from html import unescape
 import os
 from pathlib import Path
 import re
@@ -13,7 +14,7 @@ import sys
 import time
 from uuid import uuid4
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 work = Path(os.environ["GD_TEST_DIR"])
@@ -65,6 +66,28 @@ def api(path, token=None, method="GET", data=None, code=200, origin=None, no_sto
                 pass
         raise RuntimeError(f"{method} {path}: HTTP {status}, esperado {expected}{diagnostic}")
     return body
+
+
+def auth_mail_token(email, kind, seen=None):
+    # Mailpit is the disposable SMTP catcher. Never follow links or print token data.
+    if seen is None:
+        seen = set()
+    mailpit = "http://127.0.0.1:54324/api/v1"
+    for _ in range(30):
+        with urlopen(mailpit + "/messages", timeout=5) as reply:
+            messages = json.load(reply)["messages"] or []
+        for item in messages:
+            if item["ID"] in seen or not any(r["Address"] == email for r in item["To"]):
+                continue
+            with urlopen(mailpit + "/message/" + item["ID"], timeout=5) as reply:
+                message = json.load(reply)
+            for link in re.findall(r'https?://[^\s"<]+', unescape(message.get("HTML") or message.get("Text") or "")):
+                query = parse_qs(urlsplit(link).query)
+                if query.get("type") == [kind] and query.get("token"):
+                    seen.add(item["ID"])
+                    return query["token"][0]
+        time.sleep(1)
+    raise AssertionError("Mailpit no recibió el mensaje esperado en el tiempo disponible.")
 
 
 def sql(statement):
@@ -262,60 +285,45 @@ if phase == "restored":
     manage("reactivate")
     teacher_token = sign_in(teacher)
 
-    # Inyecta un fallo de escritura en Auth exclusivamente para la cuenta del fixture.
-    sql(f"""
-      create function private.test_reject_fixture_password() returns trigger language plpgsql as $$
-      begin
-        if new.id = '{teacher_id}'::uuid then raise exception 'fallo sintético en Auth'; end if;
-        return new;
-      end; $$;
-      create trigger test_reject_fixture_password before update of encrypted_password on auth.users
-        for each row execute function private.test_reject_fixture_password();
-    """)
+    sql(f"update public.docentes set correo_contacto=null where user_id='{teacher_id}'")
+    assert manage("inspect")["email"] == teacher_email
+    api(account_endpoint, teacher_token, "POST", {"action": "inspect", "user_id": teacher_id}, code=403)
+    sql(f"update auth.users set recovery_sent_at=now()-interval '2 days' where id='{teacher_id}'")
     reset = str(uuid4())
-    try:
-        failed = manage("reset_password", code=500, operation=reset)
-        assert "temporary_password" not in failed and "sintético" not in failed["error"]
-        assert account_status(teacher_token)["must_change_password"] is True
-    finally:
-        sql("""drop trigger test_reject_fixture_password on auth.users;
-            drop function private.test_reject_fixture_password();""")
-    temporary = manage("reset_password", operation=reset)["temporary_password"]
-    assert "temporary_password" not in manage("reset_password", operation=reset)
-    assert sql(f"select count(*) from public.account_security_audit where details->>'operation_id'='{reset}'") == "1"
-    temporary_token = sign_in({**teacher, "password": temporary})
-    assert account_status(temporary_token)["must_change_password"] is True
-    api(account_endpoint, temporary_token, "POST",
-        {"action": "complete_password_change", "password": temporary}, code=409)
+    sent = manage("reset_password", operation=reset)
+    assert sent["status"] == "completed" and not ({"temporary_password", "enlace", "action_link"} & sent.keys())
+    assert manage("reset_password", operation=reset)["status"] == "completed"
+    token = auth_mail_token(teacher_email, "recovery")
+    verified = json.loads(api("/auth/v1/verify", method="POST", data={"token_hash": token, "type": "recovery"}))
+    assert verified["user"]["id"] == teacher_id
+    api("/auth/v1/verify", method="POST", data={"token_hash": token, "type": "recovery"}, code=(400, 403))
     teacher["password"] = secrets.token_urlsafe(28)
-    api("/auth/v1/user", temporary_token, "PUT", {"password": teacher["password"]})
-    api(account_endpoint, temporary_token, "POST",
-        {"action": "complete_password_change", "password": teacher["password"]}, no_store=True)
-    assert account_status(sign_in(teacher)) == {"is_suspended": False, "must_change_password": False}
-    print("restored: alta idempotente, recuperación Auth, suspensión, reactivación y reintento seguro aprobados.")
+    api("/auth/v1/user", verified["access_token"], "PUT", {"password": teacher["password"]})
+    teacher_token = sign_in(teacher)
+    assert manage("reconcile_email")["completed"]
+    assert sql(f"select correo_contacto from public.docentes where user_id='{teacher_id}'") == teacher_email
+    assert sql(f"select count(*) from public.account_security_audit where details->>'operation_id'='{reset}' and action='recovery_requested'") == "1"
 
-
-    # Auth acepta el cambio, luego falla la transacción de auditoría. El reintento recupera la intención sin duplicarla.
-    change = str(uuid4())
     new_teacher_email = "recuperacion-actualizada@example.test"
-    sql(f"""
-      create function private.test_reject_fixture_audit() returns trigger language plpgsql as $$
-      begin
-        if new.details->>'operation_id'='{change}' then raise exception 'fallo sintético de auditoría'; end if;
-        return new;
-      end; $$;
-      create trigger test_reject_fixture_audit before insert on public.account_security_audit
-        for each row execute function private.test_reject_fixture_audit();
-    """)
-    try:
-        manage("change_email", 500, change, email=new_teacher_email)
-        assert sql(f"select exists(select 1 from auth.users where id='{teacher_id}' and email='{new_teacher_email}')") == "t"
-    finally:
-        sql("""drop trigger test_reject_fixture_audit on public.account_security_audit;
-            drop function private.test_reject_fixture_audit();""")
-    assert manage("change_email", operation=change, email=new_teacher_email)["status"] == "completed"
-    assert sql(f"select count(*) from public.account_security_audit where details->>'operation_id'='{change}'") == "1"
+    assert manage("request_email_change", email=new_teacher_email)["completed"]
+    assert manage("inspect")["email"] == teacher_email
+    assert json.loads(api("/rest/v1/rpc/mi_cambio_correo_docente", teacher_token)) == new_teacher_email
+    manage("reconcile_email", code=409)
+    api("/auth/v1/user", teacher_token, "PUT", {"email": new_teacher_email})
+    for recipient in (teacher_email, new_teacher_email):
+        token = auth_mail_token(recipient, "email_change")
+        api("/auth/v1/verify", method="POST", data={"token_hash": token, "type": "email_change"})
+    assert manage("reconcile_email")["completed"]
+    assert sql(f"select correo_contacto from public.docentes where user_id='{teacher_id}'") == new_teacher_email
     teacher["email"] = new_teacher_email
+    token_before_revoke = sign_in(teacher)
+    assert manage("revoke_sessions")["completed"]
+    assert roles(token_before_revoke) == set()
+    api("/rest/v1/docentes?id_docente=eq.doc-recuperacion", admin_token, "DELETE", code=(400, 409))
+    sql("insert into public.docentes(id_docente,nombres,apellidos,identificacion) values ('m24-baja','Docente','Sintético','M24-BAJA')")
+    api("/rest/v1/docentes?id_docente=eq.m24-baja", admin_token, "DELETE", code=204)
+    assert sql("select count(*) from public.docentes where id_docente='m24-baja'") == "0"
+    print("restored: correo real capturado, recuperación de un solo uso, reconciliación, revocación y baja segura aprobadas.")
 
     # Auth, PostgREST y dos sesiones independientes del docente.
     session = json.loads(api("/auth/v1/token?grant_type=password", method="POST", data=teacher))

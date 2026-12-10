@@ -1,0 +1,11 @@
+# M2.4 · Bloque A
+
+El directorio separa la ficha académica, la cuenta vinculada y las sesiones. El diagnóstico confirmó que el botón anterior correspondía al primer ingreso, requería el correo del directorio y no gestionaba cuentas ya utilizadas. Gestión de cuentas tiene su propio diálogo dentro del menú por docente.
+
+La función `account-management` obtiene el correo desde la cuenta de Auth vinculada por UUID. La recuperación solicita a Supabase un envío al correo confirmado sin entregar enlaces ni contraseñas a la interfaz. El primer ingreso conserva el flujo previamente aprobado de `provision-teacher`. Supabase valida vencimiento y uso único. La intención de recuperación usa una reserva por cuenta y un ID estable durante el reintento en el diálogo. Auth y PostgreSQL son servicios separados. Tras una respuesta ambigua puede ser necesario revisar el historial antes de reenviar, y una respuesta aceptada no acredita entrega en el buzón.
+
+El cambio administrativo crea una solicitud. El docente autenticado inicia la confirmación desde su sesión. Auth debe confirmar el correo anterior y el nuevo. Administración reconcilia el correo en el directorio después de la confirmación. La revocación elimina las sesiones en PostgreSQL y los RPC existentes dejan de aceptar sus JWT. Un dispositivo desconectado conserva los límites offline de M2.3 hasta revalidar o alcanzar su vencimiento.
+
+La baja física se rechaza si existe una cuenta vinculada o una asignación. Las claves foráneas preservan las dependencias concurrentes. La alternativa para conservar historial es desactivar. El control de la última cuenta administrativa operativa se conserva. El backend académico sigue siendo de una institución por proyecto Supabase. No se añade un selector ni un contrato de múltiples instituciones al esquema académico de esta fase.
+
+Para el despliegue futuro, aplicar las migraciones previas según el plan vigente, preparar SMTP, permitir únicamente el retorno autorizado de recuperación, conservar las confirmaciones seguras de cambios de correo y validar los dos recorridos de correo con identidades de prueba. Este commit es el punto de control del Bloque A. Su evidencia se registra cuando termina el workflow de M2.4.
