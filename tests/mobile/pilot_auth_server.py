@@ -151,7 +151,9 @@ def provision(config, fixture):
         accounts[name] = {**account, "userId": user_id}
 
     sql("""
-        update public.institucion set nombre='Institución sintética M2.3';
+        insert into public.institucion(id_institucion,nombre)
+            values ('principal','Institución sintética M2.3')
+            on conflict (id_institucion) do update set nombre=excluded.nombre;
         insert into public.cursos(id_curso,nombre,nivel) values ('mobile-course','Curso sintético','EGB');
         insert into public.paralelos(id_paralelo,nombre) values ('mobile-a','Piloto M2.3');
         insert into public.asignaturas(id_asignatura,nombre,codigo) values
