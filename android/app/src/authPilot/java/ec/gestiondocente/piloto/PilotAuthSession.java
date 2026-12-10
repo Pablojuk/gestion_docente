@@ -21,9 +21,16 @@ import java.util.Locale;
 final class PilotAuthSession {
     private static final String LOOPBACK = "http://127.0.0.1:54329";
     private static final int MAX_RESPONSE = 512 * 1024;
+    private final Context context;
+    private final PilotPermitTime permitTime;
     private String accessToken;
     private long deadline;
     private String state = "signedOut";
+
+    PilotAuthSession(Context context) {
+        this.context = context.getApplicationContext();
+        this.permitTime = new PilotPermitTime(this.context);
+    }
 
     JSONObject signIn(String email, String password) throws JSONException {
         if (accessToken != null) return status("signOutFirst");
@@ -34,12 +41,14 @@ final class PilotAuthSession {
         long started = SystemClock.elapsedRealtime();
         try {
             JSONObject login = request("/login", null, new JSONObject().put("email", email).put("password", password));
-            accessToken = login.getString("accessToken");
+            String receivedToken = login.getString("accessToken");
             long expiresIn = login.getLong("expiresIn");
-            if (accessToken.isEmpty() || expiresIn <= 0 || expiresIn > 86400) {
+            if (receivedToken.isEmpty() || expiresIn <= 0 || expiresIn > 86400) {
                 clear("expired");
                 return status(state);
             }
+            if (!permitTime.invalidate()) return status("unavailable");
+            accessToken = receivedToken;
             deadline = started + expiresIn * 1000L;
             return validate();
         } catch (Rejected denied) {
@@ -65,7 +74,7 @@ final class PilotAuthSession {
             return status("online").put("identity", identity);
         } catch (Rejected denied) {
             if (denied.code == 401 || denied.code == 403) {
-                clear("revoked");
+                revokeSession();
                 return status(state);
             }
             return status("unavailable");
@@ -74,7 +83,7 @@ final class PilotAuthSession {
         }
     }
 
-    JSONObject requestOfflinePermit(Context context) throws JSONException {
+    JSONObject requestOfflinePermit() throws JSONException {
         JSONObject session = validate();
         if (!"online".equals(session.getString("status"))) {
             return status("unavailable".equals(session.getString("status")) ? "unavailable" : "blocked");
@@ -82,30 +91,37 @@ final class PilotAuthSession {
         try {
             PilotDeviceKey device = PilotDeviceKey.load();
             byte[] publicKey = device.publicKey();
+            PilotPermitTime.Sample started = permitTime.sample();
             JSONObject challenge = request("/permit/challenge", accessToken,
                 new JSONObject().put("deviceKey", PilotOfflinePermit.encode(publicKey)));
             String nonce = challenge.getString("challenge");
             JSONObject receipt = request("/permit/issue", accessToken,
                 new JSONObject().put("challenge", nonce).put("proof", device.prove(nonce)));
-            long expires = PilotOfflinePermit.verify(receipt.getString("permit"), PilotOfflinePermit.pinnedKey(context),
+            PilotOfflinePermit.Verified permit = PilotOfflinePermit.verify(receipt.getString("permit"), PilotOfflinePermit.pinnedKey(context),
                 session.getJSONObject("identity"), PilotOfflinePermit.fingerprint(accessToken.getBytes(UTF_8)),
                 PilotOfflinePermit.fingerprint(publicKey), nonce);
             if (SystemClock.elapsedRealtime() >= deadline) {
                 clear("expired");
                 return status("blocked");
             }
-            return status("verified").put("expiresAt", expires);
+            permitTime.accept(permit, started);
+            return status("verified").put("expiresAt", permit.expiresAt());
         } catch (Rejected denied) {
-            if (denied.code == 401 || denied.code == 403) clear("revoked");
+            if (denied.code == 401 || denied.code == 403) revokeSession();
             return status("blocked");
         } catch (GeneralSecurityException | IOException | JSONException failure) {
             return status("blocked");
         }
     }
 
+    JSONObject offlineStatus() throws JSONException {
+        return status(permitTime.status());
+    }
+
     JSONObject signOut() throws JSONException {
         String token = accessToken;
         clear("signedOut");
+        boolean offlineInvalidated = permitTime.invalidate();
         boolean remoteClosed = token == null;
         if (token != null) {
             try {
@@ -117,7 +133,12 @@ final class PilotAuthSession {
                 // The process has already discarded the local session.
             }
         }
-        return status(state).put("remoteClosed", remoteClosed);
+        return status(state).put("remoteClosed", remoteClosed).put("offlineInvalidated", offlineInvalidated);
+    }
+
+    private void revokeSession() {
+        clear("revoked");
+        permitTime.invalidate();
     }
 
     private void clear(String next) {

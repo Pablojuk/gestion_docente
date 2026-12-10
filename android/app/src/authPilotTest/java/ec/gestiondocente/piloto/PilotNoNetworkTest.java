@@ -12,7 +12,7 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class PilotNoNetworkTest {
     @Test public void firstSignInRequiresSupabase() throws Exception {
-        PilotAuthSession session = new PilotAuthSession();
+        PilotAuthSession session = new PilotAuthSession(PilotAuthSessionTest.context());
         JSONObject result = session.signIn("mobile-qa-one@example.test", "unusable-input");
         assertEquals("unavailable", result.getString("status"));
         assertFalse(result.has("identity"));

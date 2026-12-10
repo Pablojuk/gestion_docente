@@ -22,7 +22,7 @@ permissions:
 jobs:
   android-storage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 32
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -201,6 +201,9 @@ jobs:
           grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-offline.txt"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotOfflinePermitTest "$auth_runner" | tee "$RUNNER_TEMP/m23-permit.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-permit.txt"
+          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotPermitTimeTest "$auth_runner" |
+            tee "$RUNNER_TEMP/m23-clock-simulated.txt"
+          grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m23-clock-simulated.txt"
           bash tests/mobile/pilot-auth-stack.sh "$auth_temp" >"$auth_temp/stack.log" 2>&1 &
           stack_pid=$!
           if ! timeout 480 bash -c '
@@ -220,10 +223,61 @@ jobs:
           adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotAuthSessionTest "$auth_runner" | tee "$RUNNER_TEMP/m23-online.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-online.txt"
+          temporal_suite=ec.gestiondocente.piloto.PilotPermitLifecycleTest
+          run_temporal_test() {
+            local method="$1"
+            shift
+            adb shell am instrument -w -r "$@" -e class "$temporal_suite#$method" "$auth_runner" |
+              tee "$RUNNER_TEMP/m23-$method.txt"
+            grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-$method.txt"
+          }
+          adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+          run_temporal_test savesOnlineGrantForLaterProcesses
           adb reverse --remove tcp:54329
-          echo "auth_passed=true" >>"$GITHUB_OUTPUT"
-          # La regresión del WebView de M2.1 corre tras liberar los servicios Docker.
           stop_stack
+          adb shell am force-stop ec.gestiondocente.piloto.auth
+          run_temporal_test newProcessAndUserClockChangesCannotRenewTheGrant
+          run_webview_test "$auth_runner" "$temporal_suite#resumeAndJavaScriptClockCannotChangeNativeGrant" \
+            "$RUNNER_TEMP/m23-temporal-bridge.txt"
+
+          # Android's test image allows clock changes through ADB. The APK retains normal app privileges.
+          adb root
+          timeout 60 adb wait-for-device
+          adb shell id | grep -F 'uid=0(root)'
+          adb shell settings put global auto_time 0
+          adb shell settings put global auto_time_zone 0
+          for days in -5 5; do
+            expected=$(($(date +%s) + days * 86400))
+            adb shell cmd alarm set-time "$((expected * 1000))"
+            printf 'Cambio real de fecha de la VM: %+d días\n' "$days"
+            run_temporal_test newProcessAndUserClockChangesCannotRenewTheGrant -e wallSeconds "$expected"
+          done
+          adb shell cmd alarm set-time "$(date +%s)000"
+          adb shell cmd alarm set-timezone Pacific/Kiritimati
+          echo 'Cambio real de zona de la VM: Pacific/Kiritimati'
+          run_temporal_test newProcessAndUserClockChangesCannotRenewTheGrant -e zone Pacific/Kiritimati
+          adb shell cmd alarm set-timezone UTC
+          adb shell settings put global auto_time 1
+          adb shell settings put global auto_time_zone 1
+
+          before_boot="$(adb shell settings get global boot_count | tr -d '\r')"
+          adb reboot
+          if ! timeout 240 bash -c '
+            adb wait-for-device
+            until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do
+              sleep 3
+            done
+          '; then
+            echo 'Android no terminó el reinicio de la VM de prueba.'
+            exit 1
+          fi
+          after_boot="$(adb shell settings get global boot_count | tr -d '\r')"
+          [[ "$before_boot" =~ ^[0-9]+$ && "$after_boot" =~ ^[0-9]+$ && "$after_boot" -gt "$before_boot" ]]
+          test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+          echo 'Reinicio real de la VM confirmado por BOOT_COUNT.'
+          run_temporal_test deviceRebootRequiresOnlineValidation
+
+          # La regresión del WebView de M2.1 corre tras liberar los servicios Docker.
           adb install "$RUNNER_TEMP/m21-package/storage.apk"
           adb install "$RUNNER_TEMP/m21-package/test.apk"
           storage_runner=ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner
@@ -232,6 +286,7 @@ jobs:
           adb shell am instrument -w -r -e class "$storage_suite" -e notClass "$storage_bridge" "$storage_runner" | tee "$RUNNER_TEMP/m21-test.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m21-test.txt"
           run_webview_test "$storage_runner" "$storage_bridge" "$RUNNER_TEMP/m21-storage-bridge.txt"
+          echo "auth_passed=true" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always() && steps.integrated.outputs.auth_passed == 'true'
         with:

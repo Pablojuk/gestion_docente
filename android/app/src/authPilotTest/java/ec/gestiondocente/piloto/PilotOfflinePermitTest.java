@@ -65,8 +65,7 @@ public final class PilotOfflinePermitTest {
         JSONObject claims = claims();
         rejects(sign(header(), claims.put("exp", claims.getLong("iat") + PilotOfflinePermit.MAX_AGE_SECONDS + 1)));
         rejects(sign(header(), claims.put("exp", claims.getLong("iat"))));
-        long expired = System.currentTimeMillis() / 1000L - 1;
-        rejects(sign(header(), claims.put("iat", expired - 60).put("exp", expired)));
+        rejects(sign(header(), claims.put("iat", -60).put("exp", 0)));
     }
 
     private static JSONObject header() throws Exception {
@@ -87,7 +86,7 @@ public final class PilotOfflinePermitTest {
         JSONObject identity = new JSONObject().put("userId", USER).put("role", "docente")
             .put("institution", new JSONObject().put("id", INSTITUTION))
             .put("assignments", new JSONArray().put(new JSONObject().put("id", "assignment-one")));
-        return PilotOfflinePermit.verify(compact, signer.getPublic(), identity, SESSION, DEVICE, NONCE);
+        return PilotOfflinePermit.verify(compact, signer.getPublic(), identity, SESSION, DEVICE, NONCE).expiresAt();
     }
 
     private static void rejectsClaim(String name, Object wrongValue) throws Exception {

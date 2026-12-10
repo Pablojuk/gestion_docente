@@ -16,7 +16,11 @@ import java.util.concurrent.RejectedExecutionException;
 @CapacitorPlugin(name = "PilotAuth")
 public final class PilotAuthPlugin extends Plugin {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final PilotAuthSession session = new PilotAuthSession();
+    private PilotAuthSession session;
+
+    @Override public void load() {
+        session = new PilotAuthSession(getContext());
+    }
 
     @PluginMethod public void signIn(PluginCall call) {
         run(call, () -> session.signIn(call.getString("email"), call.getString("password")));
@@ -27,7 +31,11 @@ public final class PilotAuthPlugin extends Plugin {
     }
 
     @PluginMethod public void requestOfflinePermit(PluginCall call) {
-        run(call, () -> session.requestOfflinePermit(getContext()));
+        run(call, session::requestOfflinePermit);
+    }
+
+    @PluginMethod public void offlineStatus(PluginCall call) {
+        run(call, session::offlineStatus);
     }
 
     @PluginMethod public void signOut(PluginCall call) {

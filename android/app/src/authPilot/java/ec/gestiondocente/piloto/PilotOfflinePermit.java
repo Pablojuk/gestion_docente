@@ -42,7 +42,9 @@ final class PilotOfflinePermit {
         }
     }
 
-    static long verify(String compact, PublicKey pinned, JSONObject identity, String session, String key,
+    record Verified(long issuedAt, long expiresAt) {}
+
+    static Verified verify(String compact, PublicKey pinned, JSONObject identity, String session, String key,
                        String nonce) throws GeneralSecurityException, JSONException {
         if (!(pinned instanceof RSAPublicKey) || ((RSAPublicKey) pinned).getModulus().bitLength() < 2048
                 || compact.length() > MAX_WIRE_LENGTH) throw denied();
@@ -89,11 +91,9 @@ final class PilotOfflinePermit {
 
         long issued = number(claims, "iat");
         long expires = number(claims, "exp");
-        // This validates the receipt. It never activates or stores an offline authorization.
-        long now = System.currentTimeMillis() / 1000L;
-        if (issued <= 0 || issued > now + 60 || expires <= now || expires <= issued
-                || expires - issued > MAX_AGE_SECONDS) throw denied();
-        return expires;
+        // The signed issuance of the fresh challenge is the time authority.
+        if (issued <= 0 || expires <= issued || expires - issued > MAX_AGE_SECONDS) throw denied();
+        return new Verified(issued, expires);
     }
 
     static String fingerprint(byte[] data) throws GeneralSecurityException {

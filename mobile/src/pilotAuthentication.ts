@@ -19,7 +19,8 @@ interface PilotAuthentication {
   signIn(credentials: { email: string; password: string }): Promise<PilotSession>
   validate(): Promise<PilotSession>
   requestOfflinePermit(): Promise<PilotPermitVerification>
-  signOut(): Promise<{ status: 'signedOut'; remoteClosed: boolean }>
+  offlineStatus(): Promise<{ status: 'valid' | 'expired' | 'blocked' }>
+  signOut(): Promise<{ status: 'signedOut'; remoteClosed: boolean; offlineInvalidated: boolean }>
 }
 
 export const pilotAuthentication = registerPlugin<PilotAuthentication>('PilotAuth')

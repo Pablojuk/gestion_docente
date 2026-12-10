@@ -39,7 +39,7 @@ public final class PilotAuthSessionTest {
     }
 
     @Test public void authorizesOnlyOwnAssignmentAndAllowsChangingAccounts() throws Exception {
-        PilotAuthSession session = new PilotAuthSession();
+        PilotAuthSession session = new PilotAuthSession(context());
         assertEquals("signedOut", session.validate().getString("status"));
         JSONObject first = accounts.getJSONObject("one");
         JSONObject second = accounts.getJSONObject("two");
@@ -52,7 +52,7 @@ public final class PilotAuthSessionTest {
     }
 
     @Test public void rejectsInvalidPasswordAndValidAccountWithoutRole() throws Exception {
-        PilotAuthSession session = new PilotAuthSession();
+        PilotAuthSession session = new PilotAuthSession(context());
         assertEquals("credentials", session.signIn(accounts.getJSONObject("one").getString("email"),
             "incorrect-test-password").getString("status"));
         assertEquals("revoked", signIn(session, accounts.getJSONObject("no-role")).getString("status"));
@@ -60,18 +60,34 @@ public final class PilotAuthSessionTest {
     }
 
     @Test public void issuesAndVerifiesPermitWithKeystoreAndRealSupabase() throws Exception {
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        PilotAuthSession session = new PilotAuthSession();
-        assertEquals("blocked", session.requestOfflinePermit(context).getString("status"));
+        PilotAuthSession session = new PilotAuthSession(context());
+        assertEquals("blocked", session.requestOfflinePermit().getString("status"));
         JSONObject account = accounts.getJSONObject("one");
         assertIdentity(signIn(session, account), account, "mobile-assignment-one");
-        JSONObject receipt = session.requestOfflinePermit(context);
+        JSONObject receipt = session.requestOfflinePermit();
         assertEquals("verified", receipt.getString("status"));
         assertTrue(receipt.getLong("expiresAt") > System.currentTimeMillis() / 1000L);
         assertFalse(receipt.has("permit"));
         assertFalse(receipt.has("accessToken"));
-        assertTrue(session.signOut().getBoolean("remoteClosed"));
-        assertEquals("blocked", session.requestOfflinePermit(context).getString("status"));
+        assertEquals("valid", session.offlineStatus().getString("status"));
+        android.os.SystemClock.sleep(1100);
+        JSONObject renewal = session.requestOfflinePermit();
+        assertEquals("verified", renewal.getString("status"));
+        assertTrue(renewal.getLong("expiresAt") > receipt.getLong("expiresAt"));
+        JSONObject closed = session.signOut();
+        assertTrue(closed.getBoolean("remoteClosed"));
+        assertTrue(closed.getBoolean("offlineInvalidated"));
+        assertEquals("blocked", new PilotAuthSession(context()).offlineStatus().getString("status"));
+        assertEquals("blocked", session.requestOfflinePermit().getString("status"));
+    }
+
+    static Context context() {
+        return InstrumentationRegistry.getInstrumentation().getTargetContext();
+    }
+
+    static JSONObject firstAccount() throws Exception {
+        loadFixture();
+        return accounts.getJSONObject("one");
     }
 
     private static JSONObject signIn(PilotAuthSession session, JSONObject account) throws Exception {
