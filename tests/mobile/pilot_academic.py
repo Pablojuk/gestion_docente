@@ -116,7 +116,7 @@ def seed(sql, creator):
           '{monday}'::date,'{monday}'::date+14,'{config}','publicada','{creator}');
       insert into public.horarios_docentes(jornada_id,asignacion_id,dia,ordinal,desde,hasta,creado_por)
         select '55b6ae28-9414-4c43-90c8-38abcb517381',
-          case when period=3 then 'mobile-assignment-two' else 'mobile-assignment-one' end,
+          case when period=3 then 'mobile-assignment-two' else 'mobile-assignment-academic' end,
           day,period,'{monday}'::date,'{monday}'::date+14,'{creator}'
         from generate_series(1,4) day cross join generate_series(1,3) period;
       insert into public.excepciones_horario(jornada_id,fecha,motivo)

@@ -122,7 +122,7 @@ def serve(key, signing_key, short_grant_marker):
                 if self.path == "/login":
                     credentials = self.read_payload()
                     email, password = credentials["email"], credentials["password"]
-                    if not re.fullmatch(r"mobile-qa-(one|two|two-updated|no-role|revoked|inactive)@example\.test", email, re.I):
+                    if not re.fullmatch(r"mobile-qa-(one|two|two-updated|academic|no-role|revoked|inactive)@example\.test", email, re.I):
                         raise Rejected(400)
                     auth = database_api(key, "/auth/v1/token?grant_type=password",
                                         data={"email": email, "password": password})
@@ -206,7 +206,11 @@ def sql(statement):
 
 def provision(config, fixture):
     accounts = {}
-    for name in ("one", "two", "no-role", "revoked", "inactive"):
+    integration = os.environ.get("GITHUB_REF") == "refs/heads/feature/mobile-m24-integration"
+    names = ["one", "two", "no-role", "revoked", "inactive"]
+    if integration:
+        names.append("academic")
+    for name in names:
         account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
         user = database_api(config["SERVICE_ROLE_KEY"], "/auth/v1/admin/users",
                             data={**account, "email_confirm": True})
@@ -226,7 +230,10 @@ def provision(config, fixture):
         insert into public.periodos_lectivos(id_periodo,anio_inicio,anio_fin,estado)
           values ('mobile-period',2098,2099,'activo');
     """)
-    for name, subject in (("one", "math"), ("two", "lang"), ("revoked", "math")):
+    assignments = [("one", "math"), ("two", "lang"), ("revoked", "math")]
+    if integration:
+        assignments.append(("academic", "math"))
+    for name, subject in assignments:
         user_id = accounts[name]["userId"]
         sql(f"""
             insert into private.user_roles(user_id,role) values ('{user_id}','docente');
@@ -237,8 +244,8 @@ def provision(config, fixture):
         """)
     sql(f"update public.profiles set is_active=false where id='{accounts['inactive']['userId']}'")
     sql(f"insert into private.user_roles(user_id,role) values ('{accounts['inactive']['userId']}','docente')")
-    if os.environ.get("GITHUB_REF") == "refs/heads/feature/mobile-m24-integration":
-        accounts["academicDate"] = pilot_academic.seed(sql, accounts["one"]["userId"])
+    if integration:
+        accounts["academicDate"] = pilot_academic.seed(sql, accounts["academic"]["userId"])
     public = config["ANON_KEY"]
     revoked = accounts.pop("revoked")
     credentials = {field: revoked[field] for field in ("email", "password")}
@@ -263,7 +270,7 @@ def verify_academic(config, fixture):
     accounts = json.loads(fixture.read_text())
     day = accounts["academicDate"]
     key = config["ANON_KEY"]
-    first = accounts["one"]
+    first = accounts["academic"]
     def sign_in(account):
         return database_api(key, "/auth/v1/token?grant_type=password",
             data={field: account[field] for field in ("email", "password")})["access_token"]
@@ -311,16 +318,16 @@ def verify_academic(config, fixture):
                           fecha="eq." + day, select="id,revision")
     assert traditional == [{"id": official["id"], "revision": 1}]
     denied(403, two, "clase", address)
-    submitted = {**address, "asignacion": "mobile-assignment-one", "id": official["id"],
+    submitted = {**address, "asignacion": "mobile-assignment-academic", "id": official["id"],
                  "accion": "marcar", "revision": 0, "marcas": {"mobile-enrollment": {"estado": "P", "observacion": ""}}}
     denied(409, one, "submit", submitted)
     sql("update public.periodos_lectivos set estado='cerrado' where id_periodo='mobile-period'")
     denied(403, one, "submit", {**submitted, "revision": 1})
     sql("update public.periodos_lectivos set estado='activo' where id_periodo='mobile-period'")
-    sql("update public.asignaciones_docente set activo=false where id_asignacion='mobile-assignment-one'")
+    sql("update public.asignaciones_docente set activo=false where id_asignacion='mobile-assignment-academic'")
     assert call(one, "agenda", {"fecha": day})["clases"] == []
     denied(403, one, "clase", address)
-    sql("update public.asignaciones_docente set activo=true where id_asignacion='mobile-assignment-one'")
+    sql("update public.asignaciones_docente set activo=true where id_asignacion='mobile-assignment-academic'")
     if datetime.now(ZoneInfo("America/Guayaquil")).date() < calendar:
         verify_transfer(key, config, one, official["id"], lambda: call(one, "clase", address))
     else:

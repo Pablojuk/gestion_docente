@@ -164,7 +164,7 @@ public final class PilotIntegratedUiTest {
     @Test public void writesOfficialSessionAndSavesSecondClassOfflineDraft() throws Exception {
         Context context = PilotAuthSessionTest.context();
         JSONObject accounts = readAccounts(context);
-        JSONObject teacher = accounts.getJSONObject("one");
+        JSONObject teacher = accounts.getJSONObject("academic");
         String pin = PilotUnlockTest.readFixturePin(context);
         unlockDeviceIfNeeded(context, pin);
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
@@ -286,7 +286,12 @@ public final class PilotIntegratedUiTest {
 
     private static void confirm(ActivityScenario<MainActivity> activity, String pin) throws Exception {
         click(activity, UNLOCK);
-        PilotUnlockTest.waitForCredentialInput(new CompletableFuture<>());
+        try {
+            PilotUnlockTest.waitForCredentialInput(new CompletableFuture<>());
+        } catch (AssertionError missing) {
+            String state = evaluate(activity, "document.querySelector('[data-testid=pilot-storage]')?.textContent");
+            throw new AssertionError("No apareció la credencial Android. Estado de interfaz: " + state, missing);
+        }
         if (pin == null) {
             PilotUnlockTest.shell("input keyevent 4");
         } else {
