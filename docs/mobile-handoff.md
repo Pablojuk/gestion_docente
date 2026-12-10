@@ -104,3 +104,7 @@ Trabajar en `feature/admin-accounts-timetable`, derivada de `3737ba0f71f6b22b034
 El fallo de Chromium en el correo confirmado se remonta a la discrepancia entre el origen web del ensayo y la lista de orígenes de la función de cuentas. La corrección de CI usa el origen local exacto y contrasta Auth, respuesta de la función y diálogo. Consultar el [registro de M2.4](m24-validacion.md) para el commit probado, la regresión final y cualquier validación pendiente. El punto de continuación de Android sigue siendo el piloto M2.3 descrito arriba.
 
 **Cierre web de M2.4.** Código probado `2b0e136ce4d7cead213f132b595b3766179701dd`. [Regresión final aprobada](https://github.com/Pablojuk/gestion_docente/actions/runs/48625958712) · [Evidencia web](https://github.com/Pablojuk/gestion_docente/actions/runs/48625958712/artifacts/16446285425) · [Dictámenes y alcance](m24-validacion.md). La integración Android y su prueba física quedan pendientes. El piloto Android anterior conserva su propia evidencia. Cualquier avance a M3 o despliegue exige autorización expresa.
+
+## Integración Android de M2.4.2
+
+La continuidad está en `feature/mobile-m24-integration`, derivada de `99a9ddc`. El [diseño y registro de M2.4.2](m242-android.md) documenta el puente, la reconciliación y la futura prueba física. M2.4.1 conserva su aprobación en la web aislada. M2.4.3 y M3 requieren autorización expresa.

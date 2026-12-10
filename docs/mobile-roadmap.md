@@ -8,7 +8,9 @@ El 9 de diciembre de 2026, el propietario priorizó Android porque el personal d
 | M2.1 | Almacenamiento cifrado en Android | Completada en Android con datos sintéticos. Véase el [diseño de almacenamiento](mobile-local-storage.md). |
 | M2.2 | Almacenamiento cifrado en iOS | Aplazada. Deja de ser un requisito para avanzar con Android. |
 | M2.3 | Autenticación y autorización offline en Android | Completada en el piloto Android aislado. Bloques A a H verificados en el emulador. Huella del Bloque D confirmada manualmente en el Galaxy S21 Ultra. Validación física de SQLite y del ciclo de vida pendiente. |
-| M2.4 | Cuentas docentes, jornadas y horario con asistencia contextual | Rama web independiente con Supabase desechable. Véanse [evidencias y cobertura pendiente](m24-validacion.md). |
+| M2.4.1 | Cuentas docentes, jornadas y horario en web | Completada con Supabase desechable. [Evidencia](m24-validacion.md). |
+| M2.4.2 | Integración técnica de M2.4 con Android | Rama de integración y validación aislada. [Diseño y continuidad](m242-android.md). |
+| M2.4.3 | Validación física de la integración | Pendiente de autorización. [Procedimiento sintético](m242-android.md#ensayo-físico-posterior). |
 | M3 | Interfaz y experiencia de usuario móvil | Prevista para Android. Requiere autorización expresa, revisión de la evidencia de H y planificación de la prueba física. |
 | M4 | Sincronización automática de asistencia | Prevista para Android. |
 | M5 | Concurrencia, idempotencia y resolución de conflictos | Prevista para Android y sus integraciones con el servidor. |
