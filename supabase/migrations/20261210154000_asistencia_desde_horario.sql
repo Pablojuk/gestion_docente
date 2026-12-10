@@ -1,6 +1,6 @@
 create function private.clases_horario(p_periodo text,p_desde date,p_hasta date)
 returns table (
-  bloque_id uuid,fecha date,ordinal int,inicio int,fin int,motivo text,habilitada boolean,
+  bloque_id uuid,fecha date,ordinal int,inicio int,fin int,motivo text,suspendida boolean,habilitada boolean,
   curso_id text,curso_nombre text,paralelo_id text,paralelo_nombre text,
   asignatura_id text,asignatura_nombre text,docente_nombre text,trimestre_id text,
   trimestre_nombre text,trimestre_inicio date,trimestre_fin date,
@@ -8,7 +8,7 @@ returns table (
 )
 language sql stable set search_path=''
 as $$
-  select h.id,f.fecha,h.ordinal,b.inicio,b.fin,e.motivo,
+  select h.id,f.fecha,h.ordinal,b.inicio,b.fin,e.motivo,(e.fecha is not null and e.plan is null),
     (e.fecha is null or e.plan is not null) and h.ordinal between 1 and 7 and t.id is not null
       and a.activo and d.activo and p.estado in ('activo','planificado'),
     a.curso_id,c.nombre,a.paralelo_id,l.nombre,a.asignatura_id,m.nombre,

@@ -69,7 +69,7 @@ export async function ejecutarPlanificacion(
 
 export type ClaseHorario = {
   bloque_id: string; fecha: string; ordinal: number; inicio: number; fin: number; motivo: string | null
-  habilitada: boolean; curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
+  suspendida: boolean; habilitada: boolean; curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string
   asignatura_id: string; asignatura_nombre: string; docente_nombre: string
   trimestre_id: string | null; trimestre_nombre: string | null
   trimestre_inicio: string | null; trimestre_fin: string | null

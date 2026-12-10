@@ -50,7 +50,7 @@ def verify_live_timetable(browser, app, route, config):
     row = page.get_by_role("row", name=re.compile("Prueba Uno"))
     row.locator("summary").click()
     row.get_by_role("button", name="Administrar cuenta").click()
-    expect(page.get_by_text(config["teacher"]["email"], exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog").get_by_text(config["teacher"]["email"] + " · Confirmado", exact=False)).to_be_visible()
     page.screenshot(path=evidence / "cuenta-docente-sintetica.png")
     admin.close()
     context = browser.new_context(viewport={"width": 430, "height": 950}, is_mobile=True, has_touch=True)

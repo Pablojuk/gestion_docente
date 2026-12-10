@@ -63,7 +63,7 @@ test('HOR-03 asistencia desde horario y flujo tradicional comparten sesión, vig
   sql(`begin; ${fixture} ${helpers}
     set local role authenticated; select pg_temp.asumir_sesion('${admin}');
     select public.gestionar_vigencia_matricula('qa-m1','qa-period','CUR-001','qa-a','confirmar','2024-01-01');
-    select public.gestionar_vigencia_matricula('qa-m2','qa-period','CUR-001','qa-a','retirar','2024-01-03');
+    select public.gestionar_vigencia_matricula('qa-m2','qa-period','CUR-001','qa-a','confirmar',${lunes}+7);
     create temporary table qa_jornada as select public.guardar_jornada_horario(null,null,'qa-period',null,'Matutina',
       ${lunes},${lunes}+28,${plan(45)}) j;
     select public.activar_jornada_horario((select (j).id from qa_jornada),1);
@@ -87,5 +87,16 @@ test('HOR-03 asistencia desde horario y flujo tradicional comparten sesión, vig
     select pg_temp.check_it((select h->>'sesion_id' from public.consultar_horario('qa-period',${lunes},${lunes}) h)='${sesion}','identidad canónica');
     select pg_temp.check_it((select estado from public.marcas_asistencia where sesion_id='${sesion}' and matricula_id='qa-m1')='FJ','marca canónica');
     select pg_temp.check_it((select count(*) from public.sesiones_asistencia where periodo_id='qa-period')=1,'sin duplicados');
+    reset role;
+    create temporary table qa_cert_horario as select private.instantanea_certificado('qa-m1','qa-t1',null,null) documento;
+    set local role authenticated; select pg_temp.asumir_sesion('${docente}');
+    select public.cambiar_asistencia('qa-period','qa-t1','CUR-001','qa-a','ASIG-001',
+      '${sesion}','eliminar',2,${lunes},1,'','{}');
+    select public.cambiar_asistencia('qa-period','qa-t1','CUR-001','qa-a','ASIG-001',
+      '00000000-0000-4000-8000-000000000094','crear',0,${lunes},1,'','${dos}');
+    reset role;
+    select pg_temp.check_it((select documento->'asistencia' from qa_cert_horario)=
+      private.instantanea_certificado('qa-m1','qa-t1',null,null)->'asistencia','equivalencia documental de las dos vías');
+    select pg_temp.check_it((select documento#>>'{asistencia,T1,justificacion}' from qa_cert_horario)='1','falta justificada en documento');
   rollback;`)
 })

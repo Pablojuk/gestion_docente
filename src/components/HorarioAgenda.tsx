@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { consultarHorario, type ClaseHorario } from '../features/horario/repository'
-import { diaDeSemana, fechaMas, hoyEcuador, textoHora } from '../features/horario/jornadas'
+import { diasSemana, diaDeSemana, fechaMas, hoyEcuador, textoHora } from '../features/horario/jornadas'
 import { MatrizAsistencia } from './AsistenciaPage'
 
 type Periodo = {
@@ -50,7 +50,10 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
   }, [])
   useEffect(() => {
     onBusy(guardando)
-    return () => onBusy(false)
+    if (!guardando) return
+    const proteger = (evento: BeforeUnloadEvent) => { evento.preventDefault(); evento.returnValue = true }
+    window.addEventListener('beforeunload', proteger)
+    return () => { window.removeEventListener('beforeunload', proteger); onBusy(false) }
   }, [guardando, onBusy])
 
   const visibles = clases.filter(c => !filtro || [c.docente_nombre, c.curso_nombre, c.paralelo_nombre, c.asignatura_nombre]
@@ -80,9 +83,11 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
     {error && <p role="alert">No se pudo consultar el horario. <button type="button" className="grades-secondary-button" onClick={() => setActualizacion(v => v + 1)}>Reintentar</button></p>}
     {!cargando && !error && <>
       <div className={vista === 'mes' ? 'horario-agenda-mes' : 'horario-agenda-dias'}>
+        {vista === 'mes' && diasSemana.map(dia => <strong key={dia}>{dia.slice(0, 3)}</strong>)}
         {fechas.map(dia => {
           const delDia = visibles.filter(c => c.fecha === dia)
           if (vista === 'mes') return <button key={dia} type="button" className="horario-cartilla" disabled={guardando}
+            style={dia === desde ? { gridColumnStart: diaDeSemana(dia) } : undefined}
             aria-current={dia === hoy ? 'date' : undefined} onClick={() => { elegirFecha(dia); setVista('dia') }}>
             <strong>{tituloDia(dia)}</strong><span>{delDia.length} {delDia.length === 1 ? 'clase' : 'clases'}</span>
           </button>
@@ -95,9 +100,12 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
               if (esPausa(evento)) return <p key={JSON.stringify(evento)} className="horario-pausa">{horas} · {evento.nombre}</p>
               const enCurso = dia === hoy && evento.habilitada && evento.inicio <= ahora && ahora < evento.fin
               const proxima = dia === hoy && evento.habilitada && evento.inicio === siguiente
+              const finalizada = dia < hoy || (dia === hoy && evento.fin <= ahora)
+              const estadoClase = evento.suspendida ? 'Suspendida' : enCurso ? 'En curso' : proxima ? 'Próxima'
+                : finalizada ? 'Finalizada' : 'Programada'
               return <article key={clave(evento)} className="horario-cartilla">
                 <strong>{evento.asignatura_nombre} · {evento.curso_nombre} «{evento.paralelo_nombre}»</strong>
-                <span>{horas} · {evento.ordinal}.º período {enCurso ? '· En curso' : proxima ? '· Próxima' : ''}</span>
+                <span>{horas} · {evento.fin - evento.inicio} min · {evento.ordinal}.º período · {estadoClase}</span>
                 {canManage && <span>{evento.docente_nombre}</span>}
                 {evento.motivo && <span>{evento.motivo}</span>}
                 <span>{evento.ordinal > 7 ? 'Período de planificación' : evento.habilitada || evento.sesion_id
