@@ -131,15 +131,49 @@ def academic_postgrest():
     assert snapshot["alumno"] == {"id": "alumno", "nombre": published["estudiante"]}
     assert snapshot["grupo"]["paralelo_id"] == "qa-a" and snapshot["periodo"]["id_periodo"] == "qa-period"
     assert next(row["n"] for row in snapshot["puntajes"] if row["id"] == "ASIG-001") == 773
+    before_attendance = snapshot.get("asistencia", {}).get("T1", {})
+    monday = sql("select (date_trunc('week',now() at time zone 'America/Guayaquil')::date+7)::text")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", monday)
+    plan = {"inicio": 420, "cantidad": 7, "minutos": 45, "duraciones": {},
+            "pausas": [{"tipo": "recreo", "nombre": "", "despues": 4, "minutos": 30}]}
+    rules = {"dias": [1, 2, 3, 4, 5], "base": plan, "especiales": {}}
+    assignment = sql("select id_asignacion from public.asignaciones_docente where docente_id='qa-doc1' and asignatura_id='ASIG-001' and paralelo_id='qa-a'")
+    teacher = {"email": "horario-qa@example.test", "password": secrets.token_urlsafe(28)}
+    teacher_id = json.loads(api("/auth/v1/admin/users", service, "POST", {**teacher, "email_confirm": True}))["id"]
+    assert re.fullmatch(r"[0-9a-f-]{36}", teacher_id)
+    sql(f"""insert into private.user_roles(user_id,role) values ('{teacher_id}','docente');
+        update public.docentes set user_id='{teacher_id}' where id_docente='qa-doc1';""")
+    enrollment = {"p_matricula": "qa-m1", "p_periodo": "qa-period", "p_curso": "CUR-001", "p_paralelo": "qa-a"}
+    rpc("gestionar_vigencia_matricula", {
+        **enrollment, "p_accion": "confirmar", "p_fecha_efectiva": "2024-01-01"
+    }, admin)
+    journey = rpc("guardar_jornada_horario", {
+        "p_id": None, "p_revision": None, "p_periodo": "qa-period", "p_serie": None,
+        "p_nombre": "Matutina QA", "p_desde": monday, "p_hasta": None, "p_configuracion": rules,
+    }, admin)
+    rpc("activar_jornada_horario", {"p_id": journey["id"], "p_revision": journey["revision"]}, admin)
+    rpc("guardar_bloques_horario", {
+        "p_jornada": journey["id"], "p_asignacion": assignment, "p_dia": 1, "p_primero": 1,
+        "p_ultimo": 1, "p_desde": monday, "p_hasta": None, "p_reemplaza": None,
+    }, admin)
     subprocess.run(
         [sys.executable, "-u", "tests/regression/browser_live.py"],
-        input=json.dumps({"api": base, "key": public, "note": note["token"], "cert": cert["token"]}),
-        text=True, check=True, timeout=90,
+        input=json.dumps({"api": base, "key": public, "note": note["token"], "cert": cert["token"],
+                          "admin": account, "teacher": teacher, "monday": monday}),
+        text=True, check=True, timeout=160,
     )
     rpc("gestionar_detalle_notas", {**fields, "p_accion": "revocar"}, admin)
     api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
     assert rpc("leer_detalle_notas", {"p_token": note["token"]}) is None
     assert rpc("consultar_certificado_compartido", {"p_token": cert["token"]}) is None
+    actual = rpc("consultar_horario", {"p_periodo": "qa-period", "p_desde": monday, "p_hasta": monday}, sign_in(teacher))
+    assert len(actual) == 1 and actual[0]["estado_asistencia"] == "con_marcas"
+    new_cert = rpc("emitir_certificado_compartido", cut, admin)
+    new_snapshot = rpc("consultar_certificado_compartido", {"p_token": new_cert["token"]})["instantanea"]
+    assert new_snapshot["asistencia"]["T1"]["injustificado"] == before_attendance.get("injustificado", 0) + 1
+    assert new_snapshot["puntajes"] == snapshot["puntajes"]
+    api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
+    print("M24-DOC aprobado: la sesión de la interfaz llega al certificado y conserva sus puntajes.")
     runpy.run_path("tests/regression/academic_lifecycle.py")["verify_lifecycle"](rpc, api, admin, sql)
     print("API-01 aprobado: Auth y RPC reales, calificación SQL, detalle, certificado, lectura pública y revocación.")
 

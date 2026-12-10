@@ -1,6 +1,8 @@
 """Contrasta dos enlaces sintéticos con la interfaz y el PostgREST del runner."""
 import json
+from pathlib import Path
 import os
+import re
 from subprocess import DEVNULL, Popen, TimeoutExpired
 import sys
 import time
@@ -9,6 +11,75 @@ from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
+
+
+def open_module(page, module):
+    menu = page.get_by_role("button", name="Abrir menú")
+    if menu.is_visible():
+        menu.click()
+    page.locator(f'[data-module="{module}"]').click()
+
+
+def login(page, app, identity):
+    page.goto(app)
+    page.get_by_label("Correo electrónico").fill(identity["email"])
+    page.get_by_label("Contraseña", exact=True).fill(identity["password"])
+    page.get_by_role("button", name="Ingresar").click()
+    expect(page.locator('[data-module="horario"]')).to_be_attached()
+
+
+def verify_live_timetable(browser, app, route, config):
+    evidence = Path("m24-visual")
+    evidence.mkdir(exist_ok=True)
+    admin = browser.new_context(viewport={"width": 1300, "height": 1080})
+    admin.route("**/*", route)
+    page = admin.new_page()
+    login(page, app, config["admin"])
+    open_module(page, "horario")
+    page.get_by_label("Período lectivo").select_option("qa-period")
+    page.get_by_role("button", name="Administrar jornadas y horarios").click()
+    page.get_by_role("button", name="Copiar versión", exact=True).first.click()
+    for duration, end in [(45, "12:45"), (40, "12:10"), (50, "13:20")]:
+        page.get_by_label("Minutos por clase", exact=True).fill(str(duration))
+        summary = page.get_by_text("Ingreso 07:00", exact=False)
+        expect(summary).to_contain_text(f"Salida {end}")
+        expect(summary).to_contain_text("30 min de recreo")
+        summary.scroll_into_view_if_needed()
+        page.screenshot(path=evidence / f"jornada-{duration}-minutos.png")
+    open_module(page, "docentes")
+    row = page.get_by_role("row", name=re.compile("Prueba Uno"))
+    row.locator("summary").click()
+    row.get_by_role("button", name="Administrar cuenta").click()
+    expect(page.get_by_text(config["teacher"]["email"], exact=True)).to_be_visible()
+    page.screenshot(path=evidence / "cuenta-docente-sintetica.png")
+    admin.close()
+    context = browser.new_context(viewport={"width": 430, "height": 950}, is_mobile=True, has_touch=True)
+    context.route("**/*", route)
+    page = context.new_page()
+    login(page, app, config["teacher"])
+    open_module(page, "horario")
+    page.get_by_label("Período lectivo").select_option("qa-period")
+    page.get_by_label("Fecha del horario").fill(config["monday"])
+    expect(page.get_by_text("Sin sesión", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Abrir asistencia").click()
+    student = page.get_by_role("button", name=f'Prueba, Estudiante Uno · {config["monday"]} · hora 1 · Sin registro')
+    expect(student).to_be_enabled()
+    student.click()
+    dlg = page.get_by_role("dialog")
+    dlg.get_by_role("radio", name="Falta injustificada").check()
+    dlg.get_by_role("button", name="Guardar detalle").click()
+    expect(page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
+    page.screenshot(path=evidence / "horario-y-asistencia.png", full_page=True)
+    page.get_by_role("button", name="Volver al horario").click()
+    open_module(page, "asistencia")
+    page.get_by_label("Período lectivo").select_option("qa-period")
+    page.get_by_label("Curso", exact=True).select_option("CUR-001")
+    page.get_by_label("Asignatura", exact=True).select_option("ASIG-001")
+    page.get_by_label("Mes de asistencia").select_option(config["monday"][:7])
+    expect(page.get_by_role("button", name=f'Prueba, Estudiante Uno · {config["monday"]} · hora 1 · Falta injustificada')).to_be_visible()
+    context.close()
+    print("UI-M24 aprobado: vista previa dinámica y asistencia idéntica desde horario y menú tradicional.")
 
 def verify_live_documents(config):
     origin = "http://127.0.0.1:4190"
@@ -33,9 +104,13 @@ def verify_live_documents(config):
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             context = browser.new_context()
-            context.route("**/*", lambda route:
-                          route.continue_() if route.request.url.startswith((origin + "/", api + "/"))
-                          else route.abort())
+            def isolated_route(route):
+                if route.request.url.startswith((origin + "/", api + "/")):
+                    route.continue_()
+                else:
+                    route.abort()
+
+            context.route("**/*", isolated_route)
             page = context.new_page()
             page.goto(app + "#notas=" + config["note"])
             expect(page.get_by_role("heading", name="Prueba, Estudiante Uno")).to_be_visible()
@@ -48,6 +123,7 @@ def verify_live_documents(config):
             expect(certificate.get_by_text("7,73", exact=True).first).to_be_visible()
             expect(certificate.get_by_text("Estudiante Dos", exact=False)).to_have_count(0)
             context.close()
+            verify_live_timetable(browser, app, isolated_route, config)
             browser.close()
     finally:
         vite.terminate()
@@ -66,7 +142,8 @@ if __name__ == "__main__":
         verify_live_documents(settings)
     except Exception as error:
         diagnostic = str(error)
-        for field in ("key", "note", "cert"):
-            diagnostic = diagnostic.replace(settings[field], "[fixture]")
+        for value in (settings["key"], settings["note"], settings["cert"],
+                      settings["admin"]["password"], settings["teacher"]["password"]):
+            diagnostic = diagnostic.replace(value, "[fixture]")
         raise SystemExit(f"UI-API-01 falló: {diagnostic}") from None
     print("UI-API-01 aprobado: los dos visores públicos mostraron en Chromium el mismo registro PostgreSQL vía PostgREST.")

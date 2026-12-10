@@ -105,5 +105,6 @@ jobs:
             academic-performance.json
             academic-browser.txt
             backend-recovery-evidence.txt
+            m24-visual/*.png
           if-no-files-found: ignore
           retention-days: 7
