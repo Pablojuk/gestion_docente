@@ -44,6 +44,7 @@ jobs:
           python3 tests/mobile/check_package.py dist-mobile "$apk"
           python3 tests/mobile/check_sqlcipher_apk.py "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: gestion-docente-m21-android-debug
@@ -56,15 +57,33 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: SQLCipher y Keystore en Android 36 con páginas de 16 KiB
-        uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
-        with:
-          api-level: 36
-          target: google_apis_ps16k
-          arch: x86_64
-          disable-animations: true
-          script: |
-            test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
-            adb install android/app/build/outputs/apk/debug/app-debug.apk
-            adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
-            grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"
+        run: |
+          image='system-images;android-36;google_apis_ps16k;x86_64'
+          sdkmanager --install emulator "$image"
+          # El paquete ya determina la ABI. Su etiqueta interna difiere de su ruta.
+          printf 'no\n' | avdmanager create avd --force --name gd-m21 --package "$image"
+
+          emulator -avd gd-m21 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader >"$RUNNER_TEMP/m21-emulator.txt" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          if ! timeout 240 bash -c '
+            adb wait-for-device
+            until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do
+              sleep 3
+            done
+          '; then
+            tail -40 "$RUNNER_TEMP/m21-emulator.txt"
+            exit 1
+          fi
+          page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+          printf 'PAGE_SIZE=%s\n' "$page_size"
+          test "$page_size" = 16384
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb install android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -r -e class ec.gestiondocente.piloto.AttendanceStoreTest ec.gestiondocente.piloto.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/m21-test.txt"
+          grep -Eq '^OK \(4 tests\)' "$RUNNER_TEMP/m21-test.txt"
