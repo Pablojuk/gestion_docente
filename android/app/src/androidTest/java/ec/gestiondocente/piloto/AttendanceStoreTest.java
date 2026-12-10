@@ -5,14 +5,13 @@ import static ec.gestiondocente.piloto.AttendanceStore.Kind.SESSION;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.database.sqlite.SQLiteException;
 import android.os.ParcelFileDescriptor;
 import android.util.Base64;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-
-import net.zetetic.database.sqlcipher.SQLiteException;
 
 import org.json.JSONObject;
 import org.junit.Before;
