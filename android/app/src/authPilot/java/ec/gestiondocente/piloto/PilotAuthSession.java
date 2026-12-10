@@ -114,6 +114,10 @@ final class PilotAuthSession {
         }
     }
 
+    PilotOfflinePermit.Access storageAccess() {
+        return permitTime.storageAccess();
+    }
+
     String unlockBinding() {
         return permitTime.unlockBinding();
     }

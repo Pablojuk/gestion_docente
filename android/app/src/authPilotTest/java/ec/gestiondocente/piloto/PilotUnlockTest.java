@@ -129,7 +129,7 @@ public final class PilotUnlockTest {
         }
     }
 
-    private static String readFixturePin(Context context) throws Exception {
+    static String readFixturePin(Context context) throws Exception {
         File pinFile = new File(context.getNoBackupFilesDir(), "ci-unlock-pin");
         String pin;
         try {
@@ -155,10 +155,10 @@ public final class PilotUnlockTest {
         }
     }
 
-    private static void waitForCredentialInput(CompletableFuture<String> result) throws Exception {
+    static void waitForCredentialInput(CompletableFuture<?> result) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 15_000;
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (result.isDone()) fail("Credential prompt ended before input: " + result.getNow("missing"));
+            if (result.isDone()) fail("Credential prompt ended before input: " + result.getNow(null));
             var automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
             if (focusPassword(automation.getRootInActiveWindow())) return;
             SystemClock.sleep(150);
@@ -177,12 +177,12 @@ public final class PilotUnlockTest {
         return false;
     }
 
-    private static void enterPin(String pin) throws Exception {
+    static void enterPin(String pin) throws Exception {
         shell("input text " + pin);
         shell("input keyevent 66");
     }
 
-    private static String shell(String command) throws Exception {
+    static String shell(String command) throws Exception {
         try (var output = new ParcelFileDescriptor.AutoCloseInputStream(
             InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command))) {
             return new String(output.readAllBytes(), StandardCharsets.UTF_8);

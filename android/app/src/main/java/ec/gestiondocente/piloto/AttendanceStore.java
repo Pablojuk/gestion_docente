@@ -55,7 +55,11 @@ final class AttendanceStore implements AutoCloseable {
         throws IOException, GeneralSecurityException {
         if (version < 1 || version > SCHEMA_VERSION) throw new IllegalArgumentException("Invalid schema");
         File file = fileFor(context, institution, user);
-        byte[] password = DatabaseKeys.loadOrCreate(file);
+        return open(file, DatabaseKeys.loadOrCreate(file), version);
+    }
+
+    // Takes ownership of the supplied key, including when opening fails.
+    static AttendanceStore open(File file, byte[] password, int version) {
         SQLiteDatabase database = null;
         try {
             database = openDatabase(file, password);
@@ -98,6 +102,14 @@ final class AttendanceStore implements AutoCloseable {
     }
 
     int version() { return database.getVersion(); }
+
+    void verifyIntegrity() {
+        try (Cursor result = database.rawQuery("PRAGMA quick_check", null)) {
+            if (!result.moveToFirst() || !"ok".equals(result.getString(0)) || result.moveToNext()) {
+                throw new IllegalStateException("Cannot verify protected database");
+            }
+        }
+    }
 
     void put(Kind kind, String id, JSONObject value) {
         validateId(id);

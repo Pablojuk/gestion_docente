@@ -123,11 +123,16 @@ final class PilotPermitTime {
     }
 
     String unlockBinding() {
+        PilotOfflinePermit.Access permit = storageAccess();
+        return permit == null ? null : permit.binding();
+    }
+
+    PilotOfflinePermit.Access storageAccess() {
         synchronized (PilotPermitTime.class) {
             try {
                 Anchor anchor = readOrInvalidate();
                 if (anchor == null || !isCurrent(anchor) || anchor.compact().isEmpty()) return null;
-                return PilotOfflinePermit.recheckForUnlock(context,
+                return PilotOfflinePermit.recheckForStorage(context,
                     new PilotOfflinePermit.Verified(anchor.issuedAt(), anchor.expiresAt(), anchor.compact()));
             } catch (GeneralSecurityException | IOException | JSONException failure) {
                 invalidate();

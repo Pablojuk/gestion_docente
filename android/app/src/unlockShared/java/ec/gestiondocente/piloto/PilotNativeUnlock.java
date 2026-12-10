@@ -37,15 +37,30 @@ final class PilotNativeUnlock {
     private final KeyguardManager keyguard;
     private final BiometricManager biometrics;
     private final BroadcastReceiver screenOff;
+    private Runnable onRelock = () -> {};
     private final DefaultLifecycleObserver lifecycle = new DefaultLifecycleObserver() {
-        @Override public void onPause(LifecycleOwner owner) { grant = null; }
+        @Override public void onPause(LifecycleOwner owner) { revokeGrant(); }
     };
     private BiometricPrompt activePrompt;
     private Request pending;
     private Grant grant;
 
-    private record Request(String binding, PilotUnlockKey.Mode mode, Cipher operation, Consumer<String> completed) {}
-    private record Grant(String binding, PilotUnlockKey.Mode mode, long until) {}
+    interface KeyOperation {
+        void execute(Cipher cipher) throws GeneralSecurityException, IOException;
+    }
+
+    private record Request(String binding, PilotUnlockKey.Mode mode, Cipher operation, KeyOperation storage,
+                           Consumer<String> completed) {}
+    private record Grant(String binding, PilotUnlockKey.Mode mode, long until, boolean witness) {}
+
+    void onRelock(Runnable listener) {
+        onRelock = listener;
+    }
+
+    private void revokeGrant() {
+        grant = null;
+        onRelock.run();
+    }
 
     PilotNativeUnlock(FragmentActivity activity, Supplier<String> currentBinding) {
         this.activity = activity;
@@ -70,10 +85,16 @@ final class PilotNativeUnlock {
     String status() {
         if (grant != null && (!foreground() || keyguard == null || keyguard.isDeviceLocked()
             || !grant.binding().equals(currentBinding.get()) || SystemClock.elapsedRealtime() >= grant.until()
-            || grant.mode() != mode() || !PilotUnlockKey.exists(activity, grant.mode()))) {
-            grant = null;
+            || (grant.witness()
+                ? grant.mode() != mode() || !PilotUnlockKey.exists(activity, grant.mode())
+                : !supported(grant.mode())))) {
+            revokeGrant();
         }
         return grant == null ? "locked" : "unlocked";
+    }
+
+    boolean permitsStorage(String binding) {
+        return "unlocked".equals(status()) && !grant.witness() && grant.binding().equals(binding);
     }
 
     void request(Consumer<String> completed) {
@@ -81,7 +102,7 @@ final class PilotNativeUnlock {
             completed.accept("busy");
             return;
         }
-        grant = null;
+        revokeGrant();
         if (!foreground()) {
             completed.accept("locked");
             return;
@@ -98,7 +119,32 @@ final class PilotNativeUnlock {
         }
         try {
             Cipher operation = PilotUnlockKey.operation(activity, mode, true);
-            Request request = new Request(binding, mode, operation, completed);
+            launch(new Request(binding, mode, operation, null, completed));
+        } catch (GeneralSecurityException | IOException | RuntimeException failure) {
+            completed.accept("keyUnavailable");
+        }
+    }
+
+    void requestStorage(String binding, PilotUnlockKey.Mode mode, Cipher cipher, KeyOperation operation,
+                        Consumer<String> completed) {
+        if (pending != null) {
+            completed.accept("busy");
+            return;
+        }
+        revokeGrant();
+        if (!foreground() || !binding.equals(currentBinding.get())) {
+            completed.accept("locked");
+            return;
+        }
+        if (!supported(mode)) {
+            completed.accept("unavailable");
+            return;
+        }
+        launch(new Request(binding, mode, cipher, operation, completed));
+    }
+
+    private void launch(Request request) {
+        try {
             BiometricPrompt authenticate = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                 new BiometricPrompt.AuthenticationCallback() {
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
@@ -118,22 +164,42 @@ final class PilotNativeUnlock {
                 });
             BiometricPrompt.PromptInfo.Builder prompt = new BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Desbloqueo local de prueba")
-                .setAllowedAuthenticators(authenticator(mode));
-            if (mode == PilotUnlockKey.Mode.BIOMETRIC) prompt.setNegativeButtonText("Cancelar");
+                .setAllowedAuthenticators(authenticator(request.mode()));
+            if (request.mode() == PilotUnlockKey.Mode.BIOMETRIC) prompt.setNegativeButtonText("Cancelar");
             pending = request;
             activePrompt = authenticate;
-            authenticate.authenticate(prompt.build(), new BiometricPrompt.CryptoObject(operation));
-        } catch (GeneralSecurityException | IOException | RuntimeException failure) {
+            authenticate.authenticate(prompt.build(), new BiometricPrompt.CryptoObject(request.operation()));
+        } catch (RuntimeException failure) {
             pending = null;
             activePrompt = null;
-            completed.accept("keyUnavailable");
+            request.completed().accept("keyUnavailable");
         }
     }
 
     private void verify(Request request, BiometricPrompt.CryptoObject crypto) {
         if (!foreground() || keyguard == null || keyguard.isDeviceLocked() ||
-            request.mode() != mode() || !request.binding().equals(currentBinding.get())) {
+            (request.storage() == null ? request.mode() != mode() : !supported(request.mode()))
+            || !request.binding().equals(currentBinding.get())) {
             finish(request, "locked");
+            return;
+        }
+        if (crypto == null || crypto.getCipher() != request.operation()) {
+            finish(request, "keyUnavailable");
+            return;
+        }
+        if (request.storage() != null) {
+            try {
+                request.storage().execute(crypto.getCipher());
+            } catch (GeneralSecurityException | IOException | RuntimeException failure) {
+                finish(request, "keyUnavailable");
+                return;
+            }
+            if (!request.binding().equals(currentBinding.get())) {
+                finish(request, "locked");
+                return;
+            }
+            grant = new Grant(request.binding(), request.mode(), SystemClock.elapsedRealtime() + MAX_UNLOCK_MS, false);
+            finish(request, "unlocked");
             return;
         }
         byte[] context = request.binding().getBytes(StandardCharsets.UTF_8);
@@ -141,10 +207,6 @@ final class PilotNativeUnlock {
         new SecureRandom().nextBytes(nonce);
         byte[] witness = null;
         try {
-            if (crypto == null || crypto.getCipher() != request.operation()) {
-                finish(request, "keyUnavailable");
-                return;
-            }
             request.operation().updateAAD(context);
             witness = request.operation().doFinal(nonce);
             if (witness.length != nonce.length + 16 || !request.binding().equals(currentBinding.get())) {
@@ -158,12 +220,12 @@ final class PilotNativeUnlock {
             Arrays.fill(nonce, (byte) 0);
             if (witness != null) Arrays.fill(witness, (byte) 0);
         }
-        grant = new Grant(request.binding(), request.mode(), SystemClock.elapsedRealtime() + MAX_UNLOCK_MS);
+        grant = new Grant(request.binding(), request.mode(), SystemClock.elapsedRealtime() + MAX_UNLOCK_MS, true);
         finish(request, "unlocked");
     }
 
     void lock() {
-        grant = null;
+        revokeGrant();
         Request request = pending;
         BiometricPrompt prompt = activePrompt;
         pending = null;
@@ -184,7 +246,13 @@ final class PilotNativeUnlock {
         request.completed().accept(status);
     }
 
-    private PilotUnlockKey.Mode mode() {
+    private boolean supported(PilotUnlockKey.Mode mode) {
+        return keyguard != null && keyguard.isDeviceSecure() &&
+            (mode == PilotUnlockKey.Mode.BIOMETRIC || Build.VERSION.SDK_INT >= 30) &&
+            biometrics.canAuthenticate(authenticator(mode)) == BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    PilotUnlockKey.Mode mode() {
         if (keyguard == null || !keyguard.isDeviceSecure()) return null;
         boolean biometric = biometrics.canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
         boolean credential = Build.VERSION.SDK_INT >= 30 &&

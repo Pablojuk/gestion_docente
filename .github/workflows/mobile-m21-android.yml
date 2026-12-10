@@ -1,6 +1,12 @@
 name: Piloto Android aislado
 
 on:
+  workflow_dispatch:
+    inputs:
+      unlock_diagnostic:
+        description: Generar de nuevo el diagnóstico autónomo del Bloque D
+        type: boolean
+        default: false
   push:
     branches: [feature/mobile-offline-first]
     paths:
@@ -21,6 +27,7 @@ permissions:
 
 jobs:
   android-storage:
+    if: github.ref == 'refs/heads/feature/mobile-offline-first'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -92,25 +99,27 @@ jobs:
           sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
           test -n "$sdkmanager"
           "$sdkmanager" --install 'platforms;android-36.1'
-      - name: Compilar APK aislado de autenticación
+      - name: Compilar APK aislado del almacenamiento autorizado
         working-directory: android
         run: |
           mkdir -p "$RUNNER_TEMP/m21-package" "$RUNNER_TEMP/m23-package"
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/m21-package/storage.apk"
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/m21-package/test.apk"
-          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" -PmobileAuthPilot=true \
+          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" -PmobileAuthorizedStorage=true \
             -PmobilePermitTrustDir="$RUNNER_TEMP/m23-permit-keys/public" :app:assembleDebug :app:assembleDebugAndroidTest
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/m23-package/auth.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/m23-package/authorized.apk"
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/m23-package/test.apk"
-      - name: Verificar paquete aislado y firma de autenticación
+      - name: Verificar paquete aislado y firma del almacenamiento autorizado
         run: |
-          apk="$RUNNER_TEMP/m23-package/auth.apk"
+          apk="$RUNNER_TEMP/m23-package/authorized.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "package: name='ec.gestiondocente.piloto.authorized'"
           python3 tests/mobile/check_package.py dist-mobile "$apk"
           python3 tests/mobile/check_auth_apk.py "$apk" --trust "$RUNNER_TEMP/m23-permit-keys/public/pilot-permit-signer.der"
           python3 tests/mobile/check_sqlcipher_apk.py "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - name: Compilar y verificar el APK autónomo de diagnóstico
+        if: inputs.unlock_diagnostic == true
         working-directory: android
         run: |
           ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" -PmobileUnlockDiagnostic=true :app:assembleDebug
@@ -135,6 +144,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           cp "$apk" "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk"
       - uses: actions/upload-artifact@v4
+        if: inputs.unlock_diagnostic == true
         with:
           name: gestion-docente-m23-unlock-diagnostic-android-debug
           path: ${{ runner.temp }}/m23-package/unlock-diagnostic.apk
@@ -204,14 +214,16 @@ jobs:
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           adb shell settings put system screen_off_timeout 600000
-          adb install "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk"
-          adb shell am start -W -n ec.gestiondocente.piloto.unlock/ec.gestiondocente.piloto.UnlockDiagnosticActivity |
-            tee "$RUNNER_TEMP/m23-diagnostic-launch.txt"
-          grep -Fq 'Status: ok' "$RUNNER_TEMP/m23-diagnostic-launch.txt"
-          adb shell am force-stop ec.gestiondocente.piloto.unlock
-          adb install "$RUNNER_TEMP/m23-package/auth.apk"
+          if [ -f "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk" ]; then
+            adb install "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk"
+            adb shell am start -W -n ec.gestiondocente.piloto.unlock/ec.gestiondocente.piloto.UnlockDiagnosticActivity |
+              tee "$RUNNER_TEMP/m23-diagnostic-launch.txt"
+            grep -Fq 'Status: ok' "$RUNNER_TEMP/m23-diagnostic-launch.txt"
+            adb shell am force-stop ec.gestiondocente.piloto.unlock
+          fi
+          adb install "$RUNNER_TEMP/m23-package/authorized.apk"
           adb install "$RUNNER_TEMP/m23-package/test.apk"
-          auth_runner=ec.gestiondocente.piloto.auth.test/androidx.test.runner.AndroidJUnitRunner
+          auth_runner=ec.gestiondocente.piloto.authorized.test/androidx.test.runner.AndroidJUnitRunner
           # Isolate WebView from session fixtures and Docker and retain a crash signature.
           run_webview_test() {
             local android_runner="$1" android_test="$2" report="$3"
@@ -260,9 +272,26 @@ jobs:
           "$PILOT_AUTH_PYTHON" tests/mobile/verify_pilot_permits.py "$auth_temp/status.json" "$auth_temp/accounts.json" \
             "$RUNNER_TEMP/m23-permit-keys/public/pilot-permit-signer.der"
           adb reverse tcp:54329 tcp:54329
-          adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+          adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotAuthSessionTest "$auth_runner" | tee "$RUNNER_TEMP/m23-online.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-online.txt"
+          adb root
+          timeout 60 adb wait-for-device
+          adb reverse tcp:54329 tcp:54329
+          storage_pin=$(python3 -c 'import secrets; print(secrets.randbelow(900000) + 100000)')
+          echo "::add-mask::$storage_pin"
+          adb shell locksettings set-pin "$storage_pin" >/dev/null
+          adb shell wm dismiss-keyguard
+          printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+          adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+          storage_result=passed
+          run_webview_test "$auth_runner" 'ec.gestiondocente.piloto.PilotAuthorizedStorageTest' \
+            "$RUNNER_TEMP/m23-authorized-storage.txt" || storage_result=failed
+          adb shell locksettings clear --old "$storage_pin" >/dev/null
+          unset storage_pin
+          test "$storage_result" = passed
+          echo "auth_passed=true" >>"$GITHUB_OUTPUT"
+
           temporal_suite=ec.gestiondocente.piloto.PilotPermitLifecycleTest
           run_temporal_test() {
             local method="$1"
@@ -271,11 +300,11 @@ jobs:
               tee "$RUNNER_TEMP/m23-$method.txt"
             grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-$method.txt"
           }
-          adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+          adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
           run_temporal_test savesOnlineGrantForLaterProcesses
           adb reverse --remove tcp:54329
           stop_stack
-          adb shell am force-stop ec.gestiondocente.piloto.auth
+          adb shell am force-stop ec.gestiondocente.piloto.authorized
           run_temporal_test newProcessAndUserClockChangesCannotRenewTheGrant
           run_webview_test "$auth_runner" "$temporal_suite#resumeAndJavaScriptClockCannotChangeNativeGrant" \
             "$RUNNER_TEMP/m23-temporal-bridge.txt"
@@ -307,7 +336,7 @@ jobs:
           adb shell locksettings set-pin "$pin" >/dev/null
           adb shell wm dismiss-keyguard
           for method in validCredentialCannotAuthorizeAnExpiredPermit realCredentialControlsKeystoreAndRevokesOnLifecycle; do
-            printf '%s' "$pin" | adb shell -T "run-as ec.gestiondocente.piloto.auth sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+            printf '%s' "$pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
             if ! run_webview_test "$auth_runner" "$unlock_suite#$method" "$RUNNER_TEMP/m23-$method.txt"; then
               adb shell locksettings clear --old "$pin" >/dev/null || true
               exit 1
@@ -342,12 +371,11 @@ jobs:
           adb shell am instrument -w -r -e class "$storage_suite" -e notClass "$storage_bridge" "$storage_runner" | tee "$RUNNER_TEMP/m21-test.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m21-test.txt"
           run_webview_test "$storage_runner" "$storage_bridge" "$RUNNER_TEMP/m21-storage-bridge.txt"
-          echo "auth_passed=true" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always() && steps.integrated.outputs.auth_passed == 'true'
         with:
-          name: gestion-docente-m23-auth-android-debug
-          path: ${{ runner.temp }}/m23-package/auth.apk
+          name: gestion-docente-m23-authorized-storage-android-debug
+          path: ${{ runner.temp }}/m23-package/authorized.apk
           retention-days: 7
           if-no-files-found: error
       - name: Retirar la clave privada de la ejecución

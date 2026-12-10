@@ -64,7 +64,11 @@ public final class PilotAuthPlugin extends Plugin {
         });
     }
 
-    private PilotNativeUnlock local() {
+    PilotOfflinePermit.Access storageAccess() {
+        return session.storageAccess();
+    }
+
+    PilotNativeUnlock local() {
         if (local == null) local = new PilotNativeUnlock(getActivity(), session::unlockBinding);
         return local;
     }

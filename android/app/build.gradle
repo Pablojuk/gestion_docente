@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
 
-def mobileAuthPilot = providers.gradleProperty('mobileAuthPilot').orNull == 'true'
+def mobileAuthorizedStorage = providers.gradleProperty('mobileAuthorizedStorage').orNull == 'true'
+def mobileAuthPilot = mobileAuthorizedStorage || providers.gradleProperty('mobileAuthPilot').orNull == 'true'
 def mobileUnlockDiagnostic = providers.gradleProperty('mobileUnlockDiagnostic').orNull == 'true'
 if (mobileAuthPilot && mobileUnlockDiagnostic) throw new GradleException('Choose only one pilot')
 def mobilePermitTrustDir = providers.gradleProperty('mobilePermitTrustDir').orNull
@@ -33,7 +34,10 @@ android {
             main.java.exclude('**/AttendanceLocalPlugin.java', '**/AttendanceStore.java', '**/DatabaseKeys.java')
         }
         debug {
-            if (mobileAuthPilot) java.srcDir('src/authPilot/java')
+            if (mobileAuthPilot) {
+                java.srcDir('src/authPilot/java')
+                java.srcDir(mobileAuthorizedStorage ? 'src/authorizedStorage/java' : 'src/authRegistration/java')
+            }
             if (!mobileAuthPilot && !mobileUnlockDiagnostic) java.srcDir('src/storagePilot/java')
             if (mobileAuthPilot || mobileUnlockDiagnostic) java.srcDir('src/unlockShared/java')
             if (mobileUnlockDiagnostic) {
@@ -50,10 +54,14 @@ android {
         if (mobileAuthPilot) {
             androidTest.java.srcDir('src/authPilotTest/java')
         }
+        if (mobileAuthorizedStorage) {
+            androidTest.java.srcDir('src/authorizedStorageTest/java')
+        }
     }
     buildTypes {
         debug {
-            if (mobileAuthPilot) applicationIdSuffix '.auth'
+            if (mobileAuthorizedStorage) applicationIdSuffix '.authorized'
+            else if (mobileAuthPilot) applicationIdSuffix '.auth'
             if (mobileUnlockDiagnostic) applicationIdSuffix '.unlock'
         }
         release {

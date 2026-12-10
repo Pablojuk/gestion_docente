@@ -48,21 +48,7 @@ final class PilotUnlockKey {
         if (key == null) {
             // Neither a missing enrolled key nor a failed provision may trigger a silent replacement.
             if (!enroll || !marker.createNewFile()) throw new GeneralSecurityException("Clave de desbloqueo ausente");
-            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER);
-            KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(mode.alias, KeyProperties.PURPOSE_ENCRYPT)
-                .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setUserAuthenticationRequired(true);
-            if (Build.VERSION.SDK_INT >= 30) {
-                spec.setUserAuthenticationParameters(0, mode == Mode.BIOMETRIC
-                    ? KeyProperties.AUTH_BIOMETRIC_STRONG : KeyProperties.AUTH_DEVICE_CREDENTIAL);
-            } else {
-                if (mode != Mode.BIOMETRIC) throw new GeneralSecurityException("Credencial criptográfica incompatible");
-                spec.setUserAuthenticationValidityDurationSeconds(-1);
-            }
-            if (mode == Mode.BIOMETRIC) spec.setInvalidatedByBiometricEnrollment(true);
-            generator.init(spec.build());
-            key = generator.generateKey();
+            key = create(mode.alias, mode, KeyProperties.PURPOSE_ENCRYPT);
         } else if (!marker.isFile()) {
             throw new GeneralSecurityException("Inscripción de la clave ausente");
         }
@@ -70,4 +56,23 @@ final class PilotUnlockKey {
         cipher.init(Cipher.ENCRYPT_MODE, key);
         return cipher;
     }
+
+    static SecretKey create(String alias, Mode mode, int purposes) throws GeneralSecurityException {
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER);
+        KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(alias, purposes)
+            .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setUserAuthenticationRequired(true);
+        if (Build.VERSION.SDK_INT >= 30) {
+            spec.setUserAuthenticationParameters(0, mode == Mode.BIOMETRIC
+                ? KeyProperties.AUTH_BIOMETRIC_STRONG : KeyProperties.AUTH_DEVICE_CREDENTIAL);
+        } else {
+            if (mode != Mode.BIOMETRIC) throw new GeneralSecurityException("Credencial criptográfica incompatible");
+            spec.setUserAuthenticationValidityDurationSeconds(-1);
+        }
+        if (mode == Mode.BIOMETRIC) spec.setInvalidatedByBiometricEnrollment(true);
+        generator.init(spec.build());
+        return generator.generateKey();
+    }
+
 }

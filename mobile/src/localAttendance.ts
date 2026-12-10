@@ -49,3 +49,39 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
     }
   },
 }
+
+/** The authorized pilot derives identity and scope from the signed native permit. */
+export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'>
+type AuthorizedOpen = { status: 'open'; connection: string; version: number } | {
+  status: 'verificationRequired' | 'noPermit' | 'locked' | 'cancelled' |
+    'lockout' | 'unavailable' | 'noCredential' | 'keyUnavailable' | 'busy' | 'biometric' | 'credential'
+}
+type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAttendanceConnection } |
+  Exclude<AuthorizedOpen, { status: 'open' }>
+
+const authorized = registerPlugin<{
+  open(): Promise<AuthorizedOpen>
+  readSession(input: { connection: string; id: string }): Promise<{ value: SesionAsistencia | null }>
+  readDraft(input: { connection: string; id: string }): Promise<{ value: AttendanceDraft | null }>
+  saveDraft(input: { connection: string; value: AttendanceDraft }): Promise<void>
+  close(input: { connection: string }): Promise<void>
+}>('PilotAuthorizedAttendance')
+
+export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResult> {
+  if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('PilotAuthorizedAttendance')) {
+    return { status: 'unavailable' }
+  }
+  const opened = await authorized.open()
+  if (opened.status !== 'open') return opened
+  const { connection, version } = opened
+  return {
+    status: 'open',
+    storage: {
+      schemaVersion: version,
+      readSession: async id => (await authorized.readSession({ connection, id })).value,
+      readDraft: async id => (await authorized.readDraft({ connection, id })).value,
+      saveDraft: value => authorized.saveDraft({ connection, value }),
+      close: () => authorized.close({ connection }),
+    },
+  }
+}

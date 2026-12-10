@@ -82,7 +82,9 @@ final class PilotOfflinePermit {
         return new Verified(issued, expires, compact);
     }
 
-    static String recheckForUnlock(Context context, Verified anchor)
+    record Access(String binding, String user, String institution, String jti, Set<String> assignments) {}
+
+    static Access recheckForStorage(Context context, Verified anchor)
         throws GeneralSecurityException, IOException, JSONException {
         JSONObject claims = verifiedClaims(anchor.compact(), pinnedKey(context));
         if (number(claims, "iat") != anchor.issuedAt() || number(claims, "exp") != anchor.expiresAt()
@@ -94,7 +96,17 @@ final class PilotOfflinePermit {
             if (!(value instanceof String) || ((String) value).isEmpty()) throw denied();
             binding.put(value);
         }
-        return fingerprint(binding.toString().getBytes(UTF_8));
+        Set<String> assignments = new HashSet<>();
+        JSONArray scope = claims.getJSONArray("scope");
+        for (int i = 0; i < scope.length(); i++) {
+            Object entry = scope.get(i);
+            if (!(entry instanceof String) || !assignments.add((String) entry)) throw denied();
+        }
+        if (number(claims, "v") != 1 || !"gd-mobile-pilot-issuer".equals(claims.opt("iss"))
+                || !"gd-android-offline".equals(claims.opt("aud")) || !"gd-isolated-ci".equals(claims.opt("env"))
+                || !"docente".equals(claims.opt("role"))) throw denied();
+        return new Access(fingerprint(binding.toString().getBytes(UTF_8)), claims.getString("sub"),
+            claims.getString("institution"), claims.getString("jti"), java.util.Collections.unmodifiableSet(assignments));
     }
 
     private static JSONObject verifiedClaims(String compact, PublicKey pinned)
