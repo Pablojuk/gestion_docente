@@ -157,10 +157,14 @@ public final class PilotUnlockTest {
 
     static void waitForCredentialInput(CompletableFuture<?> result) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 15_000;
+        String pilot = InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName();
         while (SystemClock.elapsedRealtime() < deadline) {
             if (result.isDone()) fail("Credential prompt ended before input: " + result.getNow(null));
             var automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
-            if (focusPassword(automation.getRootInActiveWindow())) return;
+            var root = automation.getRootInActiveWindow();
+            // The React login has a password field too. Only type the test PIN in a system window.
+            if (root != null && root.getPackageName() != null && !pilot.contentEquals(root.getPackageName())
+                    && focusPassword(root)) return;
             SystemClock.sleep(150);
         }
         fail("Android credential input did not appear");
@@ -168,6 +172,8 @@ public final class PilotUnlockTest {
 
     private static boolean focusPassword(AccessibilityNodeInfo node) {
         if (node == null) return false;
+        String resource = node.getViewIdResourceName();
+        if ("com.android.systemui:id/pinEntry".equals(resource)) return true;
         if (node.isEditable() && node.isPassword()) {
             return node.isFocused() || node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         }

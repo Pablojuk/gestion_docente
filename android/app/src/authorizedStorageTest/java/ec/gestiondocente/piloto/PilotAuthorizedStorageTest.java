@@ -64,6 +64,8 @@ public final class PilotAuthorizedStorageTest {
             assertEquals("cancelled", finish(activity).getString("status"));
             assertTrue(legacy.isFile());
             assertFalse(v2.exists());
+            activity.recreate();
+            ready(activity);
 
             assertEquals("verificationRequired", unlock(activity, pin).getString("status"));
             assertTrue(legacy.isFile());

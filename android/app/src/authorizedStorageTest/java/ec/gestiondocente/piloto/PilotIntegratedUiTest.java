@@ -47,6 +47,8 @@ public final class PilotIntegratedUiTest {
             confirm(activity, null);
             status(activity, "storage", "Desbloqueo cancelado.");
             assertProtectedContentAbsent(activity);
+            activity.recreate();
+            status(activity, "session", "Sesión recuperada y verificada.");
             open(activity, pin);
             click(activity, "Asistencia sintética 2");
             await(activity, "Boolean(document.querySelector('#screen-title') && document.querySelector('select'))",
@@ -163,6 +165,7 @@ public final class PilotIntegratedUiTest {
             PilotUnlockTest.shell("wm dismiss-keyguard");
             if (keyguard.isKeyguardLocked()) {
                 PilotUnlockTest.waitForCredentialInput(new CompletableFuture<>());
+                SystemClock.sleep(300);
                 PilotUnlockTest.enterPin(pin);
             }
         }
