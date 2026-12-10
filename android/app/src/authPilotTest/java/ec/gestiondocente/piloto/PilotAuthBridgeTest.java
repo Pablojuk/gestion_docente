@@ -4,6 +4,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
+import android.util.Log;
+import android.webkit.WebView;
+
+import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
@@ -15,8 +19,20 @@ import java.util.concurrent.TimeUnit;
 
 @RunWith(AndroidJUnit4.class)
 public final class PilotAuthBridgeTest {
+    @Test public void initializesPlatformWebView() {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        instrumentation.runOnMainSync(() -> {
+            Log.i("PilotWebViewProbe", "platform constructor entered");
+            WebView view = new WebView(instrumentation.getTargetContext());
+            view.destroy();
+            Log.i("PilotWebViewProbe", "platform constructor returned");
+        });
+    }
+
     @Test public void doesNotRegisterTheStorageBridgeInTheAuthApk() throws Exception {
+        Log.i("PilotWebViewProbe", "activity launch entered");
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            Log.i("PilotWebViewProbe", "activity launch returned");
             scenario.onActivity(activity -> {
                 assertNotNull(activity.getBridge().getPlugin("PilotAuth"));
                 assertNull(activity.getBridge().getPlugin("AttendanceLocal"));

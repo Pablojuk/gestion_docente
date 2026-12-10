@@ -10,6 +10,11 @@ SIGNATURE = re.compile(
     r"[\w.$]+(?:Exception|Error)\b|"
     r"\bat ((?:androidx\.test|android\.webkit|org\.chromium|com\.getcapacitor|"
     r"ec\.gestiondocente)\.[\w.$<>]+)\([^)]*\)|"
+    r"\breason=[0-9]+ \([A-Z_ ()-]{1,40}\)|"
+    r"\bsubreason=[0-9]+ \([A-Z_ ()-]{1,40}\)|"
+    r"\bstatus=[0-9]+\b|"
+    r"\b(?:platform constructor|activity launch) (?:entered|returned)\b|"
+    r"\b(?:LOW_MEMORY|OUT_OF_MEMORY|RENDERER_CRASH|Creating the WebView in the browser process)\b|"
     r"\blib(?:webviewchromium|monochrome|trichrome|c)\.so\b"
 )
 for line in sys.stdin:

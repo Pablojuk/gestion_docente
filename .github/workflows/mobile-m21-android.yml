@@ -151,7 +151,7 @@ jobs:
           emulator -list-avds | grep -Fx gd-m21
           adb start-server
           emulator -avd gd-m21 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader >"$RUNNER_TEMP/m21-emulator.txt" 2>&1 &
+            -memory 4096 -gpu swiftshader >"$RUNNER_TEMP/m21-emulator.txt" 2>&1 &
           emulator_pid=$!
           export ANDROID_SERIAL=emulator-5554
           if ! timeout 240 bash -c '
@@ -176,16 +176,27 @@ jobs:
           run_webview_test() {
             local android_runner="$1" android_test="$2" report="$3"
             adb logcat -b crash -c
+            adb shell cat /proc/meminfo | grep -E '^(MemTotal|MemAvailable):'
+            adb shell dumpsys webviewupdate | sed -n '/Current WebView package/p'
             if adb shell am instrument -w -r -e class "$android_test" "$android_runner" | tee "$report" &&
               grep -Eq '^OK \(1 test\)' "$report"; then
               return
             fi
             adb shell dumpsys webviewupdate | sed -n '/Current WebView package/p'
             adb logcat -b crash -d -v brief | python3 tests/mobile/webview_crash_summary.py
+            adb shell dumpsys activity exit-info "${android_runner%%.test/*}" |
+              python3 tests/mobile/webview_crash_summary.py
+            adb logcat -b main -b system -d -v brief -s chromium lmkd ActivityManager libc DEBUG PilotWebViewProbe |
+              python3 tests/mobile/webview_crash_summary.py
             adb logcat -b events -d -v brief -s am_kill am_proc_died | grep -E 'ec\.gestiondocente\.piloto' | tail -15 || true
             return 1
           }
-          run_webview_test "$auth_runner" ec.gestiondocente.piloto.PilotAuthBridgeTest "$RUNNER_TEMP/m23-auth-bridge.txt"
+          # Plain platform initialization runs without Capacitor or app assets.
+          provider=passed
+          run_webview_test "$auth_runner" 'ec.gestiondocente.piloto.PilotAuthBridgeTest#initializesPlatformWebView' \
+            "$RUNNER_TEMP/m23-webview-provider.txt" || provider=failed
+          run_webview_test "$auth_runner" 'ec.gestiondocente.piloto.PilotAuthBridgeTest#doesNotRegisterTheStorageBridgeInTheAuthApk' "$RUNNER_TEMP/m23-auth-bridge.txt"
+          test "$provider" = passed
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotNoNetworkTest "$auth_runner" | tee "$RUNNER_TEMP/m23-offline.txt"
           grep -Eq '^OK \(1 test\)' "$RUNNER_TEMP/m23-offline.txt"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotOfflinePermitTest "$auth_runner" | tee "$RUNNER_TEMP/m23-permit.txt"
