@@ -28,6 +28,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
+            package-lock.json
+            .github/workflows/mobile-m21-android.yml
       - run: npm ci
       - name: TypeScript, web y contratos académicos
         run: |
@@ -37,7 +43,21 @@ jobs:
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: |
+          cat >"$RUNNER_TEMP/m21-central.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          gradle.beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).all { repository ->
+                      if (repository.url?.host == 'repo.maven.apache.org') {
+                          repository.url = 'https://repo1.maven.org/maven2/'
+                      }
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verificar empaquetado y alineación nativa
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
@@ -59,6 +79,7 @@ jobs:
       - name: SQLCipher y Keystore en Android 36 con páginas de 16 KiB
         run: |
           image='system-images;android-36;google_apis_ps16k;x86_64'
+          (set +o pipefail; yes | sdkmanager --licenses >/dev/null)
           sdkmanager --install emulator "$image"
           # El paquete ya determina la ABI. Su etiqueta interna difiere de su ruta.
           printf 'no\n' | avdmanager create avd --force --name gd-m21 --package "$image"
