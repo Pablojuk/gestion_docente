@@ -70,5 +70,12 @@ El ensayo cubre navegación y conectividad observadas por el propietario. La ver
 | Interfaz de autenticación | Chromium con puente simulado. Pasaron bloqueo sin red, contraseña rechazada, limpieza del campo, ocultación de identidad y reconexión. Este ensayo verifica la interfaz. |
 | Compilación y escaneo de los dos APK Android | Aprobados en [48454599284](https://github.com/Pablojuk/gestion_docente/actions/runs/48454599284) sobre `b2a616d`. Firma, ZIP/ELF de 16 KiB, bundle y escaneo de DEX y assets. |
 | Intento inicial de instrumentación | El emulador informó `PAGE_SIZE=16384`. Los tres primeros casos de almacenamiento pasaron y el proceso terminó al probar el puente WebView. Ese intento no llegó a la instrumentación de Auth. |
-| Auth real, PostgREST y revocación en Supabase local | La revisión `b985be3` agrega el registro sintético de institución al esquema que comienza vacío. Nueva ejecución [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698) en verificación. |
+| Auth real, PostgREST y revocación en Supabase local | Aprobada en [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698) sobre `b985be35a1311aa809bc449916581adb75494650`. El servidor confirmó una sesión real y rechazó la misma sesión tras revocarla. |
+| Primer ingreso sin ruta al backend | Android 36, `OK (1 test)`. El cliente nativo devolvió que no podía validar y no entregó identidad. |
+| Autenticación nativa con Supabase real | Android 36, `OK (3 tests)`. Abarca contraseña incorrecta, cuenta sin rol, acceso válido, cierre y cambio entre dos cuentas con asignaciones aisladas. Verificó también que el APK de autenticación registra `PilotAuth` y carece de puente `AttendanceLocal` registrado. |
+| Regresión SQLCipher y Keystore | Android 36, `PAGE_SIZE=16384` y `OK (4 tests)`, incluidos el puente del APK de almacenamiento y el escaneo de su log definido en M2.1. |
+| APK de autenticación | Bundle, firma, alineación ZIP/ELF y escaneo de los patrones definidos en DEX y assets aprobados. [Descargar APK](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698/artifacts/16357799147). |
+| Evidencia física de autenticación | Pendiente. La comprobación del Galaxy S21 Ultra corresponde a M2.1. |
 | Autorización offline, reloj, biometría, gestión persistente de tokens y transición de claves | Pendientes. |
+
+La prueba con backend real invoca la sesión nativa y comprueba el registro del plugin. Las interacciones con el formulario se verificaron por separado en Chromium con un puente simulado. Quedan pendientes el recorrido completo formulario–WebView–plugin con Auth real, la expiración forzada de la sesión remota, la revocación visible al reconectar y el escaneo específico de logs de autenticación.
