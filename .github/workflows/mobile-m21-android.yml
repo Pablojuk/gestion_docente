@@ -39,7 +39,6 @@ jobs:
             android/**/*.gradle
             android/gradle/wrapper/gradle-wrapper.properties
             package-lock.json
-            .github/workflows/mobile-m21-android.yml
       - run: npm ci
       - name: TypeScript, web y contratos académicos
         run: |
@@ -58,7 +57,7 @@ jobs:
               [project.buildscript.repositories, project.repositories].each { repositories ->
                   repositories.withType(MavenArtifactRepository).all { repository ->
                       if (repository.url?.host == 'repo.maven.apache.org') {
-                          repository.url = 'https://repo1.maven.org/maven2/'
+                          repository.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
                       }
                   }
               }
