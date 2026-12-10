@@ -21,4 +21,6 @@ El [diseño de almacenamiento](mobile-local-storage.md) incluye el motivo de des
 
 **M2.1 completada en Android.** GitHub Actions verificó firma y ZIP/ELF a 16 KiB, instaló ambos APK en Android 36 y registró `PAGE_SIZE=16384` y `OK (4 tests)`. La prueba cubrió SQLCipher, Keystore, persistencia tras reapertura, aislamiento, migración y el log del puente con datos sintéticos. El [artefacto de depuración](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987/artifacts/16355919082) corresponde al commit validado.
 
-**M2.2 pendiente de autorización.** Propuesta para iOS: SQLCipher con claves únicamente nativas protegidas por Keychain, aislamiento por institución y usuario, migración del esquema y pruebas de persistencia, clave incorrecta y logs en Simulator. Mantener el piloto sintético. La publicación y el backend de producción conservan sus autorizaciones separadas.
+**M2.2 aplazada.** Se conserva el proyecto iOS de M1. Las adaptaciones y pruebas pendientes quedan en la [hoja de ruta móvil](mobile-roadmap.md).
+
+**M2.3 es la siguiente etapa.** Su alcance es autenticación y autorización offline exclusivamente en Android. Esperar el prompt específico del propietario antes de iniciarla. Se mantienen el piloto aislado con datos sintéticos y las autorizaciones separadas para publicación y backend de producción.

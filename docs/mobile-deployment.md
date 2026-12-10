@@ -9,6 +9,8 @@
 
 El flujo M1 queda disponible en ejecución manual en `feature/mobile-offline-first`. M2.1 usa un flujo propio limitado a Android. El workflow valida el paquete local antes de archivar y conserva los artefactos siete días. Los resultados se registran en [mobile-testing.md](mobile-testing.md).
 
+Las verificaciones móviles de las próximas etapas se centran en Android. Se conserva el flujo manual de M1 y su configuración para iOS. Las compilaciones iOS se reservan para cuando se retome esa plataforma o se autorice una comprobación específica. [Hoja de ruta móvil](mobile-roadmap.md)
+
 El repositorio es público y los runners estándar Linux y macOS están cubiertos por GitHub Actions para repositorios públicos. `macos-26` es el runner estándar ARM64. Se evita activar runners grandes, cuentas comerciales, firma de distribución o publicación en tiendas. [Runners y condiciones](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job) · [Disponibilidad de macOS 26](https://github.blog/changelog/2026-02-26-macos-26-is-now-generally-available-for-github-hosted-runners/)
 
 El identificador provisional requerirá confirmación antes de registrar aplicaciones. El APK es de depuración y las actualizaciones entre APK de runners distintos pueden requerir desinstalación por diferencias de firma. El ZIP de iOS solo sirve para simulador. La firma de pruebas en dispositivos iOS y la distribución son trámites posteriores.
