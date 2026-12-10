@@ -52,7 +52,7 @@ public final class PilotUnlockTest {
         File pinFile = new File(context.getNoBackupFilesDir(), "ci-unlock-pin");
         String pin;
         try {
-            pin = Files.readString(pinFile.toPath()).trim();
+            pin = new String(Files.readAllBytes(pinFile.toPath()), StandardCharsets.US_ASCII).trim();
             assertTrue(pin.matches("[1-9][0-9]{5}"));
         } finally {
             assertTrue(pinFile.delete());

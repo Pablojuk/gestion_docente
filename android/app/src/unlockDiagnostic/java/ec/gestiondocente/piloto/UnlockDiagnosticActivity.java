@@ -34,6 +34,10 @@ public final class UnlockDiagnosticActivity extends AppCompatActivity {
         open.setText("Probar desbloqueo");
         open.setOnClickListener(view -> unlock.request(status -> result.setText(display(status))));
         content.addView(open);
+        Button status = new Button(this);
+        status.setText("Consultar estado");
+        status.setOnClickListener(view -> result.setText(display(unlock.status())));
+        content.addView(status);
         Button lock = new Button(this);
         lock.setText("Bloquear");
         lock.setOnClickListener(view -> {

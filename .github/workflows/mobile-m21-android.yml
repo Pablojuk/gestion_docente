@@ -120,7 +120,10 @@ jobs:
           "$aapt" dump badging "$apk" | grep -F "package: name='ec.gestiondocente.piloto.unlock'"
           "$aapt" dump badging "$apk" | grep -F "launchable-activity: name='ec.gestiondocente.piloto.UnlockDiagnosticActivity'"
           "$aapt" dump permissions "$apk" >"$RUNNER_TEMP/m23-diagnostic-permissions.txt"
-          ! grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/m23-diagnostic-permissions.txt"
+          if grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/m23-diagnostic-permissions.txt"; then
+            echo 'El diagnóstico no admite el permiso INTERNET.'
+            exit 1
+          fi
           python3 - "$apk" <<'PY_CHECK'
           import sys
           from zipfile import ZipFile
@@ -202,6 +205,11 @@ jobs:
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           adb shell settings put system screen_off_timeout 600000
+          adb install "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk"
+          adb shell am start -W -n ec.gestiondocente.piloto.unlock/ec.gestiondocente.piloto.UnlockDiagnosticActivity |
+            tee "$RUNNER_TEMP/m23-diagnostic-launch.txt"
+          grep -Fq 'Status: ok' "$RUNNER_TEMP/m23-diagnostic-launch.txt"
+          adb shell am force-stop ec.gestiondocente.piloto.unlock
           adb install "$RUNNER_TEMP/m23-package/auth.apk"
           adb install "$RUNNER_TEMP/m23-package/test.apk"
           auth_runner=ec.gestiondocente.piloto.auth.test/androidx.test.runner.AndroidJUnitRunner
