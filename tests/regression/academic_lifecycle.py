@@ -1,4 +1,5 @@
 """Recorrido autenticado de los contratos académicos en el stack sintético."""
+import json
 from uuid import UUID, uuid4
 
 
@@ -50,4 +51,13 @@ def verify_lifecycle(rpc, api, admin, sql):
     assert published["asistencia"]["T1"]["total"] == 1
     reopened = close("reabrir", 2, "Verificación sintética de reapertura")
     assert reopened["revision"] == 3 and reopened["estado"] == "supletorios"
+    assert rpc("gestionar_vigencia_matricula", {**group, "p_matricula": enrollment, "p_accion": "trasladar",
+        "p_fecha_efectiva": "2024-01-09", "p_curso_destino": "CUR-001", "p_paralelo_destino": "qa-a"}, admin) is True
+    assert sql(f"select paralelo_id from public.matriculas where id_matricula='{enrollment}'") == "qa-a"
+    assert sql(f"select estado from public.marcas_asistencia where sesion_id='{session}'") == "P"
+    assert sql(f"select paralelo_id from public.sesiones_asistencia where id='{session}'") == "qa-b"
+    assert rpc("consultar_certificado_compartido", {"p_token": cert["token"]}, None) is None
+    historic = sql(f"select instantanea::text from private.certificados_compartidos where matricula_id='{enrollment}' and corte='qa-t3'")
+    assert json.loads(historic) == published
+    print("M24-HIST: el traslado mantiene la asistencia de origen y conserva la instantánea histórica en custodia.")
     print("E2E-01 aprobado: alta, matrícula, asignación, notas, asistencia, certificado, cierre y reapertura por API autenticada.")

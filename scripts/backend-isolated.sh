@@ -38,7 +38,13 @@ cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy >"
 cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -30 "$tmp/reset.log"; exit 1; }
 cli status -o json >"$tmp/status.json"
 export GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container"
-cli functions serve >"$tmp/edge.log" 2>&1 &
+if test "${1:-}" = '--academic-regression'; then
+  export GD_TEST_BROWSER_ORIGIN=http://127.0.0.1:4190
+  printf 'APP_ORIGIN=%s\n' "$GD_TEST_BROWSER_ORIGIN" > "$tmp/edge.env"
+  cli functions serve --env-file "$tmp/edge.env" >"$tmp/edge.log" 2>&1 &
+else
+  cli functions serve >"$tmp/edge.log" 2>&1 &
+fi
 edge_pid=$!
 python3 -u scripts/backend-isolated.py initial | tee -a "$evidence"
 docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -At -f - < scripts/backend-catalog.sql >"$tmp/catalog.before"

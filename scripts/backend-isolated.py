@@ -12,6 +12,8 @@ import runpy
 import subprocess
 import sys
 import time
+from threading import Barrier
+from datetime import date, timedelta
 from uuid import uuid4
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
@@ -139,10 +141,21 @@ def academic_postgrest():
     rules = {"dias": [1, 2, 3, 4, 5], "base": plan, "especiales": {}}
     assignment = sql("select id_asignacion from public.asignaciones_docente where docente_id='qa-doc1' and asignatura_id='ASIG-001' and paralelo_id='qa-a'")
     teacher = {"email": "horario-qa@example.test", "password": secrets.token_urlsafe(28)}
-    teacher_id = json.loads(api("/auth/v1/admin/users", service, "POST", {**teacher, "email_confirm": True}))["id"]
+    teacher_user = json.loads(api("/auth/v1/admin/users", service, "POST", {**teacher, "email_confirm": True}))
+    teacher_id = teacher_user["id"]
+    assert teacher_user["email"] == teacher["email"] and teacher_user["email_confirmed_at"]
     assert re.fullmatch(r"[0-9a-f-]{36}", teacher_id)
     sql(f"""insert into private.user_roles(user_id,role) values ('{teacher_id}','docente');
         update public.docentes set user_id='{teacher_id}' where id_docente='qa-doc1';""")
+    edge_account = "/functions/v1/account-management"
+    origin = os.environ["GD_TEST_BROWSER_ORIGIN"]
+    inspect = {"action": "inspect", "user_id": teacher_id}
+    api(edge_account, admin, "POST", inspect, code=403, origin="https://pablojuk.github.io")
+    account_view = json.loads(api(edge_account, admin, "POST", inspect, origin=origin, no_store=True))
+    assert account_view["email"] == teacher["email"] and account_view["verified"] is True
+    assert account_view["email_pending"] is None
+    print("M24-A: Auth confirmó el correo y Edge autorizó exclusivamente el origen web del ensayo.")
+
     enrollment = {"p_matricula": "qa-m1", "p_periodo": "qa-period", "p_curso": "CUR-001", "p_paralelo": "qa-a"}
     rpc("gestionar_vigencia_matricula", {
         **enrollment, "p_accion": "confirmar", "p_fecha_efectiva": "2024-01-01"
@@ -154,28 +167,106 @@ def academic_postgrest():
     rpc("activar_jornada_horario", {"p_id": journey["id"], "p_revision": journey["revision"]}, admin)
     rpc("guardar_bloques_horario", {
         "p_jornada": journey["id"], "p_asignacion": assignment, "p_dia": 1, "p_primero": 1,
-        "p_ultimo": 1, "p_desde": monday, "p_hasta": None, "p_reemplaza": None,
+        "p_ultimo": 2, "p_desde": monday, "p_hasta": None, "p_reemplaza": None,
     }, admin)
     subprocess.run(
         [sys.executable, "-u", "tests/regression/browser_live.py"],
         input=json.dumps({"api": base, "key": public, "note": note["token"], "cert": cert["token"],
-                          "admin": account, "teacher": teacher, "monday": monday}),
+                          "admin": account, "teacher": teacher, "monday": monday, "origin": origin}),
         text=True, check=True, timeout=160,
     )
+    preserved = rpc("consultar_certificado_compartido", {"p_token": cert["token"]})["instantanea"]
+    assert preserved == snapshot, "Una modificación de asistencia alteró una instantánea emitida."
     rpc("gestionar_detalle_notas", {**fields, "p_accion": "revocar"}, admin)
     api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
     assert rpc("leer_detalle_notas", {"p_token": note["token"]}) is None
     assert rpc("consultar_certificado_compartido", {"p_token": cert["token"]}) is None
-    actual = rpc("consultar_horario", {"p_periodo": "qa-period", "p_desde": monday, "p_hasta": monday}, sign_in(teacher))
-    assert len(actual) == 1 and actual[0]["estado_asistencia"] == "con_marcas"
+    teacher_token = sign_in(teacher)
+    actual = rpc("consultar_horario", {"p_periodo": "qa-period", "p_desde": monday, "p_hasta": monday}, teacher_token)
+    assert [item["ordinal"] for item in actual] == [1, 2]
+    assert all(item["estado_asistencia"] == "con_marcas" for item in actual)
+    assert len({item["sesion_id"] for item in actual}) == 2
+    first = actual[0]
+    revision_query = f"select revision from public.sesiones_asistencia where id='{first['sesion_id']}'"
+    revision = int(sql(revision_query))
+    assert revision == 2, "El guardado tradicional debe incrementar la revisión de la primera sesión."
+    data = {"p_fecha": monday, "p_id": first["sesion_id"], "p_accion": "marcar",
+            "p_revision": revision, "p_marcas": {"qa-m1": {"estado": "FI", "observacion": "Comprobación tradicional QA"}}}
+    traditional = {**data, "p_periodo": "qa-period", "p_trimestre": "qa-t1", "p_curso": "CUR-001",
+                   "p_paralelo": "qa-a", "p_asignatura": "ASIG-001", "p_hora": 1, "p_tema": ""}
+    contextual = {**data, "p_bloque": first["bloque_id"]}
+    contenders = Barrier(2)
+    def concurrent_save(name, body):
+        contenders.wait(timeout=5)
+        return json.loads(api("/rest/v1/rpc/" + name, teacher_token, "POST", body, code=(200, 400, 409)))
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        left = workers.submit(concurrent_save, "cambiar_asistencia", traditional)
+        right = workers.submit(concurrent_save, "guardar_asistencia_horario", contextual)
+        saved = [left.result(), right.result()]
+    assert saved.count(revision + 1) == 1
+    assert [value["code"] for value in saved if isinstance(value, dict)] == ["40001"]
+    assert sql(revision_query) == str(revision + 1)
+    assert sql(f"select count(*) from public.marcas_asistencia where sesion_id='{first['sesion_id']}'") == "1"
+    print("M24-CON: escrituras concurrentes por ambas vías, una revisión aceptada y una rechazada.")
     new_cert = rpc("emitir_certificado_compartido", cut, admin)
     new_snapshot = rpc("consultar_certificado_compartido", {"p_token": new_cert["token"]})["instantanea"]
     assert new_snapshot["asistencia"]["T1"]["injustificado"] == before_attendance.get("injustificado", 0) + 1
     assert new_snapshot["puntajes"] == snapshot["puntajes"]
     api("/rest/v1/rpc/revocar_enlace_certificado", admin, "POST", cut, code=(200, 204))
-    print("M24-DOC aprobado: la sesión de la interfaz llega al certificado y conserva sus puntajes.")
+    print("M24-DOC aprobado: certificado anterior intacto y nuevo consolidado con los mismos puntajes.")
+    sql("update public.periodos_lectivos set estado='cerrado' where id_periodo='qa-period'")
+    try:
+        for name, params, expected in (
+            ("cambiar_asistencia", traditional, "P0001"),
+            ("guardar_asistencia_horario", contextual, "42501"),
+        ):
+            result = json.loads(api("/rest/v1/rpc/" + name, teacher_token, "POST",
+                                    {**params, "p_revision": revision + 1}, code=(400, 403)))
+            assert result["code"] == expected
+        assert sql(revision_query) == str(revision + 1)
+    finally:
+        sql("update public.periodos_lectivos set estado='activo' where id_periodo='qa-period'")
+    print("M24-CIERRE: ambas entradas rechazan cambios en el período cerrado.")
     runpy.run_path("tests/regression/academic_lifecycle.py")["verify_lifecycle"](rpc, api, admin, sql)
+    verify_timetable_volume(rpc, admin, monday, rules)
     print("API-01 aprobado: Auth y RPC reales, calificación SQL, detalle, certificado, lectura pública y revocación.")
+
+
+def verify_timetable_volume(rpc, admin, monday, rules):
+    # Los seis grupos tienen docentes y paralelos distintos, sin codocencia.
+    sql(f"""
+      insert into public.periodos_lectivos (id_periodo,anio_inicio,anio_fin,fecha_inicio,fecha_fin)
+      values ('qa-volumen',2024,2025,'{monday}','{monday}'::date+31);
+      insert into public.docentes(id_docente,nombres,apellidos,identificacion)
+      select 'qa-vol-d'||i,'Docente QA',i::text,'QA-VOL-'||i from generate_series(1,6) i;
+      insert into public.paralelos(id_paralelo,nombre)
+      select 'qa-vol-p'||i,'Volumen QA '||i from generate_series(1,6) i;
+      insert into public.asignaciones_docente
+        (id_asignacion,docente_id,asignatura_id,curso_id,paralelo_id,periodo_id)
+      select 'qa-vol-a'||i,'qa-vol-d'||i,'ASIG-001','CUR-001','qa-vol-p'||i,'qa-volumen'
+      from generate_series(1,6) i;
+    """)
+    journey = rpc("guardar_jornada_horario", {
+        "p_id": None, "p_revision": None, "p_periodo": "qa-volumen", "p_serie": None,
+        "p_nombre": "Volumen QA", "p_desde": monday, "p_hasta": None, "p_configuracion": rules,
+    }, admin)
+    rpc("activar_jornada_horario", {"p_id": journey["id"], "p_revision": journey["revision"]}, admin)
+    for group in range(1, 7):
+        for weekday in range(1, 6):
+            rpc("guardar_bloques_horario", {
+                "p_jornada": journey["id"], "p_asignacion": f"qa-vol-a{group}", "p_dia": weekday,
+                "p_primero": 1, "p_ultimo": 7, "p_desde": monday, "p_hasta": None, "p_reemplaza": None,
+            }, admin)
+    end = (date.fromisoformat(monday) + timedelta(days=30)).isoformat()
+    scope = {"p_periodo": "qa-volumen", "p_desde": monday, "p_hasta": end}
+    pages = []
+    for offset in (0, 500):
+        payload = api(f"/rest/v1/rpc/consultar_horario?limit=500&offset={offset}", admin, "POST", scope)
+        pages.append(json.loads(payload))
+    assert [len(page) for page in pages] == [500, 466]
+    assert len({(event["fecha"], event["bloque_id"]) for page in pages for event in page}) == 966
+    print("M24-VOL: 210 bloques, 966 clases en 31 días y dos páginas sin pérdidas ni duplicados.")
+
 
 
 phase = sys.argv[1]
@@ -247,10 +338,10 @@ print(f"{phase}: contenido de Storage verificado por comparación de bytes.")
 
 if phase == "restored":
     account_endpoint = "/functions/v1/account-management"
-    official_origin = "https://pablojuk.github.io"
-    api(account_endpoint, admin_token, "OPTIONS", code=(200, 204), origin=official_origin)
+    allowed_origin = os.environ.get("GD_TEST_BROWSER_ORIGIN", "https://pablojuk.github.io")
+    api(account_endpoint, admin_token, "OPTIONS", code=(200, 204), origin=allowed_origin)
     api(account_endpoint, admin_token, "POST", payload, code=403, origin="https://unrelated.example.test")
-    api(account_endpoint, admin_token, "POST", payload, origin=official_origin, no_store=True)
+    api(account_endpoint, admin_token, "POST", payload, origin=allowed_origin, no_store=True)
 
     sql("""insert into public.docentes (id_docente,nombres,apellidos,identificacion)
         values ('doc-recuperacion','Docente','Ficticio','DOC-REC');""")

@@ -50,8 +50,20 @@ def verify_live_timetable(browser, app, route, config):
     open_module(page, "docentes")
     row = page.get_by_role("row", name=re.compile("Prueba Uno"))
     row.locator("summary").click()
-    row.get_by_role("button", name="Administrar cuenta").click()
-    expect(page.get_by_role("dialog").get_by_text(config["teacher"]["email"] + " · Confirmado", exact=False)).to_be_visible()
+    endpoint = "/functions/v1/account-management"
+
+    def account_response(action):
+        return lambda response: (response.url.endswith(endpoint) and response.request.method == "POST"
+                                 and response.request.post_data_json["action"] == action)
+
+    with page.expect_response(account_response("inspect")) as inspected, page.expect_response(account_response("history")) as history:
+        row.get_by_role("button", name="Administrar cuenta").click()
+    assert inspected.value.status == 200 and history.value.status == 200
+    identity = inspected.value.json()
+    assert identity["email"] == config["teacher"]["email"] and identity["verified"] is True
+    account_dialog = page.get_by_role("dialog", name="Administrar cuenta docente")
+    confirmed_email = account_dialog.get_by_text("Correo en Auth", exact=True).locator("..")
+    expect(confirmed_email).to_have_text(f'Correo en Auth {config["teacher"]["email"]} · Confirmado')
     page.screenshot(path=evidence / "cuenta-docente-sintetica.png")
     page.get_by_role("dialog").get_by_role("button", name="Cerrar").click()
     page.get_by_role("button", name="Registrar docente", exact=True).click()
@@ -76,8 +88,10 @@ def verify_live_timetable(browser, app, route, config):
     open_module(page, "horario")
     page.get_by_label("Período lectivo").select_option("qa-period")
     page.get_by_label("Fecha del horario").fill(config["monday"])
-    expect(page.get_by_text("Sin sesión", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Abrir asistencia").click()
+    first_class = page.get_by_role("article").filter(has_text="1.º período")
+    second_class = page.get_by_role("article").filter(has_text="2.º período")
+    expect(first_class.get_by_text("Sin sesión", exact=True)).to_be_visible()
+    first_class.get_by_role("button", name="Abrir asistencia").click()
     student = page.get_by_role("button", name=f'Prueba, Estudiante Uno · {config["monday"]} · hora 1 · Sin registro')
     expect(student).to_be_enabled()
     student.click()
@@ -90,20 +104,66 @@ def verify_live_timetable(browser, app, route, config):
     expect(dlg.get_by_role("radio", name="Falta injustificada")).to_be_checked()
     dlg.get_by_role("button", name="Guardar detalle").click()
     expect(page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
-    expect(page.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
+    expect(first_class.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
     page.screenshot(path=evidence / "horario-y-asistencia.png", full_page=True)
     page.get_by_role("button", name="Volver al horario").click()
+    expect(second_class.get_by_text("Sin sesión", exact=True)).to_be_visible()
+    second_class.get_by_role("button", name="Abrir asistencia").click()
+    prefix = f'Prueba, Estudiante Uno · {config["monday"]} · hora '
+    page.get_by_role("button", name=prefix + "2 · Sin registro").click()
+    dlg.get_by_role("radio", name="Falta justificada").check()
+
+    def drop_committed_response(route):
+        if route.request.method != "POST":
+            route.fallback()
+            return
+        response = route.fetch(max_retries=0)
+        assert response.status == 200 and response.json() == 1
+        route.abort()
+
+    path = "**/rest/v1/rpc/guardar_asistencia_horario"
+    page.route(path, drop_committed_response)
+    dlg.get_by_role("button", name="Guardar detalle").click()
+    expect(dlg.get_by_role("alert")).to_contain_text("No se pudo")
+    page.unroute(path, drop_committed_response)
+    dlg.get_by_role("button", name="Guardar detalle").click()
+    expect(dlg.get_by_role("alert")).to_contain_text("La sesión cambió.")
+    dlg.get_by_role("button", name="Recargar").click()
+    expect(page.get_by_role("button", name=prefix + "2 · Falta justificada")).to_be_visible()
+    page.get_by_role("button", name="Volver al horario").click()
+
+    def bulletin_cells():
+        open_module(page, "boletines")
+        page.get_by_label("Período lectivo").select_option("qa-period")
+        page.get_by_label("Tipo de reporte").select_option("asistencia")
+        page.get_by_label("Período del reporte").select_option("qa-t1")
+        report = page.frame_locator("iframe.boletines-vista")
+        cells = report.locator("table.principal tbody tr").filter(has_text="Prueba, Estudiante Uno").locator("td")
+        expect(cells).to_have_count(9)
+        return [cell.strip() for cell in cells.all_text_contents()]
+
+    before = bulletin_cells()
+    assert before[-7:-2] == ["2", "0", "0", "1", "1"]
     open_module(page, "asistencia")
     page.get_by_label("Período lectivo").select_option("qa-period")
     page.get_by_label("Curso", exact=True).select_option("CUR-001")
     page.get_by_label("Asignatura", exact=True).select_option("ASIG-001")
     page.get_by_label("Mes de asistencia").select_option(config["monday"][:7])
-    expect(page.get_by_role("button", name=f'Prueba, Estudiante Uno · {config["monday"]} · hora 1 · Falta injustificada')).to_be_visible()
+    expect(page.get_by_role("button", name=prefix + "2 · Falta justificada")).to_be_visible()
+    page.get_by_role("button", name="Observaciones").click()
+    page.get_by_role("button", name=prefix + "1 · Falta injustificada").click()
+    expect(dlg.get_by_role("radio", name="Falta injustificada")).to_be_checked()
+    dlg.get_by_role("textbox", name="Observación o motivo de justificación").fill("Comprobación tradicional QA")
+    dlg.get_by_role("button", name="Guardar detalle").click()
+    expect(page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
+    assert bulletin_cells() == before
+    print("M24-BOLETIN: dos períodos consecutivos conservan las mismas celdas tras guardar por la entrada tradicional.")
     context.close()
     print("UI-M24 aprobado: vista previa dinámica y asistencia idéntica desde horario y menú tradicional.")
 
 def verify_live_documents(config):
-    origin = "http://127.0.0.1:4190"
+    origin = config["origin"]
+    assert origin == "http://127.0.0.1:4190"
     app = origin + "/gestion_docente/"
     api = config["api"]
     assert api in {"http://127.0.0.1:54321", "http://localhost:54321"}
