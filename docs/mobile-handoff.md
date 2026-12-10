@@ -2,7 +2,7 @@
 
 ## Punto de partida
 
-Trabajar sobre `feature/mobile-offline-first`. El último código nativo validado es `5425c5975c60e205b5524e30aa5abb7486c811c0`, probado en [48451157987](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987). El ajuste final del workflow está en `8919cd8`. La revisión documental posterior registra el cierre. La base de M2.1 fue `619548265f0361edf0e76189577d287676b3cd74`. La evidencia y los resultados completos se conservan en [mobile-testing.md](mobile-testing.md).
+Trabajar sobre `feature/mobile-offline-first`. El último código nativo validado de M2.1 es `5425c5975c60e205b5524e30aa5abb7486c811c0`, probado en [48451157987](https://github.com/Pablojuk/gestion_docente/actions/runs/48451157987). El ajuste final del workflow está en `8919cd8`. La revisión documental posterior registra el cierre. La base de M2.1 fue `619548265f0361edf0e76189577d287676b3cd74`. La evidencia y los resultados completos se conservan en [mobile-testing.md](mobile-testing.md).
 
 ## Archivos y dependencias
 
@@ -23,4 +23,12 @@ El [diseño de almacenamiento](mobile-local-storage.md) incluye el motivo de des
 
 **M2.2 aplazada.** Se conserva el proyecto iOS de M1. Las adaptaciones y pruebas pendientes quedan en la [hoja de ruta móvil](mobile-roadmap.md).
 
-**M2.3 autorizada en Android.** El Bloque A parte de `300c519` y añade un APK de depuración para autenticación en línea, separado del piloto de almacenamiento. El código verificado está en `b985be35a1311aa809bc449916581adb75494650` y la ejecución [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698) aprobó los dos APK y el ensayo integrado. El [flujo de autenticación](mobile-authentication.md) documenta el alcance. El siguiente punto es el Bloque B, emisión y validación de una autorización offline firmada. Desbloqueo, reloj, almacenamiento seguro de sesión y apertura de bases reales quedan fuera del Bloque A.
+**M2.3 autorizada en Android.** El Bloque A parte de `300c519` y añade un APK de depuración para autenticación en línea, separado del piloto de almacenamiento. El código verificado está en `b985be35a1311aa809bc449916581adb75494650` y la ejecución [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698) aprobó los dos APK y el ensayo integrado. El [flujo de autenticación](mobile-authentication.md) documenta el alcance. El avance posterior de autorización offline se registra abajo. Desbloqueo, reloj, almacenamiento seguro de sesión y apertura de bases reales quedan fuera del Bloque A.
+
+### Continuación de los bloques B y C
+
+El código de B está en `40613085a7f57e64e477196cdc517765eb1e3b09`. El emisor vive en `tests/mobile/pilot_permits.py` y reutiliza las verificaciones reales de `pilot_auth_server.py`. El APK de autenticación invoca `PilotDeviceKey` y `PilotOfflinePermit`. La ejecución [48458413869](https://github.com/Pablojuk/gestion_docente/actions/runs/48458413869) ejecuta el ensayo del emisor con Auth real, la prueba Android integrada y los vectores del verificador. El reintento cambia el orden de CI en `058a2e9`. La clave privada del emisor se genera en cada ejecución y solo se empaqueta su SPKI público.
+
+B queda parcial por la regresión global de WebView. El último código ejercitado es `058a2e9e9a74c0f7500bc86408480960d4e8b6b2`. En el reintento aprobaron el emisor con Auth y PostgREST reales, el permiso integrado con Android Keystore y los vectores del verificador. El proceso se cerró al arrancar la prueba de registro de puentes del APK de autenticación. Se consumieron dos intentos. Para continuar, separar esa prueba de interfaz en una ejecución de instrumentación propia y obtener un diagnóstico de `logcat -b crash` en el emulador con datos sintéticos, sin registrar credenciales. Mantener la prueba y volver a verificar que el APK de autenticación no registra `AttendanceLocal`.
+
+Cuando se retome C, diseñar continuidad monotónica, política de cierre del proceso, reinicio e invalidación antes de activar permisos reutilizables. Probar con referencias de tiempo normales y simuladas. El APK de autenticación debe conservar la separación de SQLite hasta las etapas posteriores.

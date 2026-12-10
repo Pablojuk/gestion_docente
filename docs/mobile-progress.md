@@ -43,3 +43,11 @@ El propietario observó contraste insuficiente en los iconos de las barras de es
 El Bloque A incorpora la autenticación real en línea del APK de depuración, la consulta de roles y asignaciones con el token del docente y su cierre de sesión. Commit de implementación `b2a616d`. Pasaron las comprobaciones locales de TypeScript, los builds web y móvil y las 38 pruebas académicas. La primera ejecución compiló ambos APK. El proceso del emulador terminó durante la prueba del puente de M2.1. La revisión `b985be3` agrega la institución sintética. La ejecución [48455043698](https://github.com/Pablojuk/gestion_docente/actions/runs/48455043698) verificó Android 36 a 16 KiB, cuatro pruebas de almacenamiento, un caso sin conexión al backend, tres pruebas de autenticación nativa y la revocación con Auth y PostgREST reales. [Autenticación](mobile-authentication.md) · [Pruebas](mobile-testing.md)
 
 **Dictamen: M2.3 parcialmente completada.** Bloque A verificado en aislamiento. Los bloques B a G y los estados offline de la interfaz quedan pendientes. M3 permanece pendiente de aprobación.
+
+## M2.3 · Bloque B
+
+El commit `40613085a7f57e64e477196cdc517765eb1e3b09` añade la emisión JWS de prueba, el desafío de un solo uso, la prueba nativa de posesión y la validación nativa aislada. TypeScript y los controles estáticos pasaron. La prueba local del emisor verificó firma, alcance, duración y consumo único concurrente. La primera ejecución se detuvo durante la regresión WebView de M2.1. El reintento separa su ejecución del backend desechable. [Pruebas y resultados](mobile-testing.md)
+
+**Bloque B parcial.** La emisión, la prueba de posesión con Keystore y la verificación nativa se aprobaron sobre `058a2e9e9a74c0f7500bc86408480960d4e8b6b2` en [48458413869](https://github.com/Pablojuk/gestion_docente/actions/runs/48458413869). El segundo intento falló al arrancar la WebView para verificar el registro de puentes. La suite global quedó sin aprobación. Se documenta el bloqueo para continuar sin gastar un tercer intento.
+
+**Bloque C no iniciado.** Se concentra el presupuesto de esta sesión en cerrar la verificación del Bloque B. El prototipo no activa ni persiste un permiso offline. La siguiente implementación debe comenzar por el anclaje monotónico, la continuidad tras reapertura, el tratamiento de reinicios y la invalidación de permisos anteriores.

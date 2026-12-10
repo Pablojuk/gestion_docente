@@ -79,3 +79,16 @@ El ensayo cubre navegación y conectividad observadas por el propietario. La ver
 | Autorización offline, reloj, biometría, gestión persistente de tokens y transición de claves | Pendientes. |
 
 La prueba con backend real invoca la sesión nativa y comprueba el registro del plugin. Las interacciones con el formulario se verificaron por separado en Chromium con un puente simulado. Quedan pendientes el recorrido completo formulario–WebView–plugin con Auth real, la expiración forzada de la sesión remota, la revocación visible al reconectar y el escaneo específico de logs de autenticación.
+
+## M2.3 · Bloque B
+
+| Comprobación | Evidencia |
+|---|---|
+| TypeScript, sintaxis Python y shell, YAML de CI | Aprobados localmente. |
+| Emisor con claves y perfil sintéticos | Prueba local de firma, alcance, duración de 72 horas y consumo único ante dos solicitudes concurrentes. Aprobada. |
+| Primer intento de CI | [48457392479](https://github.com/Pablojuk/gestion_docente/actions/runs/48457392479) compiló y verificó los APK. El emulador confirmó 16 KiB y aprobó los tres primeros casos de SQLCipher. El proceso se cerró durante la regresión del puente WebView de M2.1, antes de ejecutar B. |
+| Suite del emisor con Supabase real y verificador nativo Android | Reintento [48458413869](https://github.com/Pablojuk/gestion_docente/actions/runs/48458413869) sobre `058a2e9e9a74c0f7500bc86408480960d4e8b6b2`. Se ejecutan primero las pruebas de B. La emisión con Supabase real aprobó. Android confirmó `PAGE_SIZE=16384`, `OK (3 tests)` del verificador y `INSTRUMENTATION_STATUS_CODE: 0` para `issuesAndVerifiesPermitWithKeystoreAndRealSupabase`. La ejecución global falló al cerrarse el proceso en `doesNotRegisterTheStorageBridgeInTheAuthApk`. La regresión de almacenamiento final quedó sin ejecutar en el reintento. |
+| Matriz del emisor | Con Supabase real, aprobó emisión autorizada, rechazo anónimo, sin rol, inactivo, revocado, desafío de otra sesión, firma de prueba de otro dispositivo, prueba repetida e inyección de alcance o vencimiento. |
+| Matriz del verificador | Las tres pruebas instrumentales con vectores sintéticos cubrieron firma válida sin red, firma y alcance alterados, algoritmo y clave desconocidos, otro emisor, audiencia y entorno, otro usuario, institución, sesión, dispositivo y desafío, versión inválida, plazo excesivo y permiso vencido al recibirlo. |
+| Empaquetado | Aprobados compilación, firma, bundle, ZIP/ELF de 16 KiB y escaneo de los dos APK. CI comparó la clave pública empaquetada con la del emisor para el APK de autenticación. El artefacto de autenticación no se archivó porque no terminó la suite que incluye el arranque de la WebView. |
+| Control temporal offline y verificación física | Pendientes. Las pruebas de duración firmada y de vencimiento al recibir el permiso pertenecen al Bloque B. |
