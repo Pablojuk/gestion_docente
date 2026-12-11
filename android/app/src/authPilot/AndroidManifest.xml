@@ -1,4 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <application android:networkSecurityConfig="@xml/pilot_network_security" />
+    <application android:networkSecurityConfig="${pilotNetworkConfig}" android:label="${pilotAppLabel}"
+        tools:replace="android:label" />
 </manifest>

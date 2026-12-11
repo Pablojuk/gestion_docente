@@ -12,8 +12,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument("apk")
 parser.add_argument("--storage", action="store_true")
 parser.add_argument("--trust", type=Path)
+parser.add_argument("--gateway")
 args = parser.parse_args()
-debug_url = b"http://127.0.0.1:54329"
+loopback = b"http://127.0.0.1:54329"
+if args.gateway and (args.storage or not re.fullmatch(r"https://gd-m243-\d+\.[a-z0-9-]+\.ts\.net", args.gateway)):
+    raise SystemExit("Destino HTTPS del laboratorio inválido")
+debug_url = args.gateway.encode("ascii") if args.gateway else loopback
 with ZipFile(args.apk) as apk:
     key = "assets/pilot-permit-signer.der"
     if args.storage and key in apk.namelist():
@@ -28,6 +32,8 @@ with ZipFile(args.apk) as apk:
         content = apk.read(name)
         if FORBIDDEN.search(content) or SERVER_MARKERS.search(content):
             raise SystemExit(f"Patrón de configuración o secreto de servidor en {name}")
+        if args.gateway and name in dex and loopback in content:
+            raise SystemExit("El APK físico incluye un destino HTTP de respaldo")
         debug_code |= name in dex and debug_url in content
     if debug_code == args.storage:
         raise SystemExit("Aislamiento incorrecto del destino de prueba nativo")

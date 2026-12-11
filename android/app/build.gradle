@@ -5,6 +5,13 @@ def mobileAuthPilot = mobileAuthorizedStorage || providers.gradleProperty('mobil
 def mobileUnlockDiagnostic = providers.gradleProperty('mobileUnlockDiagnostic').orNull == 'true'
 if (mobileAuthPilot && mobileUnlockDiagnostic) throw new GradleException('Choose only one pilot')
 def mobilePermitTrustDir = providers.gradleProperty('mobilePermitTrustDir').orNull
+def mobileLabGateway = providers.gradleProperty('mobileLabGateway').orNull
+if (mobileLabGateway != null && (!mobileAuthorizedStorage ||
+    !(mobileLabGateway ==~ /https:\/\/gd-m243-[0-9]+\.[a-z0-9-]+\.ts\.net/))) {
+    throw new GradleException('The physical lab needs the dedicated private HTTPS endpoint')
+}
+
+
 
 android {
     namespace = "ec.gestiondocente.piloto"
@@ -15,6 +22,7 @@ android {
     } else {
         compileSdk = rootProject.ext.compileSdkVersion
     }
+    buildFeatures { buildConfig = true }
     defaultConfig {
         applicationId "ec.gestiondocente.piloto"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -60,7 +68,20 @@ android {
     }
     buildTypes {
         debug {
-            if (mobileAuthorizedStorage) applicationIdSuffix '.authorized'
+            if (mobileAuthPilot) {
+                def gateway = mobileLabGateway ?: 'http://127.0.0.1:54329'
+                buildConfigField 'String', 'PILOT_GATEWAY', '"' + gateway + '"'
+                if (mobileLabGateway != null) {
+                    resValue 'string', 'physical_lab_name', 'Gestión Docente Lab'
+                    manifestPlaceholders['pilotAppLabel'] = '@string/physical_lab_name'
+                    manifestPlaceholders['pilotNetworkConfig'] = '@xml/pilot_lab_network_security'
+                } else {
+                    manifestPlaceholders['pilotAppLabel'] = '@string/app_name'
+                    manifestPlaceholders['pilotNetworkConfig'] = '@xml/pilot_network_security'
+                }
+            }
+            if (mobileLabGateway != null) applicationIdSuffix '.physical'
+            else if (mobileAuthorizedStorage) applicationIdSuffix '.authorized'
             else if (mobileAuthPilot) applicationIdSuffix '.auth'
             if (mobileUnlockDiagnostic) applicationIdSuffix '.unlock'
         }

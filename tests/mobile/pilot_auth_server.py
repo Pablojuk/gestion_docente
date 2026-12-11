@@ -210,8 +210,12 @@ def provision(config, fixture):
     names = ["one", "two", "no-role", "revoked", "inactive"]
     if integration:
         names.extend(("academic", "academic-peer"))
+    lab_password = os.environ.pop("M243_TEACHER_PASSWORD", None)
+    if lab_password is not None and (not integration or not 20 <= len(lab_password) <= 96):
+        raise RuntimeError("El laboratorio necesita una contraseña docente sintética de 20 a 96 caracteres")
     for name in names:
-        account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
+        password = lab_password if lab_password is not None and name == "academic" else secrets.token_urlsafe(32)
+        account = {"email": f"mobile-qa-{name}@example.test", "password": password}
         user = database_api(config["SERVICE_ROLE_KEY"], "/auth/v1/admin/users",
                             data={**account, "email_confirm": True})
         user_id = user["id"]

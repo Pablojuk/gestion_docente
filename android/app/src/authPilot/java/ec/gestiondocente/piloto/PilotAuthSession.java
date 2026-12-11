@@ -19,7 +19,6 @@ import java.security.GeneralSecurityException;
 import java.util.Locale;
 
 final class PilotAuthSession {
-    private static final String LOOPBACK = "http://127.0.0.1:54329";
     private static final int MAX_RESPONSE = 512 * 1024;
     // Network waits never hold STATE. Logout can invalidate the epoch during a pending request.
     private static final Object NETWORK = new Object();
@@ -402,7 +401,7 @@ final class PilotAuthSession {
     }
 
     static JSONObject request(String path, String token, JSONObject payload) throws IOException, JSONException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(LOOPBACK + path).openConnection(Proxy.NO_PROXY);
+        HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.PILOT_GATEWAY + path).openConnection(Proxy.NO_PROXY);
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(4000);

@@ -1,0 +1,186 @@
+name: M2.4.3 · Laboratorio físico privado
+
+on:
+  push:
+    branches: [feature/mobile-m24-integration]
+    paths:
+      - '.github/workflows/m243-physical-lab.yml'
+      - 'tests/mobile/m243-lab-window.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m243-physical-lab
+  cancel-in-progress: false
+
+jobs:
+  physical-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    env:
+      PILOT_AUTH_PYTHON: ${{ runner.temp }}/m243/venv/bin/python
+      PILOT_SIGNING_KEY: ${{ runner.temp }}/m243/keys/private.pem
+      LAB_DIR: ${{ runner.temp }}/m243
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verificar la autorización de esta ventana
+        id: window
+        env:
+          TAIL_KEY: ${{ secrets.M243_TAILSCALE_AUTH_KEY }}
+          TEACHER_PASSWORD: ${{ secrets.M243_TEACHER_PASSWORD }}
+        run: |
+          if test ! -f tests/mobile/m243-lab-window.txt; then
+            echo 'active=false' >> "$GITHUB_OUTPUT"
+            echo 'Verificación del APK sin iniciar el laboratorio.'
+            exit 0
+          fi
+          read -r minutes < tests/mobile/m243-lab-window.txt
+          [[ "$minutes" =~ ^(30|60|90|120)$ ]]
+          [[ ${#TEACHER_PASSWORD} -ge 20 && ${#TEACHER_PASSWORD} -le 96 ]]
+          test -n "$TAIL_KEY"
+          echo 'active=true' >> "$GITHUB_OUTPUT"
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci
+      - name: Preparar bundle y material efímero
+        run: |
+          npm run mobile:sync -- android
+          umask 077
+          mkdir -p "$LAB_DIR/keys/public" "$LAB_DIR/artifact"
+          openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$PILOT_SIGNING_KEY"
+          openssl pkey -in "$PILOT_SIGNING_KEY" -pubout -outform DER -out "$LAB_DIR/keys/public/pilot-permit-signer.der"
+          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          test -n "$sdkmanager"
+          "$sdkmanager" --install 'platforms;android-36.1'
+      - name: Incorporar temporalmente el runner a la red privada
+        if: steps.window.outputs.active == 'true'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
+        with:
+          authkey: ${{ secrets.M243_TAILSCALE_AUTH_KEY }}
+          hostname: gd-m243-${{ github.run_id }}
+          tailscaled-args: --tun=userspace-networking
+          args: --accept-routes=false
+          retry: '1'
+          log-mode: quiet
+      - name: Resolver el destino del APK
+        id: endpoint
+        env:
+          LAB_ACTIVE: ${{ steps.window.outputs.active }}
+        run: |
+          if [ "$LAB_ACTIVE" = true ]; then
+            host="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+            [[ "$host" == "gd-m243-$GITHUB_RUN_ID."*.ts.net ]]
+          else
+            host="gd-m243-$GITHUB_RUN_ID.preflight.ts.net"
+          fi
+          [[ "$host" =~ ^gd-m243-[0-9]+\.[a-z0-9-]+\.ts\.net$ ]]
+          printf 'url=https://%s\n' "$host" >> "$GITHUB_OUTPUT"
+      - name: Compilar y verificar el APK del Galaxy
+        env:
+          LAB_GATEWAY: ${{ steps.endpoint.outputs.url }}
+        run: |
+          cat > "$LAB_DIR/maven.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+          gradle.beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).all { repository ->
+                      if (repository.url?.host == 'repo.maven.apache.org') {
+                          repository.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                      }
+                  }
+              }
+          }
+          GRADLE
+          (cd android && ./gradlew --no-daemon --init-script "$LAB_DIR/maven.gradle" \
+            -PmobileAuthorizedStorage=true -PmobileLabGateway="$LAB_GATEWAY" \
+            -PmobilePermitTrustDir="$LAB_DIR/keys/public" :app:assembleDebug)
+          apk="$LAB_DIR/artifact/gestion-docente-m243-lab.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"
+          python3 tests/mobile/check_package.py dist-mobile "$apk"
+          python3 tests/mobile/check_auth_apk.py "$apk" --trust "$LAB_DIR/keys/public/pilot-permit-signer.der" --gateway "$LAB_GATEWAY"
+          python3 tests/mobile/check_sqlcipher_apk.py "$apk"
+          tools_dir="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools_dir/aapt" dump badging "$apk" | grep -F "package: name='ec.gestiondocente.piloto.physical'"
+          "$tools_dir/aapt" dump badging "$apk" | grep -Fx "application-label:'Gestión Docente Lab'"
+          "$tools_dir/zipalign" -c -P 16 4 "$apk"
+          "$tools_dir/apksigner" verify "$apk"
+          (cd "$LAB_DIR/artifact" && sha256sum gestion-docente-m243-lab.apk > SHA256SUMS)
+          printf '%s\n' "$GITHUB_SHA" > "$LAB_DIR/artifact/COMMIT"
+      - name: Levantar Supabase sintético y habilitar solo Serve privado
+        if: steps.window.outputs.active == 'true'
+        env:
+          M243_TEACHER_PASSWORD: ${{ secrets.M243_TEACHER_PASSWORD }}
+          LAB_GATEWAY: ${{ steps.endpoint.outputs.url }}
+        run: |
+          umask 077
+          # Userspace networking offers no host interface to the tailnet. Independently,
+          # deny unsolicited traffic at the runner uplink, including forwarded Docker ports.
+          nic="$(ip -o -4 route show default | awk 'NR==1 {print $5}')"
+          test -n "$nic"
+          sudo iptables -I INPUT -i "$nic" -p tcp -m multiport --dports 54321:54329 -j DROP
+          sudo iptables -I DOCKER-USER -i "$nic" -m conntrack --ctstate NEW -j DROP
+          if sudo ip6tables -L >/dev/null 2>&1; then
+            sudo ip6tables -I INPUT -i "$nic" -p tcp -m multiport --dports 54321:54329 -j DROP
+            if sudo ip6tables -nL DOCKER-USER >/dev/null 2>&1; then
+              sudo ip6tables -I DOCKER-USER -i "$nic" -m conntrack --ctstate NEW -j DROP
+            fi
+          fi
+          python3 -m venv "$LAB_DIR/venv"
+          "$PILOT_AUTH_PYTHON" -m pip --quiet install --disable-pip-version-check --only-binary=:all: 'cryptography==50.0.2'
+          nohup bash tests/mobile/pilot-auth-stack.sh "$LAB_DIR" >"$LAB_DIR/stack.log" 2>&1 < /dev/null &
+          printf '%s\n' "$!" > "$LAB_DIR/stack.pid"
+          if ! timeout 480 bash -c 'until curl --noproxy "*" --max-time 2 -s -X POST http://127.0.0.1:54329/validate -o /dev/null -w "%{http_code}" | grep -Fxq 401; do kill -0 "$1" || exit 1; sleep 3; done' _ "$!"; then
+            echo 'El gateway sintético no está listo. Los registros privados se retiran al cerrar.'
+            exit 1
+          fi
+          "$PILOT_AUTH_PYTHON" tests/mobile/m243_lab_check.py "$LAB_DIR/accounts.json"
+          sudo tailscale serve --bg --https=443 http://127.0.0.1:54329
+          tailscale serve status --json | python3 -c 'import json,os,sys; data=json.load(sys.stdin); host=os.environ["LAB_GATEWAY"].removeprefix("https://")+":443"; assert not any(data.get("AllowFunnel", {}).values()); assert set(data["Web"]) == {host}; assert data["Web"][host]["Handlers"]["/"]["Proxy"] == "http://127.0.0.1:54329"'
+      - uses: actions/upload-artifact@v4
+        if: steps.window.outputs.active == 'true'
+        with:
+          name: gestion-docente-m243-lab
+          path: ${{ runner.temp }}/m243/artifact/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Mantener el laboratorio disponible
+        if: steps.window.outputs.active == 'true'
+        env:
+          WINDOW: ${{ steps.window.outputs.minutes }}
+        run: |
+          date_test="$(python3 -c 'import json,os; print(json.load(open(os.environ["LAB_DIR"]+"/accounts.json"))["academicDate"])')"
+          end="$(TZ=America/Guayaquil date -d "+$WINDOW minutes" '+%Y-%m-%d %H:%M:%S %Z')"
+          {
+            echo '## Laboratorio físico disponible'
+            echo '**Correo de docente** mobile-qa-academic@example.test'
+            echo "**Fecha inicial del horario** $date_test"
+            echo "**Cierre de la ventana en Ecuador continental** $end"
+            echo 'Descarga el APK de esta ejecución y abre Gestión Docente Lab con Tailscale conectado.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          deadline=$((SECONDS + WINDOW * 60))
+          while (( SECONDS < deadline )); do
+            kill -0 "$(cat "$LAB_DIR/stack.pid")"
+            sleep 15
+          done
+      - name: Cerrar red, cuentas y firmante efímeros
+        if: always()
+        env:
+          LAB_ACTIVE: ${{ steps.window.outputs.active }}
+        run: |
+          if [ "$LAB_ACTIVE" = true ]; then
+            if command -v tailscale >/dev/null; then sudo tailscale serve reset || true; fi
+            if test -f "$LAB_DIR/stack.pid"; then
+              kill "$(cat "$LAB_DIR/stack.pid")" 2>/dev/null || true
+            fi
+          fi
+          rm -f "$PILOT_SIGNING_KEY" "$LAB_DIR/accounts.json" "$LAB_DIR/status.json"
