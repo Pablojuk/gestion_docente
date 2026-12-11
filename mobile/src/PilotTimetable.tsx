@@ -12,10 +12,17 @@ const outcomes = {
   conflict: 'La sesión cambió. Consulta la clase para cotejar el guardado antes de volver a enviar.',
 }
 
-export function PilotTimetable({ storage, online }: { storage: AuthorizedAttendanceConnection; online: boolean }) {
+export type DemoTimetableStorage = Pick<AuthorizedAttendanceConnection, 'agenda' | 'openClass' | 'saveClassDraft'>
+type TimetableProps =
+  | { storage: AuthorizedAttendanceConnection; online: boolean; demo?: false }
+  | { storage: DemoTimetableStorage; online: boolean; demo: true }
+
+export function PilotTimetable(props: TimetableProps) {
+  const { storage, online, demo } = props
+  const authorized = props.demo ? null : props.storage
   const [day, setDay] = useState(fechaLocal)
   const [rows, setRows] = useState<PilotScheduleClass[]>([])
-  const [drafts, setDrafts] = useState<Awaited<ReturnType<typeof storage.classDrafts>> | null>(null)
+  const [drafts, setDrafts] = useState<Awaited<ReturnType<AuthorizedAttendanceConnection['classDrafts']>> | null>(null)
   const [selected, setSelected] = useState<PilotClassEditor | null>(null)
   const [values, setValues] = useState<AttendanceDraft['marks']>({})
   const [editable, setEditable] = useState(true)
@@ -24,10 +31,11 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
+    if (!authorized) return
     let live = true
-    void storage.classDrafts().then(list => { if (live) setDrafts(list) }).catch(() => undefined)
+    void authorized.classDrafts().then(list => { if (live) setDrafts(list) }).catch(() => undefined)
     return () => { live = false }
-  }, [storage])
+  }, [authorized])
 
   async function run(task: () => Promise<void>) {
     setBusy(true)
@@ -57,7 +65,8 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
     setValues(result.marcas ?? {})
     setSaved(result.estado !== undefined)
     setEditable(result.estado !== 'pending')
-    setNotice(result.reconciled ? 'El servidor confirma el registro que estaba pendiente.'
+    setNotice(demo ? result.estado === 'local' ? 'Asistencia local recuperada.' : 'Clase de demostración abierta.'
+      : result.reconciled ? 'El servidor confirma el registro que estaba pendiente.'
       : result.estado === 'pending' ? 'Pendiente de envío o de confirmación del servidor.'
       : result.estado === 'local' ? 'Borrador local recuperado.' : 'Clase consultada.')
   }
@@ -66,20 +75,22 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
     const result = await storage.saveClassDraft(editor.id, values)
     setSaved(true)
     setEditable(result === 'local')
-    setDrafts(await storage.classDrafts())
-    setNotice(result === 'local' ? 'Borrador local guardado.' : 'Pendiente de confirmación del servidor.')
+    if (authorized) setDrafts(await authorized.classDrafts())
+    setNotice(demo ? 'Asistencia de demostración guardada en este dispositivo.'
+      : result === 'local' ? 'Borrador local guardado.' : 'Pendiente de confirmación del servidor.')
   }
 
   async function send(editor: PilotClassEditor) {
-    const result = await storage.submitClassDraft(editor.id)
+    if (!authorized) return
+    const result = await authorized.submitClassDraft(editor.id)
     setEditable(false)
     if (result.status !== 'confirmed') {
       setNotice(outcomes[result.status])
-      setDrafts(await storage.classDrafts())
+      setDrafts(await authorized.classDrafts())
       return
     }
     setSelected(null)
-    setDrafts(await storage.classDrafts())
+    setDrafts(await authorized.classDrafts())
     const refreshed = await storage.agenda(day)
     if (refreshed.status === 'received') setRows(refreshed.clases)
     setNotice('Registro confirmado por el servidor.')
@@ -99,15 +110,15 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
         {rows.map(row => <article key={row.bloque_id} className="pilot-panel">
           <h3>{row.asignatura_nombre} · {row.curso_nombre} {row.paralelo_nombre}</h3>
           <p>Hora {row.ordinal} · {textoHora(row.inicio)}–{textoHora(row.fin)} · {row.fin - row.inicio} min</p>
-          <p>{row.motivo ?? (row.sesion_id ? 'Sesión oficial registrada' : 'Sin sesión oficial')}</p>
+          <p>{demo ? 'Clase sintética · Registro local' : row.motivo ?? (row.sesion_id ? 'Sesión oficial registrada' : 'Sin sesión oficial')}</p>
           {row.pausas.map(p => <small key={p.inicio}>{p.nombre || p.tipo} · {textoHora(p.inicio)}–{textoHora(p.fin)} </small>)}
           <button type="button" disabled={busy || !online || !row.habilitada}
             onClick={() => void run(() => open(storage.openClass(row)))}>Abrir clase {row.ordinal}</button>
         </article>)}
         {drafts?.length === 0 && <p>Sin borradores de clase guardados.</p>}
         {!!drafts?.length && <h3>Borradores de este dispositivo</h3>}
-        {drafts?.map(draft => <button type="button" key={draft.id} disabled={busy}
-          onClick={() => void run(() => open(storage.openClassDraft(draft.id)))}>
+        {authorized && drafts?.map(draft => <button type="button" key={draft.id} disabled={busy}
+          onClick={() => void run(() => open(authorized.openClassDraft(draft.id)))}>
           Recuperar borrador · {draft.asignatura} · {draft.fecha} · Hora {draft.ordinal}
         </button>)}
       </>}
@@ -120,7 +131,8 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
           return <fieldset key={student.id} disabled={busy || !editable || !student.editable || eligible !== 'vigente'}>
             <legend>{student.nombre}</legend>
             <p>{eligible !== 'vigente' ? 'Fecha no aplicable o vigencia sin confirmar'
-              : official ? 'Marca oficial: ' + marks[official.estado] : 'Sin marca oficial explícita'}</p>
+              : demo ? 'Estudiante de demostración'
+                : official ? 'Marca oficial: ' + marks[official.estado] : 'Sin marca oficial explícita'}</p>
             <label>Marca de la clase
               <select aria-label={'Marca de ' + student.nombre} value={mark?.estado ?? ''} onChange={event => {
                 const value = event.currentTarget.value
@@ -130,7 +142,7 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
                 setValues(next)
                 setSaved(false)
               }}>
-                <option value="">Sin cambio</option>
+                <option value="">{demo ? 'Sin marca' : 'Sin cambio'}</option>
                 {Object.entries(marks).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
             </label>
@@ -141,10 +153,10 @@ export function PilotTimetable({ storage, online }: { storage: AuthorizedAttenda
               }} /></label>}
           </fieldset>
         })}
-        <button type="button" disabled={busy || !editable || !Object.keys(values).length}
-          onClick={() => void run(() => save(selected))}>Guardar borrador de clase</button>
-        <button type="button" disabled={busy || !online || !saved}
-          onClick={() => void run(() => send(selected))}>Enviar registro al servidor</button>
+        <button type="button" disabled={busy || !editable || (!demo && !Object.keys(values).length)}
+          onClick={() => void run(() => save(selected))}>{demo ? 'Guardar asistencia' : 'Guardar borrador de clase'}</button>
+        {authorized && <button type="button" disabled={busy || !online || !saved}
+          onClick={() => void run(() => send(selected))}>Enviar registro al servidor</button>}
         <button type="button" disabled={busy} onClick={() => { setSelected(null); setNotice('') }}>Volver al horario académico</button>
       </>}
     </section>

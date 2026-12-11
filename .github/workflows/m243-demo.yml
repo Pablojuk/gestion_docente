@@ -1,0 +1,69 @@
+name: M2.4.3 · APK DEMO autónomo
+
+on:
+  push:
+    branches: [feature/mobile-m243-demo]
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci
+      - name: Compilar solo la variante de demostración
+        run: |
+          npm run typecheck
+          npx vite build --config vite.mobile.demo.config.ts
+          npx cap sync android
+          cat > "$RUNNER_TEMP/demo-central.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+          gradle.beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).all { repository ->
+                      if (repository.url?.host == 'repo.maven.apache.org') {
+                          repository.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                      }
+                  }
+              }
+          }
+          GRADLE
+          (cd android && ./gradlew --no-daemon --init-script "$RUNNER_TEMP/demo-central.gradle" -PmobileDemo=true :app:assembleDebug)
+      - name: Verificar aislamiento y firma del APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          python3 tests/mobile/check_package.py dist-mobile "$apk"
+          python3 tests/mobile/check_auth_apk.py "$apk" --storage
+          python3 tests/mobile/check_sqlcipher_apk.py "$apk"
+          tools_dir="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools_dir/aapt" dump badging "$apk" | grep -F "package: name='ec.gestiondocente.piloto.demo'"
+          "$tools_dir/aapt" dump badging "$apk" | grep -Fx "application-label:'Gestión Docente DEMO'"
+          "$tools_dir/aapt" dump permissions "$apk" > "$RUNNER_TEMP/demo-permissions.txt"
+          if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/demo-permissions.txt"; then
+            echo 'Un APK DEMO no puede tener permiso de Internet.'
+            exit 1
+          fi
+          "$tools_dir/zipalign" -c -P 16 4 "$apk"
+          "$tools_dir/apksigner" verify "$apk"
+          mkdir -p "$RUNNER_TEMP/demo-artifact"
+          cp "$apk" "$RUNNER_TEMP/demo-artifact/gestion-docente-demo.apk"
+          (cd "$RUNNER_TEMP/demo-artifact" && sha256sum gestion-docente-demo.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestion-docente-demo
+          path: ${{ runner.temp }}/demo-artifact/
+          retention-days: 30
+          if-no-files-found: error

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application android:label="Gestión Docente DEMO" tools:replace="android:label">
+        <activity android:name=".MainActivity" android:label="Gestión Docente DEMO"
+            tools:replace="android:label" />
+    </application>
+</manifest>
