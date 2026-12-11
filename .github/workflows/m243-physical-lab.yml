@@ -18,10 +18,6 @@ jobs:
   physical-lab:
     runs-on: ubuntu-24.04
     timeout-minutes: 165
-    env:
-      PILOT_AUTH_PYTHON: ${{ runner.temp }}/m243/venv/bin/python
-      PILOT_SIGNING_KEY: ${{ runner.temp }}/m243/keys/private.pem
-      LAB_DIR: ${{ runner.temp }}/m243
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +28,11 @@ jobs:
           TAIL_KEY: ${{ secrets.M243_TAILSCALE_AUTH_KEY }}
           TEACHER_PASSWORD: ${{ secrets.M243_TEACHER_PASSWORD }}
         run: |
+          {
+            echo "LAB_DIR=$RUNNER_TEMP/m243"
+            echo "PILOT_AUTH_PYTHON=$RUNNER_TEMP/m243/venv/bin/python"
+            echo "PILOT_SIGNING_KEY=$RUNNER_TEMP/m243/keys/private.pem"
+          } >> "$GITHUB_ENV"
           if test ! -f tests/mobile/m243-lab-window.txt; then
             echo 'active=false' >> "$GITHUB_OUTPUT"
             echo 'Verificación del APK sin iniciar el laboratorio.'
