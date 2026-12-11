@@ -69,7 +69,6 @@ jobs:
           authkey: ${{ secrets.M243_TAILSCALE_AUTH_KEY }}
           hostname: gd-m243-${{ github.run_id }}
           tailscaled-args: --tun=userspace-networking
-          args: --accept-routes=false
           retry: '1'
           log-mode: quiet
       - name: Resolver el destino del APK
@@ -78,6 +77,9 @@ jobs:
           LAB_ACTIVE: ${{ steps.window.outputs.active }}
         run: |
           if [ "$LAB_ACTIVE" = true ]; then
+            # The pinned action adds --accept-routes itself. With userspace networking,
+            # disable subnet routing immediately after enrollment, before starting Serve.
+            sudo tailscale set --accept-routes=false
             host="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
             [[ "$host" == "gd-m243-$GITHUB_RUN_ID."*.ts.net ]]
           else

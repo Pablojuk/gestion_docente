@@ -1,1 +1,2 @@
 90
+Reintento 1: corrección de flags de Tailscale.
