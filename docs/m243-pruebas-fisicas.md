@@ -13,7 +13,7 @@ El lab usa un runner estándar de GitHub Actions, Supabase local con migraciones
 
 ## Instalar y conectar el APK
 
-Abrir la ejecución del laboratorio en GitHub desde el Galaxy. Consultar su resumen para confirmar que la ventana esté activa y anotar la fecha de horario y la hora de corte en Ecuador. Descargar el artefacto `gestion-docente-m243-lab`. Extraer el ZIP y abrir `gestion-docente-m243-lab.apk` con la app de archivos. Android puede pedir permiso para instalar desde esa fuente. El ZIP incluye el SHA-256 y el commit. La aplicación nueva se llama **Gestión Docente Lab** y se instala como `ec.gestiondocente.piloto.physical`, separada de la app de M2.4.2.
+Abrir la ejecución del laboratorio en GitHub desde el Galaxy. Con la ejecución activa, descargar el artefacto `gestion-docente-m243-lab`. Extraer el ZIP, consultar la fecha inicial y la hora de corte en `ENSAYO.txt` y abrir `gestion-docente-m243-lab.apk` con la app de archivos. Android puede pedir permiso para instalar desde esa fuente. El ZIP incluye el SHA-256 y el commit. La aplicación nueva se llama **Gestión Docente Lab** y se instala como `ec.gestiondocente.piloto.physical`, separada de la app de M2.4.2.
 
 Con Tailscale conectado en el Galaxy, iniciar sesión con el correo indicado y la contraseña sintética. Si el lab está disponible, la app muestra **Sesión verificada en el servidor**. Solicitar la autorización sin conexión, tocar **Desbloquear con Android** y completar el diálogo del sistema. Al preparar el almacén por primera vez, Android puede pedir un segundo desbloqueo. Registrar si se usó huella o credencial del dispositivo.
 
@@ -23,7 +23,7 @@ Con Tailscale conectado en el Galaxy, iniciar sesión con el correo indicado y l
 | --- | --- | --- |
 | Acceso | Intentar una vez con contraseña incorrecta y luego con la temporal. | La incorrecta se rechaza. La correcta abre una sesión docente verificada. |
 | Huella y bloqueo | Obtener permiso, desbloquear, consultar una clase, bloquear manualmente y volver a desbloquear. | El bloqueo retira los datos visibles. El acceso requiere huella o la credencial segura que Android indique. |
-| Horario | Introducir la fecha del resumen de Actions. Consultar también el día siguiente y dos días después. | Se muestran clases propias y el recreo. Las jornadas del fixture tienen períodos de 45, 40 y 50 minutos. La clase suspendida del cuarto día aparece sin posibilidad de envío. |
+| Horario | Introducir la fecha de `ENSAYO.txt`. Consultar también el día siguiente y dos días después. | Se muestran clases propias y el recreo. Las jornadas del fixture tienen períodos de 45, 40 y 50 minutos. La clase suspendida del cuarto día aparece sin posibilidad de envío. |
 | Envío en línea | Abrir la primera clase de la fecha inicial, marcar al estudiante vigente, guardar el borrador y enviarlo. Volver a abrir. | Primero se confirma el borrador local. Solo tras la respuesta aparece la confirmación del servidor. La marca figura en la misma sesión al reabrir. El estudiante con incorporación futura queda fuera de la edición. |
 | Borrador, bloqueo y cierre | Abrir la segunda clase y guardar una marca local. Sin cerrar sesión, activar modo avión y apagar Wi-Fi si se mantuvo activo. Forzar la detención de la app desde Ajustes y volver a abrirla. | Con permiso vigente y en el mismo arranque, Android permite desbloquear y recuperar el borrador. La agenda completa queda pendiente de la conexión. |
 | Reconexión | Quitar modo avión, comprobar que Tailscale vuelva a conectarse, reabrir y enviar el borrador manualmente. | El servidor revalida la sesión. El guardado confirma una sola sesión oficial. |
@@ -31,4 +31,9 @@ Con Tailscale conectado en el Galaxy, iniciar sesión con el correo indicado y l
 
 El teléfono permite comprobar que los datos permanecen protegidos detrás del desbloqueo y que el borrador persiste. La prueba criptográfica y de SQLCipher está en la instrumentación de M2.4.2. Evitar capturas con contraseñas o PIN. Para reportar un caso, anotar el paso, el resultado, si Tailscale estaba conectado y el mensaje visible.
 
-Al terminar, cerrar sesión y avisar para cerrar la ventana. El workflow retira el gateway y la clave privada y elimina el stack temporal. Si la ventana expira, una nueva sesión requiere un APK emparejado con su nuevo firmante. M2.4.3 queda pendiente del resultado del Galaxy; el registro del laboratorio y el binario por sí solos no certifican la prueba física.
+Al terminar, cerrar sesión y avisar para cerrar la ventana. Retirar ambos secretos de GitHub y revocar la clave efímera de Tailscale cuando concluya el ensayo. El workflow retira el gateway y la clave privada y elimina el stack temporal. Si la ventana expira, una nueva sesión requiere un APK emparejado con su nuevo firmante. M2.4.3 queda pendiente del resultado del Galaxy; el registro del laboratorio y el binario por sí solos no certifican la prueba física.
+
+
+## Estado de preparación
+
+La [verificación 48679522903](https://github.com/Pablojuk/gestion_docente/actions/runs/48679522903) compiló `02594dfb5833830aa99f6a4e376ca38945ca5ba7` y aprobó el paquete `ec.gestiondocente.piloto.physical`, su nombre visible, el destino HTTPS de verificación, el DER público emparejado, la firma y la alineación de 16 KiB. Esta ejecución se hizo con la red cerrada. La activación necesita el Galaxy conectado y la confirmación del propietario de que ambos secretos están preparados. El artefacto de una ventana activa incluye `ENSAYO.txt` para que la fecha y caducidad se puedan consultar antes de que termine el job.

@@ -4,7 +4,6 @@ on:
   push:
     branches: [feature/mobile-m24-integration]
     paths:
-      - '.github/workflows/m243-physical-lab.yml'
       - 'tests/mobile/m243-lab-window.txt'
 
 permissions:
@@ -147,6 +146,22 @@ jobs:
           "$PILOT_AUTH_PYTHON" tests/mobile/m243_lab_check.py "$LAB_DIR/accounts.json"
           sudo tailscale serve --bg --https=443 http://127.0.0.1:54329
           tailscale serve status --json | python3 -c 'import json,os,sys; data=json.load(sys.stdin); host=os.environ["LAB_GATEWAY"].removeprefix("https://")+":443"; assert not any(data.get("AllowFunnel", {}).values()); assert set(data["Web"]) == {host}; assert data["Web"][host]["Handlers"]["/"]["Proxy"] == "http://127.0.0.1:54329"'
+      - name: Fijar los datos públicos de esta ventana
+        if: steps.window.outputs.active == 'true'
+        env:
+          WINDOW: ${{ steps.window.outputs.minutes }}
+        run: |
+          date_test="$(python3 -c 'import json,os; print(json.load(open(os.environ["LAB_DIR"]+"/accounts.json"))["academicDate"])')"
+          end_epoch="$(date -d "+$WINDOW minutes" +%s)"
+          end="$(TZ=America/Guayaquil date -d "@$end_epoch" '+%Y-%m-%d %H:%M:%S %Z')"
+          printf 'LAB_END_EPOCH=%s\n' "$end_epoch" >> "$GITHUB_ENV"
+          {
+            echo 'Laboratorio físico privado'
+            echo 'Correo docente  mobile-qa-academic@example.test'
+            echo "Fecha inicial del horario  $date_test"
+            echo "Cierre de la ventana en Ecuador continental  $end"
+            echo 'Abre Gestión Docente Lab con Tailscale conectado.'
+          } | tee "$LAB_DIR/artifact/ENSAYO.txt"
       - uses: actions/upload-artifact@v4
         if: steps.window.outputs.active == 'true'
         with:
@@ -156,22 +171,11 @@ jobs:
           if-no-files-found: error
       - name: Mantener el laboratorio disponible
         if: steps.window.outputs.active == 'true'
-        env:
-          WINDOW: ${{ steps.window.outputs.minutes }}
         run: |
-          date_test="$(python3 -c 'import json,os; print(json.load(open(os.environ["LAB_DIR"]+"/accounts.json"))["academicDate"])')"
-          end="$(TZ=America/Guayaquil date -d "+$WINDOW minutes" '+%Y-%m-%d %H:%M:%S %Z')"
-          {
-            echo '## Laboratorio físico disponible'
-            echo '**Correo de docente** mobile-qa-academic@example.test'
-            echo "**Fecha inicial del horario** $date_test"
-            echo "**Cierre de la ventana en Ecuador continental** $end"
-            echo 'Descarga el APK de esta ejecución y abre Gestión Docente Lab con Tailscale conectado.'
-          } >> "$GITHUB_STEP_SUMMARY"
-          deadline=$((SECONDS + WINDOW * 60))
-          while (( SECONDS < deadline )); do
+          cat "$LAB_DIR/artifact/ENSAYO.txt" >> "$GITHUB_STEP_SUMMARY"
+          while (( $(date +%s) < LAB_END_EPOCH )); do
             kill -0 "$(cat "$LAB_DIR/stack.pid")"
-            sleep 15
+            sleep 10
           done
       - name: Cerrar red, cuentas y firmante efímeros
         if: always()
