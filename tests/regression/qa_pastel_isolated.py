@@ -58,8 +58,14 @@ def sql(statement):
 
 
 def api(path, anon_key, service_key, token=None, method="GET", data=None, expected=(200,)):
-    key = service_key if token == service_key else anon_key
-    headers = {"apikey": key, "Authorization": "Bearer " + (token or anon_key)}
+    if token is None:
+        assert anon_key != service_key, "anon_key no puede coincidir con service_key."
+        key = anon_key
+        bearer = anon_key
+    else:
+        key = service_key if token == service_key else anon_key
+        bearer = token
+    headers = {"apikey": key, "Authorization": "Bearer " + bearer}
     payload = None
     if data is not None:
         payload = json.dumps(data).encode("utf-8")
@@ -188,19 +194,34 @@ def seed_synthetic_dataset(anon_key, service_key):
 
 
 def verify_auth_rls_and_isolation(anon_key, service_key, cfg):
-    # 1. Anónimo rechazado en tablas y RPCs protegidos
+    # Confirmar previamente que existen registros sintéticos reales antes de validar RLS
+    assert int(sql("select count(*) from public.estudiantes where id_estudiante in ('qa-e1','qa-e2')")) == 2
+    assert int(sql("select count(*) from public.matriculas where id_matricula in ('qa-m1','qa-m2')")) == 2
+    assert int(sql("select count(*) from public.docentes where id_docente in ('qa-doc1','qa-doc2')")) == 2
+
+    # 1. Anónimo (sin token y exclusivamente con anon_key) rechazado por permisos (401/403, nunca 400 ni 200)
     for path in ("/rest/v1/estudiantes?select=id_estudiante",
+                 "/rest/v1/matriculas?select=id_matricula",
+                 "/rest/v1/docentes?select=id_docente",
                  "/rest/v1/sesiones_asistencia?select=id",
-                 "/rest/v1/marcas_asistencia?select=id"):
-        status, body = api(path, anon_key, service_key, token=None, method="GET", expected=(200, 401, 403))
-        if status == 200:
-            assert json.loads(body) == [], f"Anónimo leyó registros en {path}"
+                 "/rest/v1/marcas_asistencia?select=sesion_id,matricula_id",
+                 "/rest/v1/jornadas_horario?select=id",
+                 "/rest/v1/horarios_docentes?select=id",
+                 "/rest/v1/cuadernos_por_insumos?select=periodo_id,asignatura_id"):
+        api(path, anon_key, service_key, token=None, method="GET", expected=(401, 403))
     api("/rest/v1/rpc/consultar_horario", anon_key, service_key, token=None, method="POST",
         data={"p_periodo": "qa-period", "p_desde": cfg["monday"], "p_hasta": cfg["monday"]}, expected=(401, 403))
 
-    # 2. Docente rechazado en operaciones administrativas
+    # 2. Docente rechazado en operaciones administrativas y aislado sobre registros sintéticos existentes
     doc1_tok = sign_in(cfg["doc1"]["email"], cfg["doc1"]["password"], anon_key, service_key)
     doc2_tok = sign_in(cfg["doc2"]["email"], cfg["doc2"]["password"], anon_key, service_key)
+
+    _, doc2_students = api("/rest/v1/estudiantes?select=id_estudiante", anon_key, service_key, token=doc2_tok, method="GET")
+    assert json.loads(doc2_students) == [], f"doc2 leyó estudiantes fuera de su asignación: {doc2_students}"
+    _, doc2_enrollments = api("/rest/v1/matriculas?select=id_matricula", anon_key, service_key, token=doc2_tok, method="GET")
+    assert json.loads(doc2_enrollments) == [], f"doc2 leyó matrículas fuera de su asignación: {doc2_enrollments}"
+    _, doc2_teachers = api("/rest/v1/docentes?select=id_docente", anon_key, service_key, token=doc2_tok, method="GET")
+    assert json.loads(doc2_teachers) == [{"id_docente": "qa-doc2"}], f"doc2 vio otros docentes: {doc2_teachers}"
 
     api("/rest/v1/rpc/guardar_jornada_horario", anon_key, service_key, token=doc1_tok, method="POST",
         data={"p_id": None, "p_revision": None, "p_periodo": "qa-period", "p_serie": None, "p_nombre": "Ilegal",
@@ -611,13 +632,60 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
     assert [c.strip() for c in row_m2.all_text_contents()][-7:-2] == ["1", "0", "0", "0", "1"]
     ctx.close()
 
-    # Certificados: guardar notas para qa-m1, emitir certificado compartido y verificar asistencia consolidada + vista pública
+    # Certificados: guardar notas para qa-m1, verificar RLS poblado con sesiones/marcas/horarios/cuadernos y emitir certificado
     admin_tok = sign_in(cfg["admin"]["email"], cfg["admin"]["password"], anon_key, service_key)
     cols = [{"id": k, "tipo": t, "titulo": t} for k, t in (("a", "aporte"), ("p", "proyecto"), ("e", "evaluacion"))]
     api("/rest/v1/rpc/guardar_cuaderno_con_proyecto", anon_key, service_key, token=admin_tok, method="POST",
         data={"p_periodo": "qa-period", "p_trimestre": "qa-t1", "p_curso": "CUR-001", "p_paralelo": "qa-a",
               "p_asignatura": "ASIG-001", "p_revision": 0, "p_insumos": cols,
               "p_notas": {"qa-m1": {"a": 850, "p": 850, "e": 850}}, "p_mejoras": {}, "p_proyecto_individual": {}})
+
+    # Aislamiento RLS verificado con datos sintéticos ya poblados en todas las tablas operativas
+    assert int(sql("select count(*) from public.jornadas_horario where periodo_id='qa-period'")) >= 2
+    assert int(sql("select count(*) from public.horarios_docentes")) >= 3
+    assert int(sql("select count(*) from public.sesiones_asistencia where periodo_id='qa-period'")) == 2
+    assert int(sql("select count(*) from public.marcas_asistencia")) >= 3
+    assert int(sql("select count(*) from public.cuadernos_por_insumos where periodo_id='qa-period'")) == 1
+
+    for path in ("/rest/v1/estudiantes?select=id_estudiante",
+                 "/rest/v1/matriculas?select=id_matricula",
+                 "/rest/v1/docentes?select=id_docente",
+                 "/rest/v1/sesiones_asistencia?select=id",
+                 "/rest/v1/marcas_asistencia?select=sesion_id,matricula_id",
+                 "/rest/v1/jornadas_horario?select=id",
+                 "/rest/v1/horarios_docentes?select=id",
+                 "/rest/v1/cuadernos_por_insumos?select=periodo_id,asignatura_id"):
+        api(path, anon_key, service_key, token=None, method="GET", expected=(401, 403))
+
+    doc2_tok = sign_in(cfg["doc2"]["email"], cfg["doc2"]["password"], anon_key, service_key)
+    for isolated_path in ("/rest/v1/estudiantes?select=id_estudiante",
+                          "/rest/v1/matriculas?select=id_matricula",
+                          "/rest/v1/sesiones_asistencia?select=id",
+                          "/rest/v1/marcas_asistencia?select=sesion_id,matricula_id",
+                          "/rest/v1/jornadas_horario?select=id",
+                          "/rest/v1/horarios_docentes?select=id",
+                          "/rest/v1/cuadernos_por_insumos?select=periodo_id,asignatura_id"):
+        _, rows = api(isolated_path, anon_key, service_key, token=doc2_tok, method="GET")
+        assert json.loads(rows) == [], f"doc2 leyó registros ajenos en {isolated_path}: {rows}"
+
+    _, doc2_schedule = api("/rest/v1/rpc/consultar_horario", anon_key, service_key, token=doc2_tok, method="POST",
+                           data={"p_periodo": "qa-period", "p_desde": monday, "p_hasta": monday})
+    doc2_items = json.loads(doc2_schedule)
+    assert len(doc2_items) == 1 and doc2_items[0]["asignatura_id"] == "ASIG-002" and doc2_items[0]["curso_id"] == "CUR-004"
+
+    api("/rest/v1/rpc/guardar_asistencia_horario", anon_key, service_key, token=doc2_tok, method="POST",
+        data={"p_bloque": blk1, "p_fecha": monday, "p_id": session1_id, "p_accion": "marcar",
+              "p_revision": 5, "p_marcas": {"qa-m1": {"estado": "FI", "observacion": "Acceso indebido"}}},
+        expected=(401, 403))
+    api("/rest/v1/rpc/cambiar_asistencia", anon_key, service_key, token=doc2_tok, method="POST",
+        data={"p_periodo": "qa-period", "p_trimestre": "qa-t1", "p_curso": "CUR-001", "p_paralelo": "qa-a",
+              "p_asignatura": "ASIG-001", "p_id": session1_id, "p_accion": "marcar", "p_revision": 5,
+              "p_fecha": monday, "p_hora": 1, "p_tema": "", "p_marcas": {"qa-m1": {"estado": "FI", "observacion": "Acceso indebido"}}},
+        expected=(401, 403))
+    api("/rest/v1/rpc/emitir_certificado_compartido", anon_key, service_key, token=doc2_tok, method="POST",
+        data={"p_matricula": "qa-m1", "p_corte": "qa-t1"}, expected=(401, 403))
+    assert sql(f"select id||':'||revision from public.sesiones_asistencia where id='{session1_id}'") == f"{session1_id}:5"
+    print("QA-RLS-POBLADO: aislamiento anónimo y cruzado entre docentes verificado sobre datos reales.")
     _, cert_raw = api("/rest/v1/rpc/emitir_certificado_compartido", anon_key, service_key, token=admin_tok,
                       method="POST", data={"p_matricula": "qa-m1", "p_corte": "qa-t1"})
     cert = json.loads(cert_raw)
