@@ -1,0 +1,91 @@
+name: G5 · Asistencia dirigida con Supabase aislado
+
+on:
+  push:
+    branches: [qa/g5-asistencia-dirigida]
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE_SHA: 455d0f3c0588cec576f9b5163c1f02a146312fa4
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  attendance-supabase-isolated:
+    if: github.ref == 'refs/heads/qa/g5-asistencia-dirigida'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar SHA candidato y aislamiento
+        run: |
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
+          changed=$(git diff --name-only "$CANDIDATE_SHA"..HEAD)
+          test -n "$changed"
+          extra_files=$(printf '%s\n' "$changed" | grep -Ev '^\.github/workflows/qa-g5-asistencia-dirigida\.yml$|^tests/regression/(qa_pastel_isolated|browser_live)\.py$|^scripts/backend-isolated\.py$' || true)
+          test -z "$extra_files" || { echo "Archivos inesperados en rama QA: $extra_files"; exit 1; }
+          echo "Candidato validado: $CANDIDATE_SHA"
+          grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
+          test ! -f supabase/.temp/project-ref
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Dependencias de navegador
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Flujo de asistencia real contra Supabase efímero
+        run: |
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_URL
+          container=supabase_db_gd-remediation-test
+          if docker ps -a --format '{{.Names}}' | grep -Fxq "$container"; then
+            echo "El contenedor aislado ya existe."
+            exit 1
+          fi
+          tmp=$(mktemp -d)
+          stack="$tmp/stack"
+          mkdir -p "$stack/supabase"
+          cp -R supabase/{config.toml,migrations,functions} "$stack/supabase/"
+          legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+          { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$tmp/transaction.sql"
+          mv "$tmp/transaction.sql" "$legacy"
+          cli() { npx --yes supabase@3.5.0 --workdir "$stack" "$@"; }
+          cleanup() {
+            if test -n "${preview_pid:-}"; then kill "$preview_pid" 2>/dev/null || true; fi
+            cli stop --no-backup >"$tmp/stop.log" 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy >"$tmp/start.log" 2>&1 || { tail -40 "$tmp/start.log"; exit 1; }
+          cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -40 "$tmp/reset.log"; exit 1; }
+          cli status -o json >"$tmp/status.json"
+          anon_key=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['ANON_KEY'])" "$tmp/status.json")
+          VITE_SUPABASE_URL="http://127.0.0.1:54321" VITE_SUPABASE_PUBLISHABLE_KEY="$anon_key" npm run build
+          npm exec -- vite preview --host 127.0.0.1 --port 4192 --strictPort >"$tmp/preview.log" 2>&1 &
+          preview_pid=$!
+          for attempt in {1..30}; do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:4192/gestion_docente/; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --output /dev/null http://127.0.0.1:4192/gestion_docente/
+          GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container" python -u tests/regression/qa_pastel_isolated.py --attendance-only 2>&1 | tee g5-asistencia-aislada.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g5-asistencia-aislada
+          path: |
+            g5-asistencia-aislada.txt
+            qa-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 7

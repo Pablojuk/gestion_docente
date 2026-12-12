@@ -134,7 +134,7 @@ def academic_postgrest():
     assert snapshot["grupo"]["paralelo_id"] == "qa-a" and snapshot["periodo"]["id_periodo"] == "qa-period"
     assert next(row["n"] for row in snapshot["puntajes"] if row["id"] == "ASIG-001") == 773
     before_attendance = snapshot.get("asistencia", {}).get("T1", {})
-    monday = sql("select (date_trunc('week',now() at time zone 'America/Guayaquil')::date+7)::text")
+    monday = sql("select (date_trunc('week',now() at time zone 'America/Guayaquil')::date-7)::text")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", monday)
     plan = {"inicio": 420, "cantidad": 7, "minutos": 45, "duraciones": {},
             "pausas": [{"tipo": "recreo", "nombre": "", "despues": 4, "minutos": 30}]}

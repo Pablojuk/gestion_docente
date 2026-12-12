@@ -92,10 +92,10 @@ def verify_live_timetable(browser, app, route, config):
     second_class = page.get_by_role("article").filter(has_text="2.º período")
     expect(first_class.get_by_text("Sin sesión", exact=True)).to_be_visible()
     first_class.get_by_role("button", name="Abrir asistencia").click()
-    student = page.get_by_role("button", name=f'Prueba, Estudiante Uno · {config["monday"]} · hora 1 · Sin registro')
+    student = page.get_by_role("button", name=f'Prueba, Estudiante Uno · {config["monday"]} · hora 1 · Presente sugerido · sin sesión')
     expect(student).to_be_enabled()
     student.click()
-    dlg = page.get_by_role("dialog")
+    dlg = page.get_by_role("dialog", name="Detalle y justificación", exact=True)
     dlg.get_by_role("radio", name="Falta injustificada").check()
     page.route("**/rest/v1/rpc/guardar_asistencia_horario", lambda route: route.abort(), times=1)
     dlg.get_by_role("button", name="Guardar detalle").click()
@@ -104,13 +104,13 @@ def verify_live_timetable(browser, app, route, config):
     expect(dlg.get_by_role("radio", name="Falta injustificada")).to_be_checked()
     dlg.get_by_role("button", name="Guardar detalle").click()
     expect(page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
-    expect(first_class.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
     page.screenshot(path=evidence / "horario-y-asistencia.png", full_page=True)
     page.get_by_role("button", name="Volver al horario").click()
+    expect(first_class.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
     expect(second_class.get_by_text("Sin sesión", exact=True)).to_be_visible()
     second_class.get_by_role("button", name="Abrir asistencia").click()
     prefix = f'Prueba, Estudiante Uno · {config["monday"]} · hora '
-    page.get_by_role("button", name=prefix + "2 · Sin registro").click()
+    page.get_by_role("button", name=prefix + "2 · Presente sugerido · sin sesión").click()
     dlg.get_by_role("radio", name="Falta justificada").check()
 
     def drop_committed_response(route):
@@ -130,8 +130,8 @@ def verify_live_timetable(browser, app, route, config):
     expect(dlg.get_by_role("alert")).to_contain_text("La sesión cambió.")
     dlg.get_by_role("button", name="Recargar").click()
     expect(page.get_by_role("button", name=prefix + "2 · Falta justificada")).to_be_visible()
-    expect(second_class.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
     page.get_by_role("button", name="Volver al horario").click()
+    expect(second_class.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
 
     def bulletin_cells():
         open_module(page, "boletines")
