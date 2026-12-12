@@ -45,12 +45,16 @@ def load_local_keys():
 
 
 def sql(statement):
-    result = subprocess.run(
-        ["docker", "exec", "-i", CONTAINER, "psql", "-XAt",
-         "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
-        input=statement, text=True, check=True, capture_output=True,
-    )
-    return result.stdout.strip()
+    try:
+        result = subprocess.run(
+            ["docker", "exec", "-i", CONTAINER, "psql", "-XAt",
+             "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+            input=statement, text=True, check=True, capture_output=True,
+        )
+        return result.stdout.strip()
+    except subprocess.CalledProcessError as err:
+        print(f"[QA-SQL-ERROR] psql exit={err.returncode}\nSTDOUT:\n{err.stdout}\nSTDERR:\n{err.stderr}", file=sys.stderr, flush=True)
+        raise
 
 
 def api(path, anon_key, service_key, token=None, method="GET", data=None, expected=(200,)):
@@ -82,35 +86,7 @@ def sign_in(email, password, anon_key, service_key):
 
 
 def seed_synthetic_dataset(anon_key, service_key):
-    print("[QA] Limpiando tablas operativas en contenedor aislado y sembrando datos sintéticos...", flush=True)
-    sql("""
-    truncate table
-      private.certificados_compartidos,
-      private.detalles_notas_compartidos,
-      private.historial_cierres_anuales,
-      private.cierres_anuales_materia,
-      private.vigencias_asistencia_matricula,
-      private.account_operations,
-      private.teacher_email_requests,
-      public.historial_documental,
-      public.marcas_asistencia,
-      public.sesiones_asistencia,
-      public.excepciones_horario,
-      public.horarios_docentes,
-      public.jornadas_horario,
-      public.cuadernos_por_insumos,
-      public.calificaciones_cualitativas,
-      public.cuadernos_cualitativos,
-      public.tutores_curso,
-      public.solicitudes_distributivo,
-      public.asignaciones_docente,
-      public.matriculas,
-      public.docentes,
-      public.estudiantes,
-      public.trimestres,
-      public.periodos_lectivos
-    restart identity cascade;
-    """)
+    print("[QA] Sembrando datos sintéticos en contenedor aislado...", flush=True)
     admin = {"email": "admin-pastel-qa@example.test", "password": secrets.token_urlsafe(24)}
     doc1 = {"email": "doc1-pastel-qa@example.test", "password": secrets.token_urlsafe(24)}
     doc2 = {"email": "doc2-pastel-qa@example.test", "password": secrets.token_urlsafe(24)}
@@ -140,23 +116,25 @@ def seed_synthetic_dataset(anon_key, service_key):
     on conflict (singleton) do update set
       nombre = excluded.nombre,
       codigo_amie = excluded.codigo_amie,
-      pais = null,
       provincia = null,
       rector = excluded.rector,
       vicerrector = excluded.vicerrector;
 
     insert into public.configuracion_sistema (id, escala_minima, escala_maxima, primer_uso_completado)
     values (1, 0, 10, true)
-    on conflict (id) do nothing;
+    on conflict (id) do update set
+      escala_minima = excluded.escala_minima,
+      escala_maxima = excluded.escala_maxima,
+      primer_uso_completado = excluded.primer_uso_completado;
 
     insert into public.cursos (id_curso, nombre, nivel) values
-      ('CUR-001', '3ro EGB QA', 'EGB'),
-      ('CUR-004', '5to EGB QA', 'EGB')
-    on conflict (id_curso) do update set nombre = excluded.nombre, nivel = excluded.nivel;
+      ('CUR-001', '5to EGB', 'EGB'),
+      ('CUR-004', '8vo EGB', 'EGB')
+    on conflict (id_curso) do nothing;
 
     insert into public.paralelos (id_paralelo, nombre) values
-      ('qa-a', 'A'),
-      ('qa-b', 'B')
+      ('qa-a', 'QA A'),
+      ('qa-b', 'QA B')
     on conflict (id_paralelo) do update set nombre = excluded.nombre;
 
     insert into public.asignaturas (id_asignatura, nombre) values

@@ -18,7 +18,7 @@ defaults:
 
 jobs:
   unit-and-security:
-    if: github.ref == 'refs/heads/qa/web-pastel-isolated'
+    if: github.ref == 'refs/heads/qa/web-pastel-isolated' && !contains(github.event.head_commit.message, '[qa-step10-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -119,7 +119,7 @@ jobs:
           retention-days: 7
 
   isolated-supabase-and-e2e:
-    if: github.ref == 'refs/heads/qa/web-pastel-isolated'
+    if: github.ref == 'refs/heads/qa/web-pastel-isolated' && !contains(github.event.head_commit.message, '[qa-step10-only]')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -168,6 +168,46 @@ jobs:
             BrowserQA.test_shared_notes_offline_retry_and_expiration \
             BrowserQA.test_asi_report_counts_sessions_by_subject \
             BrowserQA.test_attendance_mobile_layout_and_sticky_scroll 2>&1 | tee -a pastel-browser-docs.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pastel-isolated-e2e
+          path: |
+            academic-postgres.tap
+            academic-performance.json
+            backend-recovery-evidence.txt
+            pastel-browser-docs.txt
+            m24-visual/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  phase-b-d-isolated:
+    if: github.ref == 'refs/heads/qa/web-pastel-isolated'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar SHA candidato y aislamiento
+        run: |
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
+          extra_files=$(git diff --name-only "$CANDIDATE_SHA"..HEAD | grep -Ev '^\.github/workflows/qa-pastel-isolated\.yml$|^tests/regression/qa_pastel_isolated\.py$' || true)
+          test -z "$extra_files" || { echo "Archivos inesperados en rama QA: $extra_files"; exit 1; }
+          grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
+          test ! -f supabase/.temp/project-ref
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Dependencias de navegador
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium webkit
       - name: Integración real Fase B y Fase D sobre bundle compilado y Supabase aislado
         run: |
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_URL
@@ -201,17 +241,11 @@ jobs:
             sleep 1
           done
           curl --fail --silent --output /dev/null http://127.0.0.1:4192/gestion_docente/
-          GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container" python -u tests/regression/qa_pastel_isolated.py | tee pastel-e2e.txt
+          GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container" python -u tests/regression/qa_pastel_isolated.py | tee pastel-phase-b-d-e2e.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pastel-isolated-e2e
+          name: pastel-phase-b-d-e2e
           path: |
-            academic-postgres.tap
-            academic-performance.json
-            backend-recovery-evidence.txt
-            pastel-browser-docs.txt
-            pastel-e2e.txt
-            m24-visual/*.png
-          if-no-files-found: ignore
+            pastel-phase-b-d-e2e.txt
           retention-days: 7
