@@ -82,6 +82,35 @@ def sign_in(email, password, anon_key, service_key):
 
 
 def seed_synthetic_dataset(anon_key, service_key):
+    print("[QA] Limpiando tablas operativas en contenedor aislado y sembrando datos sintéticos...", flush=True)
+    sql("""
+    truncate table
+      private.certificados_compartidos,
+      private.detalles_notas_compartidos,
+      private.historial_cierres_anuales,
+      private.cierres_anuales_materia,
+      private.vigencias_asistencia_matricula,
+      private.account_operations,
+      private.teacher_email_requests,
+      public.historial_documental,
+      public.marcas_asistencia,
+      public.sesiones_asistencia,
+      public.excepciones_horario,
+      public.horarios_docentes,
+      public.jornadas_horario,
+      public.cuadernos_por_insumos,
+      public.calificaciones_cualitativas,
+      public.cuadernos_cualitativos,
+      public.tutores_curso,
+      public.solicitudes_distributivo,
+      public.asignaciones_docente,
+      public.matriculas,
+      public.docentes,
+      public.estudiantes,
+      public.trimestres,
+      public.periodos_lectivos
+    restart identity cascade;
+    """)
     admin = {"email": "admin-pastel-qa@example.test", "password": secrets.token_urlsafe(24)}
     doc1 = {"email": "doc1-pastel-qa@example.test", "password": secrets.token_urlsafe(24)}
     doc2 = {"email": "doc2-pastel-qa@example.test", "password": secrets.token_urlsafe(24)}
@@ -348,6 +377,7 @@ def check_b1_b2_visual(browser, engine_name, cfg):
 
 
 def verify_plan_editor_and_schedule(browser, anon_key, service_key, cfg):
+    print("[QA] Iniciando verify_plan_editor_and_schedule...", flush=True)
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     ctx.route("**/*", isolated_route)
     page = ctx.new_page()
@@ -467,8 +497,9 @@ def verify_plan_editor_and_schedule(browser, anon_key, service_key, cfg):
     assert sql(f"select hasta::text from public.jornadas_horario where id='{j1['id']}'") == v2_date
     rpc("configurar_excepcion_horario", {
         "p_jornada": j1["id"], "p_fecha": next_monday, "p_motivo": "Feriado institucional QA",
-        "p_configuracion": None, "p_habilitada": False,
+        "p_plan": None, "p_retirar": False,
     })
+    print("[QA] Jornadas v1/v2 y excepción de feriado configuradas; verificando vistas semana/mes...", flush=True)
 
     # Verificar vistas semanal (carriles simultáneos + duraciones variables + recreo) y mensual en Admin
     page.get_by_role("button", name="Administrar jornadas y horarios").click()
@@ -494,6 +525,7 @@ def verify_plan_editor_and_schedule(browser, anon_key, service_key, cfg):
 
 
 def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg, next_monday):
+    print("[QA] Iniciando verify_teacher_attendance_documents_e2e...", flush=True)
     monday = cfg["monday"]
     # Docente en móvil 390px: verifica ocultación de módulos admin, agenda móvil, día suspendido y flujo completo de asistencia
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
@@ -636,6 +668,7 @@ def main():
 
     with sync_playwright() as pw:
         for engine_name in ("chromium", "webkit"):
+            print(f"[QA] Ejecutando B1/B2 en {engine_name}...", flush=True)
             browser = getattr(pw, engine_name).launch()
             try:
                 check_b1_b2_visual(browser, engine_name, cfg)
