@@ -87,7 +87,7 @@ jobs:
 
           # Autopruebas positivas y negativas del escáner
           assert scan_text("assets/SetupPage-TEST1234.js", '`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho.supabase.co\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE` "https://supabase.com/dashboard/project/pvfmyvymhwrwaqtzmmho/settings/api-keys" "Utiliza únicamente la clave publicable en el frontend. Nunca incluyas una clave secreta o ",e.jsx("code",{children:"service_role"})," en archivos " children:"Proyecto Supabase · pvfmyvymhwrwaqtzmmho"') == []
-          assert scan_text("assets/SetupPage-TEST1234.js", 'const key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig";') != []
+          assert scan_text("assets/SetupPage-TEST1234.js", 'const key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.fakesignature1234567890abcd";') == [("assets/SetupPage-TEST1234.js", "jwt")]
           assert scan_text("assets/SetupPage-TEST1234.js", 'const r="service_role";') == [("assets/SetupPage-TEST1234.js", "service_role")]
           assert scan_text("assets/SetupPage-TEST1234.js", 'fetch("https://pvfmyvymhwrwaqtzmmho.supabase.co/rest/v1")') == [("assets/SetupPage-TEST1234.js", "prod_ref")]
           assert scan_text("assets/index-TEST1234.js", 'const u="https://pvfmyvymhwrwaqtzmmho.supabase.co"') == [("assets/index-TEST1234.js", "prod_ref")]

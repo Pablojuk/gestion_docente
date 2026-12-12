@@ -116,6 +116,10 @@ def seed_synthetic_dataset(anon_key, service_key):
       rector = excluded.rector,
       vicerrector = excluded.vicerrector;
 
+    insert into public.configuracion_sistema (id, escala_minima, escala_maxima, primer_uso_completado)
+    values (1, 0, 10, true)
+    on conflict (id) do nothing;
+
     insert into public.cursos (id_curso, nombre, nivel) values
       ('CUR-001', '3ro EGB QA', 'EGB'),
       ('CUR-004', '5to EGB QA', 'EGB')
@@ -271,6 +275,8 @@ def check_b1_b2_visual(browser, engine_name, cfg):
     assert results_box and results_box["x"] >= 0 and results_box["x"] + results_box["width"] <= 390.5, f"{engine_name}: resultados fuera de viewport: {results_box}"
     results.get_by_role("button", name="Configuración").click()
     expect(page.get_by_role("heading", name="Configuración institucional")).to_be_visible()
+    expect(page.locator(".settings-section-heading").first).to_be_visible()
+    assert page.locator('.settings-field input[placeholder="Escribe aquí"]').count() >= 1
 
     # Probar menú móvil y perfil
     page.get_by_role("button", name="Abrir menú").click()
