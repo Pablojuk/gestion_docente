@@ -66,7 +66,9 @@ public final class PilotIntegratedUiTest {
             await(activity, "!document.querySelector('dialog[open]') && !!document.querySelector('#pilot-attendance')",
                 "Android Back closes the selector first");
 
-            for (String state : new String[]{"P", "FI", "AT", "FJ", "P"}) {
+            await(activity, "document.querySelector('[data-testid=pilot-quick-mark]')?.dataset.mark === 'P'",
+                "P restored from the previously saved storage fixture");
+            for (String state : new String[]{"FI", "AT", "FJ", "P"}) {
                 evaluate(activity, "document.querySelector('[data-testid=pilot-quick-mark]').click()");
                 await(activity, "document.querySelector('[data-testid=pilot-quick-mark]')?.dataset.mark === " +
                     JSONObject.quote(state), "quick mark " + state);
