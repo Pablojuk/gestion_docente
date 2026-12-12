@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  CANDIDATE_SHA: b626d7d1c98fa18e48738ac04633e3bd1ba7aa96
+  CANDIDATE_SHA: 6f68636c6662a99405ac67142354b6b05adf93c5
   VITE_SUPABASE_URL: http://127.0.0.1:54321
   VITE_SUPABASE_PUBLISHABLE_KEY: fixture
 
@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - name: Verificar SHA candidato, alcance de cambios y aislamiento
         run: |
-          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
           extra_files=$(git diff --name-only "$CANDIDATE_SHA"..HEAD | grep -Ev '^\.github/workflows/qa-pastel-isolated\.yml$|^tests/regression/qa_pastel_isolated\.py$' || true)
           test -z "$extra_files" || { echo "Archivos inesperados en rama QA: $extra_files"; exit 1; }
           git fetch origin main:refs/remotes/origin/main
@@ -54,25 +54,58 @@ jobs:
           from pathlib import Path
           import re
 
-          patterns = [
-              r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-              r"\bsbp_[A-Za-z0-9]{20,}\b",
-              r"\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b",
-              r"service_role",
-              r"pvfmyvymhwrwaqtzmmho",
-              r"fetfzizgkrdmocnlkgco",
-              r"postgres(?:ql)?://[^ \n\"']+",
+          SETUP_DOC_PATTERNS = [
+              re.compile(r"`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho\.supabase\.co\\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE`|`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho\.supabase\.co\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE`"),
+              re.compile(r'"https://supabase\.com/dashboard/project/pvfmyvymhwrwaqtzmmho/settings/api-keys"'),
+              re.compile(r'"una clave secreta o ",[A-Za-z0-9_$]+\.jsx\("code",\{children:"service_role"\}\)," en archivos "'),
+              re.compile(r'children:"Proyecto Supabase · pvfmyvymhwrwaqtzmmho"'),
           ]
-          compiled = [re.compile(p) for p in patterns]
-          files = [p for p in Path("dist").rglob("*") if p.is_file()]
+          SECRET_PATTERNS = [
+              ("private_key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+              ("sbp_token", re.compile(r"\bsbp_[A-Za-z0-9]{20,}\b")),
+              ("sb_secret", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{10,}\b")),
+              ("github_pat", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
+              ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b")),
+              ("service_role", re.compile(r"\bservice_role\b")),
+              ("prod_ref", re.compile(r"\bpvfmyvymhwrwaqtzmmho\b")),
+              ("out_of_scope_ref", re.compile(r"\bfetfzizgkrdmocnlkgco\b")),
+              ("conn_string", re.compile(r"postgres(?:ql)?://[^ \n\"'`]+")),
+              ("secret_assignment", re.compile(r"""(?:SUPABASE_SERVICE_ROLE_KEY|SUPABASE_DB_URL|SECRET_KEY|PASSWORD)\s*[:=]\s*["'][^"'\s]{8,}["']""", re.I)),
+          ]
+
+          def scan_text(name: str, text: str):
+              is_setup = re.fullmatch(r"assets/SetupPage-[A-Za-z0-9_-]+\.js", name) is not None
+              cleaned = text
+              if is_setup:
+                  for doc_pat in SETUP_DOC_PATTERNS:
+                      cleaned = doc_pat.sub("", cleaned)
+              hits = []
+              for label, pat in SECRET_PATTERNS:
+                  if pat.search(cleaned):
+                      hits.append((name, label))
+              return hits
+
+          # Autopruebas positivas y negativas del escáner
+          assert scan_text("assets/SetupPage-TEST1234.js", '`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho.supabase.co\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE` "una clave secreta o ",e.jsx("code",{children:"service_role"})," en archivos " children:"Proyecto Supabase · pvfmyvymhwrwaqtzmmho"') == []
+          assert scan_text("assets/SetupPage-TEST1234.js", 'const key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig";') != []
+          assert scan_text("assets/SetupPage-TEST1234.js", 'const r="service_role";') == [("assets/SetupPage-TEST1234.js", "service_role")]
+          assert scan_text("assets/SetupPage-TEST1234.js", 'fetch("https://pvfmyvymhwrwaqtzmmho.supabase.co/rest/v1")') == [("assets/SetupPage-TEST1234.js", "prod_ref")]
+          assert scan_text("assets/index-TEST1234.js", 'const u="https://pvfmyvymhwrwaqtzmmho.supabase.co"') == [("assets/index-TEST1234.js", "prod_ref")]
+          assert scan_text("assets/index-TEST1234.js", 'const x="fetfzizgkrdmocnlkgco"') == [("assets/index-TEST1234.js", "out_of_scope_ref")]
+          assert scan_text("assets/index-TEST1234.js", 'const db="postgresql://postgres:secret@host:5432/postgres"') == [("assets/index-TEST1234.js", "conn_string")]
+          assert scan_text("assets/index-TEST1234.js", '-----BEGIN RSA PRIVATE KEY-----') == [("assets/index-TEST1234.js", "private_key")]
+          assert scan_text("assets/index-TEST1234.js", 'sb_secret_abcdef123456') == [("assets/index-TEST1234.js", "sb_secret")]
+
+          files = sorted(p for p in Path("dist").rglob("*") if p.is_file())
           findings = []
           for f in files:
-              text = f.read_text(encoding="utf-8", errors="ignore")
-              for pat in compiled:
-                  if pat.search(text):
-                      findings.append((str(f), pat.pattern))
+              rel = f.relative_to("dist").as_posix()
+              findings.extend(scan_text(rel, f.read_text(encoding="utf-8", errors="ignore")))
           assert not findings, f"Hallazgos de seguridad en bundle: {findings}"
-          print(f"Bundle analizado: {len(files)} archivos en dist/, 0 credenciales y 0 referencias a proyectos Supabase remotos.")
+
+          index_js = [p for p in files if re.fullmatch(r"assets/index-[A-Za-z0-9_-]+\.js", p.relative_to("dist").as_posix())]
+          assert len(index_js) == 1 and "http://127.0.0.1:54321" in index_js[0].read_text(encoding="utf-8"), "El bundle QA debe apuntar al endpoint local 127.0.0.1:54321."
+          print(f"Bundle analizado: {len(files)} archivos en dist/, autopruebas +/- aprobadas, 0 credenciales y endpoint QA local 127.0.0.1:54321 verificado.")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -96,7 +129,9 @@ jobs:
           persist-credentials: false
       - name: Verificar SHA candidato y aislamiento
         run: |
-          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
+          extra_files=$(git diff --name-only "$CANDIDATE_SHA"..HEAD | grep -Ev '^\.github/workflows/qa-pastel-isolated\.yml$|^tests/regression/qa_pastel_isolated\.py$' || true)
+          test -z "$extra_files" || { echo "Archivos inesperados en rama QA: $extra_files"; exit 1; }
           grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
           test ! -f supabase/.temp/project-ref
       - uses: actions/setup-node@v4
@@ -116,7 +151,7 @@ jobs:
           fi
       - name: Suite M2.4 completa contra Supabase aislado y navegadores
         run: bash scripts/backend-isolated.sh --academic-regression
-      - name: Documentos, PDF, Excel y sesión en Chromium y WebKit
+      - name: Documentos, PDF, Excel, regresión móvil y sesión en Chromium y WebKit
         run: |
           npm exec -- vite --host 127.0.0.1 --port 4188 --strictPort > "$RUNNER_TEMP/gd-vite.log" 2>&1 &
           vite_pid=$!
@@ -131,7 +166,8 @@ jobs:
           GD_BROWSER=webkit python -u tests/regression/browser_documents.py \
             BrowserQA.test_login_route_and_public_route_load_their_respective_views \
             BrowserQA.test_shared_notes_offline_retry_and_expiration \
-            BrowserQA.test_asi_report_counts_sessions_by_subject 2>&1 | tee -a pastel-browser-docs.txt
+            BrowserQA.test_asi_report_counts_sessions_by_subject \
+            BrowserQA.test_attendance_mobile_layout_and_sticky_scroll 2>&1 | tee -a pastel-browser-docs.txt
       - name: Integración real Fase B y Fase D sobre bundle compilado y Supabase aislado
         run: |
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_URL

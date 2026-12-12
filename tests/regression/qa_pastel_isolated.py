@@ -513,6 +513,16 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
     first_class = page.get_by_role("article").filter(has_text="1.º período")
     second_class = page.get_by_role("article").filter(has_text="2.º período")
     first_class.get_by_role("button", name="Abrir asistencia").click()
+    first_cell = page.get_by_role("button", name=f"Prueba, Estudiante Uno · {monday} · hora 1 · Sin registro")
+    expect(first_cell).to_be_visible()
+    assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), "Overflow en asistencia abierta desde horario"
+
+    # Crear sesión desde la celda (sin sesión previa) y luego usar marcación colectiva
+    first_cell.click()
+    dlg = page.get_by_role("dialog")
+    dlg.get_by_role("radio", name="Presente").check()
+    dlg.get_by_role("button", name="Guardar detalle").click()
+    expect(page.get_by_role("button", name=f"Prueba, Estudiante Uno · {monday} · hora 1 · Presente")).to_be_visible()
 
     # Marcación colectiva: Todos presentes
     page.get_by_role("button", name=f"Marcar todos presentes · {monday} · 1").click()
@@ -522,7 +532,6 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
     # Cambiar qa-m1 a AT con observación y qa-m2 a FJ con observación en modo Observaciones
     page.get_by_role("button", name="Observaciones").click()
     page.get_by_role("button", name=f"Prueba, Estudiante Uno · {monday} · hora 1 · Presente").click()
-    dlg = page.get_by_role("dialog")
     dlg.get_by_role("radio", name="Atraso").check()
     dlg.get_by_role("textbox", name="Observación o motivo de justificación").fill("Atraso tráfico QA")
     dlg.get_by_role("button", name="Guardar detalle").click()
@@ -554,6 +563,7 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
     open_module(page, "asistencia")
     page.get_by_label("Período lectivo").select_option("qa-period")
     page.get_by_label("Mes de asistencia").select_option(monday[:7])
+    assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), "Overflow en Asistencia tradicional móvil"
     expect(page.get_by_role("button", name=f"Prueba, Estudiante Uno · {monday} · hora 1 · Atraso")).to_be_visible()
     expect(page.get_by_role("button", name=f"Prueba, Estudiante Dos · {monday} · hora 1 · Falta justificada")).to_be_visible()
     page.get_by_role("button", name="Observaciones").click()
@@ -565,7 +575,7 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
 
     # Confirmar cero duplicados y misma sesión oficial actualizada
     assert sql(f"select count(*) from public.sesiones_asistencia where periodo_id='qa-period' and fecha='{monday}' and hora=1 and asignatura_id='ASIG-001'") == "1"
-    assert sql(f"select id||':'||revision from public.sesiones_asistencia where id='{session1_id}'") == f"{session1_id}:4"
+    assert sql(f"select id||':'||revision from public.sesiones_asistencia where id='{session1_id}'") == f"{session1_id}:5"
     assert sql(f"select estado||'|'||observacion from public.marcas_asistencia where sesion_id='{session1_id}' and matricula_id='qa-m1'") == "P|Regularizado en clase QA"
 
     # Boletines PDF: verificar reporte de asistencia (qa-m1: 2 sesiones, 1 P, 0 AT, 1 FI, 0 FJ; qa-m2: 1 sesion, 0 P, 0 AT, 0 FI, 1 FJ)
