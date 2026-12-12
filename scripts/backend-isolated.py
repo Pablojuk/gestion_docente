@@ -134,8 +134,9 @@ def academic_postgrest():
     assert snapshot["grupo"]["paralelo_id"] == "qa-a" and snapshot["periodo"]["id_periodo"] == "qa-period"
     assert next(row["n"] for row in snapshot["puntajes"] if row["id"] == "ASIG-001") == 773
     before_attendance = snapshot.get("asistencia", {}).get("T1", {})
-    monday = sql("select (date_trunc('week',now() at time zone 'America/Guayaquil')::date-7)::text")
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", monday)
+    future_monday = sql("select (date_trunc('week',now() at time zone 'America/Guayaquil')::date+7)::text")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", future_monday)
+    monday = (date.fromisoformat(future_monday) - timedelta(days=14)).isoformat()
     plan = {"inicio": 420, "cantidad": 7, "minutos": 45, "duraciones": {},
             "pausas": [{"tipo": "recreo", "nombre": "", "despues": 4, "minutos": 30}]}
     rules = {"dias": [1, 2, 3, 4, 5], "base": plan, "especiales": {}}
@@ -162,13 +163,22 @@ def academic_postgrest():
     }, admin)
     journey = rpc("guardar_jornada_horario", {
         "p_id": None, "p_revision": None, "p_periodo": "qa-period", "p_serie": None,
-        "p_nombre": "Matutina QA", "p_desde": monday, "p_hasta": None, "p_configuracion": rules,
+        "p_nombre": "Matutina QA", "p_desde": future_monday, "p_hasta": None, "p_configuracion": rules,
     }, admin)
     rpc("activar_jornada_horario", {"p_id": journey["id"], "p_revision": journey["revision"]}, admin)
     rpc("guardar_bloques_horario", {
         "p_jornada": journey["id"], "p_asignacion": assignment, "p_dia": 1, "p_primero": 1,
-        "p_ultimo": 2, "p_desde": monday, "p_hasta": None, "p_reemplaza": None,
+        "p_ultimo": 2, "p_desde": future_monday, "p_hasta": None, "p_reemplaza": None,
     }, admin)
+    # Semilla histórica ficticia. Los RPC de planificación conservan el rechazo retroactivo.
+    assert re.fullmatch(r"[0-9a-f-]{36}", journey["id"])
+    sql(f'''
+        begin;
+        update public.jornadas_horario set desde='{monday}' where id='{journey["id"]}';
+        update public.horarios_docentes set desde='{monday}' where jornada_id='{journey["id"]}';
+        select private.validar_bloque_horario(id) from public.horarios_docentes where jornada_id='{journey["id"]}';
+        commit;
+    ''')
     subprocess.run(
         [sys.executable, "-u", "tests/regression/browser_live.py"],
         input=json.dumps({"api": base, "key": public, "note": note["token"], "cert": cert["token"],
@@ -228,7 +238,7 @@ def academic_postgrest():
         sql("update public.periodos_lectivos set estado='activo' where id_periodo='qa-period'")
     print("M24-CIERRE: ambas entradas rechazan cambios en el período cerrado.")
     runpy.run_path("tests/regression/academic_lifecycle.py")["verify_lifecycle"](rpc, api, admin, sql)
-    verify_timetable_volume(rpc, admin, monday, rules)
+    verify_timetable_volume(rpc, admin, future_monday, rules)
     print("API-01 aprobado: Auth y RPC reales, calificación SQL, detalle, certificado, lectura pública y revocación.")
 
 

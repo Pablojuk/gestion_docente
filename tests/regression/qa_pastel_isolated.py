@@ -589,10 +589,10 @@ def seed_attendance_timetable(anon_key, service_key, cfg, *, attendance_only=Fal
 
     monday = cfg["monday"]
     monday_date = date.fromisoformat(monday)
-    suspension = (monday_date + timedelta(days=-7 if attendance_only else 7)).isoformat()
+    suspension = (monday_date + timedelta(days=21 if attendance_only else 7)).isoformat()
     future = (monday_date + timedelta(days=14)).isoformat()
-    start = min(monday, suspension)
-    v2_date = (monday_date + timedelta(days=21 if attendance_only else 14)).isoformat()
+    start = future if attendance_only else monday
+    v2_date = (monday_date + timedelta(days=28 if attendance_only else 14)).isoformat()
     rules_v1 = {
         "dias": [1, 2, 3, 4, 5],
         "base": {"inicio": 420, "cantidad": 4, "minutos": 45, "duraciones": {"2": 65},
@@ -624,6 +624,17 @@ def seed_attendance_timetable(anon_key, service_key, cfg, *, attendance_only=Fal
         "p_jornada": j1["id"], "p_fecha": suspension, "p_motivo": "Feriado institucional QA",
         "p_plan": None, "p_retirar": False,
     })
+    if attendance_only:
+        # El servidor prohíbe publicar retroactivamente. Preparar el histórico de la
+        # jornada ficticia en el contenedor efímero, antes de probar los RPC de asistencia.
+        assert re.fullmatch(r"[0-9a-f-]{36}", j1["id"])
+        sql(f'''
+        begin;
+        update public.jornadas_horario set desde='{monday}' where id='{j1["id"]}';
+        update public.horarios_docentes set desde='{monday}' where jornada_id='{j1["id"]}';
+        select private.validar_bloque_horario(id) from public.horarios_docentes where jornada_id='{j1["id"]}';
+        commit;
+        ''')
     return suspension, future
 
 
