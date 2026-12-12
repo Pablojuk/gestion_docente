@@ -631,7 +631,9 @@ def seed_attendance_timetable(anon_key, service_key, cfg, *, attendance_only=Fal
         sql(f'''
         begin;
         update public.jornadas_horario set desde='{monday}' where id='{j1["id"]}';
-        update public.horarios_docentes set desde='{monday}' where jornada_id='{j1["id"]}';
+        update public.horarios_docentes
+        set desde='{monday}', hasta=least(hasta, '{v2_date}'::date)
+        where jornada_id='{j1["id"]}';
         select private.validar_bloque_horario(id) from public.horarios_docentes where jornada_id='{j1["id"]}';
         commit;
         ''')
