@@ -241,11 +241,13 @@ jobs:
             sleep 1
           done
           curl --fail --silent --output /dev/null http://127.0.0.1:4192/gestion_docente/
-          GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container" python -u tests/regression/qa_pastel_isolated.py | tee pastel-phase-b-d-e2e.txt
+          GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container" python -u tests/regression/qa_pastel_isolated.py 2>&1 | tee pastel-phase-b-d-e2e.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pastel-phase-b-d-e2e
           path: |
             pastel-phase-b-d-e2e.txt
+            qa-diagnostics/**
+          if-no-files-found: ignore
           retention-days: 7

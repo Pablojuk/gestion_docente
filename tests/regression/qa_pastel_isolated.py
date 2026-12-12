@@ -13,6 +13,7 @@ import secrets
 import subprocess
 import sys
 import time
+import traceback
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -24,6 +25,66 @@ API = os.environ.get("GD_QA_API", "http://127.0.0.1:54321").rstrip("/")
 ORIGIN = os.environ.get("GD_QA_ORIGIN", "http://127.0.0.1:4192").rstrip("/")
 APP = ORIGIN + "/gestion_docente/"
 CONTAINER = "supabase_db_gd-remediation-test"
+ACTIVE_PAGE = None
+
+
+def track_page(page):
+    global ACTIVE_PAGE
+    ACTIVE_PAGE = page
+    return page
+
+
+def capture_failure_diagnostics(exc):
+    diag_dir = Path("qa-diagnostics")
+    diag_dir.mkdir(exist_ok=True)
+    tb = traceback.format_exc()
+    (diag_dir / "failure-traceback.txt").write_text(tb, encoding="utf-8")
+    print(f"[QA-DIAG] Traceback guardado en qa-diagnostics/failure-traceback.txt:\n{tb}", file=sys.stderr, flush=True)
+
+    page = ACTIVE_PAGE
+    if page is None or page.is_closed():
+        (diag_dir / "failure-dom.json").write_text(json.dumps({"error": repr(exc), "page": None}, indent=2), encoding="utf-8")
+        return
+    try:
+        page.screenshot(path=str(diag_dir / "failure-screenshot.png"), full_page=True)
+    except Exception as shot_err:
+        print(f"[QA-DIAG] No se pudo capturar screenshot: {shot_err}", file=sys.stderr, flush=True)
+    try:
+        dom_info = page.evaluate("""() => {
+          const ae = document.activeElement;
+          const sidebar = document.querySelector('#app-sidebar');
+          return {
+            url: location.href,
+            title: document.title,
+            viewport: { innerWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth },
+            activeElement: ae ? {
+              tag: ae.tagName,
+              id: ae.id || null,
+              className: typeof ae.className === 'string' ? ae.className : null,
+              ariaLabel: ae.getAttribute('aria-label'),
+              text: (ae.textContent || '').trim().slice(0, 120),
+              insideSidebar: !!(sidebar && sidebar.contains(ae)),
+            } : null,
+            sidebar: sidebar ? {
+              className: sidebar.className,
+              open: sidebar.classList.contains('open'),
+              inert: sidebar.hasAttribute('inert'),
+              role: sidebar.getAttribute('role'),
+            } : null,
+            openDialogs: [...document.querySelectorAll('dialog[open]')].map(d => (d.textContent || '').trim().slice(0, 200)),
+            alerts: [...document.querySelectorAll('[role="alert"]')].map(a => (a.textContent || '').trim()),
+          };
+        }""")
+        dom_info["error"] = repr(exc)
+        (diag_dir / "failure-dom.json").write_text(json.dumps(dom_info, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"[QA-DIAG] Estado DOM y foco:\n{json.dumps(dom_info, ensure_ascii=False, indent=2)}", file=sys.stderr, flush=True)
+    except Exception as dom_err:
+        print(f"[QA-DIAG] No se pudo inspeccionar DOM: {dom_err}", file=sys.stderr, flush=True)
+    try:
+        html = page.content()
+        (diag_dir / "failure-dom.html").write_text(html, encoding="utf-8")
+    except Exception as html_err:
+        print(f"[QA-DIAG] No se pudo guardar HTML: {html_err}", file=sys.stderr, flush=True)
 
 
 def verify_isolation_preconditions():
@@ -282,7 +343,7 @@ def check_b1_b2_visual(browser, engine_name, cfg):
     # 1. Móvil 390px: B1 buscador + menú móvil + perfil + B2 Configuración contraste
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     ctx.route("**/*", isolated_route)
-    page = ctx.new_page()
+    page = track_page(ctx.new_page())
     attach_error_listeners(page)
     login_ui(page, cfg["admin"])
 
@@ -310,11 +371,35 @@ def check_b1_b2_visual(browser, engine_name, cfg):
     expect(page.locator(".settings-section-heading").first).to_be_visible()
     assert page.locator('.settings-field input[placeholder="Escribe aquí"]').count() >= 1
 
-    # Probar menú móvil y perfil
-    page.get_by_role("button", name="Abrir menú").click()
+    # Probar menú móvil (teclado Escape con foco verificado, ratón y toque) y perfil
+    open_menu_btn = page.get_by_role("button", name="Abrir menú")
+    close_menu_btn = page.locator("#app-sidebar .sidebar-close")
+
+    open_menu_btn.click()
     expect(page.locator("#app-sidebar.open")).to_be_visible()
+    expect(close_menu_btn).to_be_focused()
+    assert close_menu_btn.evaluate("el => el === document.activeElement && document.querySelector('#app-sidebar').contains(el)"), \
+        f"{engine_name}: Cerrar menú debe tener foco dentro de #app-sidebar"
     page.keyboard.press("Escape")
     expect(page.locator("#app-sidebar.open")).to_have_count(0)
+    expect(open_menu_btn).to_be_focused()
+
+    # Cierre por ratón sobre Cerrar menú y devolución de foco
+    open_menu_btn.click()
+    expect(page.locator("#app-sidebar.open")).to_be_visible()
+    expect(close_menu_btn).to_be_focused()
+    close_menu_btn.click()
+    expect(page.locator("#app-sidebar.open")).to_have_count(0)
+    expect(open_menu_btn).to_be_focused()
+
+    # Cierre táctil (tap en backdrop fuera del panel de 300px) y devolución de foco
+    open_menu_btn.tap()
+    expect(page.locator("#app-sidebar.open")).to_be_visible()
+    expect(close_menu_btn).to_be_focused()
+    page.locator(".mobile-backdrop.visible").tap(position={"x": 360, "y": 400})
+    expect(page.locator("#app-sidebar.open")).to_have_count(0)
+    expect(open_menu_btn).to_be_focused()
+
     page.locator(".top-profile summary").click()
     expect(page.locator(".top-profile[open]")).to_be_visible()
     page.locator(".top-profile summary").click()
@@ -362,7 +447,7 @@ def check_b1_b2_visual(browser, engine_name, cfg):
     for width, height in ((768, 1024), (1440, 900)):
         c = browser.new_context(viewport={"width": width, "height": height})
         c.route("**/*", isolated_route)
-        p = c.new_page()
+        p = track_page(c.new_page())
         attach_error_listeners(p)
         login_ui(p, cfg["admin"])
         open_module(p, "configuracion")
@@ -379,7 +464,7 @@ def verify_plan_editor_and_schedule(browser, anon_key, service_key, cfg):
     print("[QA] Iniciando verify_plan_editor_and_schedule...", flush=True)
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     ctx.route("**/*", isolated_route)
-    page = ctx.new_page()
+    page = track_page(ctx.new_page())
     login_ui(page, cfg["admin"])
     open_module(page, "horario")
     page.get_by_label("Período lectivo").select_option("qa-period")
@@ -529,7 +614,7 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
     # Docente en móvil 390px: verifica ocultación de módulos admin, agenda móvil, día suspendido y flujo completo de asistencia
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     ctx.route("**/*", isolated_route)
-    page = ctx.new_page()
+    page = track_page(ctx.new_page())
     login_ui(page, cfg["doc1"])
     expect(page.locator('[data-module="docentes"]')).to_have_count(0)
     expect(page.locator('[data-module="configuracion"]')).to_have_count(0)
@@ -697,7 +782,7 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
 
     pub_ctx = browser.new_context(viewport={"width": 1280, "height": 900})
     pub_ctx.route("**/*", isolated_route)
-    pub_page = pub_ctx.new_page()
+    pub_page = track_page(pub_ctx.new_page())
     pub_page.goto(APP + "#certificado=" + cert["token"])
     frame = pub_page.frame_locator('iframe[title="Certificado del estudiante"]')
     expect(frame.get_by_text("Prueba, Estudiante Uno", exact=False).first).to_be_visible()
@@ -706,7 +791,7 @@ def verify_teacher_attendance_documents_e2e(browser, anon_key, service_key, cfg,
     print("QA-ASISTENCIA-DOCS: horario->colectivo->P/FI/AT/FJ->tradicional->sesión única->boletín->certificado aprobados.")
 
 
-def main():
+def run_qa():
     verify_isolation_preconditions()
     anon_key, service_key = load_local_keys()
     cfg = seed_synthetic_dataset(anon_key, service_key)
@@ -724,6 +809,14 @@ def main():
             finally:
                 browser.close()
     print("QA-PASTEL-ISOLATED: TODAS LAS COMPROBACIONES APROBADAS.")
+
+
+def main():
+    try:
+        run_qa()
+    except Exception as exc:
+        capture_failure_diagnostics(exc)
+        raise
 
 
 if __name__ == "__main__":
