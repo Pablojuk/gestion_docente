@@ -6,6 +6,10 @@
   gap: 18px;
 }
 
+.grades-page > * {
+  min-width: 0;
+}
+
 .grades-heading,
 .grades-directory-header,
 .grades-pagination {

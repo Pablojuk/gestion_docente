@@ -36,7 +36,8 @@
     color: var(--gd-secundario);
     font-size: 12px;
   }
-  .horario-agenda { margin: 0; }
+  .horario-agenda { margin: 0; min-width: 0; }
+  .horario-distribucion > * { min-width: 0; }
   .horario-distribucion {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(210px, 244px);
@@ -234,7 +235,7 @@
   .horario-agenda-mes .horario-cartilla[aria-current] { border-color: var(--gd-primario); background: var(--gd-lavanda); }
   .horario-vacio { padding: 16px; color: var(--gd-atenuado); border: 1px dashed var(--gd-borde-campo); border-radius: 10px; }
   .horario-semana-movil { display: none; }
-  .horario-asistencia { scroll-margin-top: 12px; }
+  .horario-asistencia { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 12px; }
   .horario-dialogo {
     width: min(460px, calc(100vw - 28px));
     max-height: calc(100dvh - 28px);
