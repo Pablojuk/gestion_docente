@@ -179,6 +179,57 @@ class BrowserQA(unittest.TestCase):
         self.assertEqual(submitted[0]["p_marcas"], {"qa-alta": {"estado": "P", "observacion": ""}})
         self.assertEqual(submitted[0]["p_fecha"], "2024-01-08")
 
+    def test_attendance_mobile_layout_and_sticky_scroll(self):
+        self.page.set_viewport_size({"width": 390, "height": 844})
+        self.load_harness()
+        students = [
+            {"id": f"qa-m-{i}", "nombre": f"Estudiante Móvil {i:02d}", "editable": True,
+             "vigencias": [{"desde": "2024-01-01", "hasta": None}]}
+            for i in range(1, 19)
+        ]
+        sessions = [
+            {"id": f"00000000-0000-4000-8000-0000000001{i:02d}", "fecha": f"2024-01-{10 + i:02d}",
+             "hora": 1, "revision": 1, "tema": "", "marcas_asistencia": []}
+            for i in range(1, 7)
+        ]
+
+        def deliver(route):
+            resource = route.request.url.split("?", 1)[0].rsplit("/", 1)[-1]
+            if resource == "listar_nomina_asistencia":
+                return self.respond(route, students)
+            if resource == "sesiones_asistencia":
+                return self.respond(route, sessions)
+            if resource == "cambiar_asistencia":
+                return self.respond(route, 2)
+            return self.respond(route, None)
+
+        self.rpc = deliver
+        self.page.evaluate("""() => {
+          const qa = document.getElementById('qa');
+          qa.className = 'grades-page horario-page';
+          const agenda = document.createElement('section');
+          agenda.className = 'horario-agenda';
+          const host = document.createElement('section');
+          host.className = 'horario-asistencia';
+          agenda.appendChild(host);
+          qa.replaceWith(agenda);
+          const wrap = document.createElement('section');
+          wrap.className = 'grades-page horario-page';
+          agenda.parentNode.insertBefore(wrap, agenda);
+          wrap.appendChild(agenda);
+          host.id = 'qa';
+          window.qa.renderAsistencia();
+        }""")
+        first_cell = self.page.get_by_role("button", name="Estudiante Móvil 01 · 2024-01-11 · hora 1 · Sin registro")
+        last_cell = self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Sin registro")
+        expect(first_cell).to_be_visible()
+        overflow = self.page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+        self.assertTrue(overflow, "La matriz de asistencia no debe desbordar el ancho móvil dentro de horario-asistencia.")
+        first_cell.click()
+        expect(self.page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
+        last_cell.click()
+        expect(self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Presente")).to_be_visible()
+
     def test_asi_report_counts_sessions_by_subject(self):
         self.load_harness()
         for kind, percentage in [("asistencia", "50,00 %"), ("asistencia-anual", "66,67 %")]:
