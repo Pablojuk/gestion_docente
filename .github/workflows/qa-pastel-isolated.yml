@@ -1,0 +1,181 @@
+name: QA aislado · Rediseño web pastel
+
+on:
+  push:
+    branches: [qa/web-pastel-isolated]
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE_SHA: b626d7d1c98fa18e48738ac04633e3bd1ba7aa96
+  VITE_SUPABASE_URL: http://127.0.0.1:54321
+  VITE_SUPABASE_PUBLISHABLE_KEY: fixture
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit-and-security:
+    if: github.ref == 'refs/heads/qa/web-pastel-isolated'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar SHA candidato, alcance de cambios y aislamiento
+        run: |
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          extra_files=$(git diff --name-only "$CANDIDATE_SHA"..HEAD | grep -Ev '^\.github/workflows/qa-pastel-isolated\.yml$|^tests/regression/qa_pastel_isolated\.py$' || true)
+          test -z "$extra_files" || { echo "Archivos inesperados en rama QA: $extra_files"; exit 1; }
+          git fetch origin main:refs/remotes/origin/main
+          disallowed=$(git diff --name-only origin/main.."$CANDIDATE_SHA" | grep -E '^(supabase/|android/|src/.*/plantillas/)' || true)
+          test -z "$disallowed" || { echo "Cambios fuera de alcance respecto a main: $disallowed"; exit 1; }
+          grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
+          test ! -f supabase/.temp/project-ref
+          git diff --stat origin/main.."$CANDIDATE_SHA" | tee candidate-diff-stat.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: TypeScript, compilación y métricas de bundle
+        run: |
+          npm run typecheck
+          npm run build -- --manifest
+          node tests/regression/measure-bundle.mjs | tee pastel-bundle.json
+      - name: Pruebas unitarias académicas y de horario
+        run: node --test --test-reporter=tap tests/regression/academics.test.mjs tests/regression/horario.test.mjs | tee pastel-unit.tap
+      - name: Análisis de secretos y referencias de producción en dist
+        run: |
+          python3 - <<'PY' | tee pastel-bundle-security.txt
+          from pathlib import Path
+          import re
+
+          patterns = [
+              r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+              r"\bsbp_[A-Za-z0-9]{20,}\b",
+              r"\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b",
+              r"service_role",
+              r"pvfmyvymhwrwaqtzmmho",
+              r"fetfzizgkrdmocnlkgco",
+              r"postgres(?:ql)?://[^ \n\"']+",
+          ]
+          compiled = [re.compile(p) for p in patterns]
+          files = [p for p in Path("dist").rglob("*") if p.is_file()]
+          findings = []
+          for f in files:
+              text = f.read_text(encoding="utf-8", errors="ignore")
+              for pat in compiled:
+                  if pat.search(text):
+                      findings.append((str(f), pat.pattern))
+          assert not findings, f"Hallazgos de seguridad en bundle: {findings}"
+          print(f"Bundle analizado: {len(files)} archivos en dist/, 0 credenciales y 0 referencias a proyectos Supabase remotos.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pastel-unit-and-security
+          path: |
+            candidate-diff-stat.txt
+            pastel-bundle.json
+            pastel-unit.tap
+            pastel-bundle-security.txt
+          retention-days: 7
+
+  isolated-supabase-and-e2e:
+    if: github.ref == 'refs/heads/qa/web-pastel-isolated'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar SHA candidato y aislamiento
+        run: |
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE_SHA"
+          grep -qx 'project_id = "gd-remediation-test"' supabase/config.toml
+          test ! -f supabase/.temp/project-ref
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Dependencias de navegador
+        run: |
+          python -m pip install playwright==1.55.0 openpyxl==3.1.5
+          python -m playwright install --with-deps chromium webkit
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes poppler-utils
+          fi
+      - name: Suite M2.4 completa contra Supabase aislado y navegadores
+        run: bash scripts/backend-isolated.sh --academic-regression
+      - name: Documentos, PDF, Excel y sesión en Chromium y WebKit
+        run: |
+          npm exec -- vite --host 127.0.0.1 --port 4188 --strictPort > "$RUNNER_TEMP/gd-vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:4188/gestion_docente/; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --output /dev/null http://127.0.0.1:4188/gestion_docente/
+          python -u scripts/validar-documentos-navegador.py "$RUNNER_TEMP/gd-browser-fixture.json" | tee pastel-browser-docs.txt
+          python -u tests/regression/browser_documents.py 2>&1 | tee -a pastel-browser-docs.txt
+          GD_BROWSER=webkit python -u tests/regression/browser_documents.py \
+            BrowserQA.test_login_route_and_public_route_load_their_respective_views \
+            BrowserQA.test_shared_notes_offline_retry_and_expiration \
+            BrowserQA.test_asi_report_counts_sessions_by_subject 2>&1 | tee -a pastel-browser-docs.txt
+      - name: Integración real Fase B y Fase D sobre bundle compilado y Supabase aislado
+        run: |
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_URL
+          container=supabase_db_gd-remediation-test
+          if docker ps -a --format '{{.Names}}' | grep -Fxq "$container"; then
+            docker rm -f "$container" >/dev/null || true
+          fi
+          tmp=$(mktemp -d)
+          stack="$tmp/stack"
+          mkdir -p "$stack/supabase"
+          cp -R supabase/{config.toml,migrations,functions} "$stack/supabase/"
+          legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+          { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$tmp/transaction.sql"
+          mv "$tmp/transaction.sql" "$legacy"
+          cli() { npx --yes supabase@3.5.0 --workdir "$stack" "$@"; }
+          cleanup() {
+            if test -n "${preview_pid:-}"; then kill "$preview_pid" 2>/dev/null || true; fi
+            cli stop --no-backup >"$tmp/stop.log" 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy >"$tmp/start.log" 2>&1 || { tail -40 "$tmp/start.log"; exit 1; }
+          cli db reset --local --no-seed >"$tmp/reset.log" 2>&1 || { tail -40 "$tmp/reset.log"; exit 1; }
+          cli status -o json >"$tmp/status.json"
+          anon_key=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['ANON_KEY'])" "$tmp/status.json")
+          VITE_SUPABASE_URL="http://127.0.0.1:54321" VITE_SUPABASE_PUBLISHABLE_KEY="$anon_key" npm run build
+          npm exec -- vite preview --host 127.0.0.1 --port 4192 --strictPort >"$tmp/preview.log" 2>&1 &
+          preview_pid=$!
+          for attempt in {1..30}; do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:4192/gestion_docente/; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --output /dev/null http://127.0.0.1:4192/gestion_docente/
+          GD_TEST_DIR="$tmp" GD_TEST_CONTAINER="$container" python -u tests/regression/qa_pastel_isolated.py | tee pastel-e2e.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pastel-isolated-e2e
+          path: |
+            academic-postgres.tap
+            academic-performance.json
+            backend-recovery-evidence.txt
+            pastel-browser-docs.txt
+            pastel-e2e.txt
+            m24-visual/*.png
+          if-no-files-found: ignore
+          retention-days: 7
