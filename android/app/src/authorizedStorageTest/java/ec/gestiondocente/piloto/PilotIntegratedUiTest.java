@@ -122,7 +122,9 @@ public final class PilotIntegratedUiTest {
             clickLabel(activity, "Asistencia sintética 2");
             click(activity, "Abrir asistencia");
             status(activity, "storage", "Borrador recuperado.");
-            editObservation(activity);
+            await(activity, "document.querySelector('[data-testid=pilot-quick-mark]')?.dataset.mark === 'FJ'",
+                "FJ restored from the encrypted draft");
+            clickLabel(activity, "Editar estado y observación de Estudiante sintético 1");
             await(activity, "document.querySelector('input[name=mark]:checked')?.value === 'FJ' && " +
                 "document.querySelector('textarea')?.value === " + JSONObject.quote(NOTE), "encrypted draft restored without server");
             clickLabel(activity, "Cerrar selector");
