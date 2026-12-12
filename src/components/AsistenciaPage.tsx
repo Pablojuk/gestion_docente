@@ -362,6 +362,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
     const marcasInforme = new Map(sesiones.map(s => {
       const explicitas = mapas.get(s.id)
       const marcas = new Map<string, Marca>()
+      if (fechaClase && !cuentaPresentePorDefecto(s.fecha, hoy)) return [s.id, marcas]
       for (const f of filas) {
         const aplicabilidad = aplicabilidadAsistencia(f.vigencias, s.fecha)
         const guardada = explicitas?.get(f.id)
@@ -385,13 +386,21 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
     })))
     const totalAlertas = res.filter(r => r.total && r.FI / r.total > .10).length
     return { mapas, filas, activas, marcasInforme, totales, res, totalAlertas, presentesPorSesion }
-  }, [alumnos, sesiones, hoy])
+  }, [alumnos, sesiones, hoy, fechaClase])
 
   if (datos.estado === 'cargando') return <p className="grades-directory grades-message" role="status">Cargando nómina y sesiones…</p>
   if (datos.estado === 'error') return <div className="grades-directory grades-message" role="alert">
     No se pudo cargar la asistencia. <button type="button" className="grades-secondary-button" onClick={recargar}>Reintentar</button>
   </div>
-  const editable = Boolean(rango) && (!clase || clase.habilitada) && ['planificado', 'activo'].includes(periodo.estado)
+  const periodoEditable = ['planificado', 'activo'].includes(periodo.estado)
+  const bloqueoClase = clase ? (
+    !clase.habilitada ? 'La clase está disponible solo para consulta.' :
+    !periodoEditable ? 'El período lectivo está cerrado para edición.' :
+    !rango || clase.fecha < rango.inicio || clase.fecha > rango.fin ? 'La fecha de la clase está fuera del calendario del trimestre.' :
+    !cuentaPresentePorDefecto(clase.fecha, hoy) ? 'El registro de asistencia estará disponible desde la fecha de la clase.' : null
+  ) : null
+  const editable = Boolean(rango) && periodoEditable && !bloqueoClase
+  const sinVigenciaClase = clase ? activas.filter(f => aplicabilidadAsistencia(f.vigencias, clase.fecha) === 'sin_verificar').length : 0
   const puedeMarcar = (f: AlumnoAsistencia, s: Sesion) => f.editable && aplicabilidadAsistencia(f.vigencias, s.fecha) === 'vigente'
   const todos = (sesion: Sesion): Record<string, Marca> => Object.fromEntries(activas.filter(f => puedeMarcar(f, sesion)).map(f => [
     f.id, { estado: 'P', observacion: mapas.get(sesion.id)?.get(f.id)?.observacion ?? '' },
@@ -432,7 +441,8 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
   const filaDetalle = modal?.tipo === 'detalle' ? filas.find(f => f.id === modal.id) : undefined
   const editarDetalle = modal?.tipo === 'detalle' && filaDetalle && editable && puedeMarcar(filaDetalle, modal.sesion)
   const detalle = modal?.tipo === 'detalle' ? mapas.get(modal.sesion.id)?.get(modal.id)
-    ?? (editarDetalle && !modal.sesion.provisional && cuentaPresentePorDefecto(modal.sesion.fecha, hoy) ? presentePorDefecto : undefined)
+    ?? (editarDetalle && (!modal.sesion.provisional || clase) && cuentaPresentePorDefecto(modal.sesion.fecha, hoy)
+      ? presentePorDefecto : undefined)
     : undefined
   const cerrar = () => { if (!guardando) { setModal(null); setMensaje(null) } }
   const alerta = mensaje && <p role={mensaje.error ? 'alert' : 'status'} className={'grades-message grades-feedback ' + (mensaje.error ? 'error' : 'ok')}>
@@ -478,10 +488,18 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
       Hay sesiones guardadas fuera del calendario actual. Quedaron fuera de esta vista y de los informes.
     </p>}
     {!!sesiones.length && <p className="asistencia-ayuda">El presente por defecto cuenta desde la fecha de clase y solo durante la vigencia confirmada. N/A indica una fecha fuera de esa vigencia.{editable && ' Haz clic en la celda para cambiar el estado o usa «Observaciones» para elegirlo.'}</p>}
+    {clase && (bloqueoClase || sinVigenciaClase > 0) && <div className="asistencia-aviso" role="status">
+      {bloqueoClase && <p>{bloqueoClase}</p>}
+      {sinVigenciaClase > 0 && <p>Matrículas activas sin vigencia confirmada para esta fecha: {sinVigenciaClase} de {activas.length}.
+        Esas celdas se habilitan cuando se verifica la fecha efectiva de matrícula.</p>}
+    </div>}
     {!modal && alerta}
     <section className="grades-directory">
       {!sesiones.length && <p className="grades-message">{activas.length
-        ? clase ? 'La sesión se crea al guardar la primera marca.' : verTrimestre ? 'Aún no hay sesiones en este trimestre.' : 'Aún no hay sesiones en este mes.'
+        ? clase ? (editable && activas.some(f => aplicabilidadAsistencia(f.vigencias, clase.fecha) === 'vigente')
+          ? 'P indica presente sugerido. Toca una celda habilitada para elegir el estado y guardar la primera marca.'
+          : 'Aún no hay una sesión guardada para esta clase.')
+          : verTrimestre ? 'Aún no hay sesiones en este trimestre.' : 'Aún no hay sesiones en este mes.'
         : 'El grupo no tiene matrículas activas.'}</p>}
       {!!filas.length && <div className="asistencia-scroll" tabIndex={0} role="region" aria-label="Matriz de asistencia desplazable">
         <table className="asistencia-tabla" aria-label="Matriz de asistencia">
@@ -496,13 +514,15 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
             {columnas.map(s => {
               const guardada = mapas.get(s.id)?.get(f.id)
               const aplicabilidad = aplicabilidadAsistencia(f.vigencias, s.fecha)
-              const marca = guardada ?? (!s.provisional ? marcasInforme.get(s.id)?.get(f.id) : undefined)
+              const sugerida = Boolean(clase && s.provisional && editable && puedeMarcar(f, s))
+              const marca = guardada ?? (sugerida ? presentePorDefecto : marcasInforme.get(s.id)?.get(f.id))
               const estado = estados.find(e => e.id === marca?.estado)
               const nombreEstado = aplicabilidad === 'fuera' ? (guardada ? 'No aplica · marca histórica conservada' : 'No aplica')
                 : aplicabilidad === 'sin_verificar' ? (guardada ? 'Marca histórica · sin fecha verificada' : 'Sin fecha verificada')
+                : sugerida ? 'Presente sugerido · sin sesión'
                 : marca === presentePorDefecto ? 'Presente por defecto' : estado?.nombre ?? 'Sin registro'
               const abrir = () => { setMensaje(null); setModal({ tipo: 'detalle', sesion: s, id: f.id, nombre: f.nombre }) }
-              return <td key={s.id} className={estado ? 'asistencia-' + estado.id : ''}>
+              return <td key={s.id} className={estado ? 'asistencia-' + estado.id : ''} data-sugerida={sugerida || undefined}>
                 <button className="asistencia-celda" type="button" disabled={guardando || (!guardada && !puedeMarcar(f, s) && aplicabilidad !== 'vigente')
                     || Boolean(s.provisional && (!editable || !puedeMarcar(f, s) || (!clase && !esDiaLaborable(s.fecha))))}
                   aria-label={`${f.nombre} · ${s.fecha} · hora ${s.hora} · ${nombreEstado}`}
@@ -541,6 +561,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
     </Dialogo>}
     {modal?.tipo === 'detalle' && <Dialogo titulo="Detalle y justificación" cerrar={cerrar}>
       <p>{modal.nombre} · {fechaCorta(modal.sesion.fecha)}</p>
+      {editarDetalle && clase && modal.sesion.provisional && <p>El primer guardado abre la sesión oficial de esta clase.</p>}
       <form onSubmit={e => {
         e.preventDefault()
         if (!editarDetalle) return

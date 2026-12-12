@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Coffee, Minus, Search } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Coffee, Minus, Search, X } from 'lucide-react'
 import { consultarHorario, type ClaseHorario } from '../features/horario/repository'
 import { diasSemana, diaDeSemana, fechaMas, hoyEcuador, textoHora } from '../features/horario/jornadas'
 import { distribuirIntervalos, fechasEntre, mesDesplazado } from '../features/horario/presentacion'
@@ -12,6 +12,14 @@ type Periodo = {
 type Vista = 'dia' | 'semana' | 'mes'
 type PausaAgenda = ClaseHorario['pausas'][number]
 type Evento = ClaseHorario | PausaAgenda
+type RetornoAsistencia = {
+  entrada: string
+  activador: HTMLButtonElement
+  x: number
+  y: number
+  scrollRestoration: ScrollRestoration
+  cerrando: boolean
+}
 const fechaMinima = '2000-01-01'
 const fechaMaxima = '2099-12-31'
 const formatoDia = new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
@@ -154,7 +162,7 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
   const [vista, setVista] = useState<Vista>('dia')
   const [clases, setClases] = useState<ClaseHorario[]>([])
   const [filtro, setFiltro] = useState('')
-  const [seleccion, setSeleccion] = useState<string | null>(null)
+  const [clase, setClase] = useState<ClaseHorario | null>(null)
   const [detalle, setDetalle] = useState<ClaseHorario | null>(null)
   const [actualizacion, setActualizacion] = useState(0)
   const [cargando, setCargando] = useState(true)
@@ -162,16 +170,25 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
   const [guardando, setGuardando] = useState(false)
   const [momento, setMomento] = useState(() => new Date())
   const fechaControl = useRef<HTMLInputElement>(null)
-  const panelAsistencia = useRef<HTMLElement>(null)
+  const panelAsistencia = useRef<HTMLDialogElement>(null)
+  const tituloAsistencia = useRef<HTMLHeadingElement>(null)
   const dialogoClase = useRef<HTMLDialogElement>(null)
-  const activadorAsistencia = useRef<HTMLElement | null>(null)
+  const retornoAsistencia = useRef<RetornoAsistencia | null>(null)
+  const asistenciaOcupada = useRef(false)
+  const refrescarAlVolver = useRef(false)
+  const refrescoSilencioso = useRef(false)
+  const protegerAsistencia = useCallback((ocupada: boolean) => {
+    asistenciaOcupada.current = ocupada
+    setGuardando(ocupada)
+  }, [])
   const desde = vista === 'mes' ? primerDiaMes(fecha) : vista === 'semana' ? fechaMas(fecha, 1 - diaDeSemana(fecha)) : fecha
   const hasta = vista === 'mes' ? ultimoDiaMes(fecha) : vista === 'semana' ? fechaMas(desde, 6) : fecha
   const idPeriodo = periodo.id_periodo
 
   useEffect(() => {
     const request = new AbortController()
-    setCargando(true)
+    if (!refrescoSilencioso.current) setCargando(true)
+    refrescoSilencioso.current = false
     setError(false)
     void consultarHorario(idPeriodo, desde, hasta, request.signal).then(datos => {
       if (!request.signal.aborted) { setClases(datos); setCargando(false) }
@@ -194,11 +211,44 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
   useEffect(() => {
     if (detalle) dialogoClase.current?.showModal()
   }, [detalle])
+  useEffect(() => {
+    if (!clase) return
+    const panel = panelAsistencia.current
+    const retorno = retornoAsistencia.current
+    if (!panel || !retorno) return
+    panel.showModal()
+    tituloAsistencia.current?.focus({ preventScroll: true })
+
+    function volver(evento: PopStateEvent) {
+      if (!retorno || evento.state?.gestionDocenteAsistencia === retorno.entrada) return
+      if (asistenciaOcupada.current) {
+        // El botón Atrás del navegador no es cancelable. Recuperar su entrada conserva el formulario.
+        window.history.pushState({ ...evento.state, gestionDocenteAsistencia: retorno.entrada }, '')
+        retorno.cerrando = false
+        return
+      }
+      panel?.close()
+      setClase(null)
+      retornoAsistencia.current = null
+      window.scrollTo(retorno.x, retorno.y)
+      const destino = retorno.activador.isConnected ? retorno.activador : fechaControl.current
+      destino?.focus({ preventScroll: true })
+      if (refrescarAlVolver.current) {
+        refrescarAlVolver.current = false
+        refrescoSilencioso.current = true
+        setActualizacion(v => v + 1)
+      }
+    }
+    window.addEventListener('popstate', volver)
+    return () => {
+      window.removeEventListener('popstate', volver)
+      window.history.scrollRestoration = retorno.scrollRestoration
+    }
+  }, [clase])
 
   const visibles = clases.filter(c => [c.docente_nombre, c.curso_nombre, c.paralelo_nombre, c.asignatura_nombre]
     .join(' ').toLocaleLowerCase('es').includes(filtro.trim().toLocaleLowerCase('es')))
   const grupos = agruparClases(visibles)
-  const clase = clases.find(c => clave(c) === seleccion)
   const [hora, minuto] = horaEcuador.format(momento).split(':').map(Number)
   const ahora = hora * 60 + minuto
   const hoy = hoyEcuador()
@@ -211,7 +261,6 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
     if (!fechaValida(valor)) return
     setFecha(valor)
     setMesAuxiliar(primerDiaMes(valor))
-    setSeleccion(null)
     setVista(nuevaVista)
   }
 
@@ -223,18 +272,29 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
     return 'Programada'
   }
 
-  function abrirAsistencia(evento: ClaseHorario) {
-    const activo = document.activeElement
-    if (activo instanceof HTMLElement && !dialogoClase.current?.contains(activo)) activadorAsistencia.current = activo
-    dialogoClase.current?.close()
-    setSeleccion(clave(evento))
-    window.requestAnimationFrame(() => panelAsistencia.current?.focus())
+  function abrirAsistencia(evento: ClaseHorario, activador: HTMLButtonElement) {
+    if (retornoAsistencia.current) return
+    const entrada = crypto.randomUUID()
+    retornoAsistencia.current = {
+      entrada, activador, x: window.scrollX, y: window.scrollY,
+      scrollRestoration: window.history.scrollRestoration, cerrando: false,
+    }
+    window.history.scrollRestoration = 'manual'
+    window.history.pushState({ ...window.history.state, gestionDocenteAsistencia: entrada }, '')
+    setClase(evento)
+  }
+
+  function cerrarAsistencia() {
+    const retorno = retornoAsistencia.current
+    if (!retorno || retorno.cerrando || asistenciaOcupada.current) return
+    retorno.cerrando = true
+    window.history.back()
   }
 
   function botonAsistencia(evento: ClaseHorario) {
     if (!evento.trimestre_id || (!evento.habilitada && !evento.sesion_id)) return null
     return <button type="button" className="grades-secondary-button" disabled={guardando}
-      aria-expanded={seleccion === clave(evento)} onClick={() => abrirAsistencia(evento)}>
+      aria-haspopup="dialog" onClick={clic => abrirAsistencia(evento, clic.currentTarget)}>
       {evento.habilitada ? 'Abrir asistencia' : 'Consultar asistencia'}
     </button>
   }
@@ -297,10 +357,7 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
           {vista === 'dia' && agendaDia(fecha)}
           {vista === 'semana' && <>
             <div className="horario-semana-escritorio"><CuadriculaSemanal fechas={diasSemanales} fecha={fecha} dias={grupos}
-              elegirDia={dia => elegirFecha(dia, 'dia')} guardando={guardando} canManage={canManage} abrirDetalle={evento => {
-                activadorAsistencia.current = document.activeElement as HTMLElement
-                setDetalle(evento)
-              }} /></div>
+              elegirDia={dia => elegirFecha(dia, 'dia')} guardando={guardando} canManage={canManage} abrirDetalle={setDetalle} /></div>
             <div className="horario-semana-movil">
               <div className="horario-selector-dias" aria-label="Días de la semana">
                 {diasSemanales.map(dia => <button type="button" key={dia} className="horario-cabecera-dia" aria-label={tituloDia(dia)}
@@ -339,20 +396,31 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
         {botonAsistencia(detalle)}
       </div>
     </dialog>}
-    {clase?.trimestre_id && <section ref={panelAsistencia} tabIndex={-1} className="horario-asistencia" aria-label="Asistencia de la clase seleccionada">
-      <div className="horario-controles"><h3>Asistencia · {tituloDia(clase.fecha)} · {horasEvento(clase)}</h3>
-        <button type="button" className="grades-secondary-button" disabled={guardando} onClick={() => {
-          setSeleccion(null)
-          const activador = activadorAsistencia.current
-          if (activador?.isConnected) activador.focus()
-          else fechaControl.current?.focus()
-        }}>Volver al horario</button>
+    {clase?.trimestre_id && <dialog ref={panelAsistencia} className="horario-asistencia-pantalla"
+      aria-labelledby="horario-asistencia-titulo" onCancel={evento => {
+        if (evento.target === evento.currentTarget) {
+          evento.preventDefault()
+          cerrarAsistencia()
+        }
+      }}>
+      <header className="horario-asistencia-cabecera">
+        <div>
+          <h2 id="horario-asistencia-titulo" tabIndex={-1} ref={tituloAsistencia}>{clase.asignatura_nombre}</h2>
+          <p>{curso(clase)} · {tituloDia(clase.fecha)} · {horasEvento(clase)} · {clase.ordinal}.º período</p>
+          <button type="button" className="grades-secondary-button" disabled={guardando} onClick={cerrarAsistencia}>
+            <ChevronLeft size={16} aria-hidden="true" /> Volver al horario
+          </button>
+        </div>
+        <button type="button" className="horario-icono horario-asistencia-cerrar" aria-label="Cerrar asistencia"
+          disabled={guardando} onClick={cerrarAsistencia}><X size={22} aria-hidden="true" /></button>
+      </header>
+      <div className="horario-asistencia-contenido">
+        <MatrizAsistencia key={clave(clase)} periodo={periodo} grupo={clase} onBusy={protegerAsistencia}
+          trimestre={{ id_trimestre: clase.trimestre_id, nombre: clase.trimestre_nombre ?? 'Trimestre',
+            fecha_inicio: clase.trimestre_inicio, fecha_fin: clase.trimestre_fin }}
+          clase={{ id: clase.bloque_id, fecha: clase.fecha, hora: clase.ordinal, habilitada: clase.habilitada,
+            onRefresh: () => { refrescarAlVolver.current = true } }} />
       </div>
-      <MatrizAsistencia key={clave(clase)} periodo={periodo} grupo={clase} onBusy={setGuardando}
-        trimestre={{ id_trimestre: clase.trimestre_id, nombre: clase.trimestre_nombre ?? 'Trimestre',
-          fecha_inicio: clase.trimestre_inicio, fecha_fin: clase.trimestre_fin }}
-        clase={{ id: clase.bloque_id, fecha: clase.fecha, hora: clase.ordinal, habilitada: clase.habilitada,
-          onRefresh: () => setActualizacion(v => v + 1) }} />
-    </section>}
+    </dialog>}
   </section>
 }

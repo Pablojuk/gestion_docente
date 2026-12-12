@@ -1,11 +1,14 @@
 import { createRoot } from 'react-dom/client'
 import { MatrizAsistencia } from '../../src/components/AsistenciaPage'
+import { HorarioAgenda } from '../../src/components/HorarioAgenda'
 import { CierreAnualPage } from '../../src/components/CierreAnualPage'
 import { StudentImportDialog } from '../../src/components/StudentImportDialog'
 import type { Insumo } from '../../src/lib/cuaderno-insumos'
 import { generarReporte } from '../../src/features/boletines/reporte'
 import { descargarExcelBoletin } from '../../src/features/boletines/excel'
 import { logosOriginales } from '../../src/lib/logos'
+import '../../src/components/horario.css'
+import '../../src/web-theme.css'
 
 const trimestres = [
   { id_trimestre: 'qa-t1', numero: 1, nombre: 'Trimestre QA 1', fecha_inicio: '2024-01-01', fecha_fin: '2024-03-31' },
@@ -83,4 +86,12 @@ export function renderAsistencia() {
       fecha_inicio: '2024-01-01', fecha_fin: '2024-01-31' }}
     grupo={{ curso_id: 'CUR-001', curso_nombre: 'Curso QA', paralelo_id: 'qa-a', paralelo_nombre: 'A',
       asignatura_id: 'ASIG-001', asignatura_nombre: 'Materia QA' }} trimestre={trimestres[0]} />)
+}
+
+export function renderHorario() {
+  root ??= createRoot(document.getElementById('qa')!)
+  root.render(<div className="grades-page horario-page">
+    <HorarioAgenda periodo={{ id_periodo: 'qa-period', anio_inicio: 2024, anio_fin: 2025, estado: 'activo',
+      fecha_inicio: '2024-01-01', fecha_fin: '2024-12-31' }} revision={0} canManage={false} onBusy={onDraftChange} />
+  </div>)
 }

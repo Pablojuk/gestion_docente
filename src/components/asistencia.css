@@ -27,6 +27,9 @@
 .asistencia-leyenda span, .asistencia-leyenda i { display: inline-flex; align-items: center; gap: 5px; }
 .asistencia-leyenda i { border-radius: 5px; padding: 4px; }
 .asistencia-ayuda { margin: -8px 0 0; }
+.asistencia-aviso { padding: 10px 14px; border-radius: 10px; background: var(--gd-crema); color: var(--gd-texto); font-size: 13px; }
+.asistencia-aviso p { margin: 0; }
+.asistencia-aviso p + p { margin-top: 5px; }
 .asistencia-scroll { max-height: 68vh; overflow: auto; scroll-padding-top: 84px; scroll-padding-inline-start: 172px; scrollbar-color: #9cafcc #eef2fa; }
 .asistencia-tabla { border-spacing: 0; width: 100%; text-align: center; font-size: 12px; color: #172744; }
 .asistencia-tabla :is(th,td) { border-block-end: 1px solid #e4ebf5; border-inline-end: 1px solid #e4ebf5; min-width: 102px; }
@@ -88,6 +91,7 @@
   .asistencia-col-acciones button { color: var(--gd-lavanda-tinta); }
   .asistencia-codigo { display: inline-flex; align-items: center; gap: 4px; font-weight: 750; }
   .asistencia-P { background: var(--gd-menta); color: var(--gd-menta-tinta); }
+  .asistencia-P[data-sugerida] { background: var(--gd-superficie-suave); }
   .asistencia-FI { background: var(--gd-rosa); color: var(--gd-rosa-tinta); }
   .asistencia-AT { background: var(--gd-crema); color: var(--gd-crema-tinta); }
   .asistencia-FJ { background: var(--gd-celeste); color: var(--gd-celeste-tinta); }

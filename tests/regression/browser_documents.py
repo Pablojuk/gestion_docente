@@ -238,6 +238,163 @@ class BrowserQA(unittest.TestCase):
         last_cell.click()
         expect(self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Falta injustificada")).to_be_visible()
 
+    def horario_asistencia_fixture(self, width):
+        fecha = "2024-01-10"
+        fecha_futura = "2024-01-22"
+        self.page.set_viewport_size({"width": width, "height": 844})
+        self.page.clock.set_fixed_time(datetime(2024, 1, 15, 14, tzinfo=timezone.utc))
+        self.load_harness()
+        students = [
+            {"id": f"qa-v{i}", "nombre": f"QA Estudiante {i:02d}", "editable": True,
+             "vigencias": [{"desde": "2024-01-01", "hasta": None}]}
+            for i in range(1, 19)
+        ] + [{"id": "qa-bloqueada", "nombre": "QA Sin vigencia", "editable": True, "vigencias": []}]
+        sessions = {}
+        writes = []
+        pending = []
+
+        def guardar(route):
+            payload = route.request.post_data_json
+            writes.append(payload)
+            f = payload["p_fecha"]
+            if payload["p_accion"] == "crear":
+                self.assertNotIn(f, sessions)
+                sessions[f] = {"id": payload["p_id"], "fecha": f, "hora": 1, "tema": "",
+                               "revision": 0, "marcas_asistencia": []}
+            row = sessions[f]
+            self.assertEqual(payload["p_id"], row["id"])
+            self.assertEqual(payload["p_revision"], row["revision"])
+            self.assertNotIn("qa-bloqueada", payload["p_marcas"])
+            marks = {m["matricula_id"]: m for m in row["marcas_asistencia"]}
+            marks.update({key: {"matricula_id": key, **mark} for key, mark in payload["p_marcas"].items()})
+            row["marcas_asistencia"] = list(marks.values())
+            row["revision"] += 1
+            return self.respond(route, row["revision"])
+
+        def deliver(route):
+            url = route.request.url
+            resource = url.split("?", 1)[0].rsplit("/", 1)[-1]
+            if resource == "listar_nomina_asistencia":
+                return self.respond(route, students)
+            if resource == "sesiones_asistencia":
+                rows = [s for f, s in sessions.items() if f"fecha=eq.{f}" in url]
+                return self.respond(route, rows)
+            if resource == "consultar_horario":
+                query = route.request.post_data_json
+                rows = [{"bloque_id": f"qa-bloque-{f}", "fecha": f, "ordinal": 1, "inicio": 420, "fin": 465,
+                         "habilitada": True, "suspendida": False, "pausas": [], "docente_nombre": "QA Docente",
+                         "curso_id": "CUR-001", "curso_nombre": "5.º EGB", "paralelo_id": "qa-a",
+                         "paralelo_nombre": "A", "asignatura_id": "ASIG-001", "asignatura_nombre": "Lengua",
+                         "trimestre_id": "qa-t1", "trimestre_nombre": "QA T1", "trimestre_inicio": "2024-01-01",
+                         "trimestre_fin": "2024-03-31", "sesion_id": sessions.get(f, {}).get("id"),
+                         "estado_asistencia": "con_marcas" if f in sessions else "sin_sesion"}
+                        for f in [fecha, fecha_futura] if query["p_desde"] <= f <= query["p_hasta"]]
+                return self.respond(route, rows)
+            if resource == "guardar_asistencia_horario":
+                if not writes:
+                    pending.append(route)
+                    return None
+                return guardar(route)
+            return self.respond(route, [])
+
+        self.rpc = deliver
+        self.page.evaluate("() => window.qa.renderHorario()")
+        return fecha, fecha_futura, sessions, writes, pending, guardar
+
+    def test_horario_asistencia_fullscreen_preserves_context(self):
+        fecha, _, _, _, _, _ = self.horario_asistencia_fixture(1440)
+        date = self.page.get_by_label("Fecha del horario")
+        view = self.page.get_by_role("combobox", name="Vista", exact=True)
+        filter_input = self.page.get_by_label("Filtrar clases")
+        self.page.locator("#qa").evaluate("(el) => { el.style.padding = '450px 0 600px'; }")
+        date.fill(fecha)
+        view.select_option("semana")
+        filter_input.fill("Lengua")
+        self.page.get_by_role("button", name="Mes siguiente del calendario").click()
+        self.page.evaluate("() => window.scrollTo(0, 300)")
+        self.page.locator(".horario-bloque").filter(has_text="Lengua").click()
+        detail = self.page.get_by_role("dialog", name="Lengua", exact=True)
+        opener = detail.get_by_role("button", name="Abrir asistencia")
+        # El detalle y el calendario se mantienen montados mientras la asistencia está al frente.
+        scroll = self.page.evaluate("() => window.scrollY")
+        self.assertGreater(scroll, 0)
+        opener.click()
+        screen = self.page.locator(".horario-asistencia-pantalla[open]")
+        expect(screen.get_by_role("heading", name="Lengua")).to_be_visible()
+        self.assertEqual(screen.evaluate("(el) => Math.round(el.getBoundingClientRect().width)"), 1440)
+        screen.get_by_role("button", name="Cerrar asistencia").click()
+        expect(screen).to_have_count(0)
+        expect(opener).to_be_focused()
+        self.assertEqual(self.page.evaluate("() => window.scrollY"), scroll)
+        expect(date).to_have_value(fecha)
+        expect(view).to_have_value("semana")
+        expect(filter_input).to_have_value("Lengua")
+        expect(self.page.locator(".horario-lateral").get_by_role("heading", name="febrero de 2024")).to_be_visible()
+        opener.click()
+        expect(screen).to_be_visible()
+        self.page.keyboard.press("Escape")
+        expect(screen).to_have_count(0)
+        expect(opener).to_be_focused()
+
+    def test_horario_asistencia_mobile_first_mark_and_back(self):
+        fecha, fecha_futura, sessions, writes, pending, guardar = self.horario_asistencia_fixture(390)
+        date = self.page.get_by_label("Fecha del horario")
+        date.fill(fecha)
+        opener = self.page.get_by_role("button", name="Abrir asistencia")
+        opener.click()
+        screen = self.page.locator(".horario-asistencia-pantalla[open]")
+        cell = screen.get_by_role("button", name=re.compile(r"QA Estudiante 01 · .* · hora 1 · "))
+        expect(cell).to_have_accessible_name(re.compile("Presente sugerido"))
+        expect(screen.get_by_text("0 sesiones", exact=True)).to_be_visible()
+        expect(screen.get_by_role("button", name=re.compile("QA Sin vigencia.*Sin fecha verificada"))).to_be_disabled()
+        self.assertIn("1 de 19", screen.get_by_text("Matrículas activas sin vigencia", exact=False).inner_text())
+        scroll = screen.get_by_role("region", name="Matriz de asistencia desplazable")
+        self.assertTrue(scroll.evaluate("(el) => el.scrollWidth > el.clientWidth && el.scrollHeight > el.clientHeight"))
+        self.assertTrue(screen.evaluate("(el) => el.scrollWidth <= el.clientWidth"))
+        cell.click()
+        detail = self.page.get_by_role("dialog", name="Detalle y justificación")
+        expect(detail.get_by_role("radio", name="Presente", exact=True)).to_be_checked()
+        detail.get_by_role("radio", name="Falta justificada").check()
+        detail.get_by_role("textbox", name="Observación o motivo de justificación").fill("Novedad de prueba")
+        detail.get_by_role("button", name="Guardar detalle").click()
+        expect(screen.get_by_role("button", name="Cerrar asistencia", include_hidden=True)).to_be_disabled()
+        self.page.evaluate("() => history.back()")
+        self.page.wait_for_function("() => Boolean(history.state?.gestionDocenteAsistencia)")
+        expect(detail).to_be_visible()
+        self.assertFalse(sessions)
+        self.assertEqual(len(pending), 1)
+        guardar(pending.pop())
+        expect(cell).to_have_accessible_name(re.compile("Falta justificada"))
+        expect(screen.get_by_text("1 sesiones", exact=True)).to_be_visible()
+        expect(screen.get_by_role("button", name=re.compile("QA Estudiante 02.*Presente por defecto"))).to_be_visible()
+        for name in ["Presente", "Falta injustificada", "Atraso", "Falta justificada"]:
+            cell.click()
+            expect(cell).to_have_accessible_name(re.compile(f"· {name}$"))
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual([x["p_accion"] for x in writes], ["crear"] + ["marcar"] * 4)
+        self.assertEqual(len({x["p_id"] for x in writes}), 1)
+        self.assertEqual([x["p_revision"] for x in writes], list(range(5)))
+        self.assertEqual(sessions[fecha]["marcas_asistencia"][0]["observacion"], "Novedad de prueba")
+        self.page.evaluate("() => history.back()")
+        expect(screen).to_have_count(0)
+        expect(opener).to_be_focused()
+        expect(self.page.get_by_text("Con marcas registradas", exact=True)).to_be_visible()
+        opener.click()
+        screen.get_by_role("button", name="Volver al horario").click()
+        expect(screen).to_have_count(0)
+        sessions[fecha_futura] = {"id": "00000000-0000-4000-8000-000000000301", "fecha": fecha_futura,
+                                   "hora": 1, "tema": "", "revision": 1,
+                                   "marcas_asistencia": [{"matricula_id": "qa-v1", "estado": "P", "observacion": ""}]}
+        date.fill(fecha_futura)
+        opener.click()
+        expect(screen.get_by_text("El registro de asistencia estará disponible desde la fecha de la clase.")).to_be_visible()
+        expect(cell).to_have_accessible_name(re.compile("· Presente$"))
+        expect(screen.locator(".asistencia-verde")).to_have_text("0")
+        cell.click()
+        expect(detail.get_by_role("radio", name="Presente", exact=True)).to_be_disabled()
+        expect(detail.get_by_role("button", name="Guardar detalle")).to_have_count(0)
+        self.assertEqual(len(writes), 5)
+
     def test_asi_report_counts_sessions_by_subject(self):
         self.load_harness()
         for kind, percentage in [("asistencia", "50,00 %"), ("asistencia-anual", "66,67 %")]:
