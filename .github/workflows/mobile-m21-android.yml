@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/mobile-offline-first]
+    branches: [feature/mobile-offline-first, feature/m3-android-diseno]
     paths:
       - '.github/workflows/mobile-m21-android.yml'
       - 'android/**'
@@ -21,19 +21,21 @@ on:
       - 'tests/mobile/pilot_permits.py'
       - 'tests/mobile/verify_pilot_permits.py'
       - 'tests/mobile/pilot-auth-stack.sh'
+      - 'tests/mobile/browser_pilot.py'
 
 permissions:
   contents: read
 
 jobs:
   android-storage:
-    if: github.ref == 'refs/heads/feature/mobile-offline-first'
+    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -53,6 +55,12 @@ jobs:
           npm run build
           python3 tests/mobile/check_web_build.py
           node --test tests/regression/academics.test.mjs
+      - name: Verificar el alcance Android de M3
+        if: github.ref == 'refs/heads/feature/m3-android-diseno'
+        run: |
+          base=455d0f3c0588cec576f9b5163c1f02a146312fa4
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
@@ -80,6 +88,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feature/mobile-offline-first'
         with:
           name: gestion-docente-m21-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -120,7 +129,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - name: Compilar y verificar el APK autónomo de diagnóstico
-        if: inputs.unlock_diagnostic == true
+        if: github.ref == 'refs/heads/feature/mobile-offline-first' && inputs.unlock_diagnostic == true
         working-directory: android
         run: |
           ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" -PmobileUnlockDiagnostic=true :app:assembleDebug
@@ -145,7 +154,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           cp "$apk" "$RUNNER_TEMP/m23-package/unlock-diagnostic.apk"
       - uses: actions/upload-artifact@v4
-        if: inputs.unlock_diagnostic == true
+        if: github.ref == 'refs/heads/feature/mobile-offline-first' && inputs.unlock_diagnostic == true
         with:
           name: gestion-docente-m23-unlock-diagnostic-android-debug
           path: ${{ runner.temp }}/m23-package/unlock-diagnostic.apk
@@ -463,7 +472,7 @@ jobs:
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m21-test.txt"
           run_webview_test "$storage_runner" "$storage_bridge" "$RUNNER_TEMP/m21-storage-bridge.txt"
       - uses: actions/upload-artifact@v4
-        if: always() && steps.authorized_packaging.outcome == 'success'
+        if: always() && github.ref == 'refs/heads/feature/mobile-offline-first' && steps.authorized_packaging.outcome == 'success'
         with:
           name: gestion-docente-m23-authorized-storage-android-debug
           path: ${{ runner.temp }}/m23-package/authorized.apk

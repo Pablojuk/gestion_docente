@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { hasAuthorizedAttendance } from './localAttendance'
-import { PilotAttendance } from './PilotAttendance'
+import { BookOpenCheck } from 'lucide-react'
+import { NetworkStatus } from './PilotLayout'
+import { PilotDashboard } from './PilotDashboard'
 import { pilotAuthentication, type PilotOfflineStatus, type PilotSession } from './pilotAuthentication'
 
 const messages = {
@@ -171,53 +173,62 @@ export function PilotSignIn({ online }: { online: boolean }) {
   const showSignOut = onlineSession || canUseLocal ||
     ['offline', 'unavailable', 'signOutFirst', 'expired'].includes(session.status)
 
+  const status = <div className="session-status">
+    <p role="status" data-testid="pilot-session">
+      {closing ? 'Cerrando sesión…' : busy ? 'Verificando acceso…'
+        : session.status === 'online' ? recovered ? 'Sesión recuperada y verificada.' : 'Sesión verificada en el servidor.'
+          : messages[session.status]}
+    </p>
+    {!closing && notice && <p role="status">{notice}</p>}
+  </div>
+  const authorization = <section className="card" aria-label="Autorización sin conexión">
+    <h2>Acceso sin conexión</h2>
+    <p role="status" className="muted" data-testid="pilot-permit">
+      {permit.status === 'valid' ? permit.remainingSeconds <= warningSeconds
+        ? 'La autorización sin conexión está próxima a vencer.'
+        : 'Autorización sin conexión vigente.'
+        : permit.status === 'expired' ? 'La autorización sin conexión venció.'
+        : 'Sin autorización para trabajar sin conexión.'}
+    </p>
+    {onlineSession && (!localPermit || permit.remainingSeconds <= warningSeconds) && (
+      <button type="button" className="secondary" disabled={busy} onClick={() => void requestPermit()}>
+        {localPermit ? 'Renovar autorización' : 'Obtener autorización sin conexión'}
+      </button>
+    )}
+  </section>
+  const actions = showSignOut && (
+    <div className="pilot-actions">
+      <button type="button" className="secondary" onClick={() => void signOut(true)}>Cambiar de cuenta</button>
+      <button type="button" className="secondary danger" onClick={() => void signOut(false)}>Cerrar sesión</button>
+    </div>
+  )
+
+  if (!closing && (onlineSession || canUseLocal)) {
+    return <PilotDashboard online={online} identity={session.status === 'online' ? session.identity : undefined}
+      permit={canUseLocal} protectedPilot={protectedPilot} status={status} authorization={authorization} actions={actions} />
+  }
+
   return (
-    <div className="pilot">
-      <header>
-        <p className="app-name">Gestión Docente</p>
-        <p className="subtitle">Piloto Android · Cuentas sintéticas</p>
+    <main className="sign-in" aria-labelledby="screen-title">
+      <header className="card sign-in-hero tone-lavender">
+        <BookOpenCheck aria-hidden="true" size={28} />
+        <p className="eyebrow">Piloto Android · Cuentas de prueba</p>
+        <p className="brand">Gestión Docente</p>
+        <h1 id="screen-title">Iniciar sesión</h1>
       </header>
-      <main aria-labelledby="screen-title">
-        <h1 id="screen-title">{onlineSession || canUseLocal ? 'Acceso docente' : 'Iniciar sesión'}</h1>
-        <p role="status" data-testid="pilot-session">
-          {closing ? 'Cerrando sesión…' : busy ? 'Verificando acceso…'
-            : session.status === 'online' ? recovered ? 'Sesión recuperada y verificada.' : 'Sesión verificada en el servidor.'
-              : messages[session.status]}
-        </p>
-        {!closing && notice && <p role="status">{notice}</p>}
-        {!closing && !onlineSession && !canUseLocal && (
-          <form className="auth-form" autoComplete="off" onSubmit={signIn}>
+      {status}
+      {!closing && (
+        <>
+          <form className="form-stack" autoComplete="off" onSubmit={signIn}>
             <label>Correo de prueba<input name="email" type="email" required maxLength={254} /></label>
             <label>Contraseña<input name="password" type="password" required maxLength={1024} /></label>
-            <button type="submit" disabled={busy}>Ingresar</button>
+            <button type="submit" className="primary" disabled={busy}>Ingresar</button>
           </form>
-        )}
-        {!closing && (
-          <section className="pilot-panel" aria-label="Autorización sin conexión">
-            <p role="status" data-testid="pilot-permit">
-              {permit.status === 'valid' ? permit.remainingSeconds <= warningSeconds
-                ? 'La autorización sin conexión está próxima a vencer.'
-                : 'Autorización sin conexión vigente.'
-                : permit.status === 'expired' ? 'La autorización sin conexión venció.'
-                  : 'Sin autorización para trabajar sin conexión.'}
-            </p>
-            {onlineSession && (!localPermit || permit.remainingSeconds <= warningSeconds) && (
-              <button type="button" disabled={busy} onClick={() => void requestPermit()}>
-                {localPermit ? 'Renovar autorización' : 'Obtener autorización sin conexión'}
-              </button>
-            )}
-          </section>
-        )}
-        {canUseLocal && protectedPilot && <PilotAttendance />}
-        {canUseLocal && !protectedPilot && <p>Esta variante del piloto verifica la sesión y la autorización.</p>}
-        {showSignOut && !closing && (
-          <div className="pilot-actions">
-            <button type="button" onClick={() => void signOut(false)}>Cerrar sesión</button>
-            <button type="button" onClick={() => void signOut(true)}>Cambiar de cuenta</button>
-          </div>
-        )}
-      </main>
-      <footer role="status">{online ? 'Conexión de red disponible' : 'Sin conexión de red'}</footer>
-    </div>
+          {authorization}
+          {actions}
+        </>
+      )}
+      <NetworkStatus online={online} />
+    </main>
   )
 }

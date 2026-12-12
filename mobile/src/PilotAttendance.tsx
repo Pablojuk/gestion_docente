@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as NativeApp } from '@capacitor/app'
-import type { SesionAsistencia } from '../../src/features/asistencia/repository'
+import { fechaLocal } from '../../src/lib/asistencia'
+import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 import {
   onAuthorizedAttendanceClosed, openAuthorizedAttendance, type AttendanceDraft,
   type AuthorizedAttendanceConnection, type AuthorizedSession, type AuthorizedStorageResult,
@@ -20,13 +21,14 @@ const unlockMessages: Record<Exclude<AuthorizedStorageResult['status'], 'open'>,
   credential: 'Verifica la credencial segura del dispositivo.',
 }
 
-type Selected = { record: SesionAsistencia; roster: AuthorizedSession }
-const marks = { P: 'Presente', AT: 'Atraso', FI: 'Falta injustificada', FJ: 'Falta justificada' } as const
+export type PilotClass = { record: SesionAsistencia; roster: AuthorizedSession }
 
-export function PilotAttendance() {
-  const [sessions, setSessions] = useState<AuthorizedSession[] | null>(null)
-  const [selected, setSelected] = useState<Selected | null>(null)
+export function usePilotAttendance(enabled: boolean) {
+  const [sessions, setSessions] = useState<PilotClass[] | null>(null)
+  const [selected, setSelected] = useState<PilotClass | null>(null)
   const [draft, setDraft] = useState<AttendanceDraft | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [hasSaved, setHasSaved] = useState(false)
   const [notice, setNotice] = useState(unlockMessages.locked)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -43,12 +45,19 @@ export function PilotAttendance() {
     setSessions(null)
     setSelected(null)
     setDraft(null)
+    setDirty(false)
+    setHasSaved(false)
     setBusy(false)
     setNotice(message)
     return previous
   }, [])
 
   useEffect(() => {
+    if (!enabled) {
+      clear()
+      setReady(false)
+      return
+    }
     let active = true
     mounted.current = true
     const closeVisible = () => {
@@ -81,7 +90,7 @@ export function PilotAttendance() {
       void storage.then(handle => handle?.remove()).catch(() => undefined)
       void app.then(handle => handle?.remove()).catch(() => undefined)
     }
-  }, [clear])
+  }, [clear, enabled])
 
   function current(version: number) {
     return mounted.current && !document.hidden && generation.current === version
@@ -102,7 +111,7 @@ export function PilotAttendance() {
   }
 
   async function unlock() {
-    if (!ready || pending.current !== null || connection.current !== null) return
+    if (!enabled || !ready || pending.current !== null || connection.current !== null) return
     const version = begin()
     setNotice('Confirma el desbloqueo seguro en Android.')
     try {
@@ -117,8 +126,12 @@ export function PilotAttendance() {
       }
       connection.current = result.storage
       const allowed = await result.storage.listSessions()
+      const classes = await Promise.all(allowed.map(async roster => {
+        const record = await result.storage.readSession(roster.id)
+        return record ? { roster, record } : null
+      }))
       if (!current(version)) return
-      setSessions(allowed)
+      setSessions(classes.filter((item): item is PilotClass => item !== null))
       setNotice('Almacenamiento autorizado.')
     } catch {
       if (current(version)) void clear('Aplicación bloqueada. Vuelve a desbloquear para continuar.')?.close().catch(() => undefined)
@@ -129,7 +142,7 @@ export function PilotAttendance() {
 
   async function consult(roster: AuthorizedSession) {
     const storage = connection.current
-    if (!storage || pending.current !== null) return
+    if (!enabled || !storage || pending.current !== null) return
     const version = begin()
     setSelected(null)
     setDraft(null)
@@ -143,6 +156,8 @@ export function PilotAttendance() {
       }
       setSelected({ record, roster })
       setDraft(saved ?? { sessionId: roster.id, marks: {} })
+      setDirty(false)
+      setHasSaved(saved !== null)
       setNotice(saved ? 'Borrador recuperado.' : 'Sesión de asistencia abierta.')
     } catch {
       if (current(version)) void clear()?.close().catch(() => undefined)
@@ -153,11 +168,15 @@ export function PilotAttendance() {
 
   async function save() {
     const storage = connection.current
-    if (!storage || !draft || pending.current !== null) return
+    if (!enabled || !storage || !draft || !selected || selected.record.fecha > fechaLocal() || pending.current !== null) return
     const version = begin()
     try {
       await storage.saveDraft(draft)
-      if (current(version)) setNotice('Borrador guardado en este dispositivo.')
+      if (current(version)) {
+        setDirty(false)
+        setHasSaved(true)
+        setNotice('Borrador guardado en este dispositivo.')
+      }
     } catch {
       if (current(version)) void clear('No se confirmó el guardado. Vuelve a desbloquear y revisa el borrador.')?.close().catch(() => undefined)
     } finally {
@@ -165,52 +184,35 @@ export function PilotAttendance() {
     }
   }
 
-  return (
-    <section className="pilot-panel" aria-label="Asistencia local">
-      <p role="status" data-testid="pilot-storage">{notice}</p>
-      {sessions === null ? (
-        <button type="button" disabled={!ready || busy} onClick={() => void unlock()}>Desbloquear con Android</button>
-      ) : (
-        <div data-testid="pilot-academic">
-          <p>Almacenamiento autorizado</p>
-          {sessions.map(item => (
-            <button type="button" key={item.id} onClick={() => void consult(item)} disabled={busy}>{item.title}</button>
-          ))}
-          {selected && draft && (
-            <form className="auth-form" onSubmit={event => { event.preventDefault(); void save() }}>
-              <h2>{selected.record.tema}</h2>
-              <p>{selected.record.fecha} · Hora {selected.record.hora}</p>
-              {selected.roster.students.map((student, index) => {
-                const mark = draft.marks[student]
-                return (
-                  <fieldset key={student} disabled={busy}>
-                    <legend>Estudiante sintético {index + 1}</legend>
-                    <label>Marca de asistencia
-                      <select value={mark?.estado ?? ''} onChange={event => {
-                        const state = event.currentTarget.value
-                        const next = { ...draft.marks }
-                        if (state in marks) next[student] = { estado: state as keyof typeof marks, observacion: mark?.observacion ?? '' }
-                        else delete next[student]
-                        setDraft({ ...draft, marks: next })
-                      }}>
-                        <option value="">Sin marca</option>
-                        {Object.entries(marks).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                      </select>
-                    </label>
-                    {mark && <label>Observación
-                      <textarea maxLength={500} value={mark.observacion} onChange={event => {
-                        setDraft({ ...draft, marks: { ...draft.marks, [student]: { ...mark, observacion: event.currentTarget.value } } })
-                      }} />
-                    </label>}
-                  </fieldset>
-                )
-              })}
-              <button type="submit" disabled={busy}>Guardar borrador</button>
-            </form>
-          )}
-          <button type="button" onClick={() => void clear()?.close().catch(() => undefined)}>Bloquear aplicación</button>
-        </div>
-      )}
-    </section>
-  )
+  function changeMark(student: string, mark?: MarcaAsistencia) {
+    if (!enabled || !selected || selected.record.fecha > fechaLocal() ||
+        !selected.roster.students.includes(student) || pending.current !== null) return
+    setDraft(value => {
+      if (!value) return value
+      const marks = { ...value.marks }
+      if (mark) marks[student] = mark
+      else delete marks[student]
+      return { ...value, marks }
+    })
+    setDirty(true)
+    setNotice('Cambios sin guardar.')
+  }
+
+  function closeEditor() {
+    if (pending.current !== null) return
+    setSelected(null)
+    setDraft(null)
+    setDirty(false)
+    setHasSaved(false)
+    setNotice('Almacenamiento autorizado.')
+  }
+
+  return {
+    sessions: enabled ? sessions : null,
+    selected: enabled ? selected : null,
+    draft: enabled ? draft : null,
+    dirty, hasSaved, notice, ready: enabled && ready, busy,
+    unlock, consult, save, changeMark, closeEditor,
+    lock: () => void clear()?.close().catch(() => undefined),
+  }
 }

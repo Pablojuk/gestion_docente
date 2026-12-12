@@ -52,17 +52,31 @@ public final class PilotIntegratedUiTest {
             activity.recreate();
             status(activity, "session", "Sesión recuperada y verificada.");
             open(activity, pin);
-            click(activity, "Asistencia sintética 2");
-            await(activity, "Boolean(document.querySelector('#screen-title') && document.querySelector('select'))",
-                "attendance editor");
-            evaluate(activity, """
-                (() => {
-                    const field = document.querySelector('select');
-                    field.value = 'FJ';
-                    field.dispatchEvent(new Event('change', { bubbles: true }));
-                })()
-                """);
+            click(activity, "Horario");
+            click(activity, "Calendario");
+            await(activity, "Boolean(document.querySelector('.month-grid button[aria-pressed=true]'))", "selected date");
+            String day = evaluate(activity, "document.querySelector('.month-grid button[aria-pressed=true]').getAttribute('aria-label')");
+            clickLabel(activity, "Asistencia sintética 2");
+            click(activity, "Abrir asistencia");
+            await(activity, "Boolean(document.querySelector('#pilot-attendance') && !document.querySelector('.bottom-nav'))",
+                "full screen attendance editor");
+            clickLabel(activity, "Editar estado y observación de Estudiante sintético 1");
+            await(activity, "Boolean(document.querySelector('dialog[open]'))", "individual attendance selector");
+            PilotUnlockTest.shell("input keyevent 4");
+            await(activity, "!document.querySelector('dialog[open]') && !!document.querySelector('#pilot-attendance')",
+                "Android Back closes the selector first");
+
+            for (String state : new String[]{"P", "FI", "AT", "FJ", "P"}) {
+                evaluate(activity, "document.querySelector('[data-testid=pilot-quick-mark]').click()");
+                await(activity, "document.querySelector('[data-testid=pilot-quick-mark]')?.dataset.mark === " +
+                    JSONObject.quote(state), "quick mark " + state);
+            }
+            editObservation(activity);
             await(activity, "Boolean(document.querySelector('textarea'))", "observation field");
+            activity.onActivity(current -> current.getBridge().getWebView().getSettings().setTextZoom(145));
+            await(activity, "document.documentElement.scrollWidth <= innerWidth && " +
+                "document.querySelector('.attendance-actions button').getBoundingClientRect().height >= 48",
+                "attendance fits enlarged text with accessible save control");
             evaluate(activity, String.format(Locale.ROOT, """
                 (() => {
                     const field = document.querySelector('textarea');
@@ -70,8 +84,21 @@ public final class PilotIntegratedUiTest {
                     field.dispatchEvent(new Event('input', { bubbles: true }));
                 })()
                 """, JSONObject.quote(NOTE)));
+            click(activity, "Aplicar a este estudiante");
             click(activity, "Guardar borrador");
             status(activity, "storage", "Borrador guardado en este dispositivo.");
+            clickLabel(activity, "Cerrar asistencia");
+            await(activity, "document.activeElement?.textContent.includes('Asistencia sintética 2') && " +
+                "JSON.stringify(document.querySelector('.month-grid button[aria-pressed=true]')?.getAttribute('aria-label')) === " +
+                JSONObject.quote(day), "X restores calendar date, view and focus");
+            clickLabel(activity, "Asistencia sintética 2");
+            click(activity, "Abrir asistencia");
+            status(activity, "storage", "Borrador recuperado.");
+            PilotUnlockTest.shell("input keyevent 4");
+            await(activity, "Boolean(document.querySelector('.month-grid button[aria-pressed=true]'))",
+                "Android Back returns to the calendar");
+            clickLabel(activity, "Asistencia sintética 2");
+            click(activity, "Abrir asistencia");
 
             activity.moveToState(Lifecycle.State.CREATED);
             activity.moveToState(Lifecycle.State.RESUMED);
@@ -92,10 +119,13 @@ public final class PilotIntegratedUiTest {
             status(activity, "permit", "Autorización sin conexión vigente.");
             assertProtectedContentAbsent(activity);
             open(activity, pin);
-            click(activity, "Asistencia sintética 2");
+            clickLabel(activity, "Asistencia sintética 2");
+            click(activity, "Abrir asistencia");
             status(activity, "storage", "Borrador recuperado.");
-            await(activity, "document.querySelector('select')?.value === 'FJ' && document.querySelector('textarea')?.value === "
-                + JSONObject.quote(NOTE), "encrypted draft restored without server");
+            editObservation(activity);
+            await(activity, "document.querySelector('input[name=mark]:checked')?.value === 'FJ' && " +
+                "document.querySelector('textarea')?.value === " + JSONObject.quote(NOTE), "encrypted draft restored without server");
+            clickLabel(activity, "Cerrar selector");
             await(activity, ACADEMIC + " === null", "automatic removal of attendance at the native deadline", 65_000);
             status(activity, "storage", "Aplicación bloqueada.");
             assertProtectedContentAbsent(activity);
@@ -110,7 +140,8 @@ public final class PilotIntegratedUiTest {
             status(activity, "session", "Sesión recuperada y verificada.");
             status(activity, "permit", "Autorización sin conexión vigente.");
             open(activity, pin);
-            click(activity, "Asistencia sintética 2");
+            clickLabel(activity, "Asistencia sintética 2");
+            click(activity, "Abrir asistencia");
             status(activity, "storage", "Borrador recuperado.");
             // Close the actual Supabase session with its native credential. Nothing is read in JavaScript.
             var saved = new PilotSessionVault(context).read();
@@ -127,8 +158,11 @@ public final class PilotIntegratedUiTest {
             click(activity, "Obtener autorización sin conexión");
             status(activity, "permit", "Autorización sin conexión vigente.");
             open(activity, pin);
-            click(activity, "Asistencia sintética 2");
+            clickLabel(activity, "Asistencia sintética 2");
+            click(activity, "Abrir asistencia");
             status(activity, "storage", "Borrador recuperado.");
+            clickLabel(activity, "Cerrar asistencia");
+            click(activity, "Perfil");
             click(activity, "Cambiar de cuenta");
             assertProtectedContentAbsent(activity);
             status(activity, "session", START);
@@ -137,6 +171,7 @@ public final class PilotIntegratedUiTest {
             login(activity, first.getString("email"), first.getString("password"));
             status(activity, "session", "Sesión verificada en el servidor.");
             assertProtectedContentAbsent(activity);
+            click(activity, "Perfil");
             click(activity, "Cerrar sesión");
             status(activity, "session", START);
             assertProtectedContentAbsent(activity);
@@ -156,6 +191,7 @@ public final class PilotIntegratedUiTest {
             assertProtectedContentAbsent(activity);
             assertEquals("true", evaluate(activity, "![...document.querySelectorAll('button')].some(b => b.textContent === "
                 + JSONObject.quote(UNLOCK) + ")"));
+            click(activity, "Perfil");
             click(activity, "Cerrar sesión");
             status(activity, "session", START);
         }
@@ -205,6 +241,19 @@ public final class PilotIntegratedUiTest {
             "protected storage or initial key-envelope confirmation");
         if (!"true".equals(evaluate(activity, ACADEMIC + " !== null"))) confirm(activity, pin);
         status(activity, "storage", "Almacenamiento autorizado.");
+    }
+
+    private static void editObservation(ActivityScenario<MainActivity> activity) throws Exception {
+        clickLabel(activity, "Editar estado y observación de Estudiante sintético 1");
+        await(activity, "Boolean(document.querySelector('dialog[open] input[value=FJ]'))", "selector of marks");
+        evaluate(activity, "document.querySelector('dialog[open] input[value=FJ]').click()");
+    }
+
+    private static void clickLabel(ActivityScenario<MainActivity> activity, String label) throws Exception {
+        String find = "Array.from(document.querySelectorAll('button')).find(b => !b.disabled && b.getAttribute('aria-label') === " +
+            JSONObject.quote(label) + ")";
+        await(activity, "Boolean(" + find + ")", "enabled button " + label);
+        evaluate(activity, "(" + find + ").click()");
     }
 
     private static void assertProtectedContentAbsent(ActivityScenario<MainActivity> activity) throws Exception {

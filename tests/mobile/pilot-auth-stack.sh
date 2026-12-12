@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
-test "${GITHUB_ACTIONS:-}" = true
-test "${GITHUB_REF:-}" = refs/heads/feature/mobile-offline-first
 test ! -e supabase/.temp/project-ref
-test -d "${RUNNER_TEMP:?}"
+if [[ "${1:-}" == --physical ]]; then
+    test "${GITHUB_ACTIONS:-}" != true
+    git merge-base --is-ancestor 455d0f3c0588cec576f9b5163c1f02a146312fa4 HEAD
+    shift
+else
+    test "${GITHUB_ACTIONS:-}" = true
+    case "${GITHUB_REF:-}" in
+        refs/heads/feature/mobile-offline-first|refs/heads/feature/m3-android-diseno) ;;
+        *) exit 1 ;;
+    esac
+    test -d "${RUNNER_TEMP:?}"
+fi
 test "$#" -eq 1
+test -d "$1"
+test ! -e "$1/stack"
 umask 077
 
 scratch="$1"

@@ -1,0 +1,72 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { App as NativeApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
+import { ArrowLeft, BarChart3, CalendarDays, Home, UserRound, Wifi, WifiOff } from 'lucide-react'
+
+export type PilotTab = 'home' | 'schedule' | 'grades' | 'profile'
+
+const tabs = [
+  { id: 'home', label: 'Inicio', Icon: Home },
+  { id: 'schedule', label: 'Horario', Icon: CalendarDays },
+  { id: 'grades', label: 'Notas', Icon: BarChart3 },
+  { id: 'profile', label: 'Perfil', Icon: UserRound },
+] as const
+
+export function NetworkStatus({ online }: { online: boolean }) {
+  const Icon = online ? Wifi : WifiOff
+  return <span className="connection"><Icon aria-hidden="true" size={16} />
+    {online ? 'Conexión de red disponible' : 'Sin conexión de red'}
+  </span>
+}
+
+export function PilotLayout({ title, online, tab, onTab, onBack, children }: {
+  title: string
+  online: boolean
+  tab: PilotTab
+  onTab: (tab: PilotTab) => void
+  onBack?: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="pilot">
+      <header className="app-header">
+        <div className="app-heading">
+          {onBack && <button type="button" className="icon-button" aria-label="Atrás" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" />
+          </button>}
+          <div>
+            <p className="eyebrow">Gestión Docente · Piloto</p>
+            <h1 id="screen-title" tabIndex={-1}>{title}</h1>
+          </div>
+        </div>
+        <NetworkStatus online={online} />
+      </header>
+      <main aria-labelledby="screen-title" className="app-content">{children}</main>
+      <nav className="bottom-nav" aria-label="Navegación principal">
+        <div>
+          {tabs.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)}>
+              <span className="nav-icon"><Icon size={22} aria-hidden="true" /></span>{label}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </div>
+  )
+}
+
+export function useAndroidBack(handler: () => boolean) {
+  const latest = useRef(handler)
+  useEffect(() => { latest.current = handler }, [handler])
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return
+    let active = true
+    const listener = NativeApp.addListener('backButton', () => {
+      if (active && !latest.current()) void NativeApp.minimizeApp().catch(() => undefined)
+    }).catch(() => undefined)
+    return () => {
+      active = false
+      void listener.then(handle => handle?.remove()).catch(() => undefined)
+    }
+  }, [])
+}
