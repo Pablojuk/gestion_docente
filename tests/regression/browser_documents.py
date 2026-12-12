@@ -200,13 +200,21 @@ class BrowserQA(unittest.TestCase):
             if resource == "sesiones_asistencia":
                 return self.respond(route, sessions)
             if resource == "cambiar_asistencia":
+                payload = route.request.post_data_json
+                for s in sessions:
+                    if s["id"] == payload["p_id"]:
+                        s["revision"] += 1
+                        marks = {m["matricula_id"]: m for m in s["marcas_asistencia"]}
+                        for mid, val in payload["p_marcas"].items():
+                            marks[mid] = {"matricula_id": mid, **val}
+                        s["marcas_asistencia"] = list(marks.values())
+                        return self.respond(route, s["revision"])
                 return self.respond(route, 2)
             return self.respond(route, None)
 
         self.rpc = deliver
         self.page.evaluate("""() => {
           const qa = document.getElementById('qa');
-          qa.className = 'grades-page horario-page';
           const agenda = document.createElement('section');
           agenda.className = 'horario-agenda';
           const host = document.createElement('section');
@@ -220,15 +228,15 @@ class BrowserQA(unittest.TestCase):
           host.id = 'qa';
           window.qa.renderAsistencia();
         }""")
-        first_cell = self.page.get_by_role("button", name="Estudiante Móvil 01 · 2024-01-11 · hora 1 · Sin registro")
-        last_cell = self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Sin registro")
+        first_cell = self.page.get_by_role("button", name="Estudiante Móvil 01 · 2024-01-11 · hora 1 · Presente por defecto")
+        last_cell = self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Presente por defecto")
         expect(first_cell).to_be_visible()
         overflow = self.page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
         self.assertTrue(overflow, "La matriz de asistencia no debe desbordar el ancho móvil dentro de horario-asistencia.")
         first_cell.click()
-        expect(self.page.get_by_text("Asistencia guardada.", exact=True)).to_be_visible()
+        expect(self.page.get_by_role("button", name="Estudiante Móvil 01 · 2024-01-11 · hora 1 · Falta injustificada")).to_be_visible()
         last_cell.click()
-        expect(self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Presente")).to_be_visible()
+        expect(self.page.get_by_role("button", name="Estudiante Móvil 18 · 2024-01-16 · hora 1 · Falta injustificada")).to_be_visible()
 
     def test_asi_report_counts_sessions_by_subject(self):
         self.load_harness()
