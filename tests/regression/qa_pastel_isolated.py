@@ -218,8 +218,12 @@ def verify_auth_rls_and_isolation(anon_key, service_key, cfg):
 
 def isolated_route(route):
     url = route.request.url
-    if url.startswith((ORIGIN + "/", API + "/", "data:", "blob:")):
+    if url == ORIGIN + "/favicon.ico":
+        route.fulfill(status=204, body="")
+    elif url.startswith((ORIGIN + "/", API + "/", "data:", "blob:")):
         route.continue_()
+    elif url.startswith("https://fonts.googleapis.com/"):
+        route.fulfill(status=200, content_type="text/css", body="")
     else:
         route.abort()
 
