@@ -224,13 +224,19 @@
     .app-shell .topbar { height: 58px; }
   }
   @media (max-width: 760px) {
-    .app-shell .top-search { width: clamp(83px, 27vw, 155px); gap: 4px; }
+    .app-shell .topbar { gap: 8px; }
+    .app-shell .topbar-left { min-width: 0; flex: 1; gap: 6px; }
+    .app-shell .mobile-menu { margin-inline-end: 0; flex-shrink: 0; }
+    .app-shell .breadcrumbs { min-width: 0; }
+    .app-shell .breadcrumbs strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .app-shell .topbar-actions { flex-shrink: 0; }
+    .app-shell .top-search { width: clamp(148px, 40vw, 200px); padding-inline: 8px; gap: 6px; }
+    .app-shell .top-search svg { flex-shrink: 0; }
     .app-shell .top-search input { display: block; width: 100%; min-width: 0; }
-    .app-shell .search-results { max-width: calc(100vw - 26px); }
+    .app-shell .search-results { left: auto; right: 0; width: min(240px, calc(100vw - 26px)); max-width: calc(100vw - 26px); }
   }
   @media (max-width: 520px) {
     .app-shell { --gd-margen: 13px; }
-    .app-shell .topbar-left { min-width: 0; gap: 6px; }
     .app-shell .breadcrumbs :is(span, svg) { display: none; }
     .app-shell .page-content { padding-top: 20px; }
     .app-shell .operation-grid { grid-template-columns: minmax(0, 1fr); }
