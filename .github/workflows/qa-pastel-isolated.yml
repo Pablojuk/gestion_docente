@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  CANDIDATE_SHA: 6f68636c6662a99405ac67142354b6b05adf93c5
+  CANDIDATE_SHA: 58c8226c1f6d281a801425969c954eda68a5981d
   VITE_SUPABASE_URL: http://127.0.0.1:54321
   VITE_SUPABASE_PUBLISHABLE_KEY: fixture
 
@@ -57,7 +57,7 @@ jobs:
           SETUP_DOC_PATTERNS = [
               re.compile(r"`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho\.supabase\.co\\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE`|`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho\.supabase\.co\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE`"),
               re.compile(r'"https://supabase\.com/dashboard/project/pvfmyvymhwrwaqtzmmho/settings/api-keys"'),
-              re.compile(r'"una clave secreta o ",[A-Za-z0-9_$]+\.jsx\("code",\{children:"service_role"\}\)," en archivos "'),
+              re.compile(r'Nunca incluyas una clave secreta o ",[A-Za-z0-9_$]+\.jsx\("code",\{children:"service_role"\}\)," en archivos '),
               re.compile(r'children:"Proyecto Supabase · pvfmyvymhwrwaqtzmmho"'),
           ]
           SECRET_PATTERNS = [
@@ -86,7 +86,7 @@ jobs:
               return hits
 
           # Autopruebas positivas y negativas del escáner
-          assert scan_text("assets/SetupPage-TEST1234.js", '`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho.supabase.co\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE` "una clave secreta o ",e.jsx("code",{children:"service_role"})," en archivos " children:"Proyecto Supabase · pvfmyvymhwrwaqtzmmho"') == []
+          assert scan_text("assets/SetupPage-TEST1234.js", '`VITE_SUPABASE_URL=https://pvfmyvymhwrwaqtzmmho.supabase.co\nVITE_SUPABASE_PUBLISHABLE_KEY=PEGA_AQUI_TU_CLAVE_PUBLICABLE` "https://supabase.com/dashboard/project/pvfmyvymhwrwaqtzmmho/settings/api-keys" "Utiliza únicamente la clave publicable en el frontend. Nunca incluyas una clave secreta o ",e.jsx("code",{children:"service_role"})," en archivos " children:"Proyecto Supabase · pvfmyvymhwrwaqtzmmho"') == []
           assert scan_text("assets/SetupPage-TEST1234.js", 'const key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig";') != []
           assert scan_text("assets/SetupPage-TEST1234.js", 'const r="service_role";') == [("assets/SetupPage-TEST1234.js", "service_role")]
           assert scan_text("assets/SetupPage-TEST1234.js", 'fetch("https://pvfmyvymhwrwaqtzmmho.supabase.co/rest/v1")') == [("assets/SetupPage-TEST1234.js", "prod_ref")]
