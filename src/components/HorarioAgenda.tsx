@@ -1,36 +1,172 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Coffee, Minus, Search } from 'lucide-react'
 import { consultarHorario, type ClaseHorario } from '../features/horario/repository'
 import { diasSemana, diaDeSemana, fechaMas, hoyEcuador, textoHora } from '../features/horario/jornadas'
+import { distribuirIntervalos, fechasEntre, mesDesplazado } from '../features/horario/presentacion'
 import { MatrizAsistencia } from './AsistenciaPage'
 
 type Periodo = {
   id_periodo: string; anio_inicio: number; anio_fin: number; estado: string
   fecha_inicio: string | null; fecha_fin: string | null
 }
+type Vista = 'dia' | 'semana' | 'mes'
+type PausaAgenda = ClaseHorario['pausas'][number]
+type Evento = ClaseHorario | PausaAgenda
+const fechaMinima = '2000-01-01'
+const fechaMaxima = '2099-12-31'
 const formatoDia = new Intl.DateTimeFormat('es-EC', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })
+const formatoMes = new Intl.DateTimeFormat('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const horaEcuador = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Guayaquil', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const tituloDia = (fecha: string) => formatoDia.format(new Date(fecha + 'T12:00:00Z'))
+const tituloMes = (fecha: string) => formatoMes.format(new Date(fecha + 'T12:00:00Z'))
+const primerDiaMes = (fecha: string) => fecha.slice(0, 7) + '-01'
+const ultimoDiaMes = (fecha: string) => fechaMas(mesDesplazado(primerDiaMes(fecha), 1), -1)
+const diaNumero = (fecha: string) => Number(fecha.slice(-2))
+const fechaValida = (fecha: string) => fecha >= fechaMinima && fecha <= fechaMaxima
 const clave = (clase: ClaseHorario) => clase.bloque_id + ':' + clase.fecha
-const esPausa = (e: ClaseHorario | ClaseHorario['pausas'][number]): e is ClaseHorario['pausas'][number] => 'tipo' in e
+const esPausa = (evento: Evento): evento is PausaAgenda => 'tipo' in evento
+const horasEvento = (evento: Evento) => textoHora(evento.inicio) + '–' + textoHora(evento.fin)
+const curso = (clase: ClaseHorario) => clase.curso_nombre + ' «' + clase.paralelo_nombre + '»'
 const estados = { sin_sesion: 'Sin sesión', sesion_creada: 'Sesión creada', con_marcas: 'Con marcas registradas' }
+
+function tonoClase(clase: ClaseHorario) {
+  let indice = 0
+  for (const letra of clase.asignatura_id) indice = (indice * 31 + letra.charCodeAt(0)) % 5
+  return indice
+}
+
+function agruparClases(clases: ClaseHorario[]) {
+  const grupos = new Map<string, ClaseHorario[]>()
+  for (const clase of clases) {
+    const existentes = grupos.get(clase.fecha)
+    if (existentes) existentes.push(clase)
+    else grupos.set(clase.fecha, [clase])
+  }
+  return grupos
+}
+
+function eventosDelDia(clases: ClaseHorario[]): Evento[] {
+  const pausas = [...new Map(clases.flatMap(c => c.pausas).map(p => [JSON.stringify(p), p])).values()]
+  return [...clases, ...pausas].sort((a, b) => a.inicio - b.inicio)
+}
+
+function CalendarioAuxiliar({ mes, fecha, desde, hasta, clases, guardando, mover, elegir }: {
+  mes: string; fecha: string; desde: string; hasta: string; clases: Map<string, ClaseHorario[]>; guardando: boolean
+  mover: (mes: string) => void; elegir: (fecha: string) => void
+}) {
+  const primero = primerDiaMes(mes)
+  return <section className="horario-lateral-tarjeta" aria-label="Calendario auxiliar">
+    <header><h3>{tituloMes(mes)}</h3><div className="horario-flechas">
+      {[-1, 1].map(paso => {
+        const destino = mesDesplazado(primero, paso)
+        return <button key={paso} type="button" className="horario-icono"
+          disabled={guardando || !fechaValida(destino)} aria-label={paso < 0 ? 'Mes anterior del calendario' : 'Mes siguiente del calendario'}
+          onClick={() => mover(destino)}>{paso < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}</button>
+      })}
+    </div></header>
+    <div className="horario-mini-calendario">
+      {diasSemana.map(dia => <span key={dia} aria-hidden="true">{dia[0]}</span>)}
+      {fechasEntre(primero, ultimoDiaMes(mes)).map(dia => <button key={dia} type="button"
+        style={dia === primero ? { gridColumnStart: diaDeSemana(dia) } : undefined}
+        disabled={guardando || !fechaValida(dia)} aria-label={tituloDia(dia)} aria-pressed={fecha === dia}
+        data-rango={dia >= desde && dia <= hasta} data-clases={clases.has(dia)} onClick={() => elegir(dia)}>{diaNumero(dia)}</button>)}
+    </div>
+  </section>
+}
+
+function Resumen({ clases, vista }: { clases: ClaseHorario[]; vista: Vista }) {
+  const suspendidas = clases.filter(clase => clase.suspendida).length
+  const conMarcas = clases.filter(clase => !clase.suspendida && clase.estado_asistencia === 'con_marcas').length
+  const filas = [
+    { texto: 'Clases programadas', total: clases.length, Icono: CalendarDays, color: 'lavanda' },
+    { texto: 'Con marcas de asistencia', total: conMarcas, Icono: Check, color: 'menta' },
+    { texto: 'Sin marcas de asistencia', total: clases.length - conMarcas - suspendidas, Icono: Clock3, color: 'crema' },
+    { texto: 'Suspendidas', total: suspendidas, Icono: Minus, color: 'rosa' },
+  ]
+  return <section className="horario-lateral-tarjeta" aria-label="Resumen de clases">
+    <h3>{vista === 'dia' ? 'Resumen del día' : vista === 'semana' ? 'Resumen semanal' : 'Resumen mensual'}</h3>
+    <dl className="horario-resumen">{filas.map(({ texto, total, Icono, color }) =>
+      <div key={texto} data-color={color}><dt><Icono size={15} aria-hidden="true" />{texto}</dt><dd>{total}</dd></div>
+    )}</dl>
+  </section>
+}
+
+function CuadriculaSemanal({ fechas, fecha, dias, guardando, canManage, elegirDia, abrirDetalle }: {
+  fechas: string[]; fecha: string; dias: Map<string, ClaseHorario[]>; guardando: boolean; canManage: boolean
+  elegirDia: (fecha: string) => void; abrirDetalle: (clase: ClaseHorario) => void
+}) {
+  const columnas = fechas.map(dia => distribuirIntervalos(eventosDelDia(dias.get(dia) ?? [])))
+  const eventos = columnas.flat()
+  if (!eventos.length) return <p className="horario-vacio">Sin clases programadas.</p>
+  const inicio = Math.floor(Math.min(...eventos.map(({ evento }) => evento.inicio)) / 60) * 60
+  const fin = Math.ceil(Math.max(...eventos.map(({ evento }) => evento.fin)) / 60) * 60
+  const escala = 1.35
+  const anchuras = columnas.map(columna => `minmax(${Math.max(103, ...columna.map(celda => celda.total * 79))}px, 1fr)`)
+  const estilo = {
+    gridTemplateColumns: ['48px', ...anchuras].join(' '),
+    '--horario-alto': (fin - inicio) * escala + 'px', '--horario-paso': 60 * escala + 'px',
+  } as CSSProperties
+  return <div className="horario-cuadricula-scroll" role="region" aria-label="Cuadrícula horaria semanal" tabIndex={0}>
+    <div className="horario-cuadricula" style={estilo}>
+      <div className="horario-cabecera-dia"><Clock3 size={15} aria-label="Horas" /></div>
+      {fechas.map(dia => <button type="button" key={dia} className="horario-cabecera-dia" aria-label={tituloDia(dia)}
+        data-seleccion={dia === fecha} disabled={guardando || !fechaValida(dia)} onClick={() => elegirDia(dia)}>
+        <span>{diasSemana[diaDeSemana(dia) - 1].slice(0, 3)}</span><strong>{diaNumero(dia)}</strong>
+      </button>)}
+      <div className="horario-eje" aria-label="Horas de la jornada">
+        {Array.from({ length: (fin - inicio) / 60 }, (_, i) =>
+          <span key={i} style={{ top: i * 60 * escala }}>{textoHora(inicio + i * 60)}</span>)}
+      </div>
+      {columnas.map((columna, i) => <div className="horario-columna" key={fechas[i]} data-seleccion={fechas[i] === fecha}
+        aria-label={tituloDia(fechas[i])}>
+        {columna.map(({ evento, carril, total }) => {
+          const ancho = 100 / total
+          const posicion = {
+            top: (evento.inicio - inicio) * escala,
+            height: Math.max(1, (evento.fin - evento.inicio) * escala - 1),
+            insetInlineStart: `calc(${carril * ancho}% + 3px)`,
+            width: `calc(${ancho}% - 6px)`,
+          }
+          if (esPausa(evento)) return <div key={JSON.stringify(evento)} className="horario-bloque pausa"
+            style={posicion} title={horasEvento(evento) + ' · ' + evento.nombre}>
+            <Coffee size={12} aria-hidden="true" /><span>{evento.nombre}</span>
+          </div>
+          const titulo = [evento.asignatura_nombre, curso(evento), horasEvento(evento), canManage && evento.docente_nombre,
+            evento.suspendida && 'Suspendida'].filter(Boolean).join(' · ')
+          return <button key={clave(evento)} type="button" className="horario-bloque" style={posicion}
+            data-tono={tonoClase(evento)} data-suspendida={evento.suspendida} disabled={guardando}
+            aria-label={titulo} title={titulo} onClick={() => abrirDetalle(evento)}>
+            <strong>{evento.asignatura_nombre}</strong><span>{curso(evento)}</span>
+            <span>{evento.suspendida ? 'Suspendida' : horasEvento(evento)}</span>
+            {canManage && <span>{evento.docente_nombre}</span>}
+          </button>
+        })}
+      </div>)}
+    </div>
+  </div>
+}
 
 export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
   periodo: Periodo; revision: number; canManage: boolean; onBusy: (valor: boolean) => void
 }) {
   const [fecha, setFecha] = useState(hoyEcuador)
-  const [vista, setVista] = useState('dia')
+  const [mesAuxiliar, setMesAuxiliar] = useState(() => primerDiaMes(hoyEcuador()))
+  const [vista, setVista] = useState<Vista>('dia')
   const [clases, setClases] = useState<ClaseHorario[]>([])
   const [filtro, setFiltro] = useState('')
   const [seleccion, setSeleccion] = useState<string | null>(null)
+  const [detalle, setDetalle] = useState<ClaseHorario | null>(null)
   const [actualizacion, setActualizacion] = useState(0)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [momento, setMomento] = useState(() => new Date())
-  const mes = fecha.slice(0, 7)
-  const ultimo = new Date(Date.UTC(Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7)), 0)).toISOString().slice(0, 10)
-  const desde = vista === 'mes' ? mes + '-01' : vista === 'semana' ? fechaMas(fecha, 1 - diaDeSemana(fecha)) : fecha
-  const hasta = vista === 'mes' ? ultimo : vista === 'semana' ? fechaMas(desde, 6) : fecha
+  const fechaControl = useRef<HTMLInputElement>(null)
+  const panelAsistencia = useRef<HTMLElement>(null)
+  const dialogoClase = useRef<HTMLDialogElement>(null)
+  const activadorAsistencia = useRef<HTMLElement | null>(null)
+  const desde = vista === 'mes' ? primerDiaMes(fecha) : vista === 'semana' ? fechaMas(fecha, 1 - diaDeSemana(fecha)) : fecha
+  const hasta = vista === 'mes' ? ultimoDiaMes(fecha) : vista === 'semana' ? fechaMas(desde, 6) : fecha
   const idPeriodo = periodo.id_periodo
 
   useEffect(() => {
@@ -55,73 +191,162 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
     window.addEventListener('beforeunload', proteger)
     return () => { window.removeEventListener('beforeunload', proteger); onBusy(false) }
   }, [guardando, onBusy])
+  useEffect(() => {
+    if (detalle) dialogoClase.current?.showModal()
+  }, [detalle])
 
-  const visibles = clases.filter(c => !filtro || [c.docente_nombre, c.curso_nombre, c.paralelo_nombre, c.asignatura_nombre]
+  const visibles = clases.filter(c => [c.docente_nombre, c.curso_nombre, c.paralelo_nombre, c.asignatura_nombre]
     .join(' ').toLocaleLowerCase('es').includes(filtro.trim().toLocaleLowerCase('es')))
+  const grupos = agruparClases(visibles)
   const clase = clases.find(c => clave(c) === seleccion)
   const [hora, minuto] = horaEcuador.format(momento).split(':').map(Number)
   const ahora = hora * 60 + minuto
   const hoy = hoyEcuador()
   const siguiente = visibles.find(c => c.fecha === hoy && c.habilitada && c.inicio > ahora)?.inicio
-  const fechas: string[] = []
-  for (let cursor = desde; cursor <= hasta; cursor = fechaMas(cursor, 1)) fechas.push(cursor)
-  const elegirFecha = (valor: string) => {
-    if (valor) { setFecha(valor); setSeleccion(null) }
+  const fechas = fechasEntre(desde, hasta)
+  const diasSemanales = fechas.filter((dia, i) => i < 5 || grupos.has(dia) || dia === fecha)
+  const tituloRango = vista === 'mes' ? tituloMes(fecha) : vista === 'semana' ? `${tituloDia(desde)} – ${tituloDia(hasta)}` : tituloDia(fecha)
+
+  function elegirFecha(valor: string, nuevaVista: Vista = vista) {
+    if (!fechaValida(valor)) return
+    setFecha(valor)
+    setMesAuxiliar(primerDiaMes(valor))
+    setSeleccion(null)
+    setVista(nuevaVista)
   }
 
-  return <section className="grades-directory horario-agenda">
-    <h2>{canManage ? 'Consulta del horario' : 'Mi horario'}</h2>
-    <div className="horario-controles">
-      <label>Fecha del horario<input type="date" value={fecha} min="2000-01-01" max="2099-12-31" disabled={guardando} onChange={e => elegirFecha(e.target.value)} /></label>
-      <button className="grades-secondary-button" type="button" disabled={guardando} onClick={() => elegirFecha(hoy)}>Hoy</button>
-      <label>Vista<select value={vista} disabled={guardando} onChange={e => { setVista(e.target.value); setSeleccion(null) }}>
-        <option value="dia">Día</option><option value="semana">Semana</option><option value="mes">Calendario mensual</option>
-      </select></label>
-      <label>Filtrar clases<input type="search" value={filtro} onChange={e => setFiltro(e.target.value)} placeholder={canManage ? 'Docente, grado o materia' : 'Grado, paralelo o materia'} /></label>
-    </div>
-    {cargando && <p role="status">Consultando horario…</p>}
-    {error && <p role="alert">No se pudo consultar el horario. <button type="button" className="grades-secondary-button" onClick={() => setActualizacion(v => v + 1)}>Reintentar</button></p>}
-    {!cargando && !error && <>
-      <div className={vista === 'mes' ? 'horario-agenda-mes' : 'horario-agenda-dias'}>
-        {vista === 'mes' && diasSemana.map(dia => <strong key={dia}>{dia.slice(0, 3)}</strong>)}
-        {fechas.map(dia => {
-          const delDia = visibles.filter(c => c.fecha === dia)
-          if (vista === 'mes') return <button key={dia} type="button" className="horario-cartilla" disabled={guardando}
-            style={dia === desde ? { gridColumnStart: diaDeSemana(dia) } : undefined}
-            aria-current={dia === hoy ? 'date' : undefined} onClick={() => { elegirFecha(dia); setVista('dia') }}>
-            <strong>{tituloDia(dia)}</strong><span>{delDia.length} {delDia.length === 1 ? 'clase' : 'clases'}</span>
-          </button>
-          const pausas = [...new Map(delDia.flatMap(c => c.pausas).map(p => [JSON.stringify(p), p])).values()]
-          const eventos = [...delDia, ...pausas].sort((a, b) => a.inicio - b.inicio)
-          return <section key={dia} aria-label={tituloDia(dia)}><h3>{tituloDia(dia)}</h3>
-            {!eventos.length && <p>Sin clases programadas.</p>}
-            {eventos.map(evento => {
-              const horas = textoHora(evento.inicio) + '–' + textoHora(evento.fin)
-              if (esPausa(evento)) return <p key={JSON.stringify(evento)} className="horario-pausa">{horas} · {evento.nombre}</p>
-              const enCurso = dia === hoy && evento.habilitada && evento.inicio <= ahora && ahora < evento.fin
-              const proxima = dia === hoy && evento.habilitada && evento.inicio === siguiente
-              const finalizada = dia < hoy || (dia === hoy && evento.fin <= ahora)
-              const estadoClase = evento.suspendida ? 'Suspendida' : enCurso ? 'En curso' : proxima ? 'Próxima'
-                : finalizada ? 'Finalizada' : 'Programada'
-              return <article key={clave(evento)} className="horario-cartilla">
-                <strong>{evento.asignatura_nombre} · {evento.curso_nombre} «{evento.paralelo_nombre}»</strong>
-                <span>{horas} · {evento.fin - evento.inicio} min · {evento.ordinal}.º período · {estadoClase}</span>
-                {canManage && <span>{evento.docente_nombre}</span>}
-                {evento.motivo && <span>{evento.motivo}</span>}
-                <span>{evento.ordinal > 7 ? 'Período de planificación' : evento.habilitada || evento.sesion_id
-                  ? estados[evento.estado_asistencia] : 'Registro no habilitado'}</span>
-                {!!evento.trimestre_id && (evento.habilitada || evento.sesion_id) && <button type="button"
-                  className="grades-secondary-button" disabled={guardando} aria-expanded={seleccion === clave(evento)}
-                  onClick={() => setSeleccion(clave(evento))}>{evento.habilitada ? 'Abrir asistencia' : 'Consultar asistencia'}</button>}
-              </article>
+  function estadoClase(evento: ClaseHorario) {
+    if (evento.suspendida) return 'Suspendida'
+    if (evento.fecha === hoy && evento.habilitada && evento.inicio <= ahora && ahora < evento.fin) return 'En curso'
+    if (evento.fecha === hoy && evento.habilitada && evento.inicio === siguiente) return 'Próxima'
+    if (evento.fecha < hoy || (evento.fecha === hoy && evento.fin <= ahora)) return 'Finalizada'
+    return 'Programada'
+  }
+
+  function abrirAsistencia(evento: ClaseHorario) {
+    const activo = document.activeElement
+    if (activo instanceof HTMLElement && !dialogoClase.current?.contains(activo)) activadorAsistencia.current = activo
+    dialogoClase.current?.close()
+    setSeleccion(clave(evento))
+    window.requestAnimationFrame(() => panelAsistencia.current?.focus())
+  }
+
+  function botonAsistencia(evento: ClaseHorario) {
+    if (!evento.trimestre_id || (!evento.habilitada && !evento.sesion_id)) return null
+    return <button type="button" className="grades-secondary-button" disabled={guardando}
+      aria-expanded={seleccion === clave(evento)} onClick={() => abrirAsistencia(evento)}>
+      {evento.habilitada ? 'Abrir asistencia' : 'Consultar asistencia'}
+    </button>
+  }
+
+  function datosClase(evento: ClaseHorario) {
+    return <>
+      <span>{horasEvento(evento)} · {evento.fin - evento.inicio} min · {evento.ordinal}.º período · {estadoClase(evento)}</span>
+      {canManage && <span>{evento.docente_nombre}</span>}
+      {evento.motivo && <span>{evento.motivo}</span>}
+      <span>{evento.ordinal > 7 ? 'Período de planificación' : evento.habilitada || evento.sesion_id
+        ? estados[evento.estado_asistencia] : 'Registro no habilitado'}</span>
+    </>
+  }
+
+  function agendaDia(dia: string) {
+    const eventos = eventosDelDia(grupos.get(dia) ?? [])
+    return <section className="horario-agenda-dia" aria-label={tituloDia(dia)}>
+      {!eventos.length && <p className="horario-vacio">Sin clases programadas.</p>}
+      {eventos.map(evento => esPausa(evento)
+        ? <p key={JSON.stringify(evento)} className="horario-pausa"><Coffee size={15} aria-hidden="true" />{horasEvento(evento)} · {evento.nombre}</p>
+        : <article key={clave(evento)} className="horario-cartilla" data-tono={tonoClase(evento)} data-suspendida={evento.suspendida}>
+          <strong>{evento.asignatura_nombre} · {curso(evento)}</strong>
+          {datosClase(evento)}
+          {botonAsistencia(evento)}
+        </article>)}
+    </section>
+  }
+
+  return <section className="horario-agenda" aria-label={canManage ? 'Consulta del horario' : 'Mi horario'}>
+    <div className="horario-distribucion">
+      <div className="grades-directory horario-visor">
+        <header className="horario-cabecera-visor">
+          <div><h2>{tituloRango}</h2><p>{canManage ? 'Consulta del horario' : 'Mi horario'}</p></div>
+          <div className="horario-flechas">
+            {[-1, 1].map(paso => {
+              const destino = vista === 'mes' ? mesDesplazado(fecha, paso) : fechaMas(fecha, paso * (vista === 'semana' ? 7 : 1))
+              return <button key={paso} className="horario-icono" type="button" disabled={guardando || !fechaValida(destino)}
+                aria-label={paso < 0 ? 'Rango anterior' : 'Rango siguiente'} onClick={() => elegirFecha(destino)}>
+                {paso < 0 ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
+              </button>
             })}
-          </section>
-        })}
+            <button className="grades-secondary-button" type="button" disabled={guardando} onClick={() => elegirFecha(hoy)}>Hoy</button>
+          </div>
+        </header>
+        <div className="horario-controles">
+          <label>Fecha del horario<input ref={fechaControl} type="date" value={fecha} min={fechaMinima} max={fechaMaxima} disabled={guardando}
+            onChange={e => elegirFecha(e.target.value)} /></label>
+          <label>Vista<select value={vista} disabled={guardando} onChange={e => elegirFecha(fecha, e.target.value as Vista)}>
+            <option value="dia">Día</option><option value="semana">Semana</option><option value="mes">Calendario mensual</option>
+          </select></label>
+          <label className="horario-filtro">Filtrar clases<span><Search size={15} aria-hidden="true" />
+            <input type="search" value={filtro} onChange={e => setFiltro(e.target.value)}
+              placeholder={canManage ? 'Docente, grado o materia' : 'Grado, paralelo o materia'} />
+          </span></label>
+        </div>
+        {cargando && <p role="status">Consultando horario…</p>}
+        {error && <p role="alert">No se pudo consultar el horario. <button type="button" className="grades-secondary-button"
+          onClick={() => setActualizacion(v => v + 1)}>Reintentar</button></p>}
+        {!cargando && !error && <>
+          {vista === 'dia' && agendaDia(fecha)}
+          {vista === 'semana' && <>
+            <div className="horario-semana-escritorio"><CuadriculaSemanal fechas={diasSemanales} fecha={fecha} dias={grupos}
+              elegirDia={dia => elegirFecha(dia, 'dia')} guardando={guardando} canManage={canManage} abrirDetalle={evento => {
+                activadorAsistencia.current = document.activeElement as HTMLElement
+                setDetalle(evento)
+              }} /></div>
+            <div className="horario-semana-movil">
+              <div className="horario-selector-dias" aria-label="Días de la semana">
+                {diasSemanales.map(dia => <button type="button" key={dia} className="horario-cabecera-dia" aria-label={tituloDia(dia)}
+                  aria-pressed={dia === fecha} disabled={guardando || !fechaValida(dia)} onClick={() => elegirFecha(dia)}>
+                  <span>{diasSemana[diaDeSemana(dia) - 1].slice(0, 3)}</span><strong>{diaNumero(dia)}</strong>
+                </button>)}
+              </div>
+              {agendaDia(fecha)}
+            </div>
+          </>}
+          {vista === 'mes' && <div className="horario-agenda-mes">
+            {diasSemana.map(dia => <strong key={dia}>{dia.slice(0, 3)}</strong>)}
+            {fechas.map(dia => {
+              const cantidad = grupos.get(dia)?.length ?? 0
+              return <button key={dia} type="button" className="horario-cartilla" disabled={guardando}
+                style={dia === desde ? { gridColumnStart: diaDeSemana(dia) } : undefined}
+                aria-current={dia === hoy ? 'date' : undefined} onClick={() => elegirFecha(dia, 'dia')}>
+                <strong>{tituloDia(dia)}</strong><span>{cantidad} {cantidad === 1 ? 'clase' : 'clases'}</span>
+              </button>
+            })}
+          </div>}
+        </>}
       </div>
-    </>}
-    {clase?.trimestre_id && <section className="horario-asistencia" aria-label="Asistencia de la clase seleccionada">
-      <div className="horario-controles"><h3>Asistencia · {tituloDia(clase.fecha)} · {textoHora(clase.inicio)}–{textoHora(clase.fin)}</h3>
-        <button type="button" className="grades-secondary-button" disabled={guardando} onClick={() => setSeleccion(null)}>Volver al horario</button>
+      <aside className="horario-lateral">
+        <CalendarioAuxiliar mes={mesAuxiliar} fecha={fecha} desde={desde} hasta={hasta}
+          clases={cargando || error ? new Map() : grupos} guardando={guardando} mover={setMesAuxiliar} elegir={elegirFecha} />
+        {!cargando && !error && <Resumen clases={visibles} vista={vista} />}
+      </aside>
+    </div>
+    {detalle && <dialog ref={dialogoClase} className="horario-dialogo" aria-labelledby="horario-detalle-titulo" onClose={() => setDetalle(null)}>
+      <h2 id="horario-detalle-titulo">{detalle.asignatura_nombre}</h2>
+      <strong>{curso(detalle)} · {tituloDia(detalle.fecha)}</strong>
+      {datosClase(detalle)}
+      <div className="horario-acciones">
+        <button type="button" className="grades-secondary-button" onClick={() => dialogoClase.current?.close()}>Cerrar</button>
+        {botonAsistencia(detalle)}
+      </div>
+    </dialog>}
+    {clase?.trimestre_id && <section ref={panelAsistencia} tabIndex={-1} className="horario-asistencia" aria-label="Asistencia de la clase seleccionada">
+      <div className="horario-controles"><h3>Asistencia · {tituloDia(clase.fecha)} · {horasEvento(clase)}</h3>
+        <button type="button" className="grades-secondary-button" disabled={guardando} onClick={() => {
+          setSeleccion(null)
+          const activador = activadorAsistencia.current
+          if (activador?.isConnected) activador.focus()
+          else fechaControl.current?.focus()
+        }}>Volver al horario</button>
       </div>
       <MatrizAsistencia key={clave(clase)} periodo={periodo} grupo={clase} onBusy={setGuardando}
         trimestre={{ id_trimestre: clase.trimestre_id, nombre: clase.trimestre_nombre ?? 'Trimestre',

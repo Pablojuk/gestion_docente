@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  bloquesJornada, diasSemana, hoyEcuador, textoHora, type Bloque, type Jornada, type Pausa, type Plan,
+  bloquesJornada, cambioCantidadPeriodos, diasSemana, hoyEcuador, textoHora, type Bloque, type Jornada, type Pausa, type Plan,
 } from '../features/horario/jornadas'
 import { activarJornada, guardarJornada, listarJornadas, preverActivacion } from '../features/horario/repository'
 
@@ -16,6 +16,40 @@ function Numero({ label, value, min = 1, max, change }: { label: ReactNode; valu
 }
 
 export function PlanEditor({ plan, change }: { plan: Plan; change: (plan: Plan) => void }) {
+  const [entrada, setEntrada] = useState<{ base: Plan; texto: string } | null>(null)
+  const [reduccion, setReduccion] = useState<NonNullable<ReturnType<typeof cambioCantidadPeriodos>> | null>(null)
+  const confirmacion = useRef<HTMLDialogElement>(null)
+  const campoCantidad = useRef<HTMLInputElement>(null)
+  const cantidadEscrita = entrada?.base === plan ? entrada.texto : String(plan.cantidad)
+
+  useEffect(() => {
+    if (reduccion) confirmacion.current?.showModal()
+  }, [reduccion])
+
+  function cambiarCantidad(texto: string) {
+    const cambio = cambioCantidadPeriodos(plan, Number(texto))
+    if (cambio && !cambio.duracionesQuitadas.length && !cambio.pausasQuitadas.length) {
+      setEntrada(null)
+      change(cambio.plan)
+      return
+    }
+    setEntrada({ base: plan, texto })
+  }
+
+  function revisarCantidad() {
+    if (!entrada || entrada.base !== plan || reduccion) return
+    const cambio = cambioCantidadPeriodos(plan, Number(entrada.texto))
+    if (cambio && (cambio.duracionesQuitadas.length || cambio.pausasQuitadas.length)) setReduccion(cambio)
+  }
+
+  function cerrarReduccion(aplicar: boolean) {
+    if (aplicar && reduccion) change(reduccion.plan)
+    setEntrada(null)
+    setReduccion(null)
+    confirmacion.current?.close()
+    campoCantidad.current?.focus()
+  }
+
   function editarPausa(index: number, pausa: Pausa) {
     change({ ...plan, pausas: plan.pausas.map((item, i) => i === index ? pausa : item) })
   }
@@ -27,8 +61,28 @@ export function PlanEditor({ plan, change }: { plan: Plan; change: (plan: Plan) 
         change({ ...plan, inicio: h * 60 + m })
       }} /></label>
       <Numero label="Minutos por clase" min={1} max={720} value={plan.minutos} change={minutos => change({ ...plan, minutos })} />
-      <Numero label="Cantidad de períodos" min={1} max={24} value={plan.cantidad} change={cantidad => change({ ...plan, cantidad })} />
+      <label>Cantidad de períodos<input ref={campoCantidad} type="number" required min={1} max={24} value={cantidadEscrita}
+        onChange={evento => cambiarCantidad(evento.target.value)} onBlur={revisarCantidad}
+        onKeyDown={evento => {
+          if (evento.key === 'Enter' && entrada?.base === plan) {
+            evento.preventDefault()
+            if (evento.currentTarget.reportValidity()) revisarCantidad()
+          }
+        }} /></label>
     </div>
+    {reduccion && <dialog ref={confirmacion} className="horario-dialogo" aria-labelledby="horario-reducir-titulo"
+      onCancel={evento => { evento.preventDefault(); cerrarReduccion(false) }}>
+      <h2 id="horario-reducir-titulo">Reducir a {reduccion.plan.cantidad} períodos</h2>
+      <p>Se eliminarán estos ajustes del borrador.</p>
+      {reduccion.duracionesQuitadas.length > 0 && <p>Duraciones especiales de los períodos {reduccion.duracionesQuitadas.join(', ')}.</p>}
+      {reduccion.pausasQuitadas.length > 0 && <ul>{reduccion.pausasQuitadas.map((pausa, i) =>
+        <li key={i}>{pausa.nombre || pausa.tipo} después del período {pausa.despues}.</li>
+      )}</ul>}
+      <div className="horario-acciones">
+        <button type="button" className="grades-secondary-button" autoFocus onClick={() => cerrarReduccion(false)}>Cancelar</button>
+        <button type="button" className="grades-secondary-button grades-save" onClick={() => cerrarReduccion(true)}>Confirmar reducción</button>
+      </div>
+    </dialog>}
     <details><summary>Duración especial de un período</summary>
       <div className="horario-campos">{Array.from({ length: cantidad }, (_, i) => i + 1).map(i => (
         <label key={i}>Período {i}<input type="number" min={1} max={720} placeholder={String(plan.minutos)} value={plan.duraciones[i] ?? ''}

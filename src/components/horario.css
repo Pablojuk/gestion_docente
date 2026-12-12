@@ -19,3 +19,255 @@
 .horario-cartilla .grades-secondary-button { justify-self: start; min-height: 44px; }
 .horario-cartilla[aria-current="date"] { border-width: 2px; border-color: #087e85; }
 .horario-pausa { margin-block: .4rem; padding: .35rem .65rem; border-inline-start: .2rem solid #0c8584; }
+
+@media screen {
+  .horario-page { --horario-borde: var(--gd-borde-campo); --horario-tinta: var(--gd-texto); }
+  .horario-page :is(input:not([type="checkbox"]), select) {
+    background: var(--gd-superficie);
+    color: var(--gd-texto);
+    border-radius: var(--gd-radio-campo);
+    padding-inline: 9px;
+  }
+  .horario-contexto-page {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    color: var(--gd-secundario);
+    font-size: 12px;
+  }
+  .horario-agenda { margin: 0; }
+  .horario-distribucion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 244px);
+    align-items: start;
+    gap: 14px;
+  }
+  .horario-visor { padding: 16px; min-width: 0; }
+  .horario-cabecera-visor, .horario-lateral-tarjeta header {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .horario-cabecera-visor h2 { font-size: 18px; margin: 0; }
+  .horario-cabecera-visor p { font-size: 12px; margin: 3px 0 0; color: var(--gd-atenuado); }
+  .horario-flechas { display: flex; align-items: center; gap: 4px; }
+  .horario-icono {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--gd-borde);
+    border-radius: var(--gd-radio-campo);
+    color: var(--gd-secundario);
+    background: var(--gd-superficie);
+  }
+  .horario-icono:hover { background: var(--gd-lavanda); color: var(--gd-primario); }
+  .horario-controles { gap: 8px; margin-block: 13px; }
+  .horario-controles > label { font-size: 12px; color: var(--gd-secundario); }
+  .horario-filtro { flex: 1 1 12rem; min-width: 0; }
+  .horario-filtro > span { position: relative; display: flex; align-items: center; }
+  .horario-filtro > span svg { position: absolute; inset-inline-start: 9px; pointer-events: none; }
+  .horario-page .horario-filtro input { width: 100%; padding-inline-start: 30px; }
+
+  .horario-lateral { display: grid; gap: 12px; }
+  .horario-lateral-tarjeta {
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid var(--gd-borde);
+    border-radius: var(--gd-radio);
+    background: var(--gd-superficie);
+    box-shadow: var(--gd-sombra);
+  }
+  .horario-lateral-tarjeta h3 { margin: 0 0 8px; font-size: 14px; }
+  .horario-lateral-tarjeta header { align-items: center; }
+  :is(.horario-lateral-tarjeta h3, .horario-cabecera-visor h2)::first-letter { text-transform: uppercase; }
+  .horario-lateral-tarjeta header h3 { margin: 0; }
+  .horario-lateral-tarjeta .horario-icono { width: 27px; height: 28px; }
+  .horario-mini-calendario {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px;
+    margin-top: 9px;
+    text-align: center;
+    color: var(--gd-atenuado);
+    font-size: 11px;
+  }
+  .horario-mini-calendario button {
+    position: relative;
+    min-width: 0;
+    min-height: 29px;
+    border: 0;
+    padding: 2px;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--gd-secundario);
+    font-size: 11px;
+  }
+  .horario-mini-calendario button:is(:hover, [data-rango="true"]) { background: var(--gd-lavanda); }
+  .horario-mini-calendario button[aria-pressed="true"] { color: white; background: var(--gd-primario); font-weight: 700; }
+  .horario-mini-calendario button[data-clases="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 2px calc(50% - 1.5px);
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .horario-resumen { margin: 0; display: grid; gap: 6px; }
+  .horario-resumen > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding: 7px 8px;
+    min-height: 38px;
+    border-radius: 8px;
+    background: var(--gd-lavanda);
+    color: var(--gd-lavanda-tinta);
+  }
+  .horario-resumen [data-color="menta"] { background: var(--gd-menta); color: var(--gd-menta-tinta); }
+  .horario-resumen [data-color="crema"] { background: var(--gd-crema); color: var(--gd-crema-tinta); }
+  .horario-resumen [data-color="rosa"] { background: var(--gd-rosa); color: var(--gd-rosa-tinta); }
+  .horario-resumen dt { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; }
+  .horario-resumen dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+
+  .horario-cuadricula-scroll, .horario-agenda-mes {
+    overflow: auto;
+    border: 1px solid var(--gd-borde);
+    border-radius: 12px;
+  }
+  .horario-cuadricula { display: grid; font-variant-numeric: tabular-nums; }
+  .horario-cabecera-dia {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-height: 53px;
+    gap: 2px;
+    border: 0;
+    border-inline-end: 1px solid var(--gd-borde);
+    border-block-end: 1px solid var(--gd-borde);
+    background: var(--gd-superficie-suave);
+    color: var(--gd-secundario);
+    font-size: 11px;
+  }
+  .horario-cabecera-dia strong { font-size: 13px; }
+  .horario-cabecera-dia:is([data-seleccion="true"], [aria-pressed="true"]) {
+    background: var(--gd-lavanda);
+    color: var(--gd-lavanda-tinta);
+  }
+  .horario-cuadricula :is(.horario-cabecera-dia, .horario-bloque):focus-visible { outline-offset: -2px; }
+  .horario-eje, .horario-columna { position: relative; height: var(--horario-alto); }
+  .horario-eje { background: var(--gd-superficie-suave); color: var(--gd-atenuado); }
+  .horario-eje span { position: absolute; width: 100%; text-align: center; font-size: 10px; padding-top: 3px; }
+  .horario-columna {
+    border-inline-start: 1px solid var(--gd-borde);
+    background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--horario-paso) - 1px),
+      var(--gd-borde) calc(var(--horario-paso) - 1px), var(--gd-borde) var(--horario-paso));
+  }
+  .horario-columna[data-seleccion="true"] { background-color: var(--gd-superficie-suave); }
+
+  .horario-page [data-tono] { --tono: var(--gd-lavanda); --tono-tinta: var(--gd-lavanda-tinta); --tono-linea: #8265c3; }
+  .horario-page [data-tono="1"] { --tono: var(--gd-celeste); --tono-tinta: var(--gd-celeste-tinta); --tono-linea: #4886a1; }
+  .horario-page [data-tono="2"] { --tono: var(--gd-menta); --tono-tinta: var(--gd-menta-tinta); --tono-linea: #4e9874; }
+  .horario-page [data-tono="3"] { --tono: var(--gd-crema); --tono-tinta: var(--gd-crema-tinta); --tono-linea: #a87b36; }
+  .horario-page [data-tono="4"] { --tono: var(--gd-rosa); --tono-tinta: var(--gd-rosa-tinta); --tono-linea: #af668b; }
+  .horario-page [data-suspendida="true"] {
+    --tono: #f0edf5;
+    --tono-tinta: var(--gd-secundario);
+    --tono-linea: #837890;
+    background-image: repeating-linear-gradient(135deg, transparent 0 7px, #ffffff73 7px 10px);
+  }
+  .horario-page :is(.horario-bloque, .horario-cartilla[data-tono]) {
+    border: 0;
+    border-inline-start: 3px solid var(--tono-linea, #a79cb7);
+    color: var(--tono-tinta, var(--gd-secundario));
+    background-color: var(--tono, var(--gd-superficie-suave));
+  }
+  .horario-bloque {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 1px;
+    padding: 3px 4px;
+    border-radius: 6px;
+    overflow: hidden;
+    text-align: start;
+    line-height: 1.15;
+    white-space: nowrap;
+    font-size: 10px;
+  }
+  .horario-bloque:hover { box-shadow: inset 0 0 0 1px currentColor; }
+  .horario-bloque strong { font-size: 11px; }
+  .horario-bloque :is(strong, span) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .horario-bloque.pausa { flex-direction: row; justify-content: center; align-items: center; gap: 3px; }
+  .horario-agenda-dia { display: grid; gap: 7px; }
+  .horario-agenda-dia :is(.horario-cartilla, .horario-pausa) { margin: 0; border-radius: 10px; }
+  .horario-agenda-dia .horario-cartilla { gap: 3px; font-size: 12px; }
+  .horario-agenda-dia .horario-cartilla strong { font-size: 14px; }
+  .horario-cartilla .grades-secondary-button { margin-top: 3px; white-space: normal; }
+  .horario-pausa {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    background: var(--gd-superficie-suave);
+    color: var(--gd-secundario);
+    border-color: #a79cb7;
+  }
+  .horario-agenda-mes { padding: 6px; gap: 4px; grid-template-columns: repeat(7, minmax(4.1rem, 1fr)); }
+  .horario-agenda-mes > strong { text-align: center; color: var(--gd-atenuado); font-size: 11px; }
+  .horario-agenda-mes .horario-cartilla {
+    margin: 0;
+    background: var(--gd-superficie-suave);
+    border-color: var(--gd-borde);
+    color: var(--gd-secundario);
+    padding: 6px;
+    font-size: 11px;
+  }
+  .horario-agenda-mes .horario-cartilla[aria-current] { border-color: var(--gd-primario); background: var(--gd-lavanda); }
+  .horario-vacio { padding: 16px; color: var(--gd-atenuado); border: 1px dashed var(--gd-borde-campo); border-radius: 10px; }
+  .horario-semana-movil { display: none; }
+  .horario-asistencia { scroll-margin-top: 12px; }
+  .horario-dialogo {
+    width: min(460px, calc(100vw - 28px));
+    max-height: calc(100dvh - 28px);
+    overflow: auto;
+    padding: 18px;
+    border: 1px solid var(--gd-borde);
+    border-radius: var(--gd-radio);
+    box-shadow: var(--gd-sombra-dialogo);
+    color: var(--gd-texto);
+  }
+  .horario-dialogo::backdrop { background: #30254073; }
+  .horario-dialogo h2 { margin: 0 0 8px; font-size: 19px; }
+  .horario-dialogo > span { display: block; margin-block: 5px; color: var(--gd-secundario); font-size: 13px; }
+  .horario-dialogo .horario-acciones { justify-content: end; margin-bottom: 0; }
+
+  @media (max-width: 1210px) {
+    .horario-distribucion { grid-template-columns: minmax(0, 1fr); }
+    .horario-lateral { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 700px) {
+    .horario-visor { padding: 11px; }
+    .horario-semana-escritorio { display: none; }
+    .horario-semana-movil { display: block; }
+    .horario-selector-dias {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 4px;
+      margin-bottom: 9px;
+    }
+    .horario-selector-dias .horario-cabecera-dia { border: 1px solid var(--gd-borde); border-radius: 8px; }
+    .horario-lateral { grid-template-columns: minmax(0, 1fr); }
+    .horario-mini-calendario button { min-height: 39px; }
+    .horario-flechas .horario-icono { min-height: 36px; }
+  }
+}

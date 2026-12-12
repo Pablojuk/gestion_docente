@@ -30,15 +30,17 @@ export default function HorarioPage({ canManage }: { canManage: boolean }) {
   return <section className="grades-page horario-page">
     <header className="grades-heading"><div><h1>Horario de clases</h1><p>Consulta las clases programadas y su asistencia.</p></div></header>
     {error && <p role="alert">{error}</p>}
-    <label>Período lectivo <select value={periodo} disabled={guardando} onChange={e => setPeriodo(e.target.value)}>
-      {!periodos.length && <option value="">Sin período seleccionado</option>}
-      {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin} · {p.estado}</option>)}
-    </select></label>
-    {canManage && <button type="button" className="grades-secondary-button" disabled={guardando}
-      aria-expanded={administrar} onClick={() => setAdministrar(v => !v)}>Administrar jornadas y horarios</button>}
+    <div className="horario-contexto-page">
+      <label>Período lectivo <select value={periodo} disabled={guardando} onChange={e => setPeriodo(e.target.value)}>
+        {!periodos.length && <option value="">Sin período seleccionado</option>}
+        {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin} · {p.estado}</option>)}
+      </select></label>
+      {canManage && <button type="button" className="grades-secondary-button" disabled={guardando}
+        aria-expanded={administrar} onClick={() => setAdministrar(v => !v)}>Administrar jornadas y horarios</button>}
+    </div>
     {elegido && !administrar && <HorarioAgenda key={periodo} periodo={elegido} revision={revision} canManage={canManage} onBusy={setGuardando} />}
-    {periodo && canManage && administrar && <><JornadasPanel key={periodo} periodo={periodo} periodos={periodos.map(p => ({
+    {periodo && canManage && administrar && <><JornadasPanel key={'jornadas:' + periodo} periodo={periodo} periodos={periodos.map(p => ({
       id: p.id_periodo, nombre: `${p.anio_inicio}–${p.anio_fin}`,
-    }))} alCambiar={() => setRevision(r => r + 1)} /><HorariosAdminPanel key={periodo} periodo={periodo} revision={revision} /></>}
+    }))} alCambiar={() => setRevision(r => r + 1)} /><HorariosAdminPanel key={'bloques:' + periodo} periodo={periodo} revision={revision} /></>}
   </section>
 }

@@ -66,3 +66,35 @@
 .asistencia-estados label { display: flex; align-items: center; gap: 6px; border-radius: 8px; padding: 8px; }
 .asistencia-estados input { width: auto; min-height: auto; }
 .asistencia-estados span { display: inline-flex; align-items: center; gap: 4px; }
+
+@media screen {
+  .asistencia-filtros, .asistencia-herramientas { gap: 10px 14px; }
+  .asistencia :is(select, input, textarea) {
+    border-color: var(--gd-borde-campo);
+    border-radius: var(--gd-radio-campo);
+    color: var(--gd-texto);
+  }
+  .asistencia button[aria-pressed="true"] { background: var(--gd-lavanda); color: var(--gd-lavanda-tinta); border-color: var(--gd-borde-campo); }
+  .asistencia :is(.asistencia-contexto span, .asistencia-ayuda, .asistencia-leyenda, .asistencia-ayuda-rango) { color: var(--gd-atenuado); }
+  .asistencia-indicadores > div { border: 0; background: var(--gd-lavanda); color: var(--gd-lavanda-tinta); }
+  .asistencia-indicadores > div:nth-child(2) { background: var(--gd-menta); color: var(--gd-menta-tinta); }
+  .asistencia-indicadores > div:nth-child(3) { background: var(--gd-celeste); color: var(--gd-celeste-tinta); }
+  .asistencia-indicadores > div:nth-child(4) { background: var(--gd-rosa); color: var(--gd-rosa-tinta); }
+  .asistencia-indicadores :is(span, small, strong) { color: inherit; }
+  .asistencia-tabla { color: var(--gd-texto); }
+  .asistencia-tabla :is(th, td) { border-color: var(--gd-borde); }
+  .asistencia-tabla :is(thead, tfoot, .asistencia-fijo) { background: var(--gd-superficie-suave); }
+  .asistencia-col-acciones button { color: var(--gd-lavanda-tinta); }
+  .asistencia-codigo { display: inline-flex; align-items: center; gap: 4px; font-weight: 750; }
+  .asistencia-P { background: var(--gd-menta); color: var(--gd-menta-tinta); }
+  .asistencia-FI { background: var(--gd-rosa); color: var(--gd-rosa-tinta); }
+  .asistencia-AT { background: var(--gd-crema); color: var(--gd-crema-tinta); }
+  .asistencia-FJ { background: var(--gd-celeste); color: var(--gd-celeste-tinta); }
+  .asistencia-dialogo { border-color: var(--gd-borde); border-radius: var(--gd-radio); color: var(--gd-texto); }
+  .asistencia-dialogo::backdrop { background: #30254073; }
+  @media (max-width: 700px) {
+    .asistencia-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .asistencia-tabla .asistencia-fijo { min-width: 135px; max-width: 160px; }
+    .asistencia-celda { min-height: 42px; }
+  }
+}

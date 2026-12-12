@@ -1,5 +1,5 @@
 import { useLogos } from './LogosProvider'
-import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import {
   BookOpen, BookOpenCheck, CalendarDays, ChevronRight,
   ClipboardCheck, FileBadge, FileText, GraduationCap,
@@ -31,16 +31,16 @@ const defaultInstitution: InstitutionSummary = { nombre: 'Unidad Educativa Emili
 
 const navigation: NavItem[] = [
   { key: 'inicio', label: 'Panel de control', icon: LayoutDashboard, group: 'General', description: 'Resumen general de la actividad académica.' },
-  { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'UEEH · Gestión académica', description: 'Consulta y administra la nómina institucional.' },
-  { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'UEEH · Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
-  { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'UEEH · Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
-  { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'UEEH · Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
-  { key: 'horario', label: 'Horario de clases', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Configura jornadas y consulta el horario.' },
-  { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'UEEH · Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
-  { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Certificados', description: 'Prepara boletines trimestrales y anuales.' },
-  { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Certificados', description: 'Genera certificados según el nivel educativo.' },
-  { key: 'detalle-notas', label: 'Detalle de notas', icon: FileText, group: 'Certificados', description: 'Comparte las notas del trimestre por estudiante.' },
-  { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Certificados', description: 'Consulta el historial de documentos generados.' },
+  { key: 'horario', label: 'Horario de clases', icon: CalendarDays, group: 'Gestión académica', description: 'Configura jornadas y consulta el horario.' },
+  { key: 'asistencia', label: 'Asistencia', icon: CalendarDays, group: 'Gestión académica', description: 'Controla la asistencia diaria y los consolidados.' },
+  { key: 'calificaciones', label: 'Calificaciones', icon: BookOpen, group: 'Gestión académica', description: 'Consulta la nómina de cada materia asignada.' },
+  { key: 'estudiantes', label: 'Estudiantes', icon: Users, group: 'Gestión académica', description: 'Consulta y administra la nómina institucional.' },
+  { key: 'matriculas', label: 'Matrículas', icon: GraduationCap, group: 'Gestión académica', description: 'Organiza estudiantes por período, curso y paralelo.' },
+  { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
+  { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Documentos', description: 'Prepara boletines trimestrales y anuales.' },
+  { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Documentos', description: 'Genera certificados según el nivel educativo.' },
+  { key: 'detalle-notas', label: 'Detalle de notas', icon: FileText, group: 'Documentos', description: 'Comparte las notas del trimestre por estudiante.' },
+  { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Documentos', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
 ]
@@ -49,6 +49,11 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
   const { logos } = useLogos()
   const [selectedKey, setSelectedKey] = useState<ModuleKey>('inicio')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 900px)').matches)
+  const openMenuButton = useRef<HTMLButtonElement>(null)
+  const closeMenuButton = useRef<HTMLButtonElement>(null)
+  const menuWasOpen = useRef(false)
+  const drawerOpen = mobile && sidebarOpen
   const [search, setSearch] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
@@ -79,6 +84,27 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
     return [...groups.entries()]
   }, [visibleNavigation])
   const filtered = visibleNavigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 900px)')
+    const update = () => {
+      setMobile(query.matches)
+      if (!query.matches) setSidebarOpen(false)
+    }
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    if (drawerOpen) {
+      menuWasOpen.current = true
+      const frame = window.requestAnimationFrame(() => closeMenuButton.current?.focus({ preventScroll: true }))
+      return () => window.cancelAnimationFrame(frame)
+    } else if (menuWasOpen.current) {
+      menuWasOpen.current = false
+      if (mobile) openMenuButton.current?.focus()
+    }
+  }, [drawerOpen, mobile])
 
   useEffect(() => {
     if (!supabase) return
@@ -124,19 +150,41 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
 
   return (
     <div className="app-shell">
-      <button className={sidebarOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'} aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />
-      <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'}>
+      <a className="app-skip" href="#contenido-principal" hidden={drawerOpen}>Saltar al contenido</a>
+      <button type="button" tabIndex={-1} className={drawerOpen ? 'mobile-backdrop visible' : 'mobile-backdrop'}
+        aria-label="Cerrar menú" onClick={() => setSidebarOpen(false)} />
+      <aside id="app-sidebar" className={drawerOpen ? 'sidebar open' : 'sidebar'} inert={mobile && !drawerOpen}
+        role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen || undefined} aria-label="Menú de Gestión Docente"
+        onKeyDown={event => {
+          if (!drawerOpen) return
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            setSidebarOpen(false)
+          }
+          if (event.key !== 'Tab') return
+          const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')
+          const first = buttons[0]
+          const last = buttons[buttons.length - 1]
+          if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+            event.preventDefault()
+            const target = event.shiftKey ? last : first
+            target?.focus()
+          }
+        }}>
         <div className="brand">
           <img className="brand-crest sidebar-crest" src={logos.institucional} alt="Escudo UEEH" />
-          <div><strong>{sidebarInstitutionName}</strong><span>PLATAFORMA ACADÉMICA</span></div>
-          <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
+          <div><strong>Gestión Docente</strong><span>{sidebarInstitutionName}</span></div>
+          <button ref={closeMenuButton} type="button" className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
 
         <nav className="sidebar-nav" aria-label="Navegación principal">
-          <button data-module="inicio" className={activeKey === 'inicio' ? 'nav-link active' : 'nav-link'}
-            aria-current={activeKey === 'inicio' ? 'page' : undefined} onClick={() => goTo('inicio')}>
-            <LayoutDashboard size={17} /><span>Panel de control</span>
-          </button>
+          <div className="nav-group">
+            <h2>General</h2>
+            <button data-module="inicio" className={activeKey === 'inicio' ? 'nav-link active' : 'nav-link'}
+              aria-current={activeKey === 'inicio' ? 'page' : undefined} onClick={() => goTo('inicio')}>
+              <LayoutDashboard size={17} /><span>Panel de control</span>
+            </button>
+          </div>
           {grouped.map(([group, items]) => (
             <div className="nav-group" key={group}>
               <h2>{group}</h2>
@@ -145,7 +193,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
                 return <button key={item.key} data-module={item.key}
                   className={activeKey === item.key ? 'nav-link active' : 'nav-link'}
                   aria-current={activeKey === item.key ? 'page' : undefined} onClick={() => goTo(item.key)}>
-                  <ItemIcon size={17} /><span>{item.label}</span>{activeKey === item.key && <i />}
+                  <ItemIcon size={17} /><span>{item.label}</span>
                 </button>
               })}
             </div>
@@ -153,7 +201,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? "Administración institucional" : "Acceso docente"}</span></div><img className="ministry-logo sidebar-ministry-logo" src={logos.mineduc} alt="Ministerio de Educación, Deporte y Cultura" />
+          <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? 'Administración institucional' : isTeacher ? 'Acceso docente' : 'Acceso institucional'}</span></div><img className="ministry-logo sidebar-ministry-logo" src={logos.mineduc} alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
             <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
             <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>
@@ -163,20 +211,31 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className="main-area" inert={drawerOpen}>
         <header className="topbar">
           <div className="topbar-left">
-            <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Abrir menú"><Menu size={20} /></button>
+            <button ref={openMenuButton} type="button" className="mobile-menu" onClick={() => setSidebarOpen(true)}
+              aria-label="Abrir menú" aria-controls="app-sidebar" aria-expanded={drawerOpen}><Menu size={20} /></button>
             <div className="breadcrumbs"><span>Plataforma</span><ChevronRight size={14} /><strong>{activeItem.label}</strong></div>
           </div>
           <div className="topbar-actions">
             <label className="top-search"><Search size={16} /><input aria-label="Buscar módulo" placeholder="Buscar módulo…" value={search} onChange={event => setSearch(event.target.value)} /></label>
             {search && <div className="search-results">{filtered.slice(0, 5).map(item => <button key={item.key} onClick={() => { goTo(item.key); setSearch('') }}>{item.label}<ChevronRight size={14} /></button>)}</div>}
-            <div className="top-user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
+            <details className="top-profile">
+              <summary className="top-user-avatar" aria-label="Mi cuenta">{(user.email?.[0] ?? 'U').toUpperCase()}</summary>
+              <div className="top-profile-menu">
+                <strong>{user.email ?? 'Usuario'}</strong>
+                <span>{isAdmin ? 'Administración institucional' : isTeacher ? 'Docente' : 'Consulta institucional'}</span>
+                <button type="button" className="top-profile-logout" onClick={handleSignOut} disabled={signingOut}>
+                  <LogOut size={16} /> Cerrar sesión
+                </button>
+                {signOutError && <p className="sidebar-error" role="alert">{signOutError}</p>}
+              </div>
+            </details>
           </div>
         </header>
 
-        <div className="page-content">
+        <div id="contenido-principal" className="page-content" tabIndex={-1}>
           {isTeacher && <Suspense fallback={null}><CambioCorreoDocente key={user.id} /></Suspense>}
           {activeKey === 'docentes' ? (
             <Suspense fallback={<p role="status">Abriendo Docentes…</p>}>

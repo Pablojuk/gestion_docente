@@ -512,7 +512,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase }: {
                     if (s.provisional || modoNota || !editable || !puedeMarcar(f, s)) { abrir(); return }
                     const indice = estados.findIndex(e => e.id === marca?.estado)
                     void guardar('marcar', s, { [f.id]: { estado: estados[(indice + 1) % estados.length].id, observacion: marca?.observacion ?? '' } })
-                  }}>{estado ? <estado.icono size={16} /> : aplicabilidad === 'fuera' ? 'N/A' : '—'}{marca?.observacion && <StickyNote size={11} className="asistencia-nota" />}</button>
+                  }}>{estado ? <span className="asistencia-codigo"><estado.icono size={14} aria-hidden="true" />{estado.id}</span> : aplicabilidad === 'fuera' ? 'N/A' : '—'}{marca?.observacion && <StickyNote size={11} className="asistencia-nota" />}</button>
               </td>
             })}
             {estados.map(e => <td key={e.id} className="asistencia-total">{res[i][e.id]}</td>)}

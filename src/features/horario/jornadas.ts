@@ -14,6 +14,20 @@ function entero(n: number, min: number, max: number) {
   return Number.isInteger(n) && n >= min && n <= max
 }
 
+export function cambioCantidadPeriodos(plan: Plan, cantidad: number) {
+  if (!entero(cantidad, 1, 24)) return null
+  const duracionesQuitadas = Object.keys(plan.duraciones).map(Number)
+    .filter(ordinal => ordinal > cantidad).sort((a, b) => a - b)
+  const pausasQuitadas = plan.pausas.filter(pausa => pausa.despues > cantidad)
+  const duraciones = { ...plan.duraciones }
+  for (const ordinal of duracionesQuitadas) delete duraciones[ordinal]
+  return {
+    plan: { ...plan, cantidad, duraciones, pausas: plan.pausas.filter(pausa => pausa.despues <= cantidad) },
+    duracionesQuitadas,
+    pausasQuitadas,
+  }
+}
+
 export function bloquesJornada(plan: Plan): Bloque[] {
   if (!entero(plan.inicio, 0, 1439) || !entero(plan.cantidad, 1, 24) || !entero(plan.minutos, 1, 720) ||
       Object.entries(plan.duraciones).some(([i, m]) => !entero(Number(i), 1, plan.cantidad) || !entero(m, 1, 720)) ||
