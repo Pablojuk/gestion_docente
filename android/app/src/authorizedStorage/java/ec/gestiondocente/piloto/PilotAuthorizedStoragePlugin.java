@@ -188,8 +188,10 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
 
     private Capture capture(PluginCall call, Connection active) throws JSONException {
         JSONObject entry = freshSnapshot(active);
-        Long expected = call.getLong("snapshot");
-        if (entry == null || expected == null || entry.getLong("saved") != expected) {
+        Object value = call.getData().opt("snapshot");
+        // Android JSON decodes the same numeric bridge field as Integer or Long, depending on uptime.
+        if (entry == null || !(value instanceof Integer || value instanceof Long)
+                || entry.getLong("saved") != ((Number) value).longValue()) {
             throw new IllegalStateException("Academic context expired");
         }
         String block = call.getString("block");

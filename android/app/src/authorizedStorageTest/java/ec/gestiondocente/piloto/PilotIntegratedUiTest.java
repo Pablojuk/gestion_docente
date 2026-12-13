@@ -168,6 +168,7 @@ public final class PilotIntegratedUiTest {
             await(activity, "document.body.textContent.includes('Lengua sintética')", "academic occurrence");
             evaluate(activity, "document.querySelector('button .session-text strong')?.closest('button')?.click()");
             click(activity, "Abrir asistencia académica");
+            await(activity, "Boolean(document.querySelector('#pilot-attendance'))", "authenticated context opens the editor");
             await(activity, "Boolean(document.querySelector('[data-mark=AT]'))", "official initial revision and mark");
             evaluate(activity, "document.querySelector('[data-mark=AT]').click()");
             await(activity, "Boolean(document.querySelector('[data-mark=FJ]'))", "explicit local change");
