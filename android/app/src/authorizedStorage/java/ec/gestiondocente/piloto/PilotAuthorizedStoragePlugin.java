@@ -117,6 +117,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private static final long ACADEMIC_CACHE_MS = 24 * 60 * 60 * 1000L;
     private final java.util.concurrent.ExecutorService academicWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean academicRefreshing;
+    private boolean gradeRefreshing;
 
     private int bootCount() {
         return android.provider.Settings.Global.getInt(getContext().getContentResolver(),
@@ -425,7 +426,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     }
 
     private void trySync(Connection active, String occurrence) throws JSONException {
-        if (syncInFlight || academicRefreshing || !networkAvailable()) return;
+        if (syncInFlight || academicRefreshing || gradeRefreshing || !networkAvailable()) return;
         PilotAuthPlugin auth = authentication();
         long now = auth.trustedNowMs();
         if (now < 0) return;
@@ -514,8 +515,8 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                 gradeView(call,cached);
                 return;
             }
-            if (academicRefreshing || syncInFlight) { status(call,"busy"); return; }
-            academicRefreshing = true;
+            if (gradeRefreshing) { status(call,"busy"); return; }
+            gradeRefreshing = true;
             PilotAuthPlugin auth = authentication();
             int boot = bootCount();
             academicWorker.execute(() -> {
@@ -524,7 +525,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                 catch (IOException | JSONException | RuntimeException ignored) { /* encrypted cache stays available */ }
                 JSONObject response = result;
                 handler.post(() -> {
-                    academicRefreshing = false;
+                    gradeRefreshing = false;
                     if (connection != active || !valid(active)) { status(call,"locked"); return; }
                     try {
                         if (response == null || boot < 0 || bootCount() != boot) { status(call,"unavailable"); return; }

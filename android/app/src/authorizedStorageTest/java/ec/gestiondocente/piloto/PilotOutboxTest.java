@@ -60,6 +60,22 @@ public final class PilotOutboxTest {
                 assertEquals(0, recovered.pendingCount());
                 assertEquals(receipt.toString(), recovered.confirmedCapture("occurrence").getJSONObject("receipt").toString());
                 assertTrue(recovered.academicDraft("occurrence").getBoolean("new"));
+
+                assertEquals("queued",recovered.saveCapture("past-class",draft,body,500));
+                long afterExpiry=500+AttendanceStore.AUTO_RETRY_MS;
+                assertNull(recovered.claim(afterExpiry,Set.of("fixture"),"past-class"));
+                JSONObject expired=recovered.resolution("past-class");
+                assertEquals("expired",expired.getString("state"));
+                recovered.requestReconciliation("past-class",expired.getString("operation"));
+                var check=recovered.claim(afterExpiry,Set.of("fixture"),"past-class");
+                assertTrue(check.reconcile());
+                assertEquals(expired.getString("operation"),check.id());
+                recovered.finish(check,"review",0,new JSONObject().put("sealed",true));
+                assertEquals("queued",recovered.saveCapture("past-class",draft,body,afterExpiry,
+                    new JSONObject(),check.id(),false));
+                var replacement=recovered.claim(afterExpiry,Set.of("fixture"),"past-class");
+                assertNotEquals(check.id(),replacement.id());
+                assertFalse(replacement.reconcile());
             }
             assertFalse(new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1).contains("canario"));
         } finally {

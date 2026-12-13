@@ -199,10 +199,10 @@ public final class PilotIntegratedUiTest {
             click(activity,"Notas");
             String assignment = "Array.from(document.querySelectorAll('select')).find(s=>[...s.options].some(o=>o.value==='m6-assignment'))";
             await(activity,"Boolean("+assignment+")","authorized gradebook assignment");
-            evaluate(activity,"(()=>{const s="+assignment+"; s.value='m6-assignment'; s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+            evaluate(activity,"(()=>{const s="+assignment+"; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'m6-assignment'); s.dispatchEvent(new Event('change',{bubbles:true}))})()");
             String term = "Array.from(document.querySelectorAll('select')).find(s=>[...s.options].some(o=>o.value==='m42-trim'))";
             await(activity,"Boolean("+term+")","terms in the permitted assignment");
-            evaluate(activity,"(()=>{const s="+term+"; s.value='m42-trim'; s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+            evaluate(activity,"(()=>{const s="+term+"; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'m42-trim'); s.dispatchEvent(new Event('change',{bubbles:true}))})()");
             await(activity,"Boolean(document.querySelector('input[inputmode=decimal]'))","editable grade input");
             evaluate(activity,"""
                 (()=>{const input=document.querySelector('input[inputmode=decimal]');

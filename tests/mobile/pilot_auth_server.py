@@ -180,14 +180,15 @@ def serve(key, signing_key, short_grant_marker, sync_faults=False):
                                 isinstance(payload[field], str) for field in ("p_operacion", "p_captura", "p_huella")
                             ) or not isinstance(payload.get("p_conciliar", False), bool):
                                 raise Rejected(400)
-                            if sync_faults and consume("sync-before-commit"):
+                            fault = "grade-sync" if self.path == "/grades/sync" else "sync"
+                            if sync_faults and consume(fault + "-before-commit"):
                                 raise Rejected(503)
                             if self.path == "/grades/sync":
                                 rpc = "sincronizar_calificaciones_android_v1"
                             else:
                                 rpc = "sincronizar_asistencia_android_v2" if "p_conciliar" in payload else "sincronizar_asistencia_android_v1"
                             result = database_api(key, "/rest/v1/rpc/" + rpc, token=token, data=payload)
-                            if sync_faults and consume("sync-after-commit"):
+                            if sync_faults and consume(fault + "-after-commit"):
                                 self.close_connection = True
                                 return
                         elif self.path.endswith("/challenge"):

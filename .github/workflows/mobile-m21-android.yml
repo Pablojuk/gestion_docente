@@ -445,11 +445,13 @@ jobs:
                 -c "update public.asignaciones_docente set activo=$1 where id_asignacion='m6-assignment'"
             }
             grade_fixture true
+            touch "$auth_temp/grade-sync-after-commit"
             session_fixture
             write_h_pin
             run_webview_test "$auth_runner" "$h_suite#gradeDraftQueuesAndUpdatesTheOfficialNotebook" \
               "$RUNNER_TEMP/m6-grade-write.txt" || storage_result=failed
             grade_fixture false
+            test ! -e "$auth_temp/grade-sync-after-commit" || storage_result=failed
             docker exec supabase_db_gd-mobile-auth-test psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres \
               -c "select count(*) from public.cuadernos_por_insumos where curso_id='CUR-001' and paralelo_id='m6-notas'
                  and revision=4 and notas->'m6-student-1'->>'aporte-1'='750'" | grep -Fxq 1 || storage_result=failed
