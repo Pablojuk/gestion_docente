@@ -119,6 +119,10 @@ public final class PilotAuthPlugin extends Plugin {
         });
     }
 
+    JSONObject readAcademicContext(PilotOfflinePermit.Access permit) throws JSONException, java.io.IOException {
+        return session.readAcademicContext(permit);
+    }
+
     PilotOfflinePermit.Access storageAccess() {
         return session.storageAccess();
     }

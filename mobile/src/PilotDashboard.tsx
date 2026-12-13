@@ -7,6 +7,8 @@ import { PilotAttendanceEditor, type EditorSheet } from './PilotAttendanceEditor
 import { PilotLayout, useAndroidBack, type PilotTab } from './PilotLayout'
 import { formatPilotDate, initialSchedule, PilotSchedule } from './PilotSchedule'
 
+import { PilotAcademicSchedule } from './PilotAcademicSchedule'
+
 type Origin = { focusId: string; scroll: number }
 
 export function PilotDashboard({ online, identity, permit, protectedPilot, status, authorization, actions }: {
@@ -20,6 +22,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
 }) {
   const attendance = usePilotAttendance(permit && protectedPilot)
   const [tab, setTab] = useState<PilotTab>('home')
+  const [academicView, setAcademicView] = useState(false)
   const [schedule, setSchedule] = useState(() => initialSchedule(fechaLocal()))
   const [detail, setDetail] = useState<PilotClass | null>(null)
   const [settings, setSettings] = useState(false)
@@ -192,13 +195,23 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
         </section>
       ) : tab === 'schedule' ? (
         <>
-          <p className="info-note tone-blue">El horario institucional está pendiente. La agenda muestra solo sesiones de prueba disponibles.</p>
+          {sessions && <div className="pilot-actions" role="group" aria-label="Origen del horario">
+            <button type="button" className="secondary" aria-pressed={academicView} disabled={attendance.busy}
+              onClick={() => { setAcademicView(true); void attendance.loadAcademic(false) }}>Horario académico</button>
+            <button type="button" className="secondary" aria-pressed={!academicView}
+              onClick={() => setAcademicView(false)}>Sesiones de prueba M3</button>
+          </div>}
           {storageStatus}
           {unlock}
-          <PilotSchedule selection={schedule} onSelection={setSchedule}
+          {academicView ? <section aria-label="Consulta académica">
+            {sessions && <button type="button" className="primary" disabled={!online || attendance.busy}
+              onClick={() => void attendance.loadAcademic(true)}>Actualizar horario académico</button>}
+            {attendance.academicNotice && <p role="status">{attendance.academicNotice}</p>}
+            {attendance.academic && <PilotAcademicSchedule key={attendance.academic.hoy} context={attendance.academic} />}
+          </section> : <PilotSchedule selection={schedule} onSelection={setSchedule}
             dates={sessions?.map(item => item.record.fecha) ?? []}>
             {sessions && <div data-testid="pilot-academic">{list(sessions.filter(item => item.record.fecha === schedule.date))}</div>}
-          </PilotSchedule>
+          </PilotSchedule>}
         </>
       ) : (
         <>

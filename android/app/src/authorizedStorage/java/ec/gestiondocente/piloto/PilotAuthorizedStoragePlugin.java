@@ -106,6 +106,69 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         }
     }
 
+    private static final long ACADEMIC_CACHE_MS = 24 * 60 * 60 * 1000L;
+    private final java.util.concurrent.ExecutorService academicWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean academicRefreshing;
+
+    private int bootCount() {
+        return android.provider.Settings.Global.getInt(getContext().getContentResolver(),
+            android.provider.Settings.Global.BOOT_COUNT, -1);
+    }
+
+    @PluginMethod public void readAcademic(PluginCall call) {
+        withConnection(call, active -> academicView(call, active));
+    }
+
+    private void academicView(PluginCall call, Connection active) throws JSONException {
+        JSONObject entry = active.database().academicSnapshot();
+        int boot = bootCount();
+        long now = android.os.SystemClock.elapsedRealtime();
+        long remaining = entry == null ? 0 : entry.optLong("saved", -ACADEMIC_CACHE_MS) + ACADEMIC_CACHE_MS - now;
+        if (entry == null || boot < 0 || entry.optInt("boot", -1) != boot || remaining <= 0
+                || remaining > ACADEMIC_CACHE_MS || !active.permit().jti().equals(entry.optString("permit"))) {
+            status(call, "missing");
+            return;
+        }
+        call.resolve(new JSObject().put("status", "ready").put("remainingMs", remaining)
+            .put("context", entry.getJSONObject("context")));
+    }
+
+    @PluginMethod public void refreshAcademic(PluginCall call) {
+        withConnection(call, active -> {
+            if (academicRefreshing) { status(call, "busy"); return; }
+            int boot = bootCount();
+            if (boot < 0) { status(call, "unavailable"); return; }
+            PilotAuthPlugin auth = authentication();
+            academicRefreshing = true;
+            academicWorker.execute(() -> {
+                JSONObject context = null;
+                try { context = auth.readAcademicContext(active.permit()); }
+                catch (IOException | JSONException | RuntimeException ignored) { /* Existing cache is retained. */ }
+                JSONObject result = context;
+                getActivity().runOnUiThread(() -> {
+                    academicRefreshing = false;
+                    synchronized (PilotPermitTime.class) {
+                        if (connection != active || !valid(active)) {
+                            if (connection == active) unlock.lock();
+                            status(call, "locked");
+                            return;
+                        }
+                        if (result == null || boot != bootCount()) {
+                            status(call, "unavailable");
+                            return;
+                        }
+                        try {
+                            active.database().replaceAcademicSnapshot(new JSONObject().put("boot", boot)
+                                .put("saved", android.os.SystemClock.elapsedRealtime())
+                                .put("permit", active.permit().jti()).put("context", result));
+                            academicView(call, active);
+                        } catch (JSONException | RuntimeException failure) { reject(call); }
+                    }
+                });
+            });
+        });
+    }
+
     @PluginMethod public void readSession(PluginCall call) { read(call, AttendanceStore.Kind.SESSION); }
     @PluginMethod public void readDraft(PluginCall call) { read(call, AttendanceStore.Kind.DRAFT); }
 
@@ -211,6 +274,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
+        academicWorker.shutdownNow();
         getActivity().runOnUiThread(() -> {
             handler.removeCallbacks(cancelPending);
             closeActive();

@@ -250,6 +250,23 @@ final class PilotAuthSession {
         }
     }
 
+    JSONObject readAcademicContext(PilotOfflinePermit.Access permit) throws JSONException, IOException {
+        synchronized (NETWORK) {
+            Request before = snapshot();
+            if (!permit.equals(storageAccess()) || !"online".equals(validate(before).optString("status"))) return null;
+            Request current = snapshot();
+            if (current.epoch() != before.epoch() || current.remote() == null || !permit.equals(storageAccess())) return null;
+            try {
+                var assignments = new org.json.JSONArray(new java.util.TreeSet<>(permit.assignments()));
+                return transport.send("/academic/context", current.remote().access(),
+                    new JSONObject().put("assignments", assignments));
+            } catch (Rejected denied) {
+                if (denied.code == 401 || denied.code == 403) clear(current, "revoked", true);
+                throw denied;
+            }
+        }
+    }
+
     PilotOfflinePermit.Access storageAccess() {
         return permitsBlocked ? null : permitTime.storageAccess();
     }

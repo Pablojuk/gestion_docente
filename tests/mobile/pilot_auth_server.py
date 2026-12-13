@@ -130,7 +130,7 @@ def serve(key, signing_key, short_grant_marker):
                 elif self.path == "/logout-refresh":
                     auth = refreshed(key, self.read_payload())
                     database_api(key, "/auth/v1/logout?scope=local", token=auth["access_token"], data={})
-                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue"}:
+                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
                         raise Rejected(401)
@@ -141,6 +141,18 @@ def serve(key, signing_key, short_grant_marker):
                         profile = identity(key, token)
                         if self.path == "/validate":
                             result = profile
+                        elif self.path == "/academic/context":
+                            payload = self.read_payload()
+                            scope = payload.get("assignments")
+                            if set(payload) != {"assignments"} or not isinstance(scope, list) or not all(
+                                isinstance(item, str) for item in scope
+                            ) or not 1 <= len(scope) <= MAX_ASSIGNMENTS:
+                                raise Rejected(400)
+                            allowed = {item["id"] for item in profile["assignments"]}
+                            if not set(scope) <= allowed:
+                                raise Rejected(403)
+                            result = database_api(key, "/rest/v1/rpc/contexto_asistencia_android",
+                                                  token=token, data={"p_asignaciones": scope})
                         elif self.path.endswith("/challenge"):
                             result = permits.challenge(token, profile, self.read_payload())
                         else:
@@ -189,6 +201,49 @@ def sql(statement):
     )
 
 
+def verify_academic(key, accounts):
+    """Exercise SQL authorization directly under each teacher's JWT."""
+    sql(Path(__file__).with_name("m4-academic-fixture.sql").read_text(encoding="utf-8"))
+    path = "/rest/v1/rpc/contexto_asistencia_android"
+    for name, other, duration, group in (("one", "two", 40, "mobile-a"), ("two", "one", 55, "m42-b")):
+        credentials = {field: accounts[name][field] for field in ("email", "password")}
+        token = database_api(key, "/auth/v1/token?grant_type=password", data=credentials)["access_token"]
+        scope = {"p_asignaciones": ["mobile-assignment-" + name]}
+        context = database_api(key, path, token=token, data=scope)
+        today = context["hoy"]
+        rows = context["clases"]
+        current = next(row for row in rows if row["fecha"] == today)
+        assert all(row["paralelo_id"] == group for row in rows)
+        assert current["fin"] - current["inicio"] == duration and current["pausas"][0]["tipo"] == "recreo"
+        assert any(row["suspendida"] for row in rows) and any(row["fecha"] > today for row in rows)
+        assert all(row["marcas"] is None for row in rows if row["fecha"] > today)
+        students = {r["id"]: r for r in context["asignaciones"][0]["nomina"]}
+        if name == "two":
+            assert current["revision"] == 7 and current["marcas"]["m42-b"]["estado"] == "AT"
+            assert set(students) == {"m42-b", "m42-no", "m42-ret"}
+            assert students["m42-no"]["vigencias"] == [] and not students["m42-ret"]["editable"]
+        else:
+            assert current["sesion_id"] is None and set(students) == {"m42-a"}
+        try:
+            database_api(key, path, token=token, data={"p_asignaciones": ["mobile-assignment-" + other]})
+        except Rejected as error:
+            assert error.status == 403
+        else:
+            raise RuntimeError("El contexto aceptó una asignación ajena")
+        filtered = catalog(key, token, "sesiones_asistencia", select="revision", id="eq.4a420000-0000-4000-8000-000000000002")
+        assert filtered == ([] if name == "one" else [{"revision": 7}])
+        database_api(key, "/auth/v1/logout?scope=local", token=token, data={})
+    sql("""
+      do $$ begin
+        if (select count(*) from public.sesiones_asistencia where periodo_id='mobile-period') <> 1
+          or (select count(*) from public.marcas_asistencia
+              where sesion_id='4a420000-0000-4000-8000-000000000002' and estado='AT') <> 1 then
+          raise exception 'Las lecturas modificaron la asistencia oficial';
+        end if;
+      end $$;
+    """)
+    print("M4.2: ámbito docente, RLS, horario, nómina y revisión verificados.")
+
 def provision(config, fixture):
     accounts = {}
     for name in ("one", "two", "no-role", "revoked", "inactive"):
@@ -223,6 +278,7 @@ def provision(config, fixture):
     sql(f"update public.profiles set is_active=false where id='{accounts['inactive']['userId']}'")
     sql(f"insert into private.user_roles(user_id,role) values ('{accounts['inactive']['userId']}','docente')")
     public = config["ANON_KEY"]
+    verify_academic(public, accounts)
     revoked = accounts.pop("revoked")
     credentials = {field: revoked[field] for field in ("email", "password")}
     real_session = database_api(public, "/auth/v1/token?grant_type=password", data=credentials)
@@ -246,6 +302,7 @@ ALLOWED_CI_REFS = {
     "refs/heads/feature/mobile-offline-first",
     "refs/heads/feature/m3-android-diseno",
     "refs/heads/qa/m3-cierre-integrado",
+    "refs/heads/feature/m4-sincronizacion-asistencia",
 }
 ISOLATED_PROJECT_ID = "gd-mobile-auth-test"
 REPO_ROOT = Path(__file__).resolve().parents[2]

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as NativeApp } from '@capacitor/app'
+import type { AcademicContext } from './academicContext'
 import { fechaLocal } from '../../src/lib/asistencia'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 import {
@@ -24,6 +25,8 @@ const unlockMessages: Record<Exclude<AuthorizedStorageResult['status'], 'open'>,
 export type PilotClass = { record: SesionAsistencia; roster: AuthorizedSession }
 
 export function usePilotAttendance(enabled: boolean) {
+  const [academic, setAcademic] = useState<{ context: AcademicContext; remainingMs: number } | null>(null)
+  const [academicNotice, setAcademicNotice] = useState('')
   const [sessions, setSessions] = useState<PilotClass[] | null>(null)
   const [selected, setSelected] = useState<PilotClass | null>(null)
   const [draft, setDraft] = useState<AttendanceDraft | null>(null)
@@ -42,6 +45,8 @@ export function usePilotAttendance(enabled: boolean) {
     connection.current = null
     generation.current += 1
     pending.current = null
+    setAcademic(null)
+    setAcademicNotice('')
     setSessions(null)
     setSelected(null)
     setDraft(null)
@@ -140,6 +145,38 @@ export function usePilotAttendance(enabled: boolean) {
     }
   }
 
+  useEffect(() => {
+    if (!academic) return
+    const expires = window.setTimeout(() => {
+      setAcademic(null)
+      setAcademicNotice('Actualiza el horario para volver a consultar los datos académicos.')
+    }, academic.remainingMs)
+    return () => window.clearTimeout(expires)
+  }, [academic])
+
+  async function loadAcademic(refresh: boolean) {
+    const storage = connection.current
+    if (!enabled || !storage || pending.current !== null) return
+    const version = begin()
+    try {
+      const result = await storage.readAcademic(refresh)
+      if (!current(version)) return
+      if (result.status === 'ready') {
+        setAcademic(result)
+        setAcademicNotice('')
+      } else if (result.status === 'missing' || result.status === 'locked') {
+        setAcademic(null)
+        setAcademicNotice('El horario descargado requiere una actualización autorizada.')
+      } else {
+        setAcademicNotice('No se pudo actualizar el horario. Si hay una copia vigente, puedes seguir consultándola.')
+      }
+    } catch {
+      if (current(version)) setAcademicNotice('No se pudo consultar el horario académico.')
+    } finally {
+      finish(version)
+    }
+  }
+
   async function consult(roster: AuthorizedSession) {
     const storage = connection.current
     if (!enabled || !storage || pending.current !== null) return
@@ -211,6 +248,7 @@ export function usePilotAttendance(enabled: boolean) {
     sessions: enabled ? sessions : null,
     selected: enabled ? selected : null,
     draft: enabled ? draft : null,
+    academic: enabled ? academic?.context : undefined, academicNotice, loadAcademic,
     dirty, hasSaved, notice, ready: enabled && ready, busy,
     unlock, consult, save, changeMark, closeEditor,
     lock: () => void clear()?.close().catch(() => undefined),

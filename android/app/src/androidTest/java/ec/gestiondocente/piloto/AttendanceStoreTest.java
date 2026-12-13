@@ -123,13 +123,24 @@ public class AttendanceStoreTest {
             assertTrue(store.read(DRAFT, SESSION_ID).has("sessionId"));
             store.put(SESSION, SESSION_ID, new JSONObject().put("id", SESSION_ID));
         }
+        try (AttendanceStore store = AttendanceStore.open(context, SCHOOL_A, USER_A, 3)) {
+            assertTrue(store.read(DRAFT, SESSION_ID).has("sessionId"));
+            assertTrue(store.read(SESSION, SESSION_ID).has("id"));
+            store.replaceAcademicSnapshot(new JSONObject().put("testCanary", CANARY));
+        }
+        try (AttendanceStore store = AttendanceStore.open(context, SCHOOL_A, USER_A, 3)) {
+            assertEquals(CANARY, store.academicSnapshot().getString("testCanary"));
+            assertTrue(store.read(DRAFT, SESSION_ID).has("sessionId"));
+        }
+        assertFalse(new String(Files.readAllBytes(AttendanceStore.fileFor(context, SCHOOL_A, USER_A)),
+            java.nio.charset.StandardCharsets.ISO_8859_1).contains(CANARY));
         assertThrows(IllegalStateException.class, () -> AttendanceStore.open(context, SCHOOL_A, USER_A, 1));
         File database = AttendanceStore.fileFor(context, SCHOOL_A, USER_A);
         File wrapped = new File(database.getPath() + ".wrapped");
         byte[] envelope = Files.readAllBytes(wrapped.toPath());
         assertTrue(wrapped.delete());
         assertThrows(java.security.GeneralSecurityException.class,
-            () -> AttendanceStore.open(context, SCHOOL_A, USER_A, 2));
+            () -> AttendanceStore.open(context, SCHOOL_A, USER_A, 3));
         assertFalse(wrapped.exists());
         Files.write(wrapped.toPath(), envelope);
         try (AttendanceStore store = AttendanceStore.open(context, SCHOOL_A, USER_A, 2)) {

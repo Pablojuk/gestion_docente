@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado]
+    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia]
     paths:
       - '.github/workflows/mobile-m21-android.yml'
       - 'android/**'
@@ -23,13 +23,15 @@ on:
       - 'tests/mobile/pilot-auth-stack.sh'
       - 'tests/mobile/test_pilot_auth_modes.py'
       - 'tests/mobile/browser_pilot.py'
+      - 'tests/mobile/m4-academic-fixture.sql'
+      - 'supabase/migrations/20261213010000_contexto_asistencia_android.sql'
 
 permissions:
   contents: read
 
 jobs:
   android-storage:
-    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado'
+    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

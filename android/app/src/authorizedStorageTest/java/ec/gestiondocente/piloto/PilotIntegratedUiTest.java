@@ -53,6 +53,12 @@ public final class PilotIntegratedUiTest {
             status(activity, "session", "Sesión recuperada y verificada.");
             open(activity, pin);
             click(activity, "Horario");
+            click(activity, "Horario académico");
+            click(activity, "Actualizar horario académico");
+            await(activity, "Boolean(document.querySelector('[aria-label=\"Horario académico descargado\"]'))",
+                "downloaded encrypted academic context");
+            await(activity, "document.body.textContent.includes('Lengua sintética')", "authorized class");
+            click(activity, "Sesiones de prueba M3");
             click(activity, "Calendario");
             await(activity, "Boolean(document.querySelector('.month-grid button[aria-pressed=true]'))", "selected date");
             String day = evaluate(activity, "document.querySelector('.month-grid button[aria-pressed=true]').getAttribute('aria-label')");
@@ -130,6 +136,12 @@ public final class PilotIntegratedUiTest {
             await(activity, "document.querySelector('input[name=mark]:checked')?.value === 'FJ' && " +
                 "document.querySelector('textarea')?.value === " + JSONObject.quote(NOTE), "encrypted draft restored without server");
             clickLabel(activity, "Cerrar selector");
+            clickLabel(activity, "Cerrar asistencia");
+            click(activity, "Horario");
+            click(activity, "Horario académico");
+            await(activity, "document.body.textContent.includes('Lengua sintética')",
+                "authorized academic context restored offline");
+            click(activity, "Sesiones de prueba M3");
             await(activity, ACADEMIC + " === null", "automatic removal of attendance at the native deadline", 65_000);
             status(activity, "storage", "Aplicación bloqueada.");
             assertProtectedContentAbsent(activity);

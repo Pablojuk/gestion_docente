@@ -1,3 +1,4 @@
+import type { AcademicResult } from './academicContext'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 
@@ -53,6 +54,7 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 /** The authorized pilot derives identity and scope from the signed native permit. */
 export type AuthorizedSession = { id: string; title: string; students: string[] }
 export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & {
+  readAcademic(refresh: boolean): Promise<AcademicResult>
   listSessions(): Promise<AuthorizedSession[]>
   matchesClosure(event: { connection: string }): boolean
 }
@@ -65,6 +67,8 @@ export type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAtten
 
 const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
+  readAcademic(input: { connection: string }): Promise<AcademicResult>
+  refreshAcademic(input: { connection: string }): Promise<AcademicResult>
   listSessions(input: { connection: string }): Promise<{ sessions: AuthorizedSession[] }>
   addListener(event: 'storageClosed', listener: (event: { connection: string }) => void): Promise<PluginListenerHandle>
   readSession(input: { connection: string; id: string }): Promise<{ value: SesionAsistencia | null }>
@@ -92,6 +96,7 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
     status: 'open',
     storage: {
       schemaVersion: version,
+      readAcademic: refresh => refresh ? authorized.refreshAcademic({ connection }) : authorized.readAcademic({ connection }),
       listSessions: async () => (await authorized.listSessions({ connection })).sessions,
       matchesClosure: event => event.connection === connection,
       readSession: async id => (await authorized.readSession({ connection, id })).value,

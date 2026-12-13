@@ -19,7 +19,7 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 
 final class AttendanceStore implements AutoCloseable {
-    static final int SCHEMA_VERSION = 2;
+    static final int SCHEMA_VERSION = 3;
 
     enum Kind {
         SESSION("sessions"), DRAFT("drafts");
@@ -94,6 +94,9 @@ final class AttendanceStore implements AutoCloseable {
             if (current < 2 && version >= 2) {
                 database.execSQL("CREATE TABLE sessions (id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)");
             }
+            if (current < 3 && version >= 3) {
+                database.execSQL("CREATE TABLE academic_snapshot (id INTEGER PRIMARY KEY CHECK (id=1), body TEXT NOT NULL)");
+            }
             if (current != version) database.setVersion(version);
             database.setTransactionSuccessful();
         } finally {
@@ -144,6 +147,26 @@ final class AttendanceStore implements AutoCloseable {
         validateId(id);
         try (Cursor cursor = database.query(kind.table, new String[] { "body" }, "id = ?",
             new String[] { id }, null, null, null)) {
+            return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
+        }
+    }
+
+    void replaceAcademicSnapshot(JSONObject snapshot) {
+        String body = snapshot.toString();
+        if (body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 300 * 1024) {
+            throw new IllegalArgumentException("Academic context too large");
+        }
+        ContentValues row = new ContentValues();
+        row.put("id", 1);
+        row.put("body", body);
+        if (database.insertWithOnConflict("academic_snapshot", null, row, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
+            throw new IllegalStateException("Cannot save academic context");
+        }
+    }
+
+    JSONObject academicSnapshot() throws JSONException {
+        try (Cursor cursor = database.query("academic_snapshot", new String[] {"body"}, "id = 1",
+                null, null, null, null)) {
             return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
         }
     }
