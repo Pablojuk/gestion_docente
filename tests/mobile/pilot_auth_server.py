@@ -143,7 +143,7 @@ def serve(key, signing_key, short_grant_marker, sync_faults=False):
                 elif self.path == "/logout-refresh":
                     auth = refreshed(key, self.read_payload())
                     database_api(key, "/auth/v1/logout?scope=local", token=auth["access_token"], data={})
-                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context", "/academic/sync"}:
+                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context", "/academic/sync", "/grades/context", "/grades/sync"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
                         raise Rejected(401)
@@ -166,16 +166,27 @@ def serve(key, signing_key, short_grant_marker, sync_faults=False):
                                 raise Rejected(403)
                             result = database_api(key, "/rest/v1/rpc/contexto_asistencia_android",
                                                   token=token, data={"p_asignaciones": scope})
-                        elif self.path == "/academic/sync":
+                        elif self.path == "/grades/context":
+                            payload = self.read_payload()
+                            allowed = {item["id"] for item in profile["assignments"]}
+                            if set(payload) != {"p_asignacion", "p_trimestre"} or payload["p_asignacion"] not in allowed:
+                                raise Rejected(403)
+                            result = database_api(key, "/rest/v1/rpc/contexto_calificaciones_android_v1",
+                                                  token=token, data=payload)
+                        elif self.path in {"/academic/sync", "/grades/sync"}:
                             payload = self.read_payload(768 * 1024)
-                            if set(payload) != {"p_operacion", "p_captura", "p_huella"} or not all(
-                                isinstance(value, str) for value in payload.values()
-                            ):
+                            if set(payload) not in ({"p_operacion", "p_captura", "p_huella"},
+                                                    {"p_operacion", "p_captura", "p_huella", "p_conciliar"}) or not all(
+                                isinstance(payload[field], str) for field in ("p_operacion", "p_captura", "p_huella")
+                            ) or not isinstance(payload.get("p_conciliar", False), bool):
                                 raise Rejected(400)
                             if sync_faults and consume("sync-before-commit"):
                                 raise Rejected(503)
-                            result = database_api(key, "/rest/v1/rpc/sincronizar_asistencia_android_v1",
-                                                  token=token, data=payload)
+                            if self.path == "/grades/sync":
+                                rpc = "sincronizar_calificaciones_android_v1"
+                            else:
+                                rpc = "sincronizar_asistencia_android_v2" if "p_conciliar" in payload else "sincronizar_asistencia_android_v1"
+                            result = database_api(key, "/rest/v1/rpc/" + rpc, token=token, data=payload)
                             if sync_faults and consume("sync-after-commit"):
                                 self.close_connection = True
                                 return
@@ -400,7 +411,94 @@ def verify_sync(key, accounts):
     print("M4 integral: transacción, idempotencia, revisiones, vigencias y revocación verificadas.")
 
 
-def provision(config, fixture, integral=False):
+def verify_m56(key, accounts):
+    def token(name):
+        data = {field: accounts[name][field] for field in ("email", "password")}
+        return database_api(key, "/auth/v1/token?grant_type=password", data=data)["access_token"]
+
+    def call(name, bearer, data):
+        return database_api(key, "/rest/v1/rpc/" + name, token=bearer, data=data)
+
+    def packet(capture, prior=None, check=False):
+        body = json.dumps(capture, ensure_ascii=False, separators=(",", ":"))
+        return {"p_operacion": prior or str(uuid.uuid4()), "p_captura": body,
+                "p_huella": hashlib.sha256(body.encode()).hexdigest(), "p_conciliar": check}
+
+    one, two = token("one"), token("two")
+    school = call("contexto_asistencia_android", two, {"p_asignaciones": ["mobile-assignment-two"]})
+    current = next(row for row in school["clases"] if row["fecha"] == school["hoy"])
+    fields = ("asignacion_id", "periodo_id", "curso_id", "paralelo_id", "asignatura_id",
+              "trimestre_id", "bloque_id", "fecha")
+    capture = {**{field: current[field] for field in fields}, "version": 1, "account": accounts["two"]["userId"],
+               "institution": "principal", "session": current["sesion_id"], "official": current["sesion_id"],
+               "revision": 7, "action": "marcar", "marks": {"m42-b": {"estado": "FI", "observacion": ""}}}
+    old = packet(capture, check=True)
+    sealed = call("sincronizar_asistencia_android_v2", two, old)
+    assert sealed["status"] == "review" and sealed["sealed"] is True
+    assert call("sincronizar_asistencia_android_v2", two, {**old, "p_conciliar": False}) == sealed
+    assert call("sincronizar_asistencia_android_v1", two, {k: v for k, v in old.items() if k != "p_conciliar"}) == sealed
+
+    sql(Path(__file__).with_name("m6-grade-fixture.sql").read_text(encoding="utf-8"))
+    context_api = "contexto_calificaciones_android_v1"
+    sync_api = "sincronizar_calificaciones_android_v1"
+    scope = {"p_asignacion": "m6-assignment", "p_trimestre": "m42-trim"}
+    context = call(context_api,two,scope)
+    assert len(context["students"]) == 199 and context["matrix"]["revision"] == 0
+    try:
+        call(context_api,one,scope)
+    except Rejected as err:
+        assert err.status == 403
+    else:
+        raise RuntimeError("El docente ajeno obtuvo el cuaderno")
+    size = len(json.dumps(context, ensure_ascii=False).encode())
+    assert size < 245760
+    base_grade = {"version": 1, "kind": "grades", "account": accounts["two"]["userId"], "institution": "principal",
+                  "asignacion_id": "m6-assignment", "term": "m42-trim", "mode": "matrix", "revision": 0,
+                  "session": "grade/m6-assignment/m42-trim/matrix",
+                  "columns": [{"id": "aporte-1", "titulo": "Aporte 1", "tipo": "aporte"},
+                              {"id": "evaluacion-1", "titulo": "Evaluación 1", "tipo": "evaluacion"}]}
+    body = {**base_grade, "marks": {"notes": {"m6-student-1": {"aporte-1": 650, "evaluacion-1": 975}},
+                                    "improvements": {"m6-student-1": {"aporte-1": 820}},
+                                    "projects": {"m6-student-1": 915}}}
+    for invalid in (0, 1001, 600.5):
+        faulty = {**base_grade, "marks": {"notes": {"m6-student-1": {"aporte-1": invalid}}}}
+        assert call(sync_api,two,packet(faulty))["status"] == "rejected"
+    foreign = {**base_grade, "marks": {"notes": {"m6-student-200": {"aporte-1": 650}}}}
+    assert call(sync_api,two,packet(foreign))["status"] == "rejected"
+
+    req = packet(body)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(lambda data: call(sync_api,two,data), [req,req])
+    assert first == second and first["status"] == "confirmed" and first["revision"] == 1
+    assert call(sync_api,two,packet({**body, "marks": {"notes": {"m6-student-1": {"aporte-1": 675}}}},req["p_operacion"]))["reason"] == "uuid_reused"
+    remote = call(context_api,two,scope)
+    assert remote["matrix"]["notas"]["m6-student-1"]["aporte-1"] == 650
+    assert remote["matrix"]["mejoras"]["m6-student-1"]["aporte-1"] == 820
+    assert remote["project"]["estudiantes"]["m6-student-1"]["nota"] == 915
+    # The existing web contract uses the revision generated by Android.
+    web = {"p_periodo":"mobile-period","p_trimestre":"m42-trim","p_curso":"CUR-001","p_paralelo":"m6-notas",
+           "p_asignatura":"ASIG-001","p_revision":1,"p_insumos":base_grade["columns"],
+           "p_notas":{"m6-student-1":{"aporte-1":675}},"p_mejoras":{},"p_proyecto_individual":{}}
+    assert call("guardar_cuaderno_con_proyecto",two,web) == 2
+    stuck = packet({**base_grade,"revision":1,"marks":{"notes":{"m6-student-1":{"aporte-1":700}}}})
+    assert call(sync_api,two,stuck)["status"] == "conflict"
+    assert call(sync_api,two,{**stuck,"p_conciliar":True})["sealed"] is True
+    assert call(sync_api,two,packet({**base_grade,"revision":2,"marks":{"notes":{"m6-student-1":{"aporte-1":None}}}}))["revision"] == 3
+    assert "m6-student-1" not in call(context_api,two,scope)["matrix"]["notas"]
+
+    rating = {**base_grade,"mode":"direct","session":"grade/m6-assignment/m42-trim/direct",
+              "marks":{"m6-student-1":{"value":"B+","revision":0}}}
+    assert call(sync_api,two,packet(rating))["status"] == "confirmed"
+    assert call(sync_api,two,packet(rating))["status"] == "conflict"
+    assert call(context_api,two,scope)["ratings"]["m6-student-1"] == {"revision":1,"value":"B+"}
+    development = {**base_grade,"account":accounts["one"]["userId"],"asignacion_id":"m6-development",
+                   "mode":"development","session":"grade/m6-development/m42-trim/development","columns":[],
+                   "marks":{"notes":{"m6-student-200":{"prep-identidad:d1":"EP"}}}}
+    assert call(sync_api,one,packet(development))["status"] == "confirmed"
+    print(f"M5 y M6: conciliación, calificaciones, precedencia web y capacidad verificadas ({size} bytes).")
+
+
+def provision(config, fixture, integral=False, physical=False):
     accounts = {}
     for name in ("one", "two", "no-role", "revoked", "inactive"):
         account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
@@ -438,6 +536,11 @@ def provision(config, fixture, integral=False):
     if integral:
         verify_sync(public, accounts)
         verify_capacity(public, accounts)
+    if os.environ.get("GITHUB_REF") == "refs/heads/feature/m5-m6-integracion-academica":
+        verify_m56(public,accounts)
+        sql("update public.asignaciones_docente set activo=false where id_asignacion in ('m6-assignment','m6-development')")
+    elif physical and Path(__file__).with_name("m6-grade-fixture.sql").is_file():
+        sql(Path(__file__).with_name("m6-grade-fixture.sql").read_text(encoding="utf-8"))
     revoked = accounts.pop("revoked")
     credentials = {field: revoked[field] for field in ("email", "password")}
     real_session = database_api(public, "/auth/v1/token?grant_type=password", data=credentials)
@@ -463,6 +566,7 @@ ALLOWED_CI_REFS = {
     "refs/heads/qa/m3-cierre-integrado",
     "refs/heads/feature/m4-sincronizacion-asistencia",
     "refs/heads/feature/m4-sincronizacion-integral",
+    "refs/heads/feature/m5-m6-integracion-academica",
 }
 ISOLATED_PROJECT_ID = "gd-mobile-auth-test"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -527,8 +631,10 @@ if __name__ == "__main__":
     config_file = Path(config_path)
     target_file = Path(args[0])
     config = validate_runtime(mode, action, config_file, target_file)
-    integral = mode == "ci" and os.environ.get("GITHUB_REF") == "refs/heads/feature/m4-sincronizacion-integral"
+    integral = mode == "ci" and os.environ.get("GITHUB_REF") in {
+        "refs/heads/feature/m4-sincronizacion-integral", "refs/heads/feature/m5-m6-integracion-academica",
+    }
     if action == "provision":
-        provision(config, target_file, integral=integral)
+        provision(config, target_file, integral=integral, physical=mode == "physical")
     else:
         serve(config["ANON_KEY"], target_file, config_file.with_name("ui-short-grant"), sync_faults=integral)

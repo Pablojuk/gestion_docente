@@ -184,6 +184,41 @@ public final class PilotIntegratedUiTest {
         }
     }
 
+    @Test public void gradeDraftQueuesAndUpdatesTheOfficialNotebook() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        JSONObject account = readAccounts(context).getJSONObject("two");
+        String pin = PilotUnlockTest.readFixturePin(context);
+        unlockDeviceIfNeeded(context,pin);
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            status(activity,"session",START);
+            login(activity,account.getString("email"),account.getString("password"));
+            status(activity,"session","Sesión verificada en el servidor.");
+            click(activity,"Obtener autorización sin conexión");
+            status(activity,"permit","Autorización sin conexión vigente.");
+            open(activity,pin);
+            click(activity,"Notas");
+            String assignment = "Array.from(document.querySelectorAll('select')).find(s=>[...s.options].some(o=>o.value==='m6-assignment'))";
+            await(activity,"Boolean("+assignment+")","authorized gradebook assignment");
+            evaluate(activity,"(()=>{const s="+assignment+"; s.value='m6-assignment'; s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+            String term = "Array.from(document.querySelectorAll('select')).find(s=>[...s.options].some(o=>o.value==='m42-trim'))";
+            await(activity,"Boolean("+term+")","terms in the permitted assignment");
+            evaluate(activity,"(()=>{const s="+term+"; s.value='m42-trim'; s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+            await(activity,"Boolean(document.querySelector('input[inputmode=decimal]'))","editable grade input");
+            evaluate(activity,"""
+                (()=>{const input=document.querySelector('input[inputmode=decimal]');
+                      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'7.50');
+                      input.dispatchEvent(new Event('input',{bubbles:true}));})()
+                """);
+            click(activity,"Guardar solo como borrador");
+            await(activity,"document.body.textContent.includes('Borrador cifrado guardado')","grade draft saved");
+            click(activity,"Guardar calificaciones");
+            await(activity,"document.body.textContent.includes('Calificaciones confirmadas')","transactional grade receipt",35_000);
+            click(activity,"Perfil");
+            click(activity,"Cerrar sesión");
+            status(activity,"session",START);
+        }
+    }
+
     @Test public void revalidatesAfterReconnectThenRevokesChangesAccountAndSignsOut() throws Exception {
         Context context = PilotAuthSessionTest.context();
         JSONObject accounts = readAccounts(context);

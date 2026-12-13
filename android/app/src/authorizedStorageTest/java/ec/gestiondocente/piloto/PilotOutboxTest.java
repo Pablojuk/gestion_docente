@@ -30,7 +30,7 @@ public final class PilotOutboxTest {
                 original.replaceAcademicSnapshot(new JSONObject().put("probe", true));
             }
             AttendanceStore.Operation first;
-            try (var migrated = AttendanceStore.open(file, key.clone(), 4)) {
+            try (var migrated = AttendanceStore.open(file, key.clone(), AttendanceStore.SCHEMA_VERSION)) {
                 assertTrue(migrated.academicSnapshot().getBoolean("probe"));
                 assertEquals(draft.toString(), migrated.read(AttendanceStore.Kind.DRAFT, "demo-session-1").toString());
                 assertEquals("draft", migrated.saveCapture("occurrence", draft, null, 500));
@@ -45,7 +45,7 @@ public final class PilotOutboxTest {
                 assertEquals("draftWithPending", migrated.saveCapture("occurrence",
                     new JSONObject().put("new", true), body + " ", 502));
             }
-            try (var recovered = AttendanceStore.open(file, key.clone(), 4)) {
+            try (var recovered = AttendanceStore.open(file, key.clone(), AttendanceStore.SCHEMA_VERSION)) {
                 recovered.recoverOutbox();
                 var retry = recovered.claim(503, Set.of("fixture"), null);
                 assertEquals(first.id(), retry.id());

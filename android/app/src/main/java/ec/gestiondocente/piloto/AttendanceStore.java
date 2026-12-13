@@ -20,7 +20,7 @@ import java.util.Arrays;
 
 final class AttendanceStore implements AutoCloseable {
     static final int LEGACY_SCHEMA_VERSION = 2;
-    static final int SCHEMA_VERSION = 4;
+    static final int SCHEMA_VERSION = 6;
 
     enum Kind {
         SESSION("sessions"), DRAFT("drafts");
@@ -104,6 +104,16 @@ final class AttendanceStore implements AutoCloseable {
                     + "body TEXT NOT NULL, fingerprint TEXT NOT NULL, created INTEGER NOT NULL, state TEXT NOT NULL, "
                     + "attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, receipt TEXT)");
                 database.execSQL("CREATE UNIQUE INDEX outbox_active ON attendance_outbox(occurrence) WHERE state <> 'confirmed'");
+            }
+            if (current < 5 && version >= 5) {
+                database.execSQL("ALTER TABLE attendance_outbox ADD COLUMN original TEXT");
+                database.execSQL("ALTER TABLE attendance_outbox ADD COLUMN reconcile INTEGER NOT NULL DEFAULT 0");
+                database.execSQL("DROP INDEX outbox_active");
+                database.execSQL("CREATE UNIQUE INDEX outbox_active ON attendance_outbox(occurrence) WHERE state "
+                    + "NOT IN ('confirmed','resolved','superseded')");
+            }
+            if (current < 6 && version >= 6) {
+                database.execSQL("CREATE TABLE grade_snapshots (id TEXT PRIMARY KEY NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL)");
             }
             if (current != version) database.setVersion(version);
             database.setTransactionSuccessful();
@@ -193,7 +203,8 @@ final class AttendanceStore implements AutoCloseable {
 
     static final long AUTO_RETRY_MS = 7 * 24 * 60 * 60 * 1000L;
 
-    record Operation(String id, String occurrence, String body, String fingerprint, int attempts) {}
+    record Operation(String id, String occurrence, String body, String fingerprint, int attempts, boolean reconcile) {}
+    private static final String ACTIVE = "state NOT IN ('confirmed','resolved','superseded')";
 
     JSONObject academicDraft(String occurrence) throws JSONException {
         try (Cursor cursor = database.rawQuery("SELECT body FROM academic_drafts WHERE id=?", new String[]{occurrence})) {
@@ -203,20 +214,64 @@ final class AttendanceStore implements AutoCloseable {
 
     String captureState(String occurrence) {
         try (Cursor cursor = database.rawQuery("SELECT state FROM attendance_outbox WHERE occurrence=? "
-                + "ORDER BY state='confirmed', rowid DESC LIMIT 1", new String[]{occurrence})) {
+                + "AND state NOT IN ('resolved','superseded') ORDER BY state='confirmed', rowid DESC LIMIT 1", new String[]{occurrence})) {
             return cursor.moveToFirst() ? cursor.getString(0) : "none";
         }
     }
 
     int pendingCount() {
-        try (Cursor cursor = database.rawQuery("SELECT count(*) FROM attendance_outbox WHERE state<>'confirmed'", null)) {
+        try (Cursor cursor = database.rawQuery("SELECT count(*) FROM attendance_outbox WHERE " + ACTIVE, null)) {
             return cursor.moveToFirst() ? cursor.getInt(0) : 0;
         }
     }
 
+    int attendancePendingCount() {
+        try (Cursor cursor = database.rawQuery("SELECT count(*) FROM attendance_outbox WHERE " + ACTIVE
+                + " AND occurrence NOT LIKE 'grade/%'", null)) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+    }
+
+    org.json.JSONArray attendanceResolutions(java.util.Set<String> assignments) throws JSONException {
+        var entries = new org.json.JSONArray();
+        try (Cursor cursor = database.rawQuery("SELECT body,state FROM attendance_outbox WHERE occurrence NOT LIKE 'grade/%' "
+                + "AND state IN ('conflict','rejected','expired','review') ORDER BY created DESC LIMIT 200", null)) {
+            while (cursor.moveToNext()) {
+                JSONObject body = new JSONObject(cursor.getString(0));
+                if (assignments.contains(body.getString("asignacion_id"))) {
+                    entries.put(new JSONObject().put("block",body.getString("bloque_id")).put("date",body.getString("fecha"))
+                        .put("state",cursor.getString(1)));
+                }
+            }
+        }
+        return entries;
+    }
+
     String saveCapture(String occurrence, JSONObject draft, String body, long created) {
+        return saveCapture(occurrence, draft, body, created, null, null, false);
+    }
+
+    String saveCapture(String occurrence, JSONObject draft, String body, long created, JSONObject original,
+                       String replaces, boolean keepOfficial) {
         database.beginTransaction();
         try {
+            if (replaces != null) {
+                JSONObject previous = academicDraft(occurrence);
+                JSONObject replaced = resolution(occurrence);
+                ContentValues archived = new ContentValues();
+                archived.put("state", body == null ? "resolved" : "superseded");
+                if (database.update("attendance_outbox", archived,
+                        "id=? AND occurrence=? AND state='review' AND receipt IS NOT NULL",
+                        new String[]{replaces, occurrence}) != 1) throw new IllegalStateException("Resolution changed");
+                if (keepOfficial) {
+                    if (previous != null && replaced != null &&
+                        previous.getJSONObject("marks").toString().equals(replaced.getJSONObject("proposal").toString())) {
+                        database.delete("academic_drafts", "id=?", new String[]{occurrence});
+                    }
+                    database.setTransactionSuccessful();
+                    return "resolved";
+                }
+            }
             ContentValues row = new ContentValues();
             row.put("id", occurrence);
             row.put("body", draft.toString());
@@ -226,7 +281,8 @@ final class AttendanceStore implements AutoCloseable {
             String result = "draft";
             if (body != null) {
                 try (Cursor cursor = database.rawQuery(
-                        "SELECT fingerprint,state FROM attendance_outbox WHERE occurrence=? ORDER BY state='confirmed', rowid DESC LIMIT 1",
+                        "SELECT fingerprint,state FROM attendance_outbox WHERE occurrence=? AND state NOT IN ('resolved','superseded') "
+                        + "ORDER BY state='confirmed', rowid DESC LIMIT 1",
                         new String[]{occurrence})) {
                     String hash = fingerprint(body);
                     boolean found = cursor.moveToFirst();
@@ -240,6 +296,7 @@ final class AttendanceStore implements AutoCloseable {
                         item.put("fingerprint", hash);
                         item.put("created", created);
                         item.put("state", "queued");
+                        if (original != null) item.put("original", original.toString());
                         database.insertOrThrow("attendance_outbox", null, item);
                         result = "queued";
                     }
@@ -247,9 +304,33 @@ final class AttendanceStore implements AutoCloseable {
             }
             database.setTransactionSuccessful();
             return result;
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Invalid stored draft", invalid);
         } finally {
             database.endTransaction();
         }
+    }
+
+    JSONObject gradeSnapshot(String key) throws JSONException {
+        try (Cursor cursor = database.rawQuery("SELECT body FROM grade_snapshots WHERE id=?", new String[]{key})) {
+            return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
+        }
+    }
+
+    void replaceGradeSnapshot(String key, JSONObject entry) throws JSONException {
+        ContentValues values = new ContentValues();
+        values.put("id", key);
+        values.put("saved",entry.getLong("saved"));
+        values.put("body",entry.toString());
+        database.beginTransaction();
+        try {
+            if (database.insertWithOnConflict("grade_snapshots",null,values,SQLiteDatabase.CONFLICT_REPLACE)<0) {
+                throw new IllegalStateException("Could not cache gradebook");
+            }
+            database.execSQL("DELETE FROM grade_snapshots WHERE id IN "
+                + "(SELECT id FROM grade_snapshots ORDER BY saved DESC,id LIMIT -1 OFFSET 32)");
+            database.setTransactionSuccessful();
+        } finally { database.endTransaction(); }
     }
 
     void recoverOutbox() {
@@ -257,17 +338,19 @@ final class AttendanceStore implements AutoCloseable {
     }
 
     Operation claim(long now, java.util.Set<String> assignments, String occurrence) throws JSONException {
+        database.execSQL("UPDATE attendance_outbox SET state='expired' WHERE state IN ('queued','retry') "
+            + "AND reconcile=0 AND created<=?", new Object[]{now - AUTO_RETRY_MS});
         database.beginTransaction();
         try (Cursor cursor = database.rawQuery(
-                "SELECT id,occurrence,body,fingerprint,attempts,created,next_attempt FROM attendance_outbox "
+                "SELECT id,occurrence,body,fingerprint,attempts,created,next_attempt,reconcile FROM attendance_outbox "
                 + "WHERE state IN ('queued','retry') ORDER BY created,rowid", null)) {
             while (cursor.moveToNext()) {
                 if (now < cursor.getLong(6)) continue;
-                if (occurrence != null ? !occurrence.equals(cursor.getString(1))
-                    : now < cursor.getLong(5) || now - cursor.getLong(5) >= AUTO_RETRY_MS) continue;
+                if (occurrence != null && !occurrence.equals(cursor.getString(1))) continue;
+                if (cursor.getInt(7) == 0 && (now < cursor.getLong(5) || now - cursor.getLong(5) >= AUTO_RETRY_MS)) continue;
                 String body = cursor.getString(2);
                 if (!assignments.contains(new JSONObject(body).getString("asignacion_id"))) continue;
-                var item = new Operation(cursor.getString(0), cursor.getString(1), body, cursor.getString(3), cursor.getInt(4) + 1);
+                var item = new Operation(cursor.getString(0), cursor.getString(1), body, cursor.getString(3), cursor.getInt(4) + 1, cursor.getInt(7) == 1);
                 database.execSQL("UPDATE attendance_outbox SET state='sending',attempts=? WHERE id=?",
                     new Object[]{item.attempts(), item.id()});
                 database.setTransactionSuccessful();
@@ -278,6 +361,27 @@ final class AttendanceStore implements AutoCloseable {
         } finally {
             database.endTransaction();
         }
+    }
+
+    JSONObject resolution(String occurrence) throws JSONException {
+        try (Cursor cursor = database.rawQuery(
+                "SELECT id,body,original,receipt,state FROM attendance_outbox WHERE occurrence=? AND " + ACTIVE,
+                new String[]{occurrence})) {
+            if (!cursor.moveToFirst()) return null;
+            String state = cursor.getString(4);
+            if (!java.util.Set.of("conflict","rejected","expired","review").contains(state)) return null;
+            JSONObject receipt = cursor.isNull(3) ? null : new JSONObject(cursor.getString(3));
+            return new JSONObject().put("operation", cursor.getString(0)).put("state",state)
+                .put("original",cursor.isNull(2) ? JSONObject.NULL : new JSONObject(cursor.getString(2)))
+                .put("proposal",new JSONObject(cursor.getString(1)).getJSONObject("marks"))
+                .put("reason",receipt == null ? "" : receipt.optString("reason"));
+        }
+    }
+
+    void requestReconciliation(String occurrence, String id) {
+        database.execSQL("UPDATE attendance_outbox SET state=CASE WHEN receipt IS NULL THEN 'queued' ELSE 'review' END, "
+            + "reconcile=1,next_attempt=0 WHERE occurrence=? AND id=? AND state IN ('conflict','rejected','expired')",
+            new Object[]{occurrence,id});
     }
 
     void finish(Operation item, String state, long nextAttempt, JSONObject receipt) {
@@ -291,7 +395,16 @@ final class AttendanceStore implements AutoCloseable {
                     new String[]{item.id(), Integer.toString(item.attempts())}) != 1) {
                 throw new IllegalStateException("Queue ownership changed");
             }
+            if ("confirmed".equals(state) && item.occurrence().startsWith("grade/")) {
+                JSONObject draft = academicDraft(item.occurrence());
+                if (draft != null && draft.getJSONObject("marks").toString()
+                        .equals(new JSONObject(item.body()).getJSONObject("marks").toString())) {
+                    database.delete("academic_drafts", "id=?", new String[]{item.occurrence()});
+                }
+            }
             database.setTransactionSuccessful();
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Invalid stored grade draft",invalid);
         } finally {
             database.endTransaction();
         }

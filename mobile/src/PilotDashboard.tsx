@@ -9,10 +9,13 @@ import { formatPilotDate, initialSchedule, PilotSchedule, type ScheduleView } fr
 
 import { PilotAcademicSchedule } from './PilotAcademicSchedule'
 
-import type { AcademicCapture, AcademicClass, AcademicSelection } from './academicContext'
+import type { AcademicCapture, AcademicClass, AcademicSelection, AttendanceReview, AcademicContext } from './academicContext'
 import type { AttendanceDraft } from './localAttendance'
+import { PilotGradebook } from './PilotGradebook'
+import { PilotAttendanceReview } from './PilotAttendanceReview'
 
 const captureLabels: Record<string, string> = {
+  expired: 'Operación vencida', resolved: 'Versión oficial conservada',
   queued: 'Asistencia pendiente de sincronización', sending: 'Sincronizando', confirmed: 'Asistencia confirmada',
   retry: 'Error recuperable', conflict: 'Conflicto', rejected: 'Registro rechazado',
   draft: 'Borrador guardado', draftWithPending: 'Borrador guardado · Ya existe una asistencia pendiente',
@@ -38,6 +41,10 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const [occurrence, setOccurrence] = useState<string | null>(null)
   const [capture, setCapture] = useState<{ item: AcademicClass; selection: AcademicSelection; data: AcademicCapture;
     marks: AttendanceDraft['marks']; reviewed: boolean; dirty: boolean; feedback: string } | null>(null)
+  const [review, setReview] = useState<{ item: AcademicClass; selection: AcademicSelection; context: AcademicContext
+    comparison: Extract<AttendanceReview, {status: 'ready'}> } | null>(null)
+  const [gradeDirty, setGradeDirty] = useState(false)
+  const gradeBack = useRef<(() => boolean) | null>(null)
   const [tab, setTab] = useState<PilotTab>('home')
   const [academicView, setAcademicView] = useState(false)
   const [schedule, setSchedule] = useState(() => initialSchedule(fechaLocal()))
@@ -57,11 +64,12 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const sessions = attendance.sessions
   const activeDetail = sessions && detail
   const academicEditor = capture && attendance.academic ? capture : null
-  const editor = Boolean(academicEditor || (attendance.selected && attendance.draft))
+  const editor = Boolean(review || academicEditor || (attendance.selected && attendance.draft))
 
   useEffect(() => {
     if (!sessions) {
       setCapture(null)
+      setReview(null)
       setDetail(null)
       setSheet(null)
       origin.current = null
@@ -74,7 +82,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   }, [sessions])
 
   useEffect(() => {
-    if (!attendance.academic) { setCapture(null); setSheet(null) }
+    if (!attendance.academic) { setCapture(null); setReview(null); setSheet(null) }
   }, [attendance.academic])
 
   useEffect(() => {
@@ -143,6 +151,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
 
   function exitEditor() {
     setCapture(null)
+    setReview(null)
     attendance.closeEditor()
     setSheet(null)
     closeDetail()
@@ -161,11 +170,13 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   }
 
   useAndroidBack(() => {
-    if (editor) {
+    if (review) exitEditor()
+    else if (editor) {
       if (sheet) setSheet(null)
       else requestClose()
     } else if (activeDetail) closeDetail()
     else if (settings) closeSettings()
+    else if (tab === 'grades' && gradeBack.current?.()) return true
     else if (tab !== 'home') switchTab('home')
     else return false
     return true
@@ -173,6 +184,8 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
 
   function switchTab(next: PilotTab) {
     if (next === tab && !detail && !settings) return
+    if (tab === 'grades' && gradeDirty && !window.confirm('Hay calificaciones sin guardar. ¿Deseas salir?')) return
+    setGradeDirty(false)
     setDetail(null)
     setSettings(false)
     origin.current = null
@@ -205,6 +218,41 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
       feedback: captureLabels[status] ?? captureLabels.unavailable } : value)
   }
 
+  async function openReview(selection: AcademicSelection, operation?: string) {
+    const result = await attendance.reviewAttendance(selection, operation)
+    if (!result) return
+    if (result.comparison.status !== 'ready') {
+      if (!operation) exitEditor()
+      return
+    }
+    const refreshed = result.context.clases.find(value =>
+      value.bloque_id === selection.block && value.fecha === selection.date)
+    if (refreshed) setReview({ item: refreshed, selection: result.selection, context: result.context,
+      comparison: result.comparison })
+  }
+
+  if (review && sessions) {
+    const current = review
+    const assignment = current.context.asignaciones.find(a => a.id === current.item.asignacion_id)
+    const roster = Object.fromEntries((assignment?.nomina ?? []).map(student => [student.id, {
+      name: student.nombre,
+      editable: student.editable && aplicabilidadAsistencia(student.vigencias, current.item.fecha) === 'vigente',
+    }]))
+    const operation = current.comparison.data.operation
+    return <PilotAttendanceReview key={operation + '/' + current.selection.snapshot}
+      title={current.item.asignatura_nombre + ' · ' + formatPilotDate(current.item.fecha)}
+      comparison={current.comparison} roster={roster} busy={attendance.busy} close={exitEditor}
+      check={() => void openReview(current.selection, operation)}
+      save={(marks, enqueue) => {
+        void attendance.saveAcademic(current.selection, marks, enqueue, true, operation).then(result => {
+          if (result === 'draft' || result === 'queued') exitEditor()
+        })
+      }}
+      accept={() => {
+        void attendance.acceptOfficialAttendance(current.selection, operation).then(ok => { if (ok) exitEditor() })
+      }} />
+  }
+
   if (academicEditor && attendance.academic) {
     const { item, data, marks, reviewed, dirty, feedback } = academicEditor
     const roster = attendance.academic.asignaciones.find(a => a.id === item.asignacion_id)?.nomina ?? []
@@ -219,12 +267,14 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
         tema: `${item.asignatura_nombre} · ${item.curso_nombre} ${item.paralelo_nombre}`, revision: item.revision ?? 0,
         marcas_asistencia: [] } }
     return <PilotAttendanceEditor lesson={lesson} draft={{sessionId: lesson.record.id, marks}}
-      online={online} notice={feedback} busy={attendance.busy} dirty={dirty} hasSaved={data.saved}
+      online={online} notice={feedback || attendance.academicNotice} busy={attendance.busy} dirty={dirty} hasSaved={data.saved}
       sheet={sheet} setSheet={setSheet} close={requestClose} discard={exitEditor}
       save={() => void saveCapture(false)}
       academic={{ rows, blocked: attendance.academicSnapshot !== academicEditor.selection.snapshot,
         state: ['queued', 'retry'].includes(data.state) && attendance.syncGate === 'authentication'
           ? 'Pendiente de autenticación' : captureLabels[data.state] ?? 'none',
+        resolve: !dirty && online && ['expired','review','conflict','rejected'].includes(data.state)
+          ? () => void openReview(academicEditor.selection) : undefined,
         retry: ['queued', 'retry'].includes(data.state) && online ? () => void attendance.retryAttendance(academicEditor.selection) : undefined,
         stale: data.stale && !reviewed,
         review: () => setCapture(value => value && { ...value, reviewed: true }),
@@ -310,10 +360,15 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
           {actions}
         </>
       ) : tab === 'grades' ? (
-        <section className="card">
-          <h2>Consulta pendiente</h2>
-          <p className="muted">La fuente académica autorizada para calificaciones aún no está conectada en Android.</p>
-        </section>
+        <>
+          {storageStatus}
+          {unlock}
+          {attendance.gradePortal ? <PilotGradebook key={identity?.userId} portal={attendance.gradePortal} identity={identity}
+            online={online} navigation={gradeBack} dirtyChange={setGradeDirty}
+            activeAssignment={Object.fromEntries((attendance.academic?.clases ?? []).map(item =>
+              [item.asignacion_id, item.asignatura_nombre + ' · ' + item.curso_nombre + ' ' + item.paralelo_nombre]))} />
+            : <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>}
+        </>
       ) : tab === 'schedule' ? (
         <>
           {sessions && <div className="pilot-actions" role="group" aria-label="Origen del horario">
@@ -330,6 +385,17 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
             {attendance.academicNotice && <p role="status">{attendance.academicNotice}</p>}
             {sessions && <p role="status">Asistencias pendientes: {attendance.academicPending ?? 0}</p>}
             {!sessions && <p className="muted">La sincronización pendiente se reanuda después del desbloqueo autorizado.</p>}
+            {attendance.resolutions.length > 0 && <section className="card" aria-label="Sincronización de asistencia">
+              <h2>Asistencias para revisar</h2>
+              <ul className="session-list">{attendance.resolutions.map(entry => {
+                const match = attendance.academic?.clases.find(item => item.bloque_id === entry.block && item.fecha === entry.date)
+                const snapshot = attendance.academicSnapshot
+                return <li key={entry.block+'/'+entry.date}><button type="button" disabled={!online || attendance.busy || !match || snapshot===undefined}
+                  onClick={() => { if (snapshot!==undefined) void openReview({...entry,snapshot}) }}>
+                  <span className="session-text"><strong>{match?.asignatura_nombre ?? 'Clase fuera del horario descargado'}</strong>
+                  <span>{formatPilotDate(entry.date)} · {captureLabels[entry.state]}</span></span></button></li>
+              })}</ul>
+            </section>}
             {attendance.academic && <>
 
               <PilotAcademicSchedule busy={attendance.busy} context={attendance.academic} view={academicSchedule}

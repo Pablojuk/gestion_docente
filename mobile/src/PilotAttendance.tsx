@@ -209,7 +209,7 @@ export function usePilotAttendance(enabled: boolean) {
     try {
       const result = await storage.syncStatus(selection)
       if (connection.current !== storage || document.hidden) return
-      setSync({ pending: result.pending, gate: result.gate })
+      setSync({ pending: result.pending, gate: result.gate, resolutions: result.resolutions })
       return result
     } catch { return undefined }
   }
@@ -217,6 +217,35 @@ export function usePilotAttendance(enabled: boolean) {
   async function retryAttendance(selection: AcademicSelection) {
     try { await connection.current?.retryAttendance(selection) }
     catch { /* The existing capture remains encrypted. */ }
+  }
+
+  async function reviewAttendance(selection: AcademicSelection, operation?: string) {
+    const storage = connection.current
+    if (!storage || pending.current !== null) return
+    const version = begin()
+    try {
+      const result = await storage.readAcademic(true)
+      if (!current(version) || result.status !== 'ready') return
+      const selected = { ...selection, snapshot: result.snapshot }
+      if (operation) await storage.reconcileAttendance({ ...selected, operation })
+      const comparison = await storage.inspectAttendance(selected)
+      if (!current(version)) return
+      setAcademic(result)
+      return { selection: selected, comparison, context: result.context }
+    } catch {
+      if (current(version)) setAcademicNotice('No se pudo verificar la versión oficial.')
+    } finally { finish(version) }
+  }
+
+  async function acceptOfficialAttendance(selection: AcademicSelection, operation: string) {
+    const storage = connection.current
+    if (!storage || pending.current !== null) return false
+    const version = begin()
+    try {
+      const result = await storage.acceptOfficialAttendance({ ...selection, operation })
+      return current(version) && result.status === 'resolved'
+    } catch { return false }
+    finally { finish(version) }
   }
 
   async function openAcademic(selection: AcademicSelection): Promise<AcademicCapture | undefined> {
@@ -232,12 +261,12 @@ export function usePilotAttendance(enabled: boolean) {
   }
 
   async function saveAcademic(selection: AcademicSelection, marks: AttendanceDraft['marks'],
-    enqueue: boolean, reviewed: boolean) {
+    enqueue: boolean, reviewed: boolean, replaces?: string) {
     const storage = connection.current
     if (!enabled || !storage || pending.current !== null) return
     const version = begin()
     try {
-      const result = await storage.saveAcademicCapture({ ...selection, marks, enqueue, reviewed })
+      const result = await storage.saveAcademicCapture({ ...selection, marks, enqueue, reviewed, replaces })
       if (!current(version)) return
       if (result.pending !== undefined) {
         const count = result.pending
@@ -317,12 +346,12 @@ export function usePilotAttendance(enabled: boolean) {
   }
 
   return {
-    sessions: enabled ? sessions : null,
+    sessions: enabled ? sessions : null, gradePortal: enabled && sessions ? connection.current : null,
     selected: enabled ? selected : null,
     draft: enabled ? draft : null,
     academic: enabled ? academic?.context : undefined, academicSnapshot: academic?.snapshot,
-    academicPending: sync?.pending ?? academic?.pending, syncGate: sync?.gate, syncStatus, retryAttendance,
-    academicNotice, loadAcademic, refreshAhead, openAcademic, saveAcademic,
+    academicPending: sync?.pending ?? academic?.pending, syncGate: sync?.gate, resolutions: sync?.resolutions ?? [], syncStatus, retryAttendance,
+    academicNotice, loadAcademic, refreshAhead, openAcademic, saveAcademic, reviewAttendance, acceptOfficialAttendance,
     dirty, hasSaved, notice, ready: enabled && ready, busy,
     unlock, consult, save, changeMark, closeEditor,
     lock: () => void clear()?.close().catch(() => undefined),

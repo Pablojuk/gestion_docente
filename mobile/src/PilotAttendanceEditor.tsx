@@ -33,6 +33,7 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
     review: () => void
     enqueue: () => void
     retry?: () => void
+    resolve?: () => void
   }
 }) {
   const header = useRef<HTMLHeadingElement>(null)
@@ -95,6 +96,7 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
       </div>
       <footer className="attendance-actions">
         <p className="muted" role="status" data-testid="pilot-storage">{notice}</p>
+        {academic?.resolve && <button type="button" className="secondary" onClick={academic.resolve}>Revisar sincronización</button>}
         {academic?.retry && <button type="button" className="secondary" onClick={academic.retry}>Reintentar sincronización</button>}
         {academic && <button type="button" className="primary" disabled={busy || future || academic.stale}
           onClick={academic.enqueue}>Guardar asistencia</button>}

@@ -251,15 +251,18 @@ final class PilotAuthSession {
     }
 
     JSONObject readAcademicContext(PilotOfflinePermit.Access permit) throws JSONException, IOException {
+        var assignments = new org.json.JSONArray(new java.util.TreeSet<>(permit.assignments()));
+        return readAcademic(permit, "/academic/context", new JSONObject().put("assignments", assignments));
+    }
+
+    JSONObject readAcademic(PilotOfflinePermit.Access permit, String route, JSONObject payload) throws JSONException, IOException {
         synchronized (NETWORK) {
             Request before = snapshot();
             if (!permit.equals(storageAccess()) || !"online".equals(validate(before).optString("status"))) return null;
             Request current = snapshot();
             if (current.epoch() != before.epoch() || current.remote() == null || !permit.equals(storageAccess())) return null;
             try {
-                var assignments = new org.json.JSONArray(new java.util.TreeSet<>(permit.assignments()));
-                return transport.send("/academic/context", current.remote().access(),
-                    new JSONObject().put("assignments", assignments));
+                return transport.send(route, current.remote().access(), payload);
             } catch (Rejected denied) {
                 if (denied.code == 401 || denied.code == 403) clear(current, "revoked", true);
                 throw denied;
@@ -269,7 +272,7 @@ final class PilotAuthSession {
 
     record SyncResponse(String state, JSONObject receipt, long retryAfterMs) {}
 
-    SyncResponse transmitAttendance(PilotOfflinePermit.Access permit, String operation, String body, String fingerprint,
+    SyncResponse transmitAttendance(PilotOfflinePermit.Access permit, String operation, String body, String fingerprint, boolean reconcile,
                                      java.util.function.BooleanSupplier canSend) throws JSONException, IOException {
         synchronized (NETWORK) {
             Request before = snapshot();
@@ -286,12 +289,13 @@ final class PilotAuthSession {
                 || elapsed.getAsLong() >= current.remote().deadline()
                 || !permit.equals(storageAccess()) || !canSend.getAsBoolean()) return new SyncResponse("blocked", null, 0);
             try {
-                JSONObject response = transport.send("/academic/sync", current.remote().access(),
+                String endpoint = "grades".equals(new JSONObject(body).optString("kind")) ? "/grades/sync" : "/academic/sync";
+                JSONObject response = transport.send(endpoint, current.remote().access(),
                     new JSONObject().put("p_operacion", operation).put("p_captura", body)
-                        .put("p_huella", fingerprint));
+                        .put("p_huella", fingerprint).put("p_conciliar", reconcile));
                 String result = response.optString("status");
                 return switch (result) {
-                    case "confirmed", "conflict", "rejected" -> new SyncResponse(result, response, 0);
+                    case "confirmed", "conflict", "rejected", "review" -> new SyncResponse(result, response, 0);
                     default -> new SyncResponse("retry", null, 0);
                 };
             } catch (Rejected denied) {

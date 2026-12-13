@@ -21,3 +21,13 @@ El propietario aceptó los resultados comunicados por Antigravity para continuar
 5. Repetir la apertura e impresión del reporte de asistencia. Antigravity observó una vista en blanco con impresión deshabilitada aunque el HTML estaba generado.
 
 El archivo de instrucciones adjunto consigna estos resultados. El informe original de Antigravity como archivo separado y sus evidencias no estaban disponibles en el material consultado.
+
+## Diagnóstico dirigido del visor
+
+El componente de vista previa espera la carga del iframe antes de habilitar la impresión. Ambas plantillas de asistencia cargaban una hoja de estilos de Google Fonts. Al mantener esa solicitud sin respuesta en Chromium, el reporte generado quedó con la impresión deshabilitada. Las plantillas usan ahora sus fuentes locales de respaldo. El mismo ensayo comprobó que las vistas trimestral y anual muestran el estudiante sintético y habilitan la impresión con las solicitudes externas bloqueadas. La prueba física del visor en el entorno original sigue pendiente.
+
+Reproducción automatizada desde el repositorio, con Playwright y Chromium disponibles:
+
+```bash
+python3 tests/mobile/report_preview.py
+```

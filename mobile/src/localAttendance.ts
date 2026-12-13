@@ -1,4 +1,5 @@
-import type { AcademicCapture, AcademicResult, AcademicSelection, AttendanceSync } from './academicContext'
+import type { GradeCapture, GradeContext, GradePatch, GradePortal, GradeResponse, GradeSelection } from './gradesContext'
+import type { AcademicCapture, AcademicResult, AcademicSelection, AttendanceSync, AttendanceReview } from './academicContext'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 
@@ -53,11 +54,14 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 
 /** The authorized pilot derives identity and scope from the signed native permit. */
 export type AuthorizedSession = { id: string; title: string; students: string[] }
-export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & {
+export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & GradePortal & {
   syncStatus(input?: AcademicSelection): Promise<AttendanceSync>
   retryAttendance(input: AcademicSelection): Promise<void>
+  inspectAttendance(input: AcademicSelection): Promise<AttendanceReview>
+  reconcileAttendance(input: AcademicSelection & {operation: string}): Promise<void>
+  acceptOfficialAttendance(input: AcademicSelection & {operation: string}): Promise<{status: string}>
   attendanceCapture(input: AcademicSelection): Promise<AcademicCapture>
-  saveAcademicCapture(input: AcademicSelection & {marks: AttendanceDraft['marks']; enqueue: boolean; reviewed: boolean}):
+  saveAcademicCapture(input: AcademicSelection & {marks: AttendanceDraft['marks']; enqueue: boolean; reviewed: boolean; replaces?: string}):
     Promise<{status: string; pending?: number}>
   readAcademic(refresh: boolean): Promise<AcademicResult>
   listSessions(): Promise<AuthorizedSession[]>
@@ -74,9 +78,17 @@ const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
   syncStatus(input: Partial<AcademicSelection> & {connection: string}): Promise<AttendanceSync>
   retryAttendance(input: AcademicSelection & {connection: string}): Promise<void>
+  inspectAttendance(input: AcademicSelection & {connection: string}): Promise<AttendanceReview>
+  reconcileAttendance(input: AcademicSelection & {connection: string; operation: string}): Promise<void>
+  acceptOfficialAttendance(input: AcademicSelection & {connection: string; operation: string}): Promise<{status: string}>
   attendanceCapture(input: AcademicSelection & {connection: string}): Promise<AcademicCapture>
   saveAcademicCapture(input: AcademicSelection & {connection: string; marks: AttendanceDraft['marks'];
-    enqueue: boolean; reviewed: boolean}): Promise<{status: string; pending?: number}>
+    enqueue: boolean; reviewed: boolean; replaces?: string}): Promise<{status: string; pending?: number}>
+  readGrades(input: {connection: string; assignment: string; term?: string; refresh: boolean}): Promise<GradeResponse>
+  gradeCapture(input: GradeSelection & {connection: string}): Promise<GradeCapture>
+  saveGrades(input: GradeSelection & {connection: string; columns: GradeContext['matrix']['insumos']; marks: GradePatch;
+    enqueue: boolean; replaces?: string; reviewed?: boolean}): Promise<{status: string}>
+  resolveGrades(input: GradeSelection & {connection: string; operation: string; accept: boolean}): Promise<{status: string}>
   readAcademic(input: { connection: string }): Promise<AcademicResult>
   refreshAcademic(input: { connection: string }): Promise<AcademicResult>
   listSessions(input: { connection: string }): Promise<{ sessions: AuthorizedSession[] }>
@@ -108,8 +120,15 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
       schemaVersion: version,
       syncStatus: input => authorized.syncStatus({ ...input, connection }),
       retryAttendance: input => authorized.retryAttendance({ ...input, connection }),
+      inspectAttendance: input => authorized.inspectAttendance({ ...input, connection }),
+      reconcileAttendance: input => authorized.reconcileAttendance({ ...input, connection }),
+      acceptOfficialAttendance: input => authorized.acceptOfficialAttendance({ ...input, connection }),
       attendanceCapture: input => authorized.attendanceCapture({ ...input, connection }),
       saveAcademicCapture: input => authorized.saveAcademicCapture({ ...input, connection }),
+      readGrades: input => authorized.readGrades({ ...input, connection }),
+      gradeCapture: input => authorized.gradeCapture({ ...input, connection }),
+      saveGrades: input => authorized.saveGrades({ ...input, connection }),
+      resolveGrades: input => authorized.resolveGrades({ ...input, connection }),
       readAcademic: refresh => refresh ? authorized.refreshAcademic({ connection }) : authorized.readAcademic({ connection }),
       listSessions: async () => (await authorized.listSessions({ connection })).sessions,
       matchesClosure: event => event.connection === connection,

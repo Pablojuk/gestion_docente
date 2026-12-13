@@ -144,7 +144,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         if (entry == null) { status(call, "missing"); return; }
         call.resolve(new JSObject().put("status", "ready")
             .put("remainingMs", entry.getLong("saved") + ACADEMIC_CACHE_MS - android.os.SystemClock.elapsedRealtime())
-            .put("snapshot", entry.getLong("saved")).put("pending", active.database().pendingCount())
+            .put("snapshot", entry.getLong("saved")).put("pending", active.database().attendancePendingCount())
             .put("context", entry.getJSONObject("context")));
     }
 
@@ -187,6 +187,10 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private record Capture(String key, JSONObject lesson, org.json.JSONArray roster) {}
 
     private Capture capture(PluginCall call, Connection active) throws JSONException {
+        return capture(call, active, false);
+    }
+
+    private Capture capture(PluginCall call, Connection active, boolean inspect) throws JSONException {
         JSONObject entry = freshSnapshot(active);
         Object value = call.getData().opt("snapshot");
         // Android JSON decodes the same numeric bridge field as Integer or Long, depending on uptime.
@@ -203,8 +207,9 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             JSONObject lesson = classes.getJSONObject(i);
             if (!lesson.getString("bloque_id").equals(block) || !lesson.getString("fecha").equals(date)) continue;
             String assignment = lesson.getString("asignacion_id");
-            if (!active.permit().assignments().contains(assignment) || !lesson.getBoolean("habilitada")
-                    || lesson.getBoolean("suspendida") || lesson.isNull("trimestre_id")) break;
+            if (!active.permit().assignments().contains(assignment)
+                    || (!inspect && (!lesson.getBoolean("habilitada") || lesson.getBoolean("suspendida")
+                        || lesson.isNull("trimestre_id")))) break;
             var scopes = context.getJSONArray("asignaciones");
             for (int j = 0; j < scopes.length(); j++) {
                 var scope = scopes.getJSONObject(j);
@@ -233,7 +238,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             call.resolve(new JSObject().put("marks", draft == null ? new JSONObject() : draft.getJSONObject("marks"))
                 .put("stale", draft != null && !captureBase(capture, active).toString().equals(draft.getString("base")))
                 .put("saved", draft != null).put("state", active.database().captureState(capture.key()))
-                .put("pending", active.database().pendingCount()).put("confirmed", confirmedMarks(active, capture)));
+                .put("pending", active.database().attendancePendingCount()).put("confirmed", confirmedMarks(active, capture)));
         });
     }
 
@@ -242,11 +247,12 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             Capture capture = capture(call, active);
             JSONObject marks = checkedMarks(capture, call.getObject("marks"));
             boolean enqueue = Boolean.TRUE.equals(call.getBoolean("enqueue"));
+            String replaces = call.getString("replaces");
             JSONObject base = captureBase(capture, active);
             String origin = base.toString();
             JSONObject previous = active.database().academicDraft(capture.key());
             boolean stale = previous != null && !origin.equals(previous.getString("base"));
-            if (stale && !Boolean.TRUE.equals(call.getBoolean("reviewed"))) {
+            if (stale && replaces == null && !Boolean.TRUE.equals(call.getBoolean("reviewed"))) {
                 status(call, "review");
                 return;
             }
@@ -286,8 +292,53 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             long now = authentication().trustedNowMs();
             if (now < 0) { status(call, "locked"); return; }
             call.resolve(new JSObject().put("status", active.database().saveCapture(
-                capture.key(), draft, body, now)).put("pending", active.database().pendingCount()));
+                capture.key(), draft, body, now, originalMarks(capture, marks), replaces, false))
+                .put("pending", active.database().attendancePendingCount()));
             if (enqueue) trySync(active, null);
+        });
+    }
+
+    private JSONObject originalMarks(Capture capture, JSONObject marks) throws JSONException {
+        JSONObject original = new JSONObject();
+        JSONObject official = capture.lesson().optJSONObject("marcas");
+        var ids = marks.keys();
+        while (ids.hasNext()) {
+            String id = ids.next();
+            JSONObject value = official == null ? null : official.optJSONObject(id);
+            original.put(id, value == null ? JSONObject.NULL : value);
+        }
+        return original;
+    }
+
+    @PluginMethod public void inspectAttendance(PluginCall call) {
+        withConnection(call, active -> {
+            Capture capture = capture(call, active, true);
+            JSONObject result = active.database().resolution(capture.key());
+            if (result == null) { status(call, "missing"); return; }
+            var official = capture.lesson().optJSONObject("marcas");
+            call.resolve(new JSObject().put("status","ready").put("data",result)
+                .put("official",official == null ? new JSONObject() : official)
+                .put("editable",capture.lesson().optBoolean("habilitada") && !capture.lesson().optBoolean("suspendida")));
+        });
+    }
+
+    @PluginMethod public void reconcileAttendance(PluginCall call) {
+        withConnection(call, active -> {
+            Capture item = capture(call, active, true);
+            active.database().requestReconciliation(item.key(),call.getString("operation"));
+            trySync(active, item.key());
+            call.resolve();
+        });
+    }
+
+    @PluginMethod public void acceptOfficialAttendance(PluginCall call) {
+        withConnection(call, active -> {
+            Capture item = capture(call, active, true);
+            // Preserve a newer independently saved draft, if present, and retain the original capture in the audit.
+            String operation = call.getString("operation");
+            if (operation == null) throw new IllegalArgumentException("Missing operation");
+            String result = active.database().saveCapture(item.key(), new JSONObject(), null, 0, null, operation, true);
+            status(call,result);
         });
     }
 
@@ -326,8 +377,9 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
 
     @PluginMethod public void syncStatus(PluginCall call) {
         withConnection(call, active -> {
-            JSObject response = new JSObject().put("pending", active.database().pendingCount())
-                .put("gate", networkAvailable() ? syncGate : "offline");
+            JSObject response = new JSObject().put("pending", active.database().attendancePendingCount())
+                .put("gate", networkAvailable() ? syncGate : "offline")
+                .put("resolutions", active.database().attendanceResolutions(active.permit().assignments()));
             if (call.getString("block") != null) {
                 Capture item = capture(call, active);
                 response.put("state", active.database().captureState(item.key()));
@@ -384,7 +436,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         academicWorker.execute(() -> {
             PilotAuthSession.SyncResponse response;
             try {
-                response = auth.transmitAttendance(active.permit(), item.id(), item.body(), item.fingerprint(), () -> canSend(active));
+                response = auth.transmitAttendance(active.permit(), item.id(), item.body(), item.fingerprint(), item.reconcile(), () -> canSend(active));
             } catch (IOException | JSONException | RuntimeException failure) {
                 response = new PilotAuthSession.SyncResponse("retry", null, 0);
             }
@@ -411,7 +463,11 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         long retry = Math.max(delay + ThreadLocalRandom.current().nextLong(delay / 2),
             Math.min(AttendanceStore.AUTO_RETRY_MS, result.retryAfterMs()));
         long now = Math.max(started, authentication().trustedNowMs());
-        active.database().finish(item, state, now + retry, "confirmed".equals(state) ? result.receipt() : null);
+        JSONObject answer = result.receipt();
+        boolean sealed = answer != null && answer.optBoolean("sealed")
+            && item.id().equals(answer.optString("operation")) && item.fingerprint().equals(answer.optString("fingerprint"));
+        if (item.reconcile() && sealed && java.util.Set.of("conflict","rejected","review").contains(state)) state = "review";
+        active.database().finish(item, state, now + retry, "confirmed".equals(state) || sealed ? answer : null);
     }
 
     static boolean validReceipt(AttendanceStore.Operation item, JSONObject receipt) throws JSONException {
@@ -423,6 +479,149 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             && receipt.optLong("revision", -1) == capture.getLong("revision") + 1
             && receipt.optString("appliedAt").matches(
                 "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})");
+    }
+
+    private record GradeKey(String assignment, String term, String mode) {
+        String cache() { return assignment + "/" + (term == null ? "" : term); }
+        String occurrence() { return "grade/" + cache() + "/" + mode; }
+    }
+
+    private GradeKey gradeKey(PluginCall call, Connection active) {
+        String assignment = call.getString("assignment");
+        String term = call.getString("term");
+        String mode = call.getString("mode");
+        if (assignment == null || !active.permit().assignments().contains(assignment)
+            || (term != null && !term.matches("[A-Za-z0-9_-]{1,96}"))
+            || (mode != null && !java.util.Set.of("direct","matrix","development").contains(mode))) {
+            throw new IllegalArgumentException("Gradebook scope");
+        }
+        return new GradeKey(assignment,term,mode);
+    }
+
+    private JSONObject gradeEntry(Connection active, GradeKey key) throws JSONException {
+        JSONObject entry = active.database().gradeSnapshot(key.cache());
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (entry == null || entry.optInt("boot",-1) != bootCount() || !active.permit().jti().equals(entry.optString("permit"))
+            || now < entry.optLong("saved",Long.MAX_VALUE) || now - entry.getLong("saved") >= ACADEMIC_CACHE_MS) return null;
+        return entry;
+    }
+
+    @PluginMethod public void readGrades(PluginCall call) {
+        withConnection(call, active -> {
+            GradeKey key = gradeKey(call, active);
+            JSONObject cached = gradeEntry(active,key);
+            if (!Boolean.TRUE.equals(call.getBoolean("refresh"))) {
+                gradeView(call,cached);
+                return;
+            }
+            if (academicRefreshing || syncInFlight) { status(call,"busy"); return; }
+            academicRefreshing = true;
+            PilotAuthPlugin auth = authentication();
+            int boot = bootCount();
+            academicWorker.execute(() -> {
+                JSONObject result = null;
+                try { result = auth.readGrades(active.permit(),key.assignment(),key.term()); }
+                catch (IOException | JSONException | RuntimeException ignored) { /* encrypted cache stays available */ }
+                JSONObject response = result;
+                handler.post(() -> {
+                    academicRefreshing = false;
+                    if (connection != active || !valid(active)) { status(call,"locked"); return; }
+                    try {
+                        if (response == null || boot < 0 || bootCount() != boot) { status(call,"unavailable"); return; }
+                        JSONObject entry = new JSONObject().put("boot",boot).put("permit",active.permit().jti())
+                            .put("saved",android.os.SystemClock.elapsedRealtime()).put("context",response);
+                        active.database().replaceGradeSnapshot(key.cache(),entry);
+                        gradeView(call,entry);
+                    } catch (JSONException | RuntimeException invalid) { reject(call); }
+                });
+            });
+        });
+    }
+
+    private void gradeView(PluginCall call, JSONObject entry) throws JSONException {
+        if (entry == null) { status(call,"missing"); return; }
+        call.resolve(new JSObject().put("status","ready").put("snapshot",entry.getLong("saved"))
+            .put("remainingMs",entry.getLong("saved") + ACADEMIC_CACHE_MS - android.os.SystemClock.elapsedRealtime())
+            .put("context",entry.getJSONObject("context")));
+    }
+
+    @PluginMethod public void gradeCapture(PluginCall call) {
+        withConnection(call, active -> {
+            GradeKey key = gradeKey(call,active);
+            JSONObject context = gradeCaptureContext(call,active,key);
+            JSONObject draft = active.database().academicDraft(key.occurrence());
+            JSONObject review = active.database().resolution(key.occurrence());
+            call.resolve(new JSObject().put("status",active.database().captureState(key.occurrence()))
+                .put("draft",draft == null ? JSONObject.NULL : draft)
+                .put("review",review == null ? JSONObject.NULL : review)
+                .put("base",gradeBase(context,key)));
+        });
+    }
+
+    private JSONObject gradeCaptureContext(PluginCall call, Connection active, GradeKey key) throws JSONException {
+        JSONObject entry = gradeEntry(active,key);
+        Object stamp = call.getData().opt("snapshot");
+        if (key.term() == null || key.mode() == null || entry == null || !(stamp instanceof Integer || stamp instanceof Long)
+            || ((Number) stamp).longValue()!=entry.getLong("saved")) throw new IllegalArgumentException("Grade context expired");
+        return entry.getJSONObject("context");
+    }
+
+    private JSONObject gradeBase(JSONObject context, GradeKey key) throws JSONException {
+        JSONObject matrix = context.getJSONObject("matrix");
+        if ("direct".equals(key.mode())) return new JSONObject().put("direct",context.getJSONObject("ratings"));
+        return new JSONObject().put("notes",matrix.getJSONObject("notas")).put("improvements",matrix.getJSONObject("mejoras"))
+            .put("projects",matrix.getJSONObject("proyecto_individual"));
+    }
+
+    @PluginMethod public void saveGrades(PluginCall call) {
+        withConnection(call, active -> {
+            GradeKey key = gradeKey(call,active);
+            JSONObject context = gradeCaptureContext(call,active,key);
+            if (!context.getBoolean("editable") || ("direct".equals(key.mode()) ? context.isNull("direct")
+                : !context.getBoolean("matrixAuthorized"))) { status(call,"unavailable"); return; }
+            JSONObject marks = call.getObject("marks");
+            if (marks == null || marks.length() == 0 || marks.toString().length() > 128*1024) {
+                status(call,"empty"); return;
+            }
+            boolean enqueue = Boolean.TRUE.equals(call.getBoolean("enqueue"));
+            String replaces = call.getString("replaces");
+            int revision = "direct".equals(key.mode()) ? 0 : context.getJSONObject("matrix").getInt("revision");
+            JSONObject base = gradeBase(context,key);
+            JSONObject previous = active.database().academicDraft(key.occurrence());
+            if (enqueue && replaces == null && previous != null && !Boolean.TRUE.equals(call.getBoolean("reviewed")) && (!previous.getJSONObject("base").toString().equals(base.toString())
+                    || previous.optInt("revision",-1)!=revision)) { status(call,"review"); return; }
+            var columns = call.getArray("columns");
+            JSONObject draft = new JSONObject().put("base",base).put("revision",revision).put("marks",marks)
+                .put("columns",columns == null ? new org.json.JSONArray() : columns);
+            String body = enqueue ? new JSONObject().put("version",1).put("kind","grades")
+                .put("account",active.permit().user()).put("institution",active.permit().institution())
+                .put("asignacion_id",key.assignment()).put("term",key.term()).put("mode",key.mode())
+                .put("session",key.occurrence()).put("revision",revision).put("marks",marks)
+                .put("columns",columns == null ? new org.json.JSONArray() : columns).toString() : null;
+            if (body != null && body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>240*1024) {
+                status(call,"captureTooLarge"); return;
+            }
+            long now = authentication().trustedNowMs();
+            if (now<0) { status(call,"locked"); return; }
+            status(call,active.database().saveCapture(key.occurrence(),draft,body,now,base,replaces,false));
+            if (enqueue) trySync(active,null);
+        });
+    }
+
+    @PluginMethod public void resolveGrades(PluginCall call) {
+        withConnection(call, active -> {
+            GradeKey key = gradeKey(call,active);
+            gradeCaptureContext(call,active,key);
+            String operation = call.getString("operation");
+            if (operation == null) throw new IllegalArgumentException("Missing operation");
+            if (Boolean.TRUE.equals(call.getBoolean("accept"))) {
+                status(call,active.database().saveCapture(key.occurrence(),new JSONObject(),null,0,null,operation,true));
+                return;
+            }
+            active.database().requestReconciliation(key.occurrence(),operation);
+            trySync(active,key.occurrence());
+            status(call,"checked");
+        });
     }
 
     @PluginMethod public void readSession(PluginCall call) { read(call, AttendanceStore.Kind.SESSION); }

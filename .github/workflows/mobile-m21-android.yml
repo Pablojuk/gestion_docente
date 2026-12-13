@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia, feature/m4-sincronizacion-integral]
+    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia, feature/m4-sincronizacion-integral, feature/m5-m6-integracion-academica]
     paths:
       - '.github/workflows/mobile-m21-android.yml'
       - 'android/**'
@@ -27,13 +27,19 @@ on:
       - 'supabase/migrations/20261213010000_contexto_asistencia_android.sql'
       - 'supabase/migrations/20261213011000_sincronizar_asistencia_android.sql'
       - 'tests/mobile/m4-capacity.sql'
+      - 'supabase/migrations/20261213014000_resolver_asistencia_android.sql'
+      - 'supabase/migrations/20261213015000_calificaciones_android.sql'
+      - 'src/lib/cuaderno-insumos.ts'
+      - 'src/components/CuadernoPorInsumos.tsx'
+      - 'tests/mobile/m6-grade-fixture.sql'
+      - 'tests/mobile/academic-merge.test.mjs'
 
 permissions:
   contents: read
 
 jobs:
   android-storage:
-    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia' || github.ref == 'refs/heads/feature/m4-sincronizacion-integral'
+    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia' || github.ref == 'refs/heads/feature/m4-sincronizacion-integral' || github.ref == 'refs/heads/feature/m5-m6-integracion-academica'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -78,6 +84,20 @@ jobs:
           base=0b527ef133ff6e7677a64d99b1b1cc9aa83201da
           git merge-base --is-ancestor "$base" HEAD
           git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase ':(exclude)supabase/migrations/20261213011000_sincronizar_asistencia_android.sql'
+      - name: Probar combinación de tres versiones
+        if: github.ref == 'refs/heads/feature/m5-m6-integracion-academica'
+        run: node --experimental-strip-types --test tests/mobile/academic-merge.test.mjs
+      - name: Verificar alcance de M5 y M6
+        if: github.ref == 'refs/heads/feature/m5-m6-integracion-academica'
+        run: |
+          base=0ad377f62c631a0e2785883aa3268d3279a30b66
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase \
+            ':(exclude)src/components/CuadernoPorInsumos.tsx' ':(exclude)src/lib/cuaderno-insumos.ts' \
+            ':(exclude)src/features/boletines/plantillas/reporte_asistencia_anual.html' \
+            ':(exclude)src/features/boletines/plantillas/reporte_asistencia_trimestral.html' \
+            ':(exclude)supabase/migrations/20261213014000_resolver_asistencia_android.sql' \
+            ':(exclude)supabase/migrations/20261213015000_calificaciones_android.sql'
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
@@ -301,9 +321,12 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-asistencia ]; then
             grep -Fx 'M4.2: ámbito docente, RLS, horario, nómina y revisión verificados.' "$auth_temp/stack.log"
           fi
-          if [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+          if [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica ]]; then
             grep -Fx 'M4 integral: transacción, idempotencia, revisiones, vigencias y revocación verificadas.' "$auth_temp/stack.log"
             grep -E '^M4 capacidad: [0-9]+ bytes, 200 matrículas, 5 asignaciones\.$' "$auth_temp/stack.log"
+          fi
+          if [ "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica ]; then
+            grep -F 'M5 y M6: conciliación, calificaciones, precedencia web y capacidad verificadas' "$auth_temp/stack.log"
           fi
           "$PILOT_AUTH_PYTHON" tests/mobile/verify_pilot_permits.py "$auth_temp/status.json" "$auth_temp/accounts.json" \
             "$RUNNER_TEMP/m23-permit-keys/public/pilot-permit-signer.der"
@@ -389,7 +412,7 @@ jobs:
             if run_webview_test "$auth_runner" "$android_test" "$report"; then
               return
             fi
-            if [ "$GITHUB_REF" != refs/heads/feature/m4-sincronizacion-integral ] ||
+            if [[ "$GITHUB_REF" != refs/heads/feature/m4-sincronizacion-integral && "$GITHUB_REF" != refs/heads/feature/m5-m6-integracion-academica ]] ||
                ! grep -Fq 'shortMsg=Process crashed' "$report" ||
                ! adb logcat -b crash -d -v brief | python3 tests/mobile/webview_crash_summary.py | grep -Fx SIGSEGV >/dev/null; then
               return 1
@@ -399,7 +422,7 @@ jobs:
             write_h_pin
             run_webview_test "$auth_runner" "$android_test" "$report.retry"
           }
-          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica ]]; then
             touch "$auth_temp/sync-before-commit" "$auth_temp/sync-after-commit"
             session_fixture
             write_h_pin
@@ -413,8 +436,23 @@ jobs:
                   where s.id='4a420000-0000-4000-8000-000000000002' and s.revision=8 and r.revision=8
                     and m.matricula_id='m42-b' and m.estado='FJ'" | grep -Fxq 1 || storage_result=failed
           fi
-          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica ]]; then
             run_webview_test "$auth_runner" ec.gestiondocente.piloto.PilotOutboxTest "$RUNNER_TEMP/m4-outbox.txt" || storage_result=failed
+          fi
+          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica ]; then
+            grade_fixture() {
+              docker exec supabase_db_gd-mobile-auth-test psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres \
+                -c "update public.asignaciones_docente set activo=$1 where id_asignacion='m6-assignment'"
+            }
+            grade_fixture true
+            session_fixture
+            write_h_pin
+            run_webview_test "$auth_runner" "$h_suite#gradeDraftQueuesAndUpdatesTheOfficialNotebook" \
+              "$RUNNER_TEMP/m6-grade-write.txt" || storage_result=failed
+            grade_fixture false
+            docker exec supabase_db_gd-mobile-auth-test psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres \
+              -c "select count(*) from public.cuadernos_por_insumos where curso_id='CUR-001' and paralelo_id='m6-notas'
+                 and revision=4 and notas->'m6-student-1'->>'aporte-1'='750'" | grep -Fxq 1 || storage_result=failed
           fi
           # Actual React form with isolated Auth, a real PIN and encrypted storage.
           if [ "$storage_result" = passed ]; then

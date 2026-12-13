@@ -41,6 +41,20 @@ export type AcademicCapture = {
 export type AttendanceSync = {
   pending: number
   gate: 'idle' | 'offline' | 'authentication'
+  resolutions?: {block: string; date: string; state: string}[]
   state?: string
   confirmed?: AcademicCapture['confirmed']
 }
+
+export type AttendanceReview = {
+  status: 'ready'
+  editable: boolean
+  official: AcademicCapture['confirmed']
+  data: {
+    operation: string
+    reason: string
+    state: 'conflict' | 'rejected' | 'expired' | 'review'
+    original: Record<string, MarcaAsistencia | null> | null
+    proposal: AcademicCapture['confirmed']
+  }
+} | { status: 'missing' }
