@@ -20,7 +20,7 @@ public final class AttendanceLocalPlugin extends Plugin {
         try {
             if (store != null) throw new IllegalStateException("Connection already open");
             AttendanceStore opened = AttendanceStore.open(getContext(), call.getString("institution"),
-                call.getString("user"), AttendanceStore.SCHEMA_VERSION);
+                call.getString("user"), AttendanceStore.LEGACY_SCHEMA_VERSION);
             try {
                 JSObject result = new JSObject();
                 connection = UUID.randomUUID().toString();

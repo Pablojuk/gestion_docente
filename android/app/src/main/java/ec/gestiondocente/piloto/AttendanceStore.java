@@ -19,6 +19,7 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 
 final class AttendanceStore implements AutoCloseable {
+    static final int LEGACY_SCHEMA_VERSION = 2;
     static final int SCHEMA_VERSION = 3;
 
     enum Kind {
