@@ -35,4 +35,12 @@ export type AcademicCapture = {
   saved: boolean
   state: string
   pending: number
+  confirmed: Record<string, MarcaAsistencia>
+}
+
+export type AttendanceSync = {
+  pending: number
+  gate: 'idle' | 'offline' | 'authentication'
+  state?: string
+  confirmed?: AcademicCapture['confirmed']
 }

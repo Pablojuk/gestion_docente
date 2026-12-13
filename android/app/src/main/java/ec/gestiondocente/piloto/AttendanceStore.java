@@ -191,7 +191,9 @@ final class AttendanceStore implements AutoCloseable {
         }
     }
 
-    record Operation(String id, String body, String fingerprint, long created, int attempts, String state) {}
+    static final long AUTO_RETRY_MS = 7 * 24 * 60 * 60 * 1000L;
+
+    record Operation(String id, String occurrence, String body, String fingerprint, int attempts) {}
 
     JSONObject academicDraft(String occurrence) throws JSONException {
         try (Cursor cursor = database.rawQuery("SELECT body FROM academic_drafts WHERE id=?", new String[]{occurrence})) {
@@ -224,10 +226,11 @@ final class AttendanceStore implements AutoCloseable {
             String result = "draft";
             if (body != null) {
                 try (Cursor cursor = database.rawQuery(
-                        "SELECT fingerprint,state FROM attendance_outbox WHERE occurrence=? AND state<>'confirmed'",
+                        "SELECT fingerprint,state FROM attendance_outbox WHERE occurrence=? ORDER BY state='confirmed', rowid DESC LIMIT 1",
                         new String[]{occurrence})) {
                     String hash = fingerprint(body);
-                    if (cursor.moveToFirst()) {
+                    boolean found = cursor.moveToFirst();
+                    if (found && (cursor.getString(0).equals(hash) || !"confirmed".equals(cursor.getString(1)))) {
                         result = cursor.getString(0).equals(hash) ? cursor.getString(1) : "draftWithPending";
                     } else {
                         ContentValues item = new ContentValues();
@@ -246,6 +249,59 @@ final class AttendanceStore implements AutoCloseable {
             return result;
         } finally {
             database.endTransaction();
+        }
+    }
+
+    void recoverOutbox() {
+        database.execSQL("UPDATE attendance_outbox SET state='retry' WHERE state='sending'");
+    }
+
+    Operation claim(long now, java.util.Set<String> assignments, String occurrence) throws JSONException {
+        database.beginTransaction();
+        try (Cursor cursor = database.rawQuery(
+                "SELECT id,occurrence,body,fingerprint,attempts,created,next_attempt FROM attendance_outbox "
+                + "WHERE state IN ('queued','retry') ORDER BY created,rowid", null)) {
+            while (cursor.moveToNext()) {
+                if (occurrence != null ? !occurrence.equals(cursor.getString(1))
+                    : now < cursor.getLong(5) || now - cursor.getLong(5) >= AUTO_RETRY_MS || now < cursor.getLong(6)) continue;
+                String body = cursor.getString(2);
+                if (!assignments.contains(new JSONObject(body).getString("asignacion_id"))) continue;
+                var item = new Operation(cursor.getString(0), cursor.getString(1), body, cursor.getString(3), cursor.getInt(4) + 1);
+                database.execSQL("UPDATE attendance_outbox SET state='sending',attempts=? WHERE id=?",
+                    new Object[]{item.attempts(), item.id()});
+                database.setTransactionSuccessful();
+                return item;
+            }
+            database.setTransactionSuccessful();
+            return null;
+        } finally {
+            database.endTransaction();
+        }
+    }
+
+    void finish(Operation item, String state, long nextAttempt, JSONObject receipt) {
+        database.beginTransaction();
+        try {
+            ContentValues row = new ContentValues();
+            row.put("state", state);
+            row.put("next_attempt", nextAttempt);
+            row.put("receipt", receipt == null ? null : receipt.toString());
+            if (database.update("attendance_outbox", row, "id=? AND state='sending' AND attempts=?",
+                    new String[]{item.id(), Integer.toString(item.attempts())}) != 1) {
+                throw new IllegalStateException("Queue ownership changed");
+            }
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
+    }
+
+    JSONObject confirmedCapture(String occurrence) throws JSONException {
+        try (Cursor cursor = database.rawQuery("SELECT body,receipt FROM attendance_outbox WHERE occurrence=? "
+                + "AND state='confirmed' ORDER BY rowid DESC LIMIT 1", new String[]{occurrence})) {
+            if (!cursor.moveToFirst()) return null;
+            return new JSONObject().put("capture", new JSONObject(cursor.getString(0)))
+                .put("receipt", new JSONObject(cursor.getString(1)));
         }
     }
 

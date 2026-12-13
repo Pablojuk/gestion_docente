@@ -267,6 +267,49 @@ final class PilotAuthSession {
         }
     }
 
+    record SyncResponse(String state, JSONObject receipt, long retryAfterMs) {}
+
+    SyncResponse transmitAttendance(PilotOfflinePermit.Access permit, String operation, String body, String fingerprint,
+                                     java.util.function.BooleanSupplier canSend) throws JSONException, IOException {
+        synchronized (NETWORK) {
+            Request before = snapshot();
+            if (!canSend.getAsBoolean() || !permit.equals(storageAccess())) return new SyncResponse("blocked", null, 0);
+            String validation = validate(before).optString("status");
+            if (!"online".equals(validation)) {
+                return new SyncResponse(switch (validation) {
+                    case "offline", "unavailable" -> "retry";
+                    default -> "authentication";
+                }, null, 0);
+            }
+            Request current = snapshot();
+            if (current.epoch() != before.epoch() || current.remote() == null
+                || elapsed.getAsLong() >= current.remote().deadline()
+                || !permit.equals(storageAccess()) || !canSend.getAsBoolean()) return new SyncResponse("blocked", null, 0);
+            try {
+                JSONObject response = transport.send("/academic/sync", current.remote().access(),
+                    new JSONObject().put("p_operacion", operation).put("p_captura", body)
+                        .put("p_huella", fingerprint));
+                String result = response.optString("status");
+                return switch (result) {
+                    case "confirmed", "conflict", "rejected" -> new SyncResponse(result, response, 0);
+                    default -> new SyncResponse("retry", null, 0);
+                };
+            } catch (Rejected denied) {
+                return switch (denied.code) {
+                    case 401 -> new SyncResponse("authentication", null, 0);
+                    case 403 -> {
+                        clear(current, "revoked", true);
+                        yield new SyncResponse("blocked", null, 0);
+                    }
+                    case 400, 422 -> new SyncResponse("rejected", null, 0);
+                    default -> new SyncResponse("retry", null, denied.retryAfterMs);
+                };
+            }
+        }
+    }
+
+    long trustedNowMs() { return permitTime.trustedNowMs(); }
+
     PilotOfflinePermit.Access storageAccess() {
         return permitsBlocked ? null : permitTime.storageAccess();
     }
@@ -429,7 +472,7 @@ final class PilotAuthSession {
             }
             int code = connection.getResponseCode();
             if (code == 204) return new JSONObject();
-            if (code != 200) throw new Rejected(code);
+            if (code != 200) throw new Rejected(code, connection.getHeaderField("Retry-After"));
             try (InputStream stream = connection.getInputStream()) {
                 ByteArrayOutputStream body = new ByteArrayOutputStream();
                 byte[] chunk = new byte[4096];
@@ -449,9 +492,20 @@ final class PilotAuthSession {
 
     static final class Rejected extends IOException {
         final int code;
+        final long retryAfterMs;
 
-        Rejected(int code) {
+        Rejected(int code) { this(code, null); }
+
+        Rejected(int code, String retryAfter) {
             this.code = code;
+            long delay = 0;
+            if (retryAfter != null) {
+                try { delay = Math.max(0, Math.multiplyExact(Long.parseLong(retryAfter), 1000)); }
+                catch (IllegalArgumentException | ArithmeticException ignored) {
+                    // The isolated gateway emits delta-seconds.
+                }
+            }
+            this.retryAfterMs = delay;
         }
     }
 }

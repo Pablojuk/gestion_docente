@@ -32,6 +32,7 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
     stale: boolean
     review: () => void
     enqueue: () => void
+    retry?: () => void
   }
 }) {
   const header = useRef<HTMLHeadingElement>(null)
@@ -73,7 +74,8 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
               <li key={student}>
                 <div><strong>{name}</strong>
                   <span className="muted">{mark ? markLabels[mark.estado] : row?.suggested ? 'Presente sugerido' : 'Sin marca'}
-                  {row && mark ? local ? ' · Cambio local' : ' · Oficial' : ''}</span>
+                  {row && mark ? local && (local.estado !== row.official?.estado ||
+                    (local.observacion ?? '') !== (row.official?.observacion ?? '')) ? ' · Cambio local' : ' · Oficial' : ''}</span>
                 </div>
                 <button type="button" className={`mark-button mark-${mark?.estado ?? 'empty'}`}
                   data-testid="pilot-quick-mark" data-mark={mark?.estado ?? ''}
@@ -93,6 +95,7 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
       </div>
       <footer className="attendance-actions">
         <p className="muted" role="status" data-testid="pilot-storage">{notice}</p>
+        {academic?.retry && <button type="button" className="secondary" onClick={academic.retry}>Reintentar sincronización</button>}
         {academic && <button type="button" className="primary" disabled={busy || future || academic.stale}
           onClick={academic.enqueue}>Guardar asistencia</button>}
         <button type="button" className={academic ? 'secondary' : 'primary'}

@@ -119,6 +119,14 @@ public final class PilotAuthPlugin extends Plugin {
         });
     }
 
+    long trustedNowMs() { return session.trustedNowMs(); }
+
+    PilotAuthSession.SyncResponse transmitAttendance(PilotOfflinePermit.Access permit, String operation, String body, String fingerprint,
+                                                     java.util.function.BooleanSupplier canSend)
+            throws JSONException, java.io.IOException {
+        return session.transmitAttendance(permit, operation, body, fingerprint, canSend);
+    }
+
     JSONObject readAcademicContext(PilotOfflinePermit.Access permit) throws JSONException, java.io.IOException {
         return session.readAcademicContext(permit);
     }

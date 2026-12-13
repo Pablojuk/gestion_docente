@@ -40,7 +40,9 @@ def database_api(key, path, *, token=None, data=None):
                 raise Rejected(502)
             return json.loads(body) if body else None
     except HTTPError as error:
-        raise Rejected(error.code if error.code in {400, 401, 403} else 502) from None
+        denied = Rejected(error.code if error.code in {400, 401, 403, 429, 503} else 502)
+        denied.retry_after = error.headers.get("Retry-After", "")
+        raise denied from None
     except URLError as error:
         raise Rejected(503 if isinstance(error.reason, ConnectionRefusedError) else 502) from None
     except (TimeoutError, ValueError):
@@ -109,6 +111,7 @@ def serve(key, signing_key, short_grant_marker):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             result = None
+            retry_after = ""
             try:
                 if self.path == "/login":
                     credentials = self.read_payload()
@@ -130,7 +133,7 @@ def serve(key, signing_key, short_grant_marker):
                 elif self.path == "/logout-refresh":
                     auth = refreshed(key, self.read_payload())
                     database_api(key, "/auth/v1/logout?scope=local", token=auth["access_token"], data={})
-                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context"}:
+                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context", "/academic/sync"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
                         raise Rejected(401)
@@ -153,6 +156,14 @@ def serve(key, signing_key, short_grant_marker):
                                 raise Rejected(403)
                             result = database_api(key, "/rest/v1/rpc/contexto_asistencia_android",
                                                   token=token, data={"p_asignaciones": scope})
+                        elif self.path == "/academic/sync":
+                            payload = self.read_payload(768 * 1024)
+                            if set(payload) != {"p_operacion", "p_captura", "p_huella"} or not all(
+                                isinstance(value, str) for value in payload.values()
+                            ):
+                                raise Rejected(400)
+                            result = database_api(key, "/rest/v1/rpc/sincronizar_asistencia_android_v1",
+                                                  token=token, data=payload)
                         elif self.path.endswith("/challenge"):
                             result = permits.challenge(token, profile, self.read_payload())
                         else:
@@ -166,10 +177,13 @@ def serve(key, signing_key, short_grant_marker):
                 status = 204 if result is None else 200
             except Rejected as error:
                 status = error.status
+                retry_after = getattr(error, "retry_after", "")
             except (ValueError, KeyError, TypeError):
                 status = 400
             self.send_response(status)
             self.send_header("Cache-Control", "no-store")
+            if status in {429, 503} and re.fullmatch(r"[0-9]{1,8}", retry_after):
+                self.send_header("Retry-After", retry_after)
             if result is not None:
                 data = json.dumps(result).encode()
                 self.send_header("Content-Type", "application/json")
@@ -178,9 +192,9 @@ def serve(key, signing_key, short_grant_marker):
             if result is not None:
                 self.wfile.write(data)
 
-        def read_payload(self):
+        def read_payload(self, limit=8192):
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 8192:
+            if not 0 < length <= limit:
                 raise Rejected(400)
             result = json.loads(self.rfile.read(length))
             if not isinstance(result, dict):
@@ -314,6 +328,7 @@ ALLOWED_CI_REFS = {
     "refs/heads/feature/m3-android-diseno",
     "refs/heads/qa/m3-cierre-integrado",
     "refs/heads/feature/m4-sincronizacion-asistencia",
+    "refs/heads/feature/m4-sincronizacion-integral",
 }
 ISOLATED_PROJECT_ID = "gd-mobile-auth-test"
 REPO_ROOT = Path(__file__).resolve().parents[2]

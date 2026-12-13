@@ -42,6 +42,8 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const [detail, setDetail] = useState<PilotClass | null>(null)
   const [settings, setSettings] = useState(false)
   const [sheet, setSheet] = useState<EditorSheet>(null)
+  const syncStatus = useRef(attendance.syncStatus)
+  syncStatus.current = attendance.syncStatus
   const firstUnlock = useRef(true)
   const origin = useRef<Origin | null>(null)
   const restore = useRef<Origin | null>(null)
@@ -82,6 +84,24 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   useEffect(() => {
     if (activeDetail && !editor) document.getElementById('screen-title')?.focus()
   }, [activeDetail, editor])
+
+  const activeSelection = academicEditor?.selection
+  useEffect(() => {
+    if (!sessions) return
+    let observing = true
+    const update = () => {
+      void syncStatus.current(activeSelection).then(result => {
+        if (!observing || !activeSelection || !result?.state) return
+        const state = result.state
+        setCapture(value => value?.selection === activeSelection ? { ...value,
+          data: { ...value.data, state, confirmed: result.confirmed ?? value.data.confirmed },
+        } : value)
+      })
+    }
+    update()
+    const timer = window.setInterval(update, 1500)
+    return () => { observing = false; window.clearInterval(timer) }
+  }, [sessions, activeSelection])
 
   function currentPosition(focusId: string): Origin {
     return { focusId, scroll: document.querySelector('.app-content')?.scrollTop ?? 0 }
@@ -157,7 +177,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
     const status = await attendance.saveAcademic(active.selection, active.marks, enqueue, active.reviewed)
     if (!status) return
     const saved = ['draft','draftWithPending','queued','sending','retry','confirmed','conflict','rejected'].includes(status)
-    setCapture(value => value === active ? { ...value, dirty: saved ? false : value.dirty,
+    setCapture(value => value?.selection === active.selection ? { ...value, dirty: saved ? false : value.dirty,
       data: saved ? { ...value.data, saved: true, stale: false, state: status } : value.data,
       feedback: captureLabels[status] ?? captureLabels.unavailable } : value)
   }
@@ -168,8 +188,8 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
     const students = roster.map(student => student.id)
     const rows = Object.fromEntries(roster.map(student => {
       const editable = student.editable && aplicabilidadAsistencia(student.vigencias, item.fecha) === 'vigente'
-      return [student.id, { name: student.nombre, editable, official: item.marcas?.[student.id],
-        suggested: editable && !item.sesion_id }]
+      return [student.id, { name: student.nombre, editable, official: data.confirmed[student.id] ?? item.marcas?.[student.id],
+        suggested: editable && !item.sesion_id && !Object.keys(data.confirmed).length }]
     }))
     const lesson: PilotClass = { roster: { id: item.bloque_id, title: item.asignatura_nombre, students },
       record: { id: item.sesion_id ?? item.bloque_id, fecha: item.fecha, hora: item.ordinal,
@@ -180,7 +200,10 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
       sheet={sheet} setSheet={setSheet} close={requestClose} discard={exitEditor}
       save={() => void saveCapture(false)}
       academic={{ rows, blocked: attendance.academicSnapshot !== academicEditor.selection.snapshot,
-        state: captureLabels[data.state] ?? 'none', stale: data.stale && !reviewed,
+        state: ['queued', 'retry'].includes(data.state) && attendance.syncGate === 'authentication'
+          ? 'Pendiente de autenticación' : captureLabels[data.state] ?? 'none',
+        retry: ['queued', 'retry'].includes(data.state) && online ? () => void attendance.retryAttendance(activeSelection!) : undefined,
+        stale: data.stale && !reviewed,
         review: () => setCapture(value => value && { ...value, reviewed: true }),
         enqueue: () => void saveCapture(true) }}
       changeMark={(student, mark) => setCapture(value => {

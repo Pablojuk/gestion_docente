@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as NativeApp } from '@capacitor/app'
-import type { AcademicCapture, AcademicContext, AcademicSelection } from './academicContext'
+import type { AcademicCapture, AcademicContext, AcademicSelection, AttendanceSync } from './academicContext'
 import { fechaLocal } from '../../src/lib/asistencia'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 import {
@@ -26,6 +26,7 @@ export type PilotClass = { record: SesionAsistencia; roster: AuthorizedSession }
 
 export function usePilotAttendance(enabled: boolean) {
   const [academic, setAcademic] = useState<{ context: AcademicContext; remainingMs: number; snapshot: number; pending: number } | null>(null)
+  const [sync, setSync] = useState<AttendanceSync>()
   const [academicNotice, setAcademicNotice] = useState('')
   const [sessions, setSessions] = useState<PilotClass[] | null>(null)
   const [selected, setSelected] = useState<PilotClass | null>(null)
@@ -46,6 +47,7 @@ export function usePilotAttendance(enabled: boolean) {
     generation.current += 1
     pending.current = null
     setAcademic(null)
+    setSync(undefined)
     setAcademicNotice('')
     setSessions(null)
     setSelected(null)
@@ -177,6 +179,22 @@ export function usePilotAttendance(enabled: boolean) {
     }
   }
 
+  async function syncStatus(selection?: AcademicSelection) {
+    const storage = connection.current
+    if (!storage) return
+    try {
+      const result = await storage.syncStatus(selection)
+      if (connection.current !== storage || document.hidden) return
+      setSync({ pending: result.pending, gate: result.gate })
+      return result
+    } catch { return undefined }
+  }
+
+  async function retryAttendance(selection: AcademicSelection) {
+    try { await connection.current?.retryAttendance(selection) }
+    catch { /* The existing capture remains encrypted. */ }
+  }
+
   async function openAcademic(selection: AcademicSelection): Promise<AcademicCapture | undefined> {
     const storage = connection.current
     if (!enabled || !storage || pending.current !== null) return
@@ -279,7 +297,8 @@ export function usePilotAttendance(enabled: boolean) {
     selected: enabled ? selected : null,
     draft: enabled ? draft : null,
     academic: enabled ? academic?.context : undefined, academicSnapshot: academic?.snapshot,
-    academicPending: academic?.pending, academicNotice, loadAcademic, openAcademic, saveAcademic,
+    academicPending: sync?.pending ?? academic?.pending, syncGate: sync?.gate, syncStatus, retryAttendance,
+    academicNotice, loadAcademic, openAcademic, saveAcademic,
     dirty, hasSaved, notice, ready: enabled && ready, busy,
     unlock, consult, save, changeMark, closeEditor,
     lock: () => void clear()?.close().catch(() => undefined),

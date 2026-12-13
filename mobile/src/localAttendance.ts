@@ -1,4 +1,4 @@
-import type { AcademicCapture, AcademicResult, AcademicSelection } from './academicContext'
+import type { AcademicCapture, AcademicResult, AcademicSelection, AttendanceSync } from './academicContext'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 
@@ -54,6 +54,8 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 /** The authorized pilot derives identity and scope from the signed native permit. */
 export type AuthorizedSession = { id: string; title: string; students: string[] }
 export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & {
+  syncStatus(input?: AcademicSelection): Promise<AttendanceSync>
+  retryAttendance(input: AcademicSelection): Promise<void>
   attendanceCapture(input: AcademicSelection): Promise<AcademicCapture>
   saveAcademicCapture(input: AcademicSelection & {marks: AttendanceDraft['marks']; enqueue: boolean; reviewed: boolean}):
     Promise<{status: string; pending?: number}>
@@ -70,6 +72,8 @@ export type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAtten
 
 const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
+  syncStatus(input: Partial<AcademicSelection> & {connection: string}): Promise<AttendanceSync>
+  retryAttendance(input: AcademicSelection & {connection: string}): Promise<void>
   attendanceCapture(input: AcademicSelection & {connection: string}): Promise<AcademicCapture>
   saveAcademicCapture(input: AcademicSelection & {connection: string; marks: AttendanceDraft['marks'];
     enqueue: boolean; reviewed: boolean}): Promise<{status: string; pending?: number}>
@@ -102,6 +106,8 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
     status: 'open',
     storage: {
       schemaVersion: version,
+      syncStatus: input => authorized.syncStatus({ ...input, connection }),
+      retryAttendance: input => authorized.retryAttendance({ ...input, connection }),
       attendanceCapture: input => authorized.attendanceCapture({ ...input, connection }),
       saveAcademicCapture: input => authorized.saveAcademicCapture({ ...input, connection }),
       readAcademic: refresh => refresh ? authorized.refreshAcademic({ connection }) : authorized.readAcademic({ connection }),

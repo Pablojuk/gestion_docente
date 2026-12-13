@@ -148,6 +148,19 @@ final class PilotPermitTime {
         }
     }
 
+    long trustedNowMs() {
+        synchronized (PilotPermitTime.class) {
+            try {
+                Anchor anchor = readOrInvalidate();
+                return anchor != null && isCurrent(anchor)
+                    ? anchor.issuedAt() * 1000 + last.elapsedMs() - anchor.acceptedMs() : -1;
+            } catch (GeneralSecurityException | IOException failure) {
+                invalidate();
+                return -1;
+            }
+        }
+    }
+
     private boolean isCurrent(Anchor anchor) throws GeneralSecurityException {
         Sample now = sample();
         if (anchor.boot() != now.boot() || now.elapsedMs() < anchor.acceptedMs() ||

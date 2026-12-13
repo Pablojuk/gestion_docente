@@ -1,5 +1,7 @@
 package ec.gestiondocente.piloto;
 
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -16,6 +18,9 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.UUID;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadLocalRandom;
 
 @CapacitorPlugin(name = "PilotAuthorizedAttendance")
 public final class PilotAuthorizedStoragePlugin extends Plugin {
@@ -23,6 +28,8 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private PilotNativeUnlock unlock;
     private boolean opening;
     private Connection connection;
+    private boolean syncInFlight;
+    private String syncGate = "idle";
     private final Runnable verify = this::revalidate;
     private final Runnable cancelPending = () -> { if (opening && unlock != null) unlock.lock(); };
 
@@ -67,6 +74,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                     AttendanceStore store = keys.open(envelope, approved);
                     try {
                         store.verifyIntegrity();
+                        store.recoverOutbox();
                         for (var item : sessions) {
                             store.seedSession(item.id(), item.record());
                         }
@@ -223,7 +231,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             call.resolve(new JSObject().put("marks", draft == null ? new JSONObject() : draft.getJSONObject("marks"))
                 .put("stale", draft != null && !captureBase(capture, active).toString().equals(draft.getString("base")))
                 .put("saved", draft != null).put("state", active.database().captureState(capture.key()))
-                .put("pending", active.database().pendingCount()));
+                .put("pending", active.database().pendingCount()).put("confirmed", confirmedMarks(active, capture.key())));
         });
     }
 
@@ -265,8 +273,11 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             }
             String body = enqueue ? base.put("session", session).put("action", base.isNull("official") ? "crear" : "marcar")
                 .put("marks", marks).toString() : null;
+            long now = authentication().trustedNowMs();
+            if (now < 0) { status(call, "locked"); return; }
             call.resolve(new JSObject().put("status", active.database().saveCapture(
-                capture.key(), draft, body, System.currentTimeMillis())).put("pending", active.database().pendingCount()));
+                capture.key(), draft, body, now)).put("pending", active.database().pendingCount()));
+            if (enqueue) trySync(active, null);
         });
     }
 
@@ -301,6 +312,104 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             canonical.put(id, new JSONObject().put("estado", state).put("observacion", note));
         }
         return canonical;
+    }
+
+    @PluginMethod public void syncStatus(PluginCall call) {
+        withConnection(call, active -> {
+            JSObject response = new JSObject().put("pending", active.database().pendingCount())
+                .put("gate", networkAvailable() ? syncGate : "offline");
+            if (call.getString("block") != null) {
+                Capture item = capture(call, active);
+                response.put("state", active.database().captureState(item.key()));
+                response.put("confirmed", confirmedMarks(active, item.key()));
+            }
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod public void retryAttendance(PluginCall call) {
+        withConnection(call, active -> {
+            Capture item = capture(call, active);
+            trySync(active, item.key());
+            call.resolve();
+        });
+    }
+
+    private JSONObject confirmedMarks(Connection active, String occurrence) throws JSONException {
+        JSONObject result = active.database().confirmedCapture(occurrence);
+        return result == null ? new JSONObject() : result.getJSONObject("capture").getJSONObject("marks");
+    }
+
+    private boolean networkAvailable() {
+        ConnectivityManager manager = getContext().getSystemService(ConnectivityManager.class);
+        if (manager == null) return false;
+        NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private boolean canSend(Connection active) {
+        FutureTask<Boolean> access = new FutureTask<>(() -> connection == active && valid(active) && networkAvailable());
+        handler.post(access);
+        try { return access.get(2, TimeUnit.SECONDS); }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+            return false;
+        } finally { access.cancel(false); }
+    }
+
+    private void trySync(Connection active, String occurrence) throws JSONException {
+        if (syncInFlight || academicRefreshing || !networkAvailable()) return;
+        PilotAuthPlugin auth = authentication();
+        long now = auth.trustedNowMs();
+        if (now < 0) return;
+        AttendanceStore.Operation item = active.database().claim(now, active.permit().assignments(), occurrence);
+        if (item == null) return;
+        syncInFlight = true;
+        syncGate = "idle";
+        academicWorker.execute(() -> {
+            PilotAuthSession.SyncResponse response;
+            try {
+                response = auth.transmitAttendance(active.permit(), item.id(), item.body(), item.fingerprint(), () -> canSend(active));
+            } catch (IOException | JSONException | RuntimeException failure) {
+                response = new PilotAuthSession.SyncResponse("retry", null, 0);
+            }
+            PilotAuthSession.SyncResponse result = response;
+            handler.post(() -> {
+                syncInFlight = false;
+                if (connection != active || !valid(active)) return;
+                try {
+                    finishSync(active, item, result, now);
+                } catch (JSONException | RuntimeException failure) {
+                    unlock.lock();
+                }
+            });
+        });
+    }
+
+    private void finishSync(Connection active, AttendanceStore.Operation item,
+                            PilotAuthSession.SyncResponse result, long started) throws JSONException {
+        String state = result.state();
+        if ("confirmed".equals(state) && !validReceipt(item, result.receipt())) state = "retry";
+        syncGate = "authentication".equals(state) ? state : "idle";
+        if ("authentication".equals(state) || "blocked".equals(state)) state = "retry";
+        long delay = Math.min(30 * 60_000L, 4_000L << Math.min(10, item.attempts() - 1));
+        long retry = Math.max(delay + ThreadLocalRandom.current().nextLong(delay / 2),
+            Math.min(AttendanceStore.AUTO_RETRY_MS, result.retryAfterMs()));
+        long now = Math.max(started, authentication().trustedNowMs());
+        active.database().finish(item, state, now + retry, "confirmed".equals(state) ? result.receipt() : null);
+    }
+
+    static boolean validReceipt(AttendanceStore.Operation item, JSONObject receipt) throws JSONException {
+        JSONObject capture = new JSONObject(item.body());
+        return receipt != null && item.id().equals(receipt.optString("operation"))
+            && item.fingerprint().equals(receipt.optString("fingerprint"))
+            && capture.getString("session").equals(receipt.optString("session"))
+            && receipt.opt("revision") instanceof Number
+            && receipt.optLong("revision", -1) == capture.getLong("revision") + 1
+            && receipt.optString("appliedAt").matches(
+                "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})");
     }
 
     @PluginMethod public void readSession(PluginCall call) { read(call, AttendanceStore.Kind.SESSION); }
@@ -392,14 +501,23 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     }
 
     private void revalidate() {
-        if (valid(connection)) handler.postDelayed(verify, 1000);
-        else if (connection != null) unlock.lock();
+        if (!valid(connection)) {
+            if (connection != null) unlock.lock();
+            return;
+        }
+        try {
+            trySync(connection, null);
+            handler.postDelayed(verify, 1000);
+        } catch (JSONException | RuntimeException failure) {
+            unlock.lock();
+        }
     }
 
     private void closeActive() {
         handler.removeCallbacks(verify);
         Connection previous = connection;
         connection = null;
+        syncGate = "idle";
         if (previous != null) {
             try { previous.database().close(); }
             catch (RuntimeException ignored) { /* The key buffer is cleared by AttendanceStore.close(). */ }
