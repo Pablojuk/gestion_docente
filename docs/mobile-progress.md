@@ -101,3 +101,7 @@ La rama de trabajo independiente contiene el directorio administrativo, el versi
 - **Pendientes declarados**: pruebas físicas de accesibilidad (escala de texto, TalkBack, teclado, gestos/tres botones) e integraciones académicas en servidor (horario real, `Presente` sugerido, vigencias, calificaciones y guardado oficial).
 - **Cierre de material efímero**: retirado el firmante privado efímero; un nuevo ensayo exige generar otro firmante y recompilar su APK.
 - **Requisito futuro registrado (sin implementar en M3)**: ampliar el desbloqueo biométrico a 30 minutos de inactividad conservando actividad legítima, bloqueo inmediato por cierre de sesión, cambio de cuenta, vencimiento y revocación conocida, protección del borrador ante interrupciones, evaluación en segundo plano y controles nativos. Véanse [mobile-testing.md](mobile-testing.md) y [mobile-m3-android.md](mobile-m3-android.md).
+
+## M4.7 · Ensayo físico aceptado para continuar
+
+El propietario aceptó el ensayo del candidato integral en el Galaxy S21 Ultra, con las salvedades del [registro de cierre físico](mobile-m47-cierre-fisico.md). Los pendientes físicos se incorporan a la única sesión física posterior de M5 y M6.
