@@ -1,16 +1,23 @@
-import { useState } from 'react'
 import { aplicabilidadAsistencia, cuentaPresentePorDefecto } from '../../src/lib/asistencia'
 import type { AcademicClass, AcademicContext } from './academicContext'
 import { markLabels } from './pilotMarks'
-import { initialSchedule, PilotSchedule } from './PilotSchedule'
+import { initialSchedule, PilotSchedule, type ScheduleView } from './PilotSchedule'
 
 function hour(value: number) {
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 }
 
-export function PilotAcademicSchedule({ context }: { context: AcademicContext }) {
-  const [selection, onSelection] = useState(() => initialSchedule(context.hoy))
-  const [selected, select] = useState<string | null>(null)
+export function PilotAcademicSchedule({ context, view, onSelection, open, occurrence, onOccurrence }: {
+  context: AcademicContext
+  view?: ScheduleView
+  onSelection: (view: ScheduleView) => void
+  open: (item: AcademicClass, trigger: HTMLButtonElement) => void
+  occurrence: string | null
+  onOccurrence: (value: string | null) => void
+}) {
+  const selection = view ?? initialSchedule(context.hoy)
+  const selected = occurrence
+  const select = onOccurrence
   const key = (item: AcademicClass) => `${item.bloque_id}/${item.fecha}`
   const days = context.clases.filter(item => item.fecha === selection.date)
   const detail = days.find(item => key(item) === selected)
@@ -35,7 +42,12 @@ export function PilotAcademicSchedule({ context }: { context: AcademicContext })
             </button>
           </li>,
         )}</ul>}
-      {detail && <AcademicDetail item={detail} context={context} />}
+      {detail && <>
+        <AcademicDetail item={detail} context={context} />
+        <button id="pilot-academic-open" className="primary" type="button"
+          disabled={detail.fecha > context.hoy || !detail.habilitada || detail.suspendida || !detail.trimestre_id}
+          onClick={event => open(detail, event.currentTarget)}>Abrir asistencia académica</button>
+      </>}
     </section>
   </PilotSchedule>
 }

@@ -11,7 +11,7 @@ import type { PilotClass } from './PilotAttendance'
 type EditorSheet = { student: string; name: string; mark?: MarcaAsistencia } | 'leave' | null
 
 export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dirty, hasSaved,
-  sheet, setSheet, changeMark, save, close, discard }: {
+  sheet, setSheet, changeMark, save, close, discard, academic }: {
   lesson: PilotClass
   draft: AttendanceDraft
   online: boolean
@@ -25,11 +25,19 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
   save: () => void
   close: () => void
   discard: () => void
+  academic?: {
+    rows: Record<string, { name: string; editable: boolean; official?: MarcaAsistencia; suggested: boolean }>
+    state: string
+    blocked: boolean
+    stale: boolean
+    review: () => void
+    enqueue: () => void
+  }
 }) {
   const header = useRef<HTMLHeadingElement>(null)
-  const future = lesson.record.fecha > fechaLocal()
+  const future = academic ? academic.blocked : lesson.record.fecha > fechaLocal()
   useEffect(() => { header.current?.focus() }, [])
-  const status = dirty ? 'Cambios sin guardar' : hasSaved ? 'Borrador cifrado local' : 'Sin borrador local'
+  const status = dirty ? 'Cambios sin guardar' : academic && academic.state !== 'none' ? academic.state : hasSaved ? 'Borrador cifrado local' : 'Sin borrador local'
   return (
     <main className="attendance-screen" id="pilot-attendance" aria-labelledby="attendance-title">
       <header className="attendance-header">
@@ -43,34 +51,39 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
           </button>
         </div>
         <strong>{lesson.record.tema}</strong>
-        <p className="muted">Asignatura, curso y paralelo sin datos institucionales</p>
+        {!academic && <p className="muted">Asignatura, curso y paralelo sin datos institucionales</p>}
         <p className="muted">{formatPilotDate(lesson.record.fecha)} · Período {lesson.record.hora}</p>
         <div className="attendance-status">
           <span className="pill tone-cream">{status}</span>
           <NetworkStatus online={online} />
         </div>
       </header>
-      <div className="attendance-body" data-testid="pilot-academic" tabIndex={0} aria-label="Nómina sintética">
-        <p className="info-note">Sesión de prueba. El registro oficial y el Presente sugerido requieren una fuente académica autorizada.</p>
+      <div className="attendance-body" data-testid="pilot-academic" tabIndex={0} aria-label={academic ? 'Nómina autorizada' : 'Nómina sintética'}>
+        {!academic && <p className="info-note">Sesión de prueba. El registro oficial y el Presente sugerido requieren una fuente académica autorizada.</p>}
+        {academic?.stale && <button type="button" className="secondary" onClick={academic.review}>Revisé el contexto actualizado</button>}
         {future && <p className="info-note tone-cream">Registro bloqueado para una fecha futura.</p>}
         <ul className="student-list">
           {lesson.roster.students.map((student, index) => {
-            const mark = draft.marks[student]
-            const name = `Estudiante sintético ${index + 1}`
+            const row = academic?.rows[student]
+            const local = draft.marks[student]
+            const mark = local ?? row?.official
+            const name = row?.name ?? `Estudiante sintético ${index + 1}`
+            const blocked = busy || future || (row !== undefined && !row.editable)
             return (
               <li key={student}>
                 <div><strong>{name}</strong>
-                  <span className="muted">{mark ? markLabels[mark.estado] : 'Sin marca'}</span>
+                  <span className="muted">{mark ? markLabels[mark.estado] : row?.suggested ? 'Presente sugerido' : 'Sin marca'}
+                  {row && mark ? local ? ' · Cambio local' : ' · Oficial' : ''}</span>
                 </div>
                 <button type="button" className={`mark-button mark-${mark?.estado ?? 'empty'}`}
                   data-testid="pilot-quick-mark" data-mark={mark?.estado ?? ''}
                   aria-label={`Cambiar marca de ${name}. Actual: ${mark ? markLabels[mark.estado] : 'sin marca'}`}
-                  disabled={busy || future}
+                  disabled={blocked}
                   onClick={() => changeMark(student, { estado: nextPilotMark(mark?.estado), observacion: mark?.observacion ?? '' })}>
                   {mark?.estado ?? '—'}
                 </button>
                 <button type="button" className="icon-button" aria-label={`Editar estado y observación de ${name}`}
-                  disabled={busy || future} onClick={() => setSheet({ student, name, mark })}>
+                  disabled={blocked} onClick={() => setSheet({ student, name, mark })}>
                   <ClipboardPen aria-hidden="true" size={21} />
                 </button>
               </li>
@@ -80,8 +93,11 @@ export function PilotAttendanceEditor({ lesson, draft, online, notice, busy, dir
       </div>
       <footer className="attendance-actions">
         <p className="muted" role="status" data-testid="pilot-storage">{notice}</p>
-        <button type="button" className="primary" disabled={busy || future} onClick={save}>
-          <LockKeyhole aria-hidden="true" size={19} /> Guardar borrador
+        {academic && <button type="button" className="primary" disabled={busy || future || academic.stale}
+          onClick={academic.enqueue}>Guardar asistencia</button>}
+        <button type="button" className={academic ? 'secondary' : 'primary'}
+          disabled={busy || future || academic?.stale} onClick={save}>
+          <LockKeyhole aria-hidden="true" size={19} /> {academic ? 'Guardar solo como borrador' : 'Guardar borrador'}
         </button>
       </footer>
       {sheet === 'leave'

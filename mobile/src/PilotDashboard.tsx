@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, CalendarDays, ClipboardList, LockKeyhole, Settings } from 'lucide-react'
-import { fechaLocal } from '../../src/lib/asistencia'
+import { aplicabilidadAsistencia, fechaLocal } from '../../src/lib/asistencia'
 import { type PilotIdentity } from './pilotAuthentication'
 import { usePilotAttendance, type PilotClass } from './PilotAttendance'
 import { PilotAttendanceEditor, type EditorSheet } from './PilotAttendanceEditor'
 import { PilotLayout, useAndroidBack, type PilotTab } from './PilotLayout'
-import { formatPilotDate, initialSchedule, PilotSchedule } from './PilotSchedule'
+import { formatPilotDate, initialSchedule, PilotSchedule, type ScheduleView } from './PilotSchedule'
 
 import { PilotAcademicSchedule } from './PilotAcademicSchedule'
+
+import type { AcademicCapture, AcademicClass, AcademicSelection } from './academicContext'
+import type { AttendanceDraft } from './localAttendance'
+
+const captureLabels: Record<string, string> = {
+  queued: 'Asistencia pendiente de sincronización', sending: 'Sincronizando', confirmed: 'Asistencia confirmada',
+  retry: 'Error recuperable', conflict: 'Conflicto', rejected: 'Registro rechazado',
+  draft: 'Borrador guardado', draftWithPending: 'Borrador guardado · Ya existe una asistencia pendiente',
+  empty: 'Marca al menos un estudiante', review: 'Revisa el contexto actualizado',
+  longNote: 'Corrige las observaciones de más de 160 caracteres', unavailable: 'Registro no permitido. Actualiza el horario.',
+}
 
 type Origin = { focusId: string; scroll: number }
 
@@ -21,6 +32,10 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   actions: ReactNode
 }) {
   const attendance = usePilotAttendance(permit && protectedPilot)
+  const [academicSchedule, setAcademicSchedule] = useState<ScheduleView>()
+  const [occurrence, setOccurrence] = useState<string | null>(null)
+  const [capture, setCapture] = useState<{ item: AcademicClass; selection: AcademicSelection; data: AcademicCapture;
+    marks: AttendanceDraft['marks']; reviewed: boolean; dirty: boolean; feedback: string } | null>(null)
   const [tab, setTab] = useState<PilotTab>('home')
   const [academicView, setAcademicView] = useState(false)
   const [schedule, setSchedule] = useState(() => initialSchedule(fechaLocal()))
@@ -33,10 +48,12 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const configurationOrigin = useRef<Origin | null>(null)
   const sessions = attendance.sessions
   const activeDetail = sessions && detail
-  const editor = Boolean(attendance.selected && attendance.draft)
+  const academicEditor = capture && attendance.academic ? capture : null
+  const editor = Boolean(academicEditor || (attendance.selected && attendance.draft))
 
   useEffect(() => {
     if (!sessions) {
+      setCapture(null)
       setDetail(null)
       setSheet(null)
       origin.current = null
@@ -47,6 +64,10 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
       setSchedule(initialSchedule(sessions[0].record.fecha))
     }
   }, [sessions])
+
+  useEffect(() => {
+    if (!attendance.academic) { setCapture(null); setSheet(null) }
+  }, [attendance.academic])
 
   useEffect(() => {
     const position = restore.current
@@ -78,6 +99,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   }
 
   function exitEditor() {
+    setCapture(null)
     attendance.closeEditor()
     setSheet(null)
     closeDetail()
@@ -85,7 +107,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
 
   function requestClose() {
     if (attendance.busy) return
-    if (attendance.dirty) setSheet('leave')
+    if (academicEditor?.dirty || attendance.dirty) setSheet('leave')
     else exitEditor()
   }
 
@@ -115,6 +137,59 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
     const list = document.querySelector('.app-content')
     if (list) list.scrollTop = 0
     setTab(next)
+  }
+
+  async function openCapture(item: AcademicClass, trigger: HTMLButtonElement) {
+    const snapshot = attendance.academicSnapshot
+    if (snapshot === undefined) return
+    const position = currentPosition(trigger.id)
+    const selection = { block: item.bloque_id, date: item.fecha, snapshot }
+    const data = await attendance.openAcademic(selection)
+    if (data) {
+      origin.current = position
+      setCapture({ item, selection, data, marks: data.marks, reviewed: false, dirty: false, feedback: '' })
+    }
+  }
+
+  async function saveCapture(enqueue: boolean) {
+    if (!academicEditor) return
+    const active = academicEditor
+    const status = await attendance.saveAcademic(active.selection, active.marks, enqueue, active.reviewed)
+    if (!status) return
+    const saved = ['draft','draftWithPending','queued','sending','retry','confirmed','conflict','rejected'].includes(status)
+    setCapture(value => value === active ? { ...value, dirty: saved ? false : value.dirty,
+      data: saved ? { ...value.data, saved: true, stale: false, state: status } : value.data,
+      feedback: captureLabels[status] ?? captureLabels.unavailable } : value)
+  }
+
+  if (academicEditor && attendance.academic) {
+    const { item, data, marks, reviewed, dirty, feedback } = academicEditor
+    const roster = attendance.academic.asignaciones.find(a => a.id === item.asignacion_id)?.nomina ?? []
+    const students = roster.map(student => student.id)
+    const rows = Object.fromEntries(roster.map(student => {
+      const editable = student.editable && aplicabilidadAsistencia(student.vigencias, item.fecha) === 'vigente'
+      return [student.id, { name: student.nombre, editable, official: item.marcas?.[student.id],
+        suggested: editable && !item.sesion_id }]
+    }))
+    const lesson: PilotClass = { roster: { id: item.bloque_id, title: item.asignatura_nombre, students },
+      record: { id: item.sesion_id ?? item.bloque_id, fecha: item.fecha, hora: item.ordinal,
+        tema: `${item.asignatura_nombre} · ${item.curso_nombre} ${item.paralelo_nombre}`, revision: item.revision ?? 0,
+        marcas_asistencia: [] } }
+    return <PilotAttendanceEditor lesson={lesson} draft={{sessionId: lesson.record.id, marks}}
+      online={online} notice={feedback} busy={attendance.busy} dirty={dirty} hasSaved={data.saved}
+      sheet={sheet} setSheet={setSheet} close={requestClose} discard={exitEditor}
+      save={() => void saveCapture(false)}
+      academic={{ rows, blocked: attendance.academicSnapshot !== academicEditor.selection.snapshot,
+        state: captureLabels[data.state] ?? 'none', stale: data.stale && !reviewed,
+        review: () => setCapture(value => value && { ...value, reviewed: true }),
+        enqueue: () => void saveCapture(true) }}
+      changeMark={(student, mark) => setCapture(value => {
+        if (!value || !rows[student]?.editable) return value
+        const next = { ...value.marks }
+        if (mark) next[student] = mark
+        else delete next[student]
+        return { ...value, marks: next, dirty: true, feedback: '' }
+      })} />
   }
 
   if (attendance.selected && attendance.draft) {
@@ -207,7 +282,12 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
             {sessions && <button type="button" className="primary" disabled={!online || attendance.busy}
               onClick={() => void attendance.loadAcademic(true)}>Actualizar horario académico</button>}
             {attendance.academicNotice && <p role="status">{attendance.academicNotice}</p>}
-            {attendance.academic && <PilotAcademicSchedule key={attendance.academic.hoy} context={attendance.academic} />}
+            {attendance.academic && <>
+              <p role="status">Asistencias pendientes: {attendance.academicPending ?? 0}</p>
+              <PilotAcademicSchedule context={attendance.academic} view={academicSchedule}
+                onSelection={setAcademicSchedule} occurrence={occurrence} onOccurrence={setOccurrence}
+                open={(item, trigger) => void openCapture(item, trigger)} />
+            </>}
           </section> : <PilotSchedule selection={schedule} onSelection={setSchedule}
             dates={sessions?.map(item => item.record.fecha) ?? []}>
             {sessions && <div data-testid="pilot-academic">{list(sessions.filter(item => item.record.fecha === schedule.date))}</div>}

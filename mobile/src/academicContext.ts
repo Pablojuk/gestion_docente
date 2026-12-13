@@ -25,5 +25,14 @@ export type AcademicContext = {
 }
 
 export type AcademicResult =
-  | { status: 'ready'; context: AcademicContext; remainingMs: number }
+  | { status: 'ready'; context: AcademicContext; remainingMs: number; snapshot: number; pending: number }
   | { status: 'missing' | 'unavailable' | 'busy' | 'locked' }
+
+export type AcademicSelection = { block: string; date: string; snapshot: number }
+export type AcademicCapture = {
+  marks: Record<string, MarcaAsistencia>
+  stale: boolean
+  saved: boolean
+  state: string
+  pending: number
+}

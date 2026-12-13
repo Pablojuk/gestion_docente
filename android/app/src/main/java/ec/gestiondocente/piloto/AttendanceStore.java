@@ -20,7 +20,7 @@ import java.util.Arrays;
 
 final class AttendanceStore implements AutoCloseable {
     static final int LEGACY_SCHEMA_VERSION = 2;
-    static final int SCHEMA_VERSION = 3;
+    static final int SCHEMA_VERSION = 4;
 
     enum Kind {
         SESSION("sessions"), DRAFT("drafts");
@@ -98,6 +98,13 @@ final class AttendanceStore implements AutoCloseable {
             if (current < 3 && version >= 3) {
                 database.execSQL("CREATE TABLE academic_snapshot (id INTEGER PRIMARY KEY CHECK (id=1), body TEXT NOT NULL)");
             }
+            if (current < 4 && version >= 4) {
+                database.execSQL("CREATE TABLE academic_drafts (id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)");
+                database.execSQL("CREATE TABLE attendance_outbox (id TEXT PRIMARY KEY NOT NULL, occurrence TEXT NOT NULL, "
+                    + "body TEXT NOT NULL, fingerprint TEXT NOT NULL, created INTEGER NOT NULL, state TEXT NOT NULL, "
+                    + "attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, receipt TEXT)");
+                database.execSQL("CREATE UNIQUE INDEX outbox_active ON attendance_outbox(occurrence) WHERE state <> 'confirmed'");
+            }
             if (current != version) database.setVersion(version);
             database.setTransactionSuccessful();
         } finally {
@@ -169,6 +176,76 @@ final class AttendanceStore implements AutoCloseable {
         try (Cursor cursor = database.query("academic_snapshot", new String[] {"body"}, "id = 1",
                 null, null, null, null)) {
             return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
+        }
+    }
+
+    static String fingerprint(String body) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder encoded = new StringBuilder(64);
+            for (byte b : hash) encoded.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            return encoded.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    record Operation(String id, String body, String fingerprint, long created, int attempts, String state) {}
+
+    JSONObject academicDraft(String occurrence) throws JSONException {
+        try (Cursor cursor = database.rawQuery("SELECT body FROM academic_drafts WHERE id=?", new String[]{occurrence})) {
+            return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
+        }
+    }
+
+    String captureState(String occurrence) {
+        try (Cursor cursor = database.rawQuery("SELECT state FROM attendance_outbox WHERE occurrence=? "
+                + "ORDER BY state='confirmed', rowid DESC LIMIT 1", new String[]{occurrence})) {
+            return cursor.moveToFirst() ? cursor.getString(0) : "none";
+        }
+    }
+
+    int pendingCount() {
+        try (Cursor cursor = database.rawQuery("SELECT count(*) FROM attendance_outbox WHERE state<>'confirmed'", null)) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+    }
+
+    String saveCapture(String occurrence, JSONObject draft, String body, long created) {
+        database.beginTransaction();
+        try {
+            ContentValues row = new ContentValues();
+            row.put("id", occurrence);
+            row.put("body", draft.toString());
+            if (database.insertWithOnConflict("academic_drafts", null, row, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
+                throw new IllegalStateException("Draft not saved");
+            }
+            String result = "draft";
+            if (body != null) {
+                try (Cursor cursor = database.rawQuery(
+                        "SELECT fingerprint,state FROM attendance_outbox WHERE occurrence=? AND state<>'confirmed'",
+                        new String[]{occurrence})) {
+                    String hash = fingerprint(body);
+                    if (cursor.moveToFirst()) {
+                        result = cursor.getString(0).equals(hash) ? cursor.getString(1) : "draftWithPending";
+                    } else {
+                        ContentValues item = new ContentValues();
+                        item.put("id", java.util.UUID.randomUUID().toString());
+                        item.put("occurrence", occurrence);
+                        item.put("body", body);
+                        item.put("fingerprint", hash);
+                        item.put("created", created);
+                        item.put("state", "queued");
+                        database.insertOrThrow("attendance_outbox", null, item);
+                        result = "queued";
+                    }
+                }
+            }
+            database.setTransactionSuccessful();
+            return result;
+        } finally {
+            database.endTransaction();
         }
     }
 

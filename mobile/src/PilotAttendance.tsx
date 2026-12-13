@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as NativeApp } from '@capacitor/app'
-import type { AcademicContext } from './academicContext'
+import type { AcademicCapture, AcademicContext, AcademicSelection } from './academicContext'
 import { fechaLocal } from '../../src/lib/asistencia'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 import {
@@ -25,7 +25,7 @@ const unlockMessages: Record<Exclude<AuthorizedStorageResult['status'], 'open'>,
 export type PilotClass = { record: SesionAsistencia; roster: AuthorizedSession }
 
 export function usePilotAttendance(enabled: boolean) {
-  const [academic, setAcademic] = useState<{ context: AcademicContext; remainingMs: number } | null>(null)
+  const [academic, setAcademic] = useState<{ context: AcademicContext; remainingMs: number; snapshot: number; pending: number } | null>(null)
   const [academicNotice, setAcademicNotice] = useState('')
   const [sessions, setSessions] = useState<PilotClass[] | null>(null)
   const [selected, setSelected] = useState<PilotClass | null>(null)
@@ -152,7 +152,7 @@ export function usePilotAttendance(enabled: boolean) {
       setAcademicNotice('Actualiza el horario para volver a consultar los datos académicos.')
     }, academic.remainingMs)
     return () => window.clearTimeout(expires)
-  }, [academic])
+  }, [academic?.snapshot, academic?.remainingMs])
 
   async function loadAcademic(refresh: boolean) {
     const storage = connection.current
@@ -175,6 +175,36 @@ export function usePilotAttendance(enabled: boolean) {
     } finally {
       finish(version)
     }
+  }
+
+  async function openAcademic(selection: AcademicSelection): Promise<AcademicCapture | undefined> {
+    const storage = connection.current
+    if (!enabled || !storage || pending.current !== null) return
+    const version = begin()
+    try {
+      const result = await storage.attendanceCapture(selection)
+      if (current(version)) return result
+    } catch {
+      if (current(version)) setAcademicNotice('Registro no permitido. Actualiza el horario e inténtalo de nuevo.')
+    } finally { finish(version) }
+  }
+
+  async function saveAcademic(selection: AcademicSelection, marks: AttendanceDraft['marks'],
+    enqueue: boolean, reviewed: boolean) {
+    const storage = connection.current
+    if (!enabled || !storage || pending.current !== null) return
+    const version = begin()
+    try {
+      const result = await storage.saveAcademicCapture({ ...selection, marks, enqueue, reviewed })
+      if (!current(version)) return
+      if (result.pending !== undefined) {
+        const count = result.pending
+        setAcademic(value => value ? { ...value, pending: count } : value)
+      }
+      return result.status
+    } catch {
+      return current(version) ? 'unavailable' : undefined
+    } finally { finish(version) }
   }
 
   async function consult(roster: AuthorizedSession) {
@@ -248,7 +278,8 @@ export function usePilotAttendance(enabled: boolean) {
     sessions: enabled ? sessions : null,
     selected: enabled ? selected : null,
     draft: enabled ? draft : null,
-    academic: enabled ? academic?.context : undefined, academicNotice, loadAcademic,
+    academic: enabled ? academic?.context : undefined, academicSnapshot: academic?.snapshot,
+    academicPending: academic?.pending, academicNotice, loadAcademic, openAcademic, saveAcademic,
     dirty, hasSaved, notice, ready: enabled && ready, busy,
     unlock, consult, save, changeMark, closeEditor,
     lock: () => void clear()?.close().catch(() => undefined),

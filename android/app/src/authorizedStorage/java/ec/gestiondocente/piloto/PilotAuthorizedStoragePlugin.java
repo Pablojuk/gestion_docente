@@ -119,17 +119,24 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         withConnection(call, active -> academicView(call, active));
     }
 
-    private void academicView(PluginCall call, Connection active) throws JSONException {
+    private JSONObject freshSnapshot(Connection active) throws JSONException {
         JSONObject entry = active.database().academicSnapshot();
         int boot = bootCount();
         long now = android.os.SystemClock.elapsedRealtime();
         long remaining = entry == null ? 0 : entry.optLong("saved", -ACADEMIC_CACHE_MS) + ACADEMIC_CACHE_MS - now;
         if (entry == null || boot < 0 || entry.optInt("boot", -1) != boot || remaining <= 0
                 || remaining > ACADEMIC_CACHE_MS || !active.permit().jti().equals(entry.optString("permit"))) {
-            status(call, "missing");
-            return;
+            return null;
         }
-        call.resolve(new JSObject().put("status", "ready").put("remainingMs", remaining)
+        return entry;
+    }
+
+    private void academicView(PluginCall call, Connection active) throws JSONException {
+        JSONObject entry = freshSnapshot(active);
+        if (entry == null) { status(call, "missing"); return; }
+        call.resolve(new JSObject().put("status", "ready")
+            .put("remainingMs", entry.getLong("saved") + ACADEMIC_CACHE_MS - android.os.SystemClock.elapsedRealtime())
+            .put("snapshot", entry.getLong("saved")).put("pending", active.database().pendingCount())
             .put("context", entry.getJSONObject("context")));
     }
 
@@ -167,6 +174,133 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                 });
             });
         });
+    }
+
+    private record Capture(String key, JSONObject context, JSONObject lesson, org.json.JSONArray roster) {}
+
+    private Capture capture(PluginCall call, Connection active) throws JSONException {
+        JSONObject entry = freshSnapshot(active);
+        Long expected = call.getLong("snapshot");
+        if (entry == null || expected == null || entry.getLong("saved") != expected) {
+            throw new IllegalStateException("Academic context expired");
+        }
+        String block = call.getString("block");
+        String date = call.getString("date");
+        JSONObject context = entry.getJSONObject("context");
+        if (date == null || date.compareTo(context.getString("hoy")) > 0) throw new IllegalArgumentException("Future class");
+        var classes = context.getJSONArray("clases");
+        for (int i = 0; i < classes.length(); i++) {
+            JSONObject lesson = classes.getJSONObject(i);
+            if (!lesson.getString("bloque_id").equals(block) || !lesson.getString("fecha").equals(date)) continue;
+            String assignment = lesson.getString("asignacion_id");
+            if (!active.permit().assignments().contains(assignment) || !lesson.getBoolean("habilitada")
+                    || lesson.getBoolean("suspendida") || lesson.isNull("trimestre_id")) break;
+            var scopes = context.getJSONArray("asignaciones");
+            for (int j = 0; j < scopes.length(); j++) {
+                var scope = scopes.getJSONObject(j);
+                if (scope.getString("id").equals(assignment)) {
+                    return new Capture(block + "/" + date, context, lesson, scope.getJSONArray("nomina"));
+                }
+            }
+        }
+        throw new IllegalArgumentException("Class outside scope");
+    }
+
+    private JSONObject captureBase(Capture capture, Connection active) throws JSONException {
+        JSONObject lesson = capture.lesson();
+        JSONObject body = new JSONObject().put("version", 1)
+            .put("account", active.permit().user()).put("institution", active.permit().institution());
+        for (String field : new String[]{"asignacion_id", "periodo_id", "curso_id", "paralelo_id", "asignatura_id",
+                "trimestre_id", "bloque_id", "fecha"}) body.put(field, lesson.getString(field));
+        body.put("revision", lesson.isNull("sesion_id") ? 0 : lesson.getInt("revision"));
+        return body.put("official", lesson.isNull("sesion_id") ? JSONObject.NULL : lesson.getString("sesion_id"));
+    }
+
+    @PluginMethod public void attendanceCapture(PluginCall call) {
+        withConnection(call, active -> {
+            Capture capture = capture(call, active);
+            JSONObject draft = active.database().academicDraft(capture.key());
+            call.resolve(new JSObject().put("marks", draft == null ? new JSONObject() : draft.getJSONObject("marks"))
+                .put("stale", draft != null && !captureBase(capture, active).toString().equals(draft.getString("base")))
+                .put("saved", draft != null).put("state", active.database().captureState(capture.key()))
+                .put("pending", active.database().pendingCount()));
+        });
+    }
+
+    @PluginMethod public void saveAcademicCapture(PluginCall call) {
+        withConnection(call, active -> {
+            Capture capture = capture(call, active);
+            JSONObject marks = checkedMarks(capture, call.getObject("marks"));
+            boolean enqueue = Boolean.TRUE.equals(call.getBoolean("enqueue"));
+            JSONObject base = captureBase(capture, active);
+            String origin = base.toString();
+            JSONObject previous = active.database().academicDraft(capture.key());
+            boolean stale = previous != null && !origin.equals(previous.getString("base"));
+            if (stale && !Boolean.TRUE.equals(call.getBoolean("reviewed"))) {
+                status(call, "review");
+                return;
+            }
+            String session = base.isNull("official") ? previous != null && !stale
+                ? previous.getString("session") : UUID.randomUUID().toString() : base.getString("official");
+            JSONObject draft = new JSONObject().put("base", origin).put("session", session).put("marks", marks);
+            JSONObject oldMarks = previous == null ? new JSONObject() : previous.getJSONObject("marks");
+            // Drafts preserve existing long notes; only a submitted capture applies the official limit.
+            if (marks.toString().length() > 128 * 1024) throw new IllegalArgumentException("Capture too large");
+            if (enqueue && marks.length() == 0) { status(call, "empty"); return; }
+            var ids = marks.keys();
+            while (ids.hasNext()) {
+                String id = ids.next();
+                String observation = marks.getJSONObject(id).getString("observacion");
+                int length = observation.codePointCount(0, observation.length());
+                if (enqueue && length > 160) { status(call, "longNote"); return; }
+                if (!enqueue && length > 160) {
+                    var prior = oldMarks.optJSONObject(id);
+                    var official = capture.lesson().optJSONObject("marcas");
+                    var original = official == null ? null : official.optJSONObject(id);
+                    if ((prior == null || !observation.equals(prior.optString("observacion")))
+                        && (original == null || !observation.equals(original.optString("observacion")))) {
+                        status(call, "longNote"); return;
+                    }
+                }
+            }
+            String body = enqueue ? base.put("session", session).put("action", base.isNull("official") ? "crear" : "marcar")
+                .put("marks", marks).toString() : null;
+            call.resolve(new JSObject().put("status", active.database().saveCapture(
+                capture.key(), draft, body, System.currentTimeMillis())).put("pending", active.database().pendingCount()));
+        });
+    }
+
+    private JSONObject checkedMarks(Capture capture, JSONObject sent) throws JSONException {
+        if (sent == null) throw new IllegalArgumentException("Missing marks");
+        var allowed = new java.util.HashSet<String>();
+        String date = capture.lesson().getString("fecha");
+        for (int i = 0; i < capture.roster().length(); i++) {
+            JSONObject student = capture.roster().getJSONObject(i);
+            if (!student.getBoolean("editable")) continue;
+            var ranges = student.getJSONArray("vigencias");
+            for (int j = 0; j < ranges.length(); j++) {
+                JSONObject range = ranges.getJSONObject(j);
+                if (!range.isNull("desde") && range.getString("desde").compareTo(date) <= 0
+                    && (range.isNull("hasta") || date.compareTo(range.getString("hasta")) < 0)) {
+                    allowed.add(student.getString("id"));
+                    break;
+                }
+            }
+        }
+        JSONObject canonical = new JSONObject();
+        var ids = new java.util.TreeSet<String>();
+        sent.keys().forEachRemaining(ids::add);
+        for (String id : ids) {
+            JSONObject mark = sent.getJSONObject(id);
+            String state = mark.getString("estado");
+            Object note = mark.get("observacion");
+            if (!allowed.contains(id) || !java.util.Set.of("P","FI","AT","FJ").contains(state)
+                    || !(note instanceof String) || ((String) note).indexOf(0) >= 0) {
+                throw new IllegalArgumentException("Invalid mark");
+            }
+            canonical.put(id, new JSONObject().put("estado", state).put("observacion", note));
+        }
+        return canonical;
     }
 
     @PluginMethod public void readSession(PluginCall call) { read(call, AttendanceStore.Kind.SESSION); }

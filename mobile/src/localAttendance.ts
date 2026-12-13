@@ -1,4 +1,4 @@
-import type { AcademicResult } from './academicContext'
+import type { AcademicCapture, AcademicResult, AcademicSelection } from './academicContext'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
 
@@ -54,6 +54,9 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 /** The authorized pilot derives identity and scope from the signed native permit. */
 export type AuthorizedSession = { id: string; title: string; students: string[] }
 export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & {
+  attendanceCapture(input: AcademicSelection): Promise<AcademicCapture>
+  saveAcademicCapture(input: AcademicSelection & {marks: AttendanceDraft['marks']; enqueue: boolean; reviewed: boolean}):
+    Promise<{status: string; pending?: number}>
   readAcademic(refresh: boolean): Promise<AcademicResult>
   listSessions(): Promise<AuthorizedSession[]>
   matchesClosure(event: { connection: string }): boolean
@@ -67,6 +70,9 @@ export type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAtten
 
 const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
+  attendanceCapture(input: AcademicSelection & {connection: string}): Promise<AcademicCapture>
+  saveAcademicCapture(input: AcademicSelection & {connection: string; marks: AttendanceDraft['marks'];
+    enqueue: boolean; reviewed: boolean}): Promise<{status: string; pending?: number}>
   readAcademic(input: { connection: string }): Promise<AcademicResult>
   refreshAcademic(input: { connection: string }): Promise<AcademicResult>
   listSessions(input: { connection: string }): Promise<{ sessions: AuthorizedSession[] }>
@@ -96,6 +102,8 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
     status: 'open',
     storage: {
       schemaVersion: version,
+      attendanceCapture: input => authorized.attendanceCapture({ ...input, connection }),
+      saveAcademicCapture: input => authorized.saveAcademicCapture({ ...input, connection }),
       readAcademic: refresh => refresh ? authorized.refreshAcademic({ connection }) : authorized.readAcademic({ connection }),
       listSessions: async () => (await authorized.listSessions({ connection })).sessions,
       matchesClosure: event => event.connection === connection,
