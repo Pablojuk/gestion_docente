@@ -126,6 +126,7 @@ public final class PilotIntegratedUiTest {
             status(activity, "session", "El servidor está fuera de alcance.");
             status(activity, "permit", "Autorización sin conexión vigente.");
             assertProtectedContentAbsent(activity);
+            var idle = PilotAuthorizedStorageTest.controlledUnlockClock(activity);
             open(activity, pin);
             clickLabel(activity, "Asistencia sintética 2");
             click(activity, "Abrir asistencia");
@@ -142,7 +143,8 @@ public final class PilotIntegratedUiTest {
             await(activity, "document.body.textContent.includes('Lengua sintética')",
                 "authorized academic context restored offline");
             click(activity, "Sesiones de prueba M3");
-            await(activity, ACADEMIC + " === null", "automatic removal of attendance at the native deadline", 65_000);
+            idle.addAndGet(PilotNativeUnlock.STORAGE_IDLE_MS);
+            await(activity, ACADEMIC + " === null", "automatic removal of attendance at the native deadline");
             status(activity, "storage", "Aplicación bloqueada.");
             assertProtectedContentAbsent(activity);
         }

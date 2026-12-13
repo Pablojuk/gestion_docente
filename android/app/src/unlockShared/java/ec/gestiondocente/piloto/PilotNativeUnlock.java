@@ -34,9 +34,11 @@ import javax.crypto.Cipher;
 
 /** UI-thread coordinator. Proof and the scoped, temporary result are kept in native memory. */
 final class PilotNativeUnlock {
-    private static final long MAX_UNLOCK_MS = 60_000;
+    private static final long PROOF_WINDOW_MS = 60_000;
+    static final long STORAGE_IDLE_MS = 30 * 60_000L;
+    private java.util.function.LongSupplier elapsed = SystemClock::elapsedRealtime;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable expire = this::revokeGrant;
+    private final Runnable expire = this::status;
     private final FragmentActivity activity;
     private final Supplier<String> currentBinding;
     private final KeyguardManager keyguard;
@@ -79,6 +81,7 @@ final class PilotNativeUnlock {
             @Override public void onReceive(Context context, Intent intent) { lock(); }
         };
         activity.getLifecycle().addObserver(lifecycle);
+        if (activity instanceof MainActivity main) main.attendanceInteraction(this::humanInteraction);
         ContextCompat.registerReceiver(activity, screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED);
     }
@@ -92,7 +95,7 @@ final class PilotNativeUnlock {
 
     String status() {
         if (grant != null && (!activeScreen()
-            || !grant.binding().equals(currentBinding.get()) || SystemClock.elapsedRealtime() >= grant.until()
+            || !grant.binding().equals(currentBinding.get()) || elapsed.getAsLong() >= grant.until()
             || (grant.witness()
                 ? grant.mode() != mode() || !PilotUnlockKey.exists(activity, grant.mode())
                 : !supported(grant.mode())))) {
@@ -203,7 +206,7 @@ final class PilotNativeUnlock {
             finish(request, "keyUnavailable");
             return;
         }
-        long until = SystemClock.elapsedRealtime() + MAX_UNLOCK_MS;
+        long until = elapsed.getAsLong() + PROOF_WINDOW_MS;
         if (request.storage() != null) {
             try {
                 request.storage().execute(crypto.getCipher());
@@ -211,11 +214,11 @@ final class PilotNativeUnlock {
                 finish(request, "keyUnavailable");
                 return;
             }
-            if (!request.binding().equals(currentBinding.get()) || SystemClock.elapsedRealtime() >= until) {
+            if (!request.binding().equals(currentBinding.get()) || elapsed.getAsLong() >= until) {
                 finish(request, "locked");
                 return;
             }
-            grant(request, false, until);
+            grant(request, false, elapsed.getAsLong() + STORAGE_IDLE_MS);
             return;
         }
         byte[] context = request.binding().getBytes(StandardCharsets.UTF_8);
@@ -241,9 +244,23 @@ final class PilotNativeUnlock {
 
     private void grant(Request request, boolean witness, long until) {
         grant = new Grant(request.binding(), request.mode(), until, witness);
-        handler.postDelayed(expire, Math.max(0, until - SystemClock.elapsedRealtime()));
+        scheduleExpiry();
         finish(request, "unlocked");
     }
+
+    private void scheduleExpiry() {
+        handler.removeCallbacks(expire);
+        handler.postDelayed(expire, Math.max(0, grant.until() - elapsed.getAsLong()));
+    }
+
+    private void humanInteraction() {
+        if (grant == null || grant.witness() || !"unlocked".equals(status())) return;
+        grant = new Grant(grant.binding(), grant.mode(), elapsed.getAsLong() + STORAGE_IDLE_MS, false);
+        scheduleExpiry();
+    }
+
+    // Instrumentation controls monotonic time without exposing it through the bridge.
+    void setElapsedClock(java.util.function.LongSupplier clock) { elapsed = clock; }
 
     void lock() {
         revokeGrant();
@@ -257,6 +274,7 @@ final class PilotNativeUnlock {
     void close() {
         lock();
         activity.getLifecycle().removeObserver(lifecycle);
+        if (activity instanceof MainActivity main) main.attendanceInteraction(() -> {});
         activity.unregisterReceiver(screenOff);
     }
 

@@ -7,6 +7,15 @@ import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private Runnable attendanceInteraction = () -> {};
+
+    void attendanceInteraction(Runnable action) { attendanceInteraction = action; }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        attendanceInteraction.run();
+    }
+
     @Override public void onCreate(Bundle savedInstanceState) {
         PilotPlugins.register(this);
         super.onCreate(savedInstanceState);

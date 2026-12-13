@@ -28,6 +28,13 @@ import java.util.concurrent.TimeUnit;
 
 @RunWith(AndroidJUnit4.class)
 public final class PilotAuthorizedStorageTest {
+    static java.util.concurrent.atomic.AtomicLong controlledUnlockClock(ActivityScenario<MainActivity> activity) {
+        var clock = new java.util.concurrent.atomic.AtomicLong(SystemClock.elapsedRealtime());
+        activity.onActivity(main -> ((PilotAuthPlugin) main.getBridge().getPlugin("PilotAuth").getInstance())
+            .local().setElapsedClock(clock::get));
+        return clock;
+    }
+
     private static final String CANARY = "synthetic-m23-e-legacy-canary";
     private static final String SESSION = "demo-session-1";
     private static final String STUDENT = "synthetic-student-1";
@@ -218,17 +225,15 @@ public final class PilotAuthorizedStorageTest {
             assertEquals("noPermit", await(activity, "open", "{}").getString("status"));
 
             authorize(auth, account);
+            var clock = controlledUnlockClock(activity);
             String timed = open(activity, pin);
             assertDraftTwo(activity, timed);
-            long opened = SystemClock.elapsedRealtime();
-            long timeout = opened + 63_000;
-            while (SystemClock.elapsedRealtime() < timeout) {
-                // Actual access does not reset the 60-second deadline.
-                if (await(activity, "readDraft", request(timed, "demo-session-2")).has("error")) break;
-                SystemClock.sleep(750);
-            }
-            assertTrue("The foreground connection must survive normal reads before its deadline",
-                SystemClock.elapsedRealtime() - opened >= 55_000);
+            clock.addAndGet(1_799_000);
+            assertDraftTwo(activity, timed);
+            activity.onActivity(MainActivity::onUserInteraction);
+            clock.addAndGet(1_799_000);
+            assertDraftTwo(activity, timed);
+            clock.addAndGet(1_000);
             assertEquals("locked", invoke(activity, "PilotAuth", "localUnlockStatus", "{}").getString("status"));
             assertTrue(await(activity, "readDraft", request(timed, "demo-session-2")).has("error"));
 
