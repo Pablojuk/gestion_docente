@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 test ! -e supabase/.temp/project-ref
+test -z "${SUPABASE_ACCESS_TOKEN:-}"
 if [[ "${1:-}" == --physical ]]; then
     test "${GITHUB_ACTIONS:-}" != true
-    git merge-base --is-ancestor 455d0f3c0588cec576f9b5163c1f02a146312fa4 HEAD
+    if ! git merge-base --is-ancestor 455d0f3c0588cec576f9b5163c1f02a146312fa4 HEAD 2>/dev/null; then
+        command -v git.exe >/dev/null 2>&1 && git.exe merge-base --is-ancestor 455d0f3c0588cec576f9b5163c1f02a146312fa4 HEAD
+    fi
+    lab_mode="physical"
+    export PILOT_PHYSICAL_LAB=1
     shift
 else
     test "${GITHUB_ACTIONS:-}" = true
@@ -12,6 +18,8 @@ else
         *) exit 1 ;;
     esac
     test -d "${RUNNER_TEMP:?}"
+    lab_mode="ci"
+    unset PILOT_PHYSICAL_LAB || true
 fi
 test "$#" -eq 1
 test -d "$1"
@@ -22,6 +30,7 @@ scratch="$1"
 stack="$scratch/stack"
 mkdir -p "$stack/supabase"
 cp -R supabase/{config.toml,migrations,functions} "$stack/supabase/"
+sed -i 's/\r$//' "$stack/supabase/config.toml"
 sed -i 's/^project_id = "gd-remediation-test"$/project_id = "gd-mobile-auth-test"/' "$stack/supabase/config.toml"
 grep -qx 'project_id = "gd-mobile-auth-test"' "$stack/supabase/config.toml"
 # El mismo ajuste transaccional de la reconstrucción aislada existente.
@@ -31,7 +40,11 @@ mv "$scratch/transaction.sql" "$legacy"
 
 unset SUPABASE_ACCESS_TOKEN
 cli() { npx --yes supabase@3.5.0 --workdir "$stack" "$@"; }
+gateway_pid=""
 cleanup() {
+    if [ -n "$gateway_pid" ]; then
+        kill "$gateway_pid" 2>/dev/null || true
+    fi
     rm -f "$scratch/accounts.json" "$scratch/status.json"
     cli stop --no-backup >"$scratch/stop.log" 2>&1 || true
 }
@@ -43,8 +56,7 @@ if ! cli start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgpro
     exit 1
 fi
 cli status -o json >"$scratch/status.json"
-"${PILOT_AUTH_PYTHON:?}" -u tests/mobile/pilot_auth_server.py provision "$scratch/status.json" "$scratch/accounts.json"
-"$PILOT_AUTH_PYTHON" -u tests/mobile/pilot_auth_server.py serve "$scratch/status.json" "${PILOT_SIGNING_KEY:?}" &
+"${PILOT_AUTH_PYTHON:?}" -u "$script_dir/pilot_auth_server.py" --mode "$lab_mode" provision "$scratch/status.json" "$scratch/accounts.json"
+"$PILOT_AUTH_PYTHON" -u "$script_dir/pilot_auth_server.py" --mode "$lab_mode" serve "$scratch/status.json" "${PILOT_SIGNING_KEY:?}" &
 gateway_pid=$!
-trap 'kill "$gateway_pid" 2>/dev/null || true; exit 143' TERM
 wait "$gateway_pid"

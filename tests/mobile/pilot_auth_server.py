@@ -242,17 +242,74 @@ def provision(config, fixture):
     print("Supabase Auth y RPC: sesión real validada y revocación rechazada.")
 
 
-if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") != "true":
-        raise SystemExit("Este fixture solo se ejecuta en el runner aislado.")
-    action, config_path, *args = sys.argv[1:]
-    config = json.loads(Path(config_path).read_text())
+ALLOWED_CI_REFS = {
+    "refs/heads/feature/mobile-offline-first",
+    "refs/heads/feature/m3-android-diseno",
+}
+ISOLATED_PROJECT_ID = "gd-mobile-auth-test"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def is_within(path, root):
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def validate_runtime(mode, action, config_file, target_file):
+    if os.environ.get("SUPABASE_ACCESS_TOKEN"):
+        raise SystemExit("No se admite SUPABASE_ACCESS_TOKEN en el entorno aislado.")
+    if (REPO_ROOT / "supabase" / ".temp" / "project-ref").exists():
+        raise SystemExit("El checkout contiene una referencia remota de Supabase.")
+
+    if mode == "ci":
+        runner_temp = os.environ.get("RUNNER_TEMP", "")
+        if (os.environ.get("GITHUB_ACTIONS") != "true"
+                or os.environ.get("GITHUB_REF") not in ALLOWED_CI_REFS
+                or not runner_temp or not Path(runner_temp).is_dir()):
+            raise SystemExit("El modo ci requiere un runner aislado de GitHub Actions en una rama permitida.")
+    elif mode == "physical":
+        if os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("PILOT_PHYSICAL_LAB") != "1":
+            raise SystemExit("El modo physical solo se ejecuta desde el laboratorio local físico.")
+    else:
+        raise SystemExit("Modo de ejecución no permitido.")
+
+    scratch = config_file.resolve().parent
+    if is_within(scratch, REPO_ROOT) or is_within(target_file, REPO_ROOT):
+        raise SystemExit("Los archivos temporales, credenciales y claves deben permanecer fuera del repositorio Git.")
+    if os.name == "posix" and (scratch.stat().st_mode & 0o077):
+        raise SystemExit("El directorio de trabajo aislado debe tener permisos privados (0700).")
+
+    stack_config = scratch / "stack" / "supabase" / "config.toml"
+    if not stack_config.is_file():
+        raise SystemExit("Falta la configuración aislada de Supabase del ensayo.")
+    config_lines = {line.strip() for line in stack_config.read_text(encoding="utf-8").splitlines()}
+    if f'project_id = "{ISOLATED_PROJECT_ID}"' not in config_lines:
+        raise SystemExit("La configuración de Supabase no corresponde al proyecto desechable.")
+
+    config = json.loads(config_file.read_text(encoding="utf-8"))
     reported = urlsplit(config.get("API_URL", config.get("REST_URL", "")))
     if reported.scheme != "http" or reported.hostname not in {"127.0.0.1", "localhost"} or reported.port != 54321:
-        raise SystemExit("La API del runner debe estar en loopback.")
+        raise SystemExit("La API del ensayo debe estar en loopback (127.0.0.1:54321).")
+    if action == "serve" and not target_file.is_file():
+        raise SystemExit("Falta la clave privada efímera de firma.")
+    return config
+
+
+if __name__ == "__main__":
+    raw_args = sys.argv[1:]
+    if len(raw_args) < 4 or raw_args[0] != "--mode" or raw_args[1] not in {"ci", "physical"}:
+        raise SystemExit("Se requiere --mode ci o --mode physical.")
+    mode = raw_args[1]
+    action, config_path, *args = raw_args[2:]
+    if action not in {"provision", "serve"} or len(args) != 1:
+        raise SystemExit("Uso: --mode <ci|physical> <provision|serve> <status.json> <ruta>")
+    config_file = Path(config_path)
+    target_file = Path(args[0])
+    config = validate_runtime(mode, action, config_file, target_file)
     if action == "provision":
-        provision(config, Path(args[0]))
-    elif action == "serve":
-        serve(config["ANON_KEY"], Path(args[0]), Path(config_path).with_name("ui-short-grant"))
+        provision(config, target_file)
     else:
-        raise SystemExit("Acción desconocida")
+        serve(config["ANON_KEY"], target_file, config_file.with_name("ui-short-grant"))
