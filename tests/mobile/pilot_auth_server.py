@@ -245,6 +245,7 @@ def provision(config, fixture):
 ALLOWED_CI_REFS = {
     "refs/heads/feature/mobile-offline-first",
     "refs/heads/feature/m3-android-diseno",
+    "refs/heads/qa/m3-cierre-integrado",
 }
 ISOLATED_PROJECT_ID = "gd-mobile-auth-test"
 REPO_ROOT = Path(__file__).resolve().parents[2]

@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/mobile-offline-first, feature/m3-android-diseno]
+    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado]
     paths:
       - '.github/workflows/mobile-m21-android.yml'
       - 'android/**'
@@ -21,6 +21,7 @@ on:
       - 'tests/mobile/pilot_permits.py'
       - 'tests/mobile/verify_pilot_permits.py'
       - 'tests/mobile/pilot-auth-stack.sh'
+      - 'tests/mobile/test_pilot_auth_modes.py'
       - 'tests/mobile/browser_pilot.py'
 
 permissions:
@@ -28,7 +29,7 @@ permissions:
 
 jobs:
   android-storage:
-    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno'
+    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -56,7 +57,7 @@ jobs:
           python3 tests/mobile/check_web_build.py
           node --test tests/regression/academics.test.mjs
       - name: Verificar el alcance Android de M3
-        if: github.ref == 'refs/heads/feature/m3-android-diseno'
+        if: github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado'
         run: |
           base=455d0f3c0588cec576f9b5163c1f02a146312fa4
           git merge-base --is-ancestor "$base" HEAD
@@ -103,6 +104,9 @@ jobs:
           openssl pkey -in "$keys/private.pem" -pubout -outform DER -out "$keys/public/pilot-permit-signer.der"
           python3 -m venv "$RUNNER_TEMP/m23-permit-venv"
           "$RUNNER_TEMP/m23-permit-venv/bin/python" -m pip --quiet install --disable-pip-version-check --only-binary=:all: 'cryptography==50.0.2'
+      - name: Pruebas dirigidas de modos CI y laboratorio físico
+        run: |
+          "$RUNNER_TEMP/m23-permit-venv/bin/python" -m unittest -v tests/mobile/test_pilot_auth_modes.py
       - name: Instalar SDK de compilación Android 36.1 para AndroidX Biometric
         run: |
           sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"

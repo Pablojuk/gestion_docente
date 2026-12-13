@@ -14,7 +14,7 @@ if [[ "${1:-}" == --physical ]]; then
 else
     test "${GITHUB_ACTIONS:-}" = true
     case "${GITHUB_REF:-}" in
-        refs/heads/feature/mobile-offline-first|refs/heads/feature/m3-android-diseno) ;;
+        refs/heads/feature/mobile-offline-first|refs/heads/feature/m3-android-diseno|refs/heads/qa/m3-cierre-integrado) ;;
         *) exit 1 ;;
     esac
     test -d "${RUNNER_TEMP:?}"

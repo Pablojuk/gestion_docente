@@ -53,9 +53,10 @@ class PilotAuthModesTest(unittest.TestCase):
         return env
 
     def test_ci_mode_valid(self):
-        with patch.dict(os.environ, self.ci_env(), clear=True):
-            cfg = pilot_auth_server.validate_runtime("ci", "provision", self.status_file, self.accounts_file)
-        self.assertEqual(cfg["ANON_KEY"], "anon-test")
+        for ref in ("refs/heads/feature/m3-android-diseno", "refs/heads/qa/m3-cierre-integrado"):
+            with patch.dict(os.environ, self.ci_env(GITHUB_REF=ref), clear=True):
+                cfg = pilot_auth_server.validate_runtime("ci", "provision", self.status_file, self.accounts_file)
+            self.assertEqual(cfg["ANON_KEY"], "anon-test")
 
     def test_physical_mode_valid(self):
         with patch.dict(os.environ, self.physical_env(), clear=True):
