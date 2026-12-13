@@ -64,6 +64,12 @@ jobs:
           base=455d0f3c0588cec576f9b5163c1f02a146312fa4
           git merge-base --is-ancestor "$base" HEAD
           git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase
+      - name: Verificar alcance de lectura M4.2
+        if: github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia'
+        run: |
+          base=4780e29e281257feddffeab374c55ac7086a6701
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase ':(exclude)supabase/migrations/20261213010000_contexto_asistencia_android.sql'
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
@@ -284,6 +290,9 @@ jobs:
             exit 1
           fi
           grep -F 'Supabase Auth y RPC: sesión real validada' "$auth_temp/stack.log"
+          if [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-asistencia ]; then
+            grep -Fx 'M4.2: ámbito docente, RLS, horario, nómina y revisión verificados.' "$auth_temp/stack.log"
+          fi
           "$PILOT_AUTH_PYTHON" tests/mobile/verify_pilot_permits.py "$auth_temp/status.json" "$auth_temp/accounts.json" \
             "$RUNNER_TEMP/m23-permit-keys/public/pilot-permit-signer.der"
           adb reverse tcp:54329 tcp:54329

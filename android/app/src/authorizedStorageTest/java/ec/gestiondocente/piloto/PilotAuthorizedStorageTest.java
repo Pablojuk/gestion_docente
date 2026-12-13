@@ -278,7 +278,7 @@ public final class PilotAuthorizedStorageTest {
     private static String open(ActivityScenario<MainActivity> activity, String pin) throws Exception {
         JSONObject result = unlock(activity, pin);
         assertEquals("open", result.getString("status"));
-        assertEquals(2, result.getInt("version"));
+        assertEquals(AttendanceStore.SCHEMA_VERSION, result.getInt("version"));
         return result.getString("connection");
     }
 
