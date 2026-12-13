@@ -14,10 +14,10 @@ begin
     raise exception 'Ámbito académico inválido.' using errcode = '22023';
   end if;
   if exists (
-    select 1 from unnest(p_asignaciones) id
+    select 1 from unnest(p_asignaciones) requested(id)
     where not exists (
       select 1 from public.asignaciones_docente a join public.docentes d on d.id_docente=a.docente_id
-      where a.id_asignacion=id and a.activo and d.activo and d.user_id=auth.uid()
+      where a.id_asignacion=requested.id and a.activo and d.activo and d.user_id=auth.uid()
     )
   ) then
     raise exception 'Acceso académico denegado.' using errcode = '42501';

@@ -232,7 +232,18 @@ def verify_academic(key, accounts):
             raise RuntimeError("El contexto aceptó una asignación ajena")
         filtered = catalog(key, token, "sesiones_asistencia", select="revision", id="eq.4a420000-0000-4000-8000-000000000002")
         assert filtered == ([] if name == "one" else [{"revision": 7}])
+        if name == "two":
+            sql("update public.periodos_lectivos set estado='cerrado' where id_periodo='mobile-period';")
+            closed = database_api(key, path, token=token, data=scope)
+            assert closed["clases"] and all(not row["habilitada"] for row in closed["clases"])
+            sql("update public.periodos_lectivos set estado='activo' where id_periodo='mobile-period';")
         database_api(key, "/auth/v1/logout?scope=local", token=token, data={})
+        try:
+            database_api(key, path, token=token, data=scope)
+        except Rejected as error:
+            assert error.status in {401, 403}
+        else:
+            raise RuntimeError("El contexto aceptó una sesión revocada")
     sql("""
       do $$ begin
         if (select count(*) from public.sesiones_asistencia where periodo_id='mobile-period') <> 1

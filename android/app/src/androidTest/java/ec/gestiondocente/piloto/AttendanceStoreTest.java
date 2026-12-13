@@ -132,7 +132,7 @@ public class AttendanceStoreTest {
             assertEquals(CANARY, store.academicSnapshot().getString("testCanary"));
             assertTrue(store.read(DRAFT, SESSION_ID).has("sessionId"));
         }
-        assertFalse(new String(Files.readAllBytes(AttendanceStore.fileFor(context, SCHOOL_A, USER_A)),
+        assertFalse(new String(Files.readAllBytes(AttendanceStore.fileFor(context, SCHOOL_A, USER_A).toPath()),
             java.nio.charset.StandardCharsets.ISO_8859_1).contains(CANARY));
         assertThrows(IllegalStateException.class, () -> AttendanceStore.open(context, SCHOOL_A, USER_A, 1));
         File database = AttendanceStore.fileFor(context, SCHOOL_A, USER_A);

@@ -57,9 +57,11 @@ function AcademicDetail({ item, context }: { item: AcademicClass; context: Acade
       const applicability = aplicabilidadAsistencia(student.vigencias, item.fecha)
       const editable = student.editable && applicability === 'vigente' && item.habilitada
       const mark = item.marcas?.[student.id]
+      const unmarked = item.sesion_id && applicability === 'vigente' ? 'Presente por defecto' :
+        !item.sesion_id && editable ? 'Presente sugerido' : 'Sin marca'
       return <li key={student.id}>
         <div><strong>{student.nombre}</strong>
-          <span>{mark ? markLabels[mark.estado] : editable ? 'Presente sugerido' : 'Sin marca'}</span>
+          <span>{mark ? markLabels[mark.estado] : unmarked}</span>
           {!editable && <span className="muted">Sin edición · {applicability === 'vigente' ? 'restringida' :
             applicability === 'fuera' ? 'fuera de vigencia' : 'vigencia sin verificar'}</span>}
           {mark?.observacion && <span>{mark.observacion}</span>}
