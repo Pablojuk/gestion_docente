@@ -152,7 +152,7 @@ public final class PilotIntegratedUiTest {
 
     @Test public void mobileQueueRetriesAndConfirmsAfterLostResponse() throws Exception {
         Context context = PilotAuthSessionTest.context();
-        JSONObject account = readAccounts(context).getJSONObject("one");
+        JSONObject account = readAccounts(context).getJSONObject("two");
         String pin = PilotUnlockTest.readFixturePin(context);
         unlockDeviceIfNeeded(context, pin);
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
@@ -165,11 +165,12 @@ public final class PilotIntegratedUiTest {
             click(activity, "Horario");
             click(activity, "Horario académico");
             click(activity, "Actualizar horario académico");
-            await(activity, "document.body.textContent.includes('Matemática sintética')", "academic occurrence");
+            await(activity, "document.body.textContent.includes('Lengua sintética')", "academic occurrence");
             evaluate(activity, "document.querySelector('button .session-text strong')?.closest('button')?.click()");
             click(activity, "Abrir asistencia académica");
-            await(activity, "document.body.textContent.includes('Presente sugerido')", "unofficial P suggestion");
-            evaluate(activity, "document.querySelector('[data-testid=pilot-quick-mark]').click()");
+            await(activity, "Boolean(document.querySelector('[data-mark=AT]'))", "official initial revision and mark");
+            evaluate(activity, "document.querySelector('[data-mark=AT]').click()");
+            await(activity, "Boolean(document.querySelector('[data-mark=FJ]'))", "explicit local change");
             click(activity, "Guardar solo como borrador");
             status(activity, "storage", "Borrador guardado");
             click(activity, "Guardar asistencia");

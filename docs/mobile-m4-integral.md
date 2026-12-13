@@ -30,7 +30,7 @@ El bloqueo por inactividad usa 30 minutos monotónicos del almacén abierto en p
 - `PilotOutboxTest` abre en v3, migra a v4 y verifica borrador conservado, deduplicación, ámbito de la toma, recuperación de un envío interrumpido, comprobante y cifrado.
 - `PilotIntegratedUiTest` añade una escritura a través del formulario y del gateway, con un fallo antes de la transacción y una respuesta perdida después del commit. La prueba espera confirmación automática.
 - `PilotAuthorizedStorageTest` verifica 29:59, prórroga por interacción, cierre a 30:00 y restauración del borrador. Conserva las pruebas del ciclo de vida, revocación y apagado de pantalla.
-- El fixture Supabase comprueba la transacción con una matrícula inválida, el replay simultáneo, el UUID con diferente contenido, revisiones, creación desde web, revocación y aislamiento. Un fixture que se revierte mide la capacidad con 200 matrículas, 5 asignaciones y marcas históricas. El límite permanece en 245 760 bytes. El caso representativo probado en PostgreSQL embebido ocupa alrededor de 63 kB.
+- El fixture Supabase comprueba la transacción con una matrícula inválida, el replay simultáneo, el UUID con diferente contenido, revisiones, creación desde web, revocación y aislamiento. Un fixture que se revierte mide la capacidad con 200 matrículas, 5 asignaciones y marcas históricas. El límite permanece en 245 760 bytes. El caso representativo ocupó 62 836 bytes en Supabase desechable en CI.
 - GitHub Actions verifica el alcance de la rama, la firma y alineación de 16 KiB, y ejecuta la instrumentación en Android de 16 KiB. Los pasos que publican artefactos están reservados a la rama histórica, fuera de M4.
 
 ## M4.7 · Prueba física privada con Antigravity
