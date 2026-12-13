@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '../lib/proyecto-interdisciplinar'
 import {
   aLetra, aplicarProyectoConsolidado, conNota, csvCelda, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental,
-  esSocioemocional, leerNota, notasAplicadas, notaVisible, pesoProyectoPredeterminado, pesoSumativa, proyectoConsolidado, promedio, reglaDeMejora, resultadoDeFila, tipos, usaProyectoInterdisciplinar,
+  esSocioemocional, plantillaCuaderno, leerNota, notasAplicadas, notaVisible, pesoProyectoPredeterminado, pesoSumativa, proyectoConsolidado, promedio, reglaDeMejora, resultadoDeFila, tipos, usaProyectoInterdisciplinar,
   type Hoja, type Insumo, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
 import {
@@ -38,17 +38,6 @@ function rubricaFija(perfil: Perfil, curso: string) {
   if (perfil === 'ovp') return orientacionDelCurso(curso)
 }
 
-function plantilla(perfil: Perfil, curso: string): Hoja {
-  const rubrica = rubricaFija(perfil, curso)
-  if (rubrica) return { ...sinHoja, insumos: rubrica.flatMap(g => g.indicadores.map(comoInsumo)) }
-  if (esSocioemocional(perfil)) return sinHoja
-  const insumos: Insumo[] = [{ id: 'aporte-1', titulo: 'Aporte 1', tipo: 'aporte' }]
-  if (perfil === 'numerico') insumos.push(
-    { id: 'proyecto-1', titulo: 'Proyecto 1', tipo: 'proyecto' },
-    { id: 'evaluacion-1', titulo: 'Evaluación 1', tipo: 'evaluacion' },
-  )
-  return { ...sinHoja, insumos }
-}
 
 const tono = (n: number | undefined, perfil: Perfil) => n === undefined ? ''
   : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 400 : perfil === 'numerico' ? n >= 900 : n >= 650) ? 'marca-alta'
@@ -128,7 +117,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       .overrideTypes<Hoja, { merge: false }>().then(({ data, error }) => {
         if (!vigente) return
         if (error) { setCarga('error'); return }
-        const hoja = data ? { ...data, mejoras: data.mejoras ?? {} } : (editable || rubricaFija(perfil, curso) ? plantilla(perfil, curso) : sinHoja)
+        const hoja = data ? { ...data, mejoras: data.mejoras ?? {} } : (editable || rubricaFija(perfil, curso) ? plantillaCuaderno(perfil, curso) : sinHoja)
         setBase(hoja); setBorrador(hoja); setCarga('lista')
       }, () => { if (vigente) setCarga('error') })
     return () => { vigente = false }

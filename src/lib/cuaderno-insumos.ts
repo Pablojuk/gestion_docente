@@ -1,8 +1,8 @@
 import {
   CIVICA, COMPORTAMIENTO, LECTURA, OVP, cursosBachillerato, cursosConCuadernoCompleto, cursosElementales, cursosSuperior,
-  perteneceAComportamiento,
+  lecturaDelCurso, perteneceAComportamiento,
 } from './cuaderno-elemental'
-import { puntajeOvp } from './cuaderno-ovp'
+import { orientacionDelCurso, puntajeOvp } from './cuaderno-ovp'
 
 export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comportamiento' | 'ovp'
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
@@ -165,4 +165,18 @@ export const notaVisible = (nota: number) => decimal.format(nota / 100)
 export function csvCelda(valor: string) {
   const seguro = /^[\s]*[=+\-@]|^[\t\r\n]/.test(valor) ? "'" + valor : valor
   return '"' + seguro.replaceAll('"', '""') + '"'
+}
+
+const hojaVacia: Hoja = { insumos: [], notas: {}, mejoras: {}, revision: 0 }
+
+export function plantillaCuaderno(perfil: Perfil, curso: string): Hoja {
+  const rubrica = perfil === 'lectura' ? lecturaDelCurso(curso) : perfil === 'ovp' ? orientacionDelCurso(curso) : undefined
+  if (rubrica) return { ...hojaVacia, insumos: rubrica.flatMap(g => g.indicadores.map(({ id, titulo }): Insumo => ({ id, titulo, tipo: 'aporte' }))) }
+  if (esSocioemocional(perfil)) return hojaVacia
+  const insumos: Insumo[] = [{ id: 'aporte-1', titulo: 'Aporte 1', tipo: 'aporte' }]
+  if (perfil === 'numerico') insumos.push(
+    { id: 'proyecto-1', titulo: 'Proyecto 1', tipo: 'proyecto' },
+    { id: 'evaluacion-1', titulo: 'Evaluación 1', tipo: 'evaluacion' },
+  )
+  return { ...hojaVacia, insumos }
 }
