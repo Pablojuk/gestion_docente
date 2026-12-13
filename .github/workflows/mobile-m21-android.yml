@@ -380,12 +380,44 @@ jobs:
             run_webview_test "$auth_runner" "$e_suite#lifecycleClosesOnResumeRevocationTimeoutAndScreenOff" \
               "$RUNNER_TEMP/m23-authorized-lifecycle.txt" || storage_result=failed
           fi
+          h_suite=ec.gestiondocente.piloto.PilotIntegratedUiTest
+          write_h_pin() {
+            printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+          }
+          run_readonly_webview() {
+            local android_test="$1" report="$2"
+            if run_webview_test "$auth_runner" "$android_test" "$report"; then
+              return
+            fi
+            if [ "$GITHUB_REF" != refs/heads/feature/m4-sincronizacion-integral ] ||
+               ! grep -Fq 'shortMsg=Process crashed' "$report" ||
+               ! adb logcat -b crash -d -v brief | python3 tests/mobile/webview_crash_summary.py | grep -Fx SIGSEGV >/dev/null; then
+              return 1
+            fi
+            echo 'El emulador cerró WebView con SIGSEGV. Reintento único de la misma lectura con el mismo permiso.'
+            adb shell am force-stop ec.gestiondocente.piloto.authorized
+            write_h_pin
+            run_webview_test "$auth_runner" "$android_test" "$report.retry"
+          }
+          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+            touch "$auth_temp/sync-before-commit" "$auth_temp/sync-after-commit"
+            session_fixture
+            write_h_pin
+            run_webview_test "$auth_runner" "$h_suite#mobileQueueRetriesAndConfirmsAfterLostResponse" \
+              "$RUNNER_TEMP/m4-integral-sync.txt" || storage_result=failed
+            test ! -e "$auth_temp/sync-before-commit" && test ! -e "$auth_temp/sync-after-commit" || storage_result=failed
+            docker exec supabase_db_gd-mobile-auth-test psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres \
+              -c "select count(*) from private.asistencia_android_operaciones r
+                  join public.sesiones_asistencia s on s.id=r.sesion
+                  join public.marcas_asistencia m on m.sesion_id=s.id
+                  where s.id='4a420000-0000-4000-8000-000000000002' and s.revision=8 and r.revision=8
+                    and m.matricula_id='m42-b' and m.estado='FJ'" | grep -Fxq 1 || storage_result=failed
+          fi
+          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+            run_webview_test "$auth_runner" ec.gestiondocente.piloto.PilotOutboxTest "$RUNNER_TEMP/m4-outbox.txt" || storage_result=failed
+          fi
           # Actual React form with isolated Auth, a real PIN and encrypted storage.
           if [ "$storage_result" = passed ]; then
-            h_suite=ec.gestiondocente.piloto.PilotIntegratedUiTest
-            write_h_pin() {
-              printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
-            }
             write_h_pin
             session_fixture
             run_webview_test "$auth_runner" "$h_suite#loginCancelSaveAndBackgroundFromTheForm" \
@@ -394,7 +426,7 @@ jobs:
               adb reverse --remove tcp:54329
               adb shell am force-stop ec.gestiondocente.piloto.authorized
               write_h_pin
-              run_webview_test "$auth_runner" "$h_suite#recoversDraftInNewProcessWithoutServerAndHidesItAtTimeout" \
+              run_readonly_webview "$h_suite#recoversDraftInNewProcessWithoutServerAndHidesItAtTimeout" \
                 "$RUNNER_TEMP/m23-ui-offline.txt" || storage_result=failed
               adb reverse tcp:54329 tcp:54329
             fi
@@ -412,23 +444,6 @@ jobs:
                 "$RUNNER_TEMP/m23-ui-permit-expiry.txt" || storage_result=failed
               rm -f "$auth_temp/ui-short-grant"
             fi
-          fi
-          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
-            touch "$auth_temp/sync-before-commit" "$auth_temp/sync-after-commit"
-            session_fixture
-            write_h_pin
-            run_webview_test "$auth_runner" "$h_suite#mobileQueueRetriesAndConfirmsAfterLostResponse" \
-              "$RUNNER_TEMP/m4-integral-sync.txt" || storage_result=failed
-            test ! -e "$auth_temp/sync-before-commit" && test ! -e "$auth_temp/sync-after-commit" || storage_result=failed
-            docker exec supabase_db_gd-mobile-auth-test psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres \
-              -c "select count(*) from private.asistencia_android_operaciones r
-                  join public.sesiones_asistencia s on s.id=r.sesion
-                  join public.marcas_asistencia m on m.sesion_id=s.id
-                  where s.id='4a420000-0000-4000-8000-000000000002' and s.revision=8 and r.revision=8
-                    and m.matricula_id='m42-b' and m.estado='FJ'" | grep -Fxq 1 || storage_result=failed
-          fi
-          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
-            run_webview_test "$auth_runner" ec.gestiondocente.piloto.PilotOutboxTest "$RUNNER_TEMP/m4-outbox.txt" || storage_result=failed
           fi
           adb shell locksettings clear --old "$storage_pin" >/dev/null
           adb shell input keyevent KEYCODE_WAKEUP

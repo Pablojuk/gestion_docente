@@ -332,7 +332,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
             {!sessions && <p className="muted">La sincronización pendiente se reanuda después del desbloqueo autorizado.</p>}
             {attendance.academic && <>
 
-              <PilotAcademicSchedule context={attendance.academic} view={academicSchedule}
+              <PilotAcademicSchedule busy={attendance.busy} context={attendance.academic} view={academicSchedule}
                 onSelection={setAcademicSchedule} occurrence={occurrence} onOccurrence={setOccurrence}
                 open={(item, trigger) => void openCapture(item, trigger)} />
             </>}

@@ -7,10 +7,11 @@ function hour(value: number) {
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
 }
 
-export function PilotAcademicSchedule({ context, view, onSelection, open, occurrence, onOccurrence }: {
+export function PilotAcademicSchedule({ context, view, onSelection, open, busy, occurrence, onOccurrence }: {
   context: AcademicContext
   view?: ScheduleView
   onSelection: (view: ScheduleView) => void
+  busy: boolean
   open: (item: AcademicClass, trigger: HTMLButtonElement) => void
   occurrence: string | null
   onOccurrence: (value: string | null) => void
@@ -45,7 +46,7 @@ export function PilotAcademicSchedule({ context, view, onSelection, open, occurr
       {detail && <>
         <AcademicDetail item={detail} context={context} />
         <button id="pilot-academic-open" className="primary" type="button"
-          disabled={detail.fecha > context.hoy || !detail.habilitada || detail.suspendida || !detail.trimestre_id}
+          disabled={busy || detail.fecha > context.hoy || !detail.habilitada || detail.suspendida || !detail.trimestre_id}
           onClick={event => open(detail, event.currentTarget)}>Abrir asistencia académica</button>
       </>}
     </section>

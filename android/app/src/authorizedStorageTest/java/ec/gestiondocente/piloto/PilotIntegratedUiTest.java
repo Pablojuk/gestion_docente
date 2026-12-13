@@ -176,6 +176,10 @@ public final class PilotIntegratedUiTest {
             click(activity, "Guardar asistencia");
             await(activity, "document.body.textContent.includes('Asistencia confirmada')", "verified server receipt", 50_000);
             await(activity, "document.body.textContent.includes('· Oficial')", "official row after receipt");
+            clickLabel(activity, "Cerrar asistencia");
+            click(activity, "Perfil");
+            click(activity, "Cerrar sesión");
+            status(activity, "session", START);
         }
     }
 
