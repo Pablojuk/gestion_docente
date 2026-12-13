@@ -221,14 +221,20 @@ El [APK autorizado](https://github.com/Pablojuk/gestion_docente/actions/runs/486
 
 Las pruebas de M2.4 utilizan cuentas y datos sintéticos en Supabase desechable y conservan la evidencia nativa separada de M2.3. El [registro de M2.4](m24-validacion.md) enlaza cada ejecución, sus resultados y el artefacto de capturas. La aplicación web reutiliza la matriz y el guardado de asistencia. La validación física del Galaxy S21 Ultra y la futura integración del horario con Android se mantienen pendientes.
 
-## M3 · Prueba física aprobada en Samsung Galaxy S21 Ultra
+## M3 · Evidencia consolidada y prueba física aprobada
 
-El 12 de diciembre de 2026 el propietario completó y aceptó la prueba física integral del candidato `3158c501488bdfb28faf070a14ecc1c306ca7d05` (`ec.gestiondocente.piloto.authorized`, APK SHA-256 `FBC20A4947862564D9763B8790BDC07FBBD59FB82E60B348C6E6406896F0DBDE`) en su Samsung Galaxy S21 Ultra (`SM-G998U`, Android 15 / API 35, `PAGE_SIZE=4096`), conectado mediante `adb -d reverse tcp:54329 tcp:54329` contra el entorno Supabase desechable local en loopback con datos y cuentas sintéticas (`mobile-qa-one@example.test` y `mobile-qa-two@example.test`).
+### Pruebas automatizadas aprobadas en CI
 
-| Caso verificado en dispositivo físico | Resultado |
+El candidato `3158c501488bdfb28faf070a14ecc1c306ca7d05` (`feature/m3-android-diseno`, base `455d0f3c0588cec576f9b5163c1f02a146312fa4`) fue aprobado en [la ejecución 49027371378](https://github.com/Pablojuk/gestion_docente/actions/runs/49027371378) sobre emulador Android 36 `x86_64` con páginas de 16 KiB (`PAGE_SIZE=16384`): verificación de alcance frente a `main`, TypeScript, build web y móvil, 38 pruebas académicas, compilación del APK `.authorized`, empaquetado, firma, alineación ZIP/ELF de 16 KiB (`arm64-v8a` y `x86_64`), escaneo de DEX/assets y suite instrumental (`PilotIntegratedUiTest` y regresiones contra Supabase desechable).
+
+### Pruebas físicas confirmadas por el propietario (Samsung Galaxy S21 Ultra)
+
+El 12 de diciembre de 2026 el propietario completó y aceptó la prueba física sobre la compilación privada reproducible de `3158c501488bdfb28faf070a14ecc1c306ca7d05` (`ec.gestiondocente.piloto.authorized`, APK SHA-256 `FBC20A4947862564D9763B8790BDC07FBBD59FB82E60B348C6E6406896F0DBDE`) en su Samsung Galaxy S21 Ultra (`SM-G998U`, Android 15 / API 35, páginas de memoria de **4 KiB**: `PAGE_SIZE=4096`), conectado por USB con `adb -d reverse tcp:54329 tcp:54329` al entorno Supabase desechable local en loopback con cuentas sintéticas (`mobile-qa-one@example.test` y `mobile-qa-two@example.test`).
+
+| Caso verificado en dispositivo físico (4 KiB) | Resultado confirmado por el propietario |
 |---|---|
 | Inicio de sesión sintético y autorización offline | Aprobado con `mobile-qa-one@example.test` y firmante RSA efímero verificado contra su DER empaquetado. |
-| Desbloqueo biométrico y Keystore | Aprobado con la credencial del dispositivo y apertura del almacén SQLCipher. |
+| Desbloqueo biométrico y Keystore | Aprobado con la credencial biométrica/dispositivo y apertura del almacén SQLCipher. |
 | Navegación inferior, horario y calendario | Aprobados Inicio, Horario (agenda y calendario), Notas (consulta deshabilitada explicada) y Perfil. |
 | Asistencia a pantalla completa y navegación `X` / `Atrás` | Aprobados apertura desde el detalle, cierre con `X` y `Atrás` y restauración de contexto. |
 | Marcación `P`, `FI`, `AT`, `FJ`, observaciones y borrador cifrado | Aprobados ciclo de marcas, selector directo, observación y guardado en SQLCipher. |
@@ -236,4 +242,19 @@ El 12 de diciembre de 2026 el propietario completó y aceptó la prueba física 
 | Bloqueo automático (60 s) y manual | Confirmado el bloqueo automático a los 60 s y el bloqueo manual desde Configuración. |
 | Recuperación de conectividad, cambio de cuenta y cierre de sesión | Tras restaurar el túnel, se revalidó la sesión, se probó `mobile-qa-two@example.test` con aislamiento de borradores y se cerró sesión limpiamente. |
 
-Al cierre del ensayo se retiraron el túnel ADB, los contenedores desechables y el firmante privado efímero. **Requisito futuro registrado:** ampliar el desbloqueo biométrico de 60 segundos a 30 minutos de inactividad, conservando el bloqueo inmediato por cambio de cuenta, cierre de sesión, revocación y vencimiento de la autorización.
+### Verificaciones de 16 KiB, alcances pendientes y cierre del ensayo
+
+- **Compatibilidad de 16 KiB**: verificada en la compilación local del APK mediante `zipalign -c -P 16 4` y `readelf -lW` sobre `libsqlcipher.so` (`arm64-v8a` y `x86_64`), además de la ejecución en emulador con `PAGE_SIZE=16384` en CI. La prueba física se realizó en un dispositivo con `PAGE_SIZE=4096`.
+- **Pruebas de accesibilidad física pendientes**: quedan pendientes de verificación expresa en dispositivo físico la escala de texto, TalkBack, navegación por teclado y navegación por gestos frente a tres botones (su cobertura previa corresponde al diseño e instrumentación automatizada).
+- **Funcionalidades académicas aún no integradas**: horario institucional conectado, clase actual y próxima, `Presente` sugerido, vigencias y nóminas reales, consulta académica de calificaciones en Notas y guardado oficial en el servidor.
+- **Material criptográfico efímero**: al cierre del ensayo se retiraron el túnel ADB, los contenedores desechables y el firmante privado efímero. Para cualquier nuevo ensayo será necesario generar un nuevo firmante efímero y recompilar el APK correspondiente con su DER público.
+
+### Requisito de desbloqueo biométrico para etapa posterior (no implementado en M3)
+
+- Bloqueo después de 30 minutos de inactividad.
+- Mantener el acceso mientras exista actividad legítima y autorización vigente.
+- Bloqueo inmediato por cierre de sesión, cambio de cuenta o vencimiento de la autorización.
+- Aplicar el bloqueo por revocación tan pronto como sea conocida por la aplicación.
+- Protección del borrador cifrado ante interrupciones.
+- Evaluar la política de bloqueo cuando la aplicación pasa a segundo plano.
+- Mantener las restricciones de seguridad nativa.

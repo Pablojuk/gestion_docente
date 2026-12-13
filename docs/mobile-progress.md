@@ -92,3 +92,12 @@ M3 requiere autorización expresa. El alcance técnico aprobado sigue limitado a
 ## M2.4 · Cuentas docentes, jornadas y horario
 
 La rama de trabajo independiente contiene el directorio administrativo, el versionado de horarios y la entrada de asistencia por clase. El [registro de M2.4](m24-validacion.md) recoge commits, evidencias y cobertura pendiente por bloque. La prueba física de Android y el despliegue productivo mantienen sus requisitos.
+
+## M3 · Diseño Android y prueba física aprobada
+
+- **Candidato aprobado en CI**: `3158c501488bdfb28faf070a14ecc1c306ca7d05` en `feature/m3-android-diseno` (base `455d0f3c0588cec576f9b5163c1f02a146312fa4`), verificado en [49027371378](https://github.com/Pablojuk/gestion_docente/actions/runs/49027371378) con emulador Android 36 de 16 KiB (`PAGE_SIZE=16384`).
+- **Compilación privada local**: APK `ec.gestiondocente.piloto.authorized` (SHA-256 `FBC20A4947862564D9763B8790BDC07FBBD59FB82E60B348C6E6406896F0DBDE`), verificado con `zipalign -c -P 16 4`, `readelf -lW` (16 KiB en `arm64-v8a` y `x86_64`), `apksigner` y correspondencia de DER público.
+- **Prueba física confirmada por el propietario (12 de diciembre de 2026)**: Samsung Galaxy S21 Ultra (`SM-G998U`, Android 15 / API 35, `PAGE_SIZE=4096`) con cuentas sintéticas en loopback (`127.0.0.1:54329`). Aprobados inicio de sesión, desbloqueo biométrico/Keystore, navegación inferior, horario/calendario, asistencia a pantalla completa, `X`/`Atrás`, marcación `P/FI/AT/FJ`, observaciones, recuperación del borrador cifrado sin conexión, bloqueo a 60 s y manual, recuperación de conectividad, cambio de cuenta y cierre de sesión.
+- **Pendientes declarados**: pruebas físicas de accesibilidad (escala de texto, TalkBack, teclado, gestos/tres botones) e integraciones académicas en servidor (horario real, `Presente` sugerido, vigencias, calificaciones y guardado oficial).
+- **Cierre de material efímero**: retirado el firmante privado efímero; un nuevo ensayo exige generar otro firmante y recompilar su APK.
+- **Requisito futuro registrado (sin implementar en M3)**: ampliar el desbloqueo biométrico a 30 minutos de inactividad conservando actividad legítima, bloqueo inmediato por cierre de sesión, cambio de cuenta, vencimiento y revocación conocida, protección del borrador ante interrupciones, evaluación en segundo plano y controles nativos. Véanse [mobile-testing.md](mobile-testing.md) y [mobile-m3-android.md](mobile-m3-android.md).
