@@ -220,3 +220,20 @@ El [APK autorizado](https://github.com/Pablojuk/gestion_docente/actions/runs/486
 ## M2.4 · Compatibilidad y pruebas web
 
 Las pruebas de M2.4 utilizan cuentas y datos sintéticos en Supabase desechable y conservan la evidencia nativa separada de M2.3. El [registro de M2.4](m24-validacion.md) enlaza cada ejecución, sus resultados y el artefacto de capturas. La aplicación web reutiliza la matriz y el guardado de asistencia. La validación física del Galaxy S21 Ultra y la futura integración del horario con Android se mantienen pendientes.
+
+## M3 · Prueba física aprobada en Samsung Galaxy S21 Ultra
+
+El 12 de diciembre de 2026 el propietario completó y aceptó la prueba física integral del candidato `3158c501488bdfb28faf070a14ecc1c306ca7d05` (`ec.gestiondocente.piloto.authorized`, APK SHA-256 `FBC20A4947862564D9763B8790BDC07FBBD59FB82E60B348C6E6406896F0DBDE`) en su Samsung Galaxy S21 Ultra (`SM-G998U`, Android 15 / API 35, `PAGE_SIZE=4096`), conectado mediante `adb -d reverse tcp:54329 tcp:54329` contra el entorno Supabase desechable local en loopback con datos y cuentas sintéticas (`mobile-qa-one@example.test` y `mobile-qa-two@example.test`).
+
+| Caso verificado en dispositivo físico | Resultado |
+|---|---|
+| Inicio de sesión sintético y autorización offline | Aprobado con `mobile-qa-one@example.test` y firmante RSA efímero verificado contra su DER empaquetado. |
+| Desbloqueo biométrico y Keystore | Aprobado con la credencial del dispositivo y apertura del almacén SQLCipher. |
+| Navegación inferior, horario y calendario | Aprobados Inicio, Horario (agenda y calendario), Notas (consulta deshabilitada explicada) y Perfil. |
+| Asistencia a pantalla completa y navegación `X` / `Atrás` | Aprobados apertura desde el detalle, cierre con `X` y `Atrás` y restauración de contexto. |
+| Marcación `P`, `FI`, `AT`, `FJ`, observaciones y borrador cifrado | Aprobados ciclo de marcas, selector directo, observación y guardado en SQLCipher. |
+| Recuperación sin conexión | Tras `adb -d reverse --remove tcp:54329` y `am force-stop`, el borrador cifrado se recuperó al desbloquear sin servidor. |
+| Bloqueo automático (60 s) y manual | Confirmado el bloqueo automático a los 60 s y el bloqueo manual desde Configuración. |
+| Recuperación de conectividad, cambio de cuenta y cierre de sesión | Tras restaurar el túnel, se revalidó la sesión, se probó `mobile-qa-two@example.test` con aislamiento de borradores y se cerró sesión limpiamente. |
+
+Al cierre del ensayo se retiraron el túnel ADB, los contenedores desechables y el firmante privado efímero. **Requisito futuro registrado:** ampliar el desbloqueo biométrico de 60 segundos a 30 minutos de inactividad, conservando el bloqueo inmediato por cambio de cuenta, cierre de sesión, revocación y vencimiento de la autorización.
