@@ -184,7 +184,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         });
     }
 
-    private record Capture(String key, JSONObject context, JSONObject lesson, org.json.JSONArray roster) {}
+    private record Capture(String key, JSONObject lesson, org.json.JSONArray roster) {}
 
     private Capture capture(PluginCall call, Connection active) throws JSONException {
         JSONObject entry = freshSnapshot(active);
@@ -207,7 +207,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             for (int j = 0; j < scopes.length(); j++) {
                 var scope = scopes.getJSONObject(j);
                 if (scope.getString("id").equals(assignment)) {
-                    return new Capture(block + "/" + date, context, lesson, scope.getJSONArray("nomina"));
+                    return new Capture(block + "/" + date, lesson, scope.getJSONArray("nomina"));
                 }
             }
         }
@@ -231,7 +231,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             call.resolve(new JSObject().put("marks", draft == null ? new JSONObject() : draft.getJSONObject("marks"))
                 .put("stale", draft != null && !captureBase(capture, active).toString().equals(draft.getString("base")))
                 .put("saved", draft != null).put("state", active.database().captureState(capture.key()))
-                .put("pending", active.database().pendingCount()).put("confirmed", confirmedMarks(active, capture.key())));
+                .put("pending", active.database().pendingCount()).put("confirmed", confirmedMarks(active, capture)));
         });
     }
 
@@ -271,8 +271,16 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                     }
                 }
             }
+            JSONObject confirmed = active.database().confirmedCapture(capture.key());
+            if (enqueue && confirmed != null && confirmed.getJSONObject("receipt").getInt("revision") > base.getInt("revision")) {
+                status(call, "refreshRequired");
+                return;
+            }
             String body = enqueue ? base.put("session", session).put("action", base.isNull("official") ? "crear" : "marcar")
                 .put("marks", marks).toString() : null;
+            if (body != null && body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240 * 1024) {
+                status(call, "captureTooLarge"); return;
+            }
             long now = authentication().trustedNowMs();
             if (now < 0) { status(call, "locked"); return; }
             call.resolve(new JSObject().put("status", active.database().saveCapture(
@@ -321,7 +329,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             if (call.getString("block") != null) {
                 Capture item = capture(call, active);
                 response.put("state", active.database().captureState(item.key()));
-                response.put("confirmed", confirmedMarks(active, item.key()));
+                response.put("confirmed", confirmedMarks(active, item));
             }
             call.resolve(response);
         });
@@ -335,9 +343,12 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         });
     }
 
-    private JSONObject confirmedMarks(Connection active, String occurrence) throws JSONException {
-        JSONObject result = active.database().confirmedCapture(occurrence);
-        return result == null ? new JSONObject() : result.getJSONObject("capture").getJSONObject("marks");
+    private JSONObject confirmedMarks(Connection active, Capture item) throws JSONException {
+        JSONObject result = active.database().confirmedCapture(item.key());
+        if (result == null) return new JSONObject();
+        JSONObject receipt = result.getJSONObject("receipt");
+        if (item.lesson().optInt("revision", 0) >= receipt.getInt("revision")) return new JSONObject();
+        return result.getJSONObject("capture").getJSONObject("marks");
     }
 
     private boolean networkAvailable() {
@@ -409,7 +420,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             && receipt.opt("revision") instanceof Number
             && receipt.optLong("revision", -1) == capture.getLong("revision") + 1
             && receipt.optString("appliedAt").matches(
-                "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})");
+                "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})");
     }
 
     @PluginMethod public void readSession(PluginCall call) { read(call, AttendanceStore.Kind.SESSION); }

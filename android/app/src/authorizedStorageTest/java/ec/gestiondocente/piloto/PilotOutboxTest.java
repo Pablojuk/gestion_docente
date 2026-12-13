@@ -1,0 +1,70 @@
+package ec.gestiondocente.piloto;
+
+import static org.junit.Assert.*;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.SecureRandom;
+import java.util.Set;
+
+@RunWith(AndroidJUnit4.class)
+public final class PilotOutboxTest {
+    @Test public void migrationPreservesRecordsAndInterruptedQueueReplaysExactly() throws Exception {
+        var context = PilotAuthSessionTest.context();
+        File file = File.createTempFile("attendance-outbox", ".db", context.getCacheDir());
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        String session = java.util.UUID.randomUUID().toString();
+        var draft = new JSONObject().put("marks", "canario sintético cifrado");
+        String body = new JSONObject().put("session", session).put("revision", 0)
+            .put("asignacion_id", "fixture").put("marks", draft).toString();
+        try {
+            try (var original = AttendanceStore.open(file, key.clone(), 3)) {
+                original.put(AttendanceStore.Kind.DRAFT, "demo-session-1", draft);
+                original.replaceAcademicSnapshot(new JSONObject().put("probe", true));
+            }
+            AttendanceStore.Operation first;
+            try (var migrated = AttendanceStore.open(file, key.clone(), 4)) {
+                assertTrue(migrated.academicSnapshot().getBoolean("probe"));
+                assertEquals(draft.toString(), migrated.read(AttendanceStore.Kind.DRAFT, "demo-session-1").toString());
+                assertEquals("draft", migrated.saveCapture("occurrence", draft, null, 500));
+                assertEquals(0, migrated.pendingCount());
+                assertEquals("queued", migrated.saveCapture("occurrence", draft, body, 500));
+                assertEquals("queued", migrated.saveCapture("occurrence", draft, body, 500));
+                assertEquals(1, migrated.pendingCount());
+                assertNull(migrated.claim(501, Set.of("other"), null));
+                first = migrated.claim(501, Set.of("fixture"), null);
+                assertNotEquals(first.id(), session);
+                assertNull(migrated.claim(501, Set.of("fixture"), null));
+                assertEquals("draftWithPending", migrated.saveCapture("occurrence",
+                    new JSONObject().put("new", true), body + " ", 502));
+            }
+            try (var recovered = AttendanceStore.open(file, key.clone(), 4)) {
+                recovered.recoverOutbox();
+                var retry = recovered.claim(503, Set.of("fixture"), null);
+                assertEquals(first.id(), retry.id());
+                assertEquals(first.body(), retry.body());
+                assertEquals(first.fingerprint(), retry.fingerprint());
+                assertEquals(2, retry.attempts());
+                var receipt = new JSONObject().put("operation", retry.id()).put("fingerprint", retry.fingerprint())
+                    .put("session", session).put("revision", 1).put("appliedAt", "2026-12-13T10:30:00.123456+00:00");
+                assertTrue(PilotAuthorizedStoragePlugin.validReceipt(retry, receipt));
+                assertFalse(PilotAuthorizedStoragePlugin.validReceipt(retry, new JSONObject(receipt.toString()).put("revision", 2)));
+                recovered.finish(retry, "confirmed", 0, receipt);
+                assertEquals(0, recovered.pendingCount());
+                assertEquals(receipt.toString(), recovered.confirmedCapture("occurrence").getJSONObject("receipt").toString());
+                assertTrue(recovered.academicDraft("occurrence").getBoolean("new"));
+            }
+            assertFalse(new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1).contains("canario"));
+        } finally {
+            java.util.Arrays.fill(key, (byte) 0);
+            net.zetetic.database.sqlcipher.SQLiteDatabase.deleteDatabase(file);
+        }
+    }
+}

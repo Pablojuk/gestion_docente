@@ -17,6 +17,8 @@ const captureLabels: Record<string, string> = {
   retry: 'Error recuperable', conflict: 'Conflicto', rejected: 'Registro rechazado',
   draft: 'Borrador guardado', draftWithPending: 'Borrador guardado · Ya existe una asistencia pendiente',
   empty: 'Marca al menos un estudiante', review: 'Revisa el contexto actualizado',
+  captureTooLarge: 'El registro supera el tamaño admitido. Puedes conservarlo como borrador.',
+  refreshRequired: 'Actualiza el horario para editar la revisión oficial más reciente.',
   longNote: 'Corrige las observaciones de más de 160 caracteres', unavailable: 'Registro no permitido. Actualiza el horario.',
 }
 
@@ -44,6 +46,10 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const [sheet, setSheet] = useState<EditorSheet>(null)
   const syncStatus = useRef(attendance.syncStatus)
   syncStatus.current = attendance.syncStatus
+  const refreshAhead = useRef(attendance.refreshAhead)
+  refreshAhead.current = attendance.refreshAhead
+  const refreshAfterReceipt = useRef(false)
+  const previousCount = useRef<number | undefined>(undefined)
   const firstUnlock = useRef(true)
   const origin = useRef<Origin | null>(null)
   const restore = useRef<Origin | null>(null)
@@ -84,6 +90,23 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   useEffect(() => {
     if (activeDetail && !editor) document.getElementById('screen-title')?.focus()
   }, [activeDetail, editor])
+
+  useEffect(() => {
+    const count = attendance.academicPending
+    if (!sessions) {
+      previousCount.current = undefined
+      refreshAfterReceipt.current = false
+      return
+    }
+    if (previousCount.current !== undefined && count !== undefined && count < previousCount.current) {
+      refreshAfterReceipt.current = true
+    }
+    previousCount.current = count
+    if (!online || editor || attendance.busy) return
+    const confirmed = refreshAfterReceipt.current
+    refreshAfterReceipt.current = false
+    void refreshAhead.current(confirmed)
+  }, [sessions, online, editor, attendance.busy, attendance.academicPending])
 
   const activeSelection = academicEditor?.selection
   useEffect(() => {
@@ -202,7 +225,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
       academic={{ rows, blocked: attendance.academicSnapshot !== academicEditor.selection.snapshot,
         state: ['queued', 'retry'].includes(data.state) && attendance.syncGate === 'authentication'
           ? 'Pendiente de autenticación' : captureLabels[data.state] ?? 'none',
-        retry: ['queued', 'retry'].includes(data.state) && online ? () => void attendance.retryAttendance(activeSelection!) : undefined,
+        retry: ['queued', 'retry'].includes(data.state) && online ? () => void attendance.retryAttendance(academicEditor.selection) : undefined,
         stale: data.stale && !reviewed,
         review: () => setCapture(value => value && { ...value, reviewed: true }),
         enqueue: () => void saveCapture(true) }}
@@ -305,8 +328,10 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
             {sessions && <button type="button" className="primary" disabled={!online || attendance.busy}
               onClick={() => void attendance.loadAcademic(true)}>Actualizar horario académico</button>}
             {attendance.academicNotice && <p role="status">{attendance.academicNotice}</p>}
+            {sessions && <p role="status">Asistencias pendientes: {attendance.academicPending ?? 0}</p>}
+            {!sessions && <p className="muted">La sincronización pendiente se reanuda después del desbloqueo autorizado.</p>}
             {attendance.academic && <>
-              <p role="status">Asistencias pendientes: {attendance.academicPending ?? 0}</p>
+
               <PilotAcademicSchedule context={attendance.academic} view={academicSchedule}
                 onSelection={setAcademicSchedule} occurrence={occurrence} onOccurrence={setOccurrence}
                 open={(item, trigger) => void openCapture(item, trigger)} />

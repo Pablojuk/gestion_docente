@@ -83,7 +83,18 @@ begin
     exception
       when serialization_failure or unique_violation then
         return jsonb_build_object('status','conflict','reason','revision_changed');
-      when invalid_parameter_value or raise_exception or check_violation then
+      when insufficient_privilege then
+        return jsonb_build_object('status','rejected','reason','class_changed');
+      when raise_exception then
+        -- A web write using the group contract can create the occurrence while this transaction waits.
+        if accion='crear' and exists (
+          select 1 from private.clases_horario(asignacion.periodo_id,fecha,fecha) h
+          where h.bloque_id=bloque and h.sesion_id is not null
+        ) then
+          return jsonb_build_object('status','conflict','reason','revision_changed');
+        end if;
+        return jsonb_build_object('status','rejected','reason','attendance_rules');
+      when invalid_parameter_value or check_violation then
         return jsonb_build_object('status','rejected','reason','attendance_rules');
     end;
     insert into private.asistencia_android_operaciones(usuario,operacion,huella,sesion,revision,aplicado_en)

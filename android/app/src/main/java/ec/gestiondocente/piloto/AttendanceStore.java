@@ -262,8 +262,9 @@ final class AttendanceStore implements AutoCloseable {
                 "SELECT id,occurrence,body,fingerprint,attempts,created,next_attempt FROM attendance_outbox "
                 + "WHERE state IN ('queued','retry') ORDER BY created,rowid", null)) {
             while (cursor.moveToNext()) {
+                if (now < cursor.getLong(6)) continue;
                 if (occurrence != null ? !occurrence.equals(cursor.getString(1))
-                    : now < cursor.getLong(5) || now - cursor.getLong(5) >= AUTO_RETRY_MS || now < cursor.getLong(6)) continue;
+                    : now < cursor.getLong(5) || now - cursor.getLong(5) >= AUTO_RETRY_MS) continue;
                 String body = cursor.getString(2);
                 if (!assignments.contains(new JSONObject(body).getString("asignacion_id"))) continue;
                 var item = new Operation(cursor.getString(0), cursor.getString(1), body, cursor.getString(3), cursor.getInt(4) + 1);

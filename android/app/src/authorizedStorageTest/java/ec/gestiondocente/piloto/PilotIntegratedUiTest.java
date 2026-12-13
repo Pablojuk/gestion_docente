@@ -150,6 +150,34 @@ public final class PilotIntegratedUiTest {
         }
     }
 
+    @Test public void mobileQueueRetriesAndConfirmsAfterLostResponse() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        JSONObject account = readAccounts(context).getJSONObject("one");
+        String pin = PilotUnlockTest.readFixturePin(context);
+        unlockDeviceIfNeeded(context, pin);
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            status(activity, "session", START);
+            login(activity, account.getString("email"), account.getString("password"));
+            status(activity, "session", "Sesión verificada en el servidor.");
+            click(activity, "Obtener autorización sin conexión");
+            status(activity, "permit", "Autorización sin conexión vigente.");
+            open(activity, pin);
+            click(activity, "Horario");
+            click(activity, "Horario académico");
+            click(activity, "Actualizar horario académico");
+            await(activity, "document.body.textContent.includes('Matemática sintética')", "academic occurrence");
+            evaluate(activity, "document.querySelector('button .session-text strong')?.closest('button')?.click()");
+            click(activity, "Abrir asistencia académica");
+            await(activity, "document.body.textContent.includes('Presente sugerido')", "unofficial P suggestion");
+            evaluate(activity, "document.querySelector('[data-testid=pilot-quick-mark]').click()");
+            click(activity, "Guardar solo como borrador");
+            status(activity, "storage", "Borrador guardado");
+            click(activity, "Guardar asistencia");
+            await(activity, "document.body.textContent.includes('Asistencia confirmada')", "verified server receipt", 50_000);
+            await(activity, "document.body.textContent.includes('· Oficial')", "official row after receipt");
+        }
+    }
+
     @Test public void revalidatesAfterReconnectThenRevokesChangesAccountAndSignsOut() throws Exception {
         Context context = PilotAuthSessionTest.context();
         JSONObject accounts = readAccounts(context);

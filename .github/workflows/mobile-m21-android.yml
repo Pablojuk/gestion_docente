@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia]
+    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia, feature/m4-sincronizacion-integral]
     paths:
       - '.github/workflows/mobile-m21-android.yml'
       - 'android/**'
@@ -25,13 +25,15 @@ on:
       - 'tests/mobile/browser_pilot.py'
       - 'tests/mobile/m4-academic-fixture.sql'
       - 'supabase/migrations/20261213010000_contexto_asistencia_android.sql'
+      - 'supabase/migrations/20261213011000_sincronizar_asistencia_android.sql'
+      - 'tests/mobile/m4-capacity.sql'
 
 permissions:
   contents: read
 
 jobs:
   android-storage:
-    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia'
+    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia' || github.ref == 'refs/heads/feature/m4-sincronizacion-integral'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -70,6 +72,12 @@ jobs:
           base=4780e29e281257feddffeab374c55ac7086a6701
           git merge-base --is-ancestor "$base" HEAD
           git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase ':(exclude)supabase/migrations/20261213010000_contexto_asistencia_android.sql'
+      - name: Verificar alcance de M4 integral
+        if: github.ref == 'refs/heads/feature/m4-sincronizacion-integral'
+        run: |
+          base=0b527ef133ff6e7677a64d99b1b1cc9aa83201da
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase ':(exclude)supabase/migrations/20261213011000_sincronizar_asistencia_android.sql'
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
@@ -293,6 +301,10 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-asistencia ]; then
             grep -Fx 'M4.2: ámbito docente, RLS, horario, nómina y revisión verificados.' "$auth_temp/stack.log"
           fi
+          if [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+            grep -Fx 'M4 integral: transacción, idempotencia, revisiones, vigencias y revocación verificadas.' "$auth_temp/stack.log"
+            grep -E '^M4 capacidad: [0-9]+ bytes, 200 matrículas, 5 asignaciones\.$' "$auth_temp/stack.log"
+          fi
           "$PILOT_AUTH_PYTHON" tests/mobile/verify_pilot_permits.py "$auth_temp/status.json" "$auth_temp/accounts.json" \
             "$RUNNER_TEMP/m23-permit-keys/public/pilot-permit-signer.der"
           adb reverse tcp:54329 tcp:54329
@@ -400,6 +412,17 @@ jobs:
                 "$RUNNER_TEMP/m23-ui-permit-expiry.txt" || storage_result=failed
               rm -f "$auth_temp/ui-short-grant"
             fi
+          fi
+          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+            touch "$auth_temp/sync-before-commit" "$auth_temp/sync-after-commit"
+            session_fixture
+            write_h_pin
+            run_webview_test "$auth_runner" "$h_suite#mobileQueueRetriesAndConfirmsAfterLostResponse" \
+              "$RUNNER_TEMP/m4-integral-sync.txt" || storage_result=failed
+            test ! -e "$auth_temp/sync-before-commit" && test ! -e "$auth_temp/sync-after-commit" || storage_result=failed
+          fi
+          if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral ]; then
+            run_webview_test "$auth_runner" ec.gestiondocente.piloto.PilotOutboxTest "$RUNNER_TEMP/m4-outbox.txt" || storage_result=failed
           fi
           adb shell locksettings clear --old "$storage_pin" >/dev/null
           adb shell input keyevent KEYCODE_WAKEUP

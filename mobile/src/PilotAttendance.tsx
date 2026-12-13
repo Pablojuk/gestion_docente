@@ -40,12 +40,15 @@ export function usePilotAttendance(enabled: boolean) {
   const mounted = useRef(false)
   const generation = useRef(0)
   const pending = useRef<number | null>(null)
+  const previousRefresh = useRef(0)
+  const refreshing = useRef(false)
 
   const clear = useCallback((message: string = unlockMessages.locked) => {
     const previous = connection.current
     connection.current = null
     generation.current += 1
     pending.current = null
+    previousRefresh.current = 0
     setAcademic(null)
     setSync(undefined)
     setAcademicNotice('')
@@ -179,6 +182,27 @@ export function usePilotAttendance(enabled: boolean) {
     }
   }
 
+  async function refreshAhead(afterConfirmation: boolean) {
+    const storage = connection.current
+    if (!storage || refreshing.current || pending.current !== null) return
+    const alive = () => connection.current === storage && !document.hidden
+    refreshing.current = true
+    try {
+      const cached = await storage.readAcademic(false)
+      if (!alive()) return
+      if (cached.status === 'ready') {
+        setAcademic(value => value?.snapshot === cached.snapshot ? value : cached)
+        if (!afterConfirmation && cached.remainingMs > 24 * 60 * 60_000 - 15 * 60_000) return
+      }
+      if (!afterConfirmation && previousRefresh.current && performance.now() - previousRefresh.current < 180_000) return
+      previousRefresh.current = performance.now()
+      const updated = await storage.readAcademic(true)
+      if (alive() && updated.status === 'ready') setAcademic(updated)
+    } catch {
+      // The last valid context remains available if the gateway cannot be reached.
+    } finally { refreshing.current = false }
+  }
+
   async function syncStatus(selection?: AcademicSelection) {
     const storage = connection.current
     if (!storage) return
@@ -298,7 +322,7 @@ export function usePilotAttendance(enabled: boolean) {
     draft: enabled ? draft : null,
     academic: enabled ? academic?.context : undefined, academicSnapshot: academic?.snapshot,
     academicPending: sync?.pending ?? academic?.pending, syncGate: sync?.gate, syncStatus, retryAttendance,
-    academicNotice, loadAcademic, openAcademic, saveAcademic,
+    academicNotice, loadAcademic, refreshAhead, openAcademic, saveAcademic,
     dirty, hasSaved, notice, ready: enabled && ready, busy,
     unlock, consult, save, changeMark, closeEditor,
     lock: () => void clear()?.close().catch(() => undefined),

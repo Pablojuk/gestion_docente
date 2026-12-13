@@ -1,6 +1,9 @@
 """GitHub Actions fixture gateway. This server is only for the isolated debug APK."""
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import uuid
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -105,8 +108,15 @@ def refreshed(key, payload):
     return database_api(key, "/auth/v1/token?grant_type=refresh_token", data={"refresh_token": refresh})
 
 
-def serve(key, signing_key, short_grant_marker):
+def serve(key, signing_key, short_grant_marker, sync_faults=False):
     permits = PilotPermits(signing_key)
+
+    def consume(name):
+        try:
+            short_grant_marker.with_name(name).unlink()
+            return True
+        except FileNotFoundError:
+            return False
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -162,8 +172,13 @@ def serve(key, signing_key, short_grant_marker):
                                 isinstance(value, str) for value in payload.values()
                             ):
                                 raise Rejected(400)
+                            if sync_faults and consume("sync-before-commit"):
+                                raise Rejected(503)
                             result = database_api(key, "/rest/v1/rpc/sincronizar_asistencia_android_v1",
                                                   token=token, data=payload)
+                            if sync_faults and consume("sync-after-commit"):
+                                self.close_connection = True
+                                return
                         elif self.path.endswith("/challenge"):
                             result = permits.challenge(token, profile, self.read_payload())
                         else:
@@ -269,7 +284,123 @@ def verify_academic(key, accounts):
     """)
     print("M4.2: ámbito docente, RLS, horario, nómina y revisión verificados.")
 
-def provision(config, fixture):
+def verify_capacity(key, accounts):
+    # A short-lived transaction stages only independent synthetic rows. Roll them back
+    # in the same psql session after measuring with the actual teacher claims.
+    credentials = {field: accounts["one"][field] for field in ("email", "password")}
+    token = database_api(key, "/auth/v1/token?grant_type=password", data=credentials)["access_token"]
+    encoded = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+    assert re.fullmatch(r"[0-9a-f-]{36}", claims["sub"]) and re.fullmatch(r"[0-9a-f-]{36}", claims["session_id"])
+    fixture = Path(__file__).with_name("m4-capacity.sql").read_text(encoding="utf-8")
+    query = rf"""
+      select set_config('request.jwt.claims','{{"sub":"{claims['sub']}","session_id":"{claims['session_id']}",
+                       "role":"authenticated"}}',true) as claims \gset
+      set local role authenticated;
+      with context as (select public.contexto_asistencia_android(
+        array['m4-cap-1','m4-cap-2','m4-cap-3','m4-cap-4','m4-cap-5']) as data)
+      select octet_length(data::text) || ',' || (select sum(jsonb_array_length(a->'nomina'))
+        from jsonb_array_elements(data->'asignaciones') a) || ',' || jsonb_array_length(data->'asignaciones')
+      from context;
+      rollback;
+    """
+    result = subprocess.run(
+        ["docker", "exec", "-i", CONTAINER, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "postgres"],
+        input=fixture + query, text=True, check=True, capture_output=True,
+    ).stdout.strip()
+    size, students, assignments = map(int, result.split(","))
+    assert 0 < size <= 245760 and students == 200 and assignments == 5
+    print(f"M4 capacidad: {size} bytes, {students} matrículas, {assignments} asignaciones.")
+
+
+def verify_sync(key, accounts):
+    """Drive the actual isolated PostgREST contracts with synthetic teacher JWTs."""
+    def token(name):
+        data = {field: accounts[name][field] for field in ("email", "password")}
+        return database_api(key, "/auth/v1/token?grant_type=password", data=data)["access_token"]
+
+    context_path = "/rest/v1/rpc/contexto_asistencia_android"
+    path = "/rest/v1/rpc/sincronizar_asistencia_android_v1"
+    one, two = token("one"), token("two")
+    scope = {"p_asignaciones": ["mobile-assignment-two"]}
+    view = database_api(key, context_path, token=two, data=scope)
+    lesson = next(row for row in view["clases"] if row["fecha"] == view["hoy"])
+    future = next(row for row in view["clases"] if row["fecha"] > view["hoy"] and not row["suspendida"])
+    prior = next(row for row in reversed(view["clases"]) if row["fecha"] < view["hoy"] and row["habilitada"])
+
+    def capture(row, marks, **changes):
+        body = {field: row[field] for field in ("asignacion_id", "periodo_id", "curso_id", "paralelo_id",
+                                                "asignatura_id", "trimestre_id", "bloque_id", "fecha")}
+        return {**body, "version": 1, "account": accounts["two"]["userId"], "institution": "principal",
+                "session": row["sesion_id"] or str(uuid.uuid4()), "official": row["sesion_id"],
+                "revision": row["revision"] or 0, "action": "marcar" if row["sesion_id"] else "crear",
+                "marks": marks, **changes}
+
+    def wire(body, operation=None):
+        data = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        return {"p_operacion": operation or str(uuid.uuid4()), "p_captura": data,
+                "p_huella": hashlib.sha256(data.encode()).hexdigest()}
+
+    def send(data, bearer=two):
+        return database_api(key, path, token=bearer, data=data)
+
+    good = {"m42-b": {"estado": "FJ", "observacion": "Canario sintético de recepción ✓"}}
+    invalid = {**good, "m42-no": {"estado": "FI", "observacion": ""}}
+    assert send(wire(capture(lesson, invalid)))["status"] == "rejected"
+    assert send(wire(capture(future, good)))["status"] == "rejected"
+    unchanged = database_api(key, context_path, token=two, data=scope)
+    current = next(row for row in unchanged["clases"] if row["fecha"] == view["hoy"])
+    assert current["revision"] == 7 and current["marcas"]["m42-b"]["estado"] == "AT"
+
+    request = wire(capture(lesson, good))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, replay = pool.map(send, (request, request))
+    assert first == replay and first["status"] == "confirmed" and first["revision"] == 8
+    assert first["operation"] == request["p_operacion"] and first["fingerprint"] == request["p_huella"]
+    assert send(wire(capture(lesson, invalid), request["p_operacion"]))["reason"] == "uuid_reused"
+    assert send(wire(capture(lesson, good)))["status"] == "conflict"
+
+    # The web creates the occurrence via the existing contract before the Android attempt.
+    rival = capture(prior, good)
+    web = {"p_bloque": prior["bloque_id"], "p_fecha": prior["fecha"], "p_id": str(uuid.uuid4()),
+           "p_accion": "crear", "p_revision": 0, "p_marcas": good}
+    assert database_api(key, "/rest/v1/rpc/guardar_asistencia_horario", token=two, data=web) == 1
+    assert send(wire(rival))["status"] == "conflict"
+    try:
+        send(wire(capture(lesson, good, account=accounts["one"]["userId"]), request["p_operacion"]), one)
+    except Rejected as error:
+        assert error.status == 403
+    else:
+        raise RuntimeError("Un docente ajeno recuperó una operación protegida")
+    database_api(key, "/auth/v1/logout?scope=local", token=two, data={})
+    try:
+        send(request)
+    except Rejected as error:
+        assert error.status in {401, 403}
+    else:
+        raise RuntimeError("La sesión revocada obtuvo el comprobante")
+
+    sql("""
+      do $$ begin
+        if (select count(*) from private.asistencia_android_operaciones) <> 1
+          or (select revision from public.sesiones_asistencia
+              where id='4a420000-0000-4000-8000-000000000002') <> 8
+          or (select count(*) from public.marcas_asistencia
+              where sesion_id='4a420000-0000-4000-8000-000000000002' and estado='FJ') <> 1 then
+          raise exception 'Escritura oficial o comprobante duplicados';
+        end if;
+      end $$;
+      delete from private.asistencia_android_operaciones;
+      delete from public.sesiones_asistencia where periodo_id='mobile-period'
+        and id<>'4a420000-0000-4000-8000-000000000002';
+      update public.sesiones_asistencia set revision=7 where id='4a420000-0000-4000-8000-000000000002';
+      update public.marcas_asistencia set estado='AT',observacion='Observación sintética M4'
+        where sesion_id='4a420000-0000-4000-8000-000000000002';
+    """)
+    print("M4 integral: transacción, idempotencia, revisiones, vigencias y revocación verificadas.")
+
+
+def provision(config, fixture, integral=False):
     accounts = {}
     for name in ("one", "two", "no-role", "revoked", "inactive"):
         account = {"email": f"mobile-qa-{name}@example.test", "password": secrets.token_urlsafe(32)}
@@ -304,6 +435,9 @@ def provision(config, fixture):
     sql(f"insert into private.user_roles(user_id,role) values ('{accounts['inactive']['userId']}','docente')")
     public = config["ANON_KEY"]
     verify_academic(public, accounts)
+    if integral:
+        verify_sync(public, accounts)
+        verify_capacity(public, accounts)
     revoked = accounts.pop("revoked")
     credentials = {field: revoked[field] for field in ("email", "password")}
     real_session = database_api(public, "/auth/v1/token?grant_type=password", data=credentials)
@@ -393,7 +527,8 @@ if __name__ == "__main__":
     config_file = Path(config_path)
     target_file = Path(args[0])
     config = validate_runtime(mode, action, config_file, target_file)
+    integral = mode == "ci" and os.environ.get("GITHUB_REF") == "refs/heads/feature/m4-sincronizacion-integral"
     if action == "provision":
-        provision(config, target_file)
+        provision(config, target_file, integral=integral)
     else:
-        serve(config["ANON_KEY"], target_file, config_file.with_name("ui-short-grant"))
+        serve(config["ANON_KEY"], target_file, config_file.with_name("ui-short-grant"), sync_faults=integral)
