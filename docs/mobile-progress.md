@@ -105,3 +105,8 @@ La rama de trabajo independiente contiene el directorio administrativo, el versi
 ## M4.7 · Ensayo físico aceptado para continuar
 
 El propietario aceptó el ensayo del candidato integral en el Galaxy S21 Ultra, con las salvedades del [registro de cierre físico](mobile-m47-cierre-fisico.md). Los pendientes físicos se incorporan a la única sesión física posterior de M5 y M6.
+
+
+## M5 y M6 · Candidato validado en CI
+
+La rama `feature/m5-m6-integracion-academica` produjo el candidato `6561a68c623d738d86a5ed9a0ed08e3527e4cd9c`, con 93 pruebas aprobadas y 0 fallidas en la [ejecución 49156249634](https://github.com/Pablojuk/gestion_docente/actions/runs/49156249634). Se verificaron el emulador de 16 KiB y 0 artefactos. El [cierre de M5 y M6](mobile-m56-continuidad.md) registra qué aprobó CI y conserva las incidencias de los intentos anteriores. La [validación física única con Antigravity](mobile-m56-prueba-fisica.md) sigue pendiente.

@@ -10,9 +10,9 @@ El 9 de diciembre de 2026, el propietario priorizó Android porque el personal d
 | M2.3 | Autenticación y autorización offline en Android | Completada en el piloto Android aislado. Bloques A a H verificados en el emulador. Huella del Bloque D confirmada manualmente en el Galaxy S21 Ultra. Validación física de SQLite y del ciclo de vida pendiente. |
 | M2.4 | Cuentas docentes, jornadas y horario con asistencia contextual | Rama web independiente con Supabase desechable. Véanse [evidencias y cobertura pendiente](m24-validacion.md). |
 | M3 | Interfaz y experiencia de usuario móvil | Completada en el piloto Android sintético (`3158c501488bdfb28faf070a14ecc1c306ca7d05`, [CI 49027371378](https://github.com/Pablojuk/gestion_docente/actions/runs/49027371378)) y aprobada en prueba física (Galaxy S21 Ultra, 4 KiB). Quedan pendientes accesibilidad física, integraciones académicas y ampliar el desbloqueo biométrico a 30 min de inactividad en etapa posterior. Véanse [diseño M3](mobile-m3-android.md) y [pruebas](mobile-testing.md). |
-| M4 | Sincronización automática de asistencia | Validación del candidato Android en la rama M5–M6. |
-| M5 | Concurrencia, idempotencia y resolución de conflictos | Validación del candidato Android en la rama M5–M6. |
-| M6 | Calificaciones offline | Prevista para Android. |
+| M4 | Sincronización automática de asistencia | CI aprobada y ensayo físico aceptado para continuar. Véanse las [comprobaciones físicas pendientes](mobile-m47-cierre-fisico.md). |
+| M5 | Concurrencia, idempotencia y resolución de conflictos | Implementada y validada en CI. [Validación física pendiente](mobile-m56-prueba-fisica.md). |
+| M6 | Calificaciones offline | Implementada y validada en CI. [Validación física pendiente](mobile-m56-prueba-fisica.md). |
 | M7 | Documentos y funcionalidades nativas | Prevista para Android. |
 | M8 | Pruebas físicas y distribución | Prevista para Android. |
 
