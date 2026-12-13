@@ -189,11 +189,14 @@ begin
         for share of p,t;
       if not found then raise exception 'Período cerrado' using errcode='55000'; end if;
       if modo='direct' then
-        if esperado<>0 then raise exception 'Precondición inválida' using errcode='22023'; end if;
+        if esperado<>0 or jsonb_typeof(cambios->'direct') is distinct from 'object'
+            or cambios-'direct'<>'{}'::jsonb then
+          raise exception 'Precondición inválida' using errcode='22023';
+        end if;
         select g.id_cuaderno into strict directo from public.cuadernos_cualitativos g
           where (g.periodo_id,g.curso_id,g.paralelo_id,g.asignatura_id)=(a.periodo_id,a.curso_id,a.paralelo_id,a.asignatura_id);
         select jsonb_agg(jsonb_build_object('matricula_id',r.key,'valoracion',r.value->'value',
-           'revision',r.value->'revision') order by r.key) into directas from jsonb_each(cambios) r;
+           'revision',r.value->'revision') order by r.key) into directas from jsonb_each(cambios->'direct') r;
         perform * from private.guardar_borrador_cualitativo(directo,trimestre,directas);
         revision := 1;
       else

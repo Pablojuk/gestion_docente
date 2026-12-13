@@ -487,7 +487,7 @@ def verify_m56(key, accounts):
     assert "m6-student-1" not in call(context_api,two,scope)["matrix"]["notas"]
 
     rating = {**base_grade,"mode":"direct","session":"grade/m6-assignment/m42-trim/direct",
-              "marks":{"m6-student-1":{"value":"B+","revision":0}}}
+              "marks":{"direct":{"m6-student-1":{"value":"B+","revision":0}}}}
     assert call(sync_api,two,packet(rating))["status"] == "confirmed"
     assert call(sync_api,two,packet(rating))["status"] == "conflict"
     assert call(context_api,two,scope)["ratings"]["m6-student-1"] == {"revision":1,"value":"B+"}
