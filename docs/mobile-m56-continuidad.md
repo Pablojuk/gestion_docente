@@ -27,6 +27,10 @@ SQLCipher v5 añade las bases originales de comparación y la marca de conciliac
 
 En calificaciones, el docente elige los valores que desea aplicar cuando hay un conflicto. El RPC verifica la revisión actual y conserva cualquier captura anterior al resolverla. Los valores oficiales se mantienen separados de los locales hasta el comprobante. El gateway y las pruebas usan exclusivamente el Supabase desechable.
 
+## Evidencia dirigida
+
+En Supabase desechable, el contexto de calificaciones de 199 matrículas del cuaderno cuantitativo ocupó 17 555 bytes. La institución sintética tiene una matrícula adicional de desarrollo con otro docente. El ensayo separó revisión web, solicitud duplicada, rechazo de valores inválidos, aislamiento y conservación del comprobante. En PostgreSQL local se ejercitaron también elemental, lectura, OVP, Cívica, el espejo de Comportamiento y Bachillerato, con las columnas de las funciones compartidas. La vista de Notas se probó en Chromium con un puente simulado para rango, decimal, separación de borrador y envío y retiro de datos al bloquearse. La prueba nativa usa el APK y el gateway reales.
+
 ## Antigravity · Validación física única
 
 1. Recuperar el SHA candidato de la rama M5–M6 y preparar un checkout privado en el Lenovo. Seguir la [compilación privada y el túnel USB](mobile-m4-integral.md#m47--prueba-física-privada-con-antigravity) con un firmante nuevo, Docker local y las cuentas sintéticas provisionadas. Registrar el código, SHA-256, modelo y Android. Conservar la instalación previa y sus borradores si la firma difiere.

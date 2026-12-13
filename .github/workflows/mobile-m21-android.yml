@@ -292,6 +292,17 @@ jobs:
             adb logcat -b events -d -v brief -s am_kill am_proc_died | grep -E 'ec\.gestiondocente\.piloto' | tail -15 || true
             return 1
           }
+          root_emulator() {
+            local attempt
+            for attempt in 1 2 3; do
+              adb root || true
+              if timeout 25 adb wait-for-device && adb shell id | grep -F 'uid=0(root)' >/dev/null; then
+                return
+              fi
+            done
+            echo 'ADB no volvió a conectarse en modo root en el emulador desechable.'
+            return 1
+          }
           # Plain platform initialization runs without Capacitor or app assets.
           provider=passed
           run_webview_test "$auth_runner" 'ec.gestiondocente.piloto.PilotAuthBridgeTest#initializesPlatformWebView' \
@@ -334,8 +345,7 @@ jobs:
           adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; mkdir -p no_backup; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
           adb shell am instrument -w -r -e class ec.gestiondocente.piloto.PilotAuthSessionTest "$auth_runner" | tee "$RUNNER_TEMP/m23-online.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m23-online.txt"
-          adb root
-          timeout 60 adb wait-for-device
+          root_emulator
           adb reverse tcp:54329 tcp:54329
 
           session_suite=ec.gestiondocente.piloto.PilotRemoteSessionTest
@@ -385,24 +395,6 @@ jobs:
           adb shell wm dismiss-keyguard
           printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
           adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
-          storage_result=passed
-          e_suite=ec.gestiondocente.piloto.PilotAuthorizedStorageTest
-          run_webview_test "$auth_runner" "$e_suite#realPermitAndCredentialProtectMigrationAndDrafts" \
-            "$RUNNER_TEMP/m23-authorized-storage.txt" || storage_result=failed
-          if [ "$storage_result" = passed ]; then
-            adb reverse --remove tcp:54329
-            adb shell am force-stop ec.gestiondocente.piloto.authorized
-            printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
-            run_webview_test "$auth_runner" "$e_suite#reopensAfterProcessExitWithoutTheGateway" \
-              "$RUNNER_TEMP/m23-authorized-offline-reopen.txt" || storage_result=failed
-            adb reverse tcp:54329 tcp:54329
-          fi
-          if [ "$storage_result" = passed ]; then
-            adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
-            printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
-            run_webview_test "$auth_runner" "$e_suite#lifecycleClosesOnResumeRevocationTimeoutAndScreenOff" \
-              "$RUNNER_TEMP/m23-authorized-lifecycle.txt" || storage_result=failed
-          fi
           h_suite=ec.gestiondocente.piloto.PilotIntegratedUiTest
           write_h_pin() {
             printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
@@ -422,6 +414,24 @@ jobs:
             write_h_pin
             run_webview_test "$auth_runner" "$android_test" "$report.retry"
           }
+          storage_result=passed
+          e_suite=ec.gestiondocente.piloto.PilotAuthorizedStorageTest
+          run_webview_test "$auth_runner" "$e_suite#realPermitAndCredentialProtectMigrationAndDrafts" \
+            "$RUNNER_TEMP/m23-authorized-storage.txt" || storage_result=failed
+          if [ "$storage_result" = passed ]; then
+            adb reverse --remove tcp:54329
+            adb shell am force-stop ec.gestiondocente.piloto.authorized
+            printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+            run_readonly_webview "$e_suite#reopensAfterProcessExitWithoutTheGateway" \
+              "$RUNNER_TEMP/m23-authorized-offline-reopen.txt" || storage_result=failed
+            adb reverse tcp:54329 tcp:54329
+          fi
+          if [ "$storage_result" = passed ]; then
+            adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-auth-fixture.json'" <"$auth_temp/accounts.json"
+            printf '%s' "$storage_pin" | adb shell -T "run-as ec.gestiondocente.piloto.authorized sh -c 'umask 077; cat > no_backup/ci-unlock-pin'"
+            run_webview_test "$auth_runner" "$e_suite#lifecycleClosesOnResumeRevocationTimeoutAndScreenOff" \
+              "$RUNNER_TEMP/m23-authorized-lifecycle.txt" || storage_result=failed
+          fi
           if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica ]]; then
             touch "$auth_temp/sync-before-commit" "$auth_temp/sync-after-commit"
             session_fixture
@@ -509,8 +519,7 @@ jobs:
             "$RUNNER_TEMP/m23-temporal-bridge.txt"
 
           # Android's test image allows clock changes through ADB. The APK retains normal app privileges.
-          adb root
-          timeout 60 adb wait-for-device
+          root_emulator
           adb shell id | grep -F 'uid=0(root)'
           adb shell settings put global auto_time 0
           adb shell settings put global auto_time_zone 0
