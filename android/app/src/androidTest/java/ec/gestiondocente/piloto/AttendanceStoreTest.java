@@ -143,7 +143,7 @@ public class AttendanceStoreTest {
             () -> AttendanceStore.open(context, SCHOOL_A, USER_A, 3));
         assertFalse(wrapped.exists());
         Files.write(wrapped.toPath(), envelope);
-        try (AttendanceStore store = AttendanceStore.open(context, SCHOOL_A, USER_A, 2)) {
+        try (AttendanceStore store = AttendanceStore.open(context, SCHOOL_A, USER_A, 3)) {
             assertTrue(store.read(DRAFT, SESSION_ID).has("sessionId"));
         }
     }
