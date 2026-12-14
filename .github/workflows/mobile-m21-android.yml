@@ -118,6 +118,7 @@ jobs:
           git merge-base --is-ancestor f1c4cb9332e3d797953be17d4adb5235dacee9a6 HEAD
           git diff --exit-code f1c4cb9332e3d797953be17d4adb5235dacee9a6 HEAD -- ios supabase .github/workflows/deploy.yml
           PYTHONPATH=tests/mobile python3 -m unittest discover -s tests/mobile -p test_pilot_document_queries.py
+          node --test tests/regression/horario.test.mjs
       - run: npm run mobile:sync -- android
       - name: Compilar APK y pruebas instrumentales
         working-directory: android
@@ -500,7 +501,7 @@ jobs:
             outbox_suite=ec.gestiondocente.piloto.PilotOutboxTest
             run_webview_test "$auth_runner" "$outbox_suite#migrationPreservesRecordsAndInterruptedQueueReplaysExactly" \
               "$RUNNER_TEMP/m4-outbox.txt" || storage_result=failed
-            if [ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline ]; then
+            if [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
               run_webview_test "$auth_runner" "$outbox_suite#gradeConflictsAndAttendanceAdvanceIndependentlyAfterMigration" \
                 "$RUNNER_TEMP/m56-outbox.txt" || storage_result=failed
             fi
