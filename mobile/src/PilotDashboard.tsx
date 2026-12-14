@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, CalendarDays, ClipboardList, LockKeyhole, Settings } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, CalendarDays, ClipboardList, FileText, LockKeyhole, Settings } from 'lucide-react'
 import { aplicabilidadAsistencia, fechaLocal } from '../../src/lib/asistencia'
 import { type PilotIdentity } from './pilotAuthentication'
 import { usePilotAttendance, type PilotClass } from './PilotAttendance'
@@ -14,6 +14,8 @@ import type { AttendanceDraft } from './localAttendance'
 import { PilotGradebook } from './PilotGradebook'
 import { PilotAttendanceReview } from './PilotAttendanceReview'
 
+const PilotDocuments = lazy(() => import('./PilotDocuments').then(module => ({default: module.PilotDocuments})))
+
 const captureLabels: Record<string, string> = {
   expired: 'Operación vencida', resolved: 'Versión oficial conservada',
   queued: 'Asistencia pendiente de sincronización', sending: 'Sincronizando', confirmed: 'Asistencia confirmada',
@@ -27,8 +29,9 @@ const captureLabels: Record<string, string> = {
 
 type Origin = { focusId: string; scroll: number }
 
-export function PilotDashboard({ online, identity, permit, protectedPilot, status, authorization, actions }: {
+export function PilotDashboard({ online, identity, permit, protectedPilot, status, authorization, actions, preproduction }: {
   online: boolean
+  preproduction?: boolean
   identity?: PilotIdentity
   permit: boolean
   protectedPilot: boolean
@@ -50,6 +53,8 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const [schedule, setSchedule] = useState(() => initialSchedule(fechaLocal()))
   const [detail, setDetail] = useState<PilotClass | null>(null)
   const [settings, setSettings] = useState(false)
+  const [documents, setDocuments] = useState(false)
+  const documentChoices = useMemo(() => new Map<string, string>(), [attendance.gradePortal])
   const [sheet, setSheet] = useState<EditorSheet>(null)
   const syncStatus = useRef(attendance.syncStatus)
   syncStatus.current = attendance.syncStatus
@@ -175,6 +180,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
       if (sheet) setSheet(null)
       else requestClose()
     } else if (activeDetail) closeDetail()
+    else if (documents) setDocuments(false)
     else if (settings) closeSettings()
     else if (tab === 'grades' && gradeBack.current?.()) return true
     else if (tab !== 'home') switchTab('home')
@@ -183,11 +189,12 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   })
 
   function switchTab(next: PilotTab) {
-    if (next === tab && !detail && !settings) return
+    if (next === tab && !detail && !settings && !documents) return
     if (tab === 'grades' && gradeDirty && !window.confirm('Hay calificaciones sin guardar. ¿Deseas salir?')) return
     setGradeDirty(false)
     setDetail(null)
     setSettings(false)
+    setDocuments(false)
     origin.current = null
     configurationOrigin.current = null
     const list = document.querySelector('.app-content')
@@ -318,11 +325,12 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
   const storageStatus = protectedPilot && permit && <p className="muted" role="status"
     data-testid="pilot-storage">{attendance.notice}</p>
   const titles = { home: 'Inicio', schedule: 'Horario', grades: 'Calificaciones', profile: 'Perfil' }
-  const title = activeDetail ? 'Detalle de clase' : settings ? 'Configuración' : titles[tab]
+  const title = activeDetail ? 'Detalle de clase' : settings ? 'Configuración' : documents ? 'Documentos' : titles[tab]
 
   return (
     <PilotLayout title={title} online={online} tab={tab} onTab={switchTab}
-      onBack={activeDetail ? closeDetail : settings ? closeSettings : undefined}>
+      preproduction={preproduction}
+      onBack={activeDetail ? closeDetail : settings ? closeSettings : documents ? () => setDocuments(false) : undefined}>
       {status}
       {activeDetail ? (
         <section className="card detail-card" data-testid="pilot-academic">
@@ -345,6 +353,15 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
           {sessions && <button className="secondary" type="button" onClick={attendance.lock}>Bloquear aplicación</button>}
           {storageStatus}
           {actions}
+        </>
+      ) : documents ? (
+        <>
+          {!permit && authorization}
+          {storageStatus}
+          {unlock}
+          {attendance.gradePortal && <Suspense fallback={<p role="status">Cargando documentos…</p>}>
+            <PilotDocuments portal={attendance.gradePortal} online={online} identity={identity} choices={documentChoices} />
+          </Suspense>}
         </>
       ) : tab === 'profile' ? (
         <>
@@ -418,6 +435,9 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
           {authorization}
           {storageStatus}
           {unlock}
+          {protectedPilot && <button type="button" className="secondary" onClick={() => setDocuments(true)}>
+            <FileText size={20} aria-hidden="true" /> Documentos
+          </button>}
           {sessions && <section data-testid="pilot-academic">
             <h2>Sesiones de prueba</h2>
             {list(sessions)}

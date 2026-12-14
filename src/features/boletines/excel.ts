@@ -57,7 +57,7 @@ function filasDeBoletin(raiz: Element): Row[] {
   return filas
 }
 
-export async function descargarExcelBoletin(html: string, nombre: string) {
+function libroExcelBoletin(html: string, nombre: string) {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const partes = [...doc.body.querySelectorAll(':scope > .hoja, :scope > .report')]
   const hojas = (partes.length ? partes : [doc.body]).map((raiz, i) => {
@@ -67,5 +67,13 @@ export async function descargarExcelBoletin(html: string, nombre: string) {
     return { sheet: partes.length > 1 ? 'Boletín ' + (i + 1) : 'Boletín', data,
       columns: Array.from({ length: ancho }, (_, j) => ({ width: j === 0 ? 28 : j === 1 ? 42 : 17 })) }
   })
-  await writeExcelFile(hojas).toFile(nombre + '.xlsx')
+  return writeExcelFile(hojas)
+}
+
+export async function descargarExcelBoletin(html: string, nombre: string) {
+  await libroExcelBoletin(html, nombre).toFile(nombre + '.xlsx')
+}
+
+export function generarExcelBoletin(html: string, nombre: string) {
+  return libroExcelBoletin(html, nombre).toBlob()
 }

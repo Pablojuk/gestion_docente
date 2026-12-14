@@ -28,3 +28,7 @@ export function LogosProvider({ children }: { children: ReactNode }) {
 }
 
 export const useLogos = () => useContext(LogosContext)
+
+export function LogosDeConsulta({ logos, children }: {logos: Logos; children: ReactNode}) {
+  return <LogosContext.Provider value={{logos, cambiarLogo: async () => {}}}>{children}</LogosContext.Provider>
+}

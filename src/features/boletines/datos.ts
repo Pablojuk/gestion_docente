@@ -164,7 +164,7 @@ export async function cargarProyectosDelGrupo(
 }
 
 export async function cargarReporte(
-  periodo: string, a: Asignacion, tipo: TipoReporte, anual: boolean, trimestres: Trimestre[], signal: AbortSignal,
+  periodo: string, a: Asignacion, tipo: TipoReporte, anual: boolean, trimestres: Trimestre[], signal: AbortSignal, limiteSesiones?: number,
 ): Promise<DatosReporte> {
   if (!supabase) throw new Error('Conexión sin configurar')
   const ids = trimestres.map(t => t.id_trimestre)
@@ -176,7 +176,7 @@ export async function cargarReporte(
     .eq('periodo_id', periodo).eq('curso_id', a.curso_id).eq('paralelo_id', a.paralelo_id)
     .eq('asignatura_id', materia).in('trimestre_id', ids).abortSignal(signal)
     .overrideTypes<Cuaderno[], { merge: false }>() : null
-  const sesiones = tipo === 'asistencia' ? cargarSesionesAsistencia(periodo, a, trimestres, signal, a.asignatura_id) : []
+  const sesiones = tipo === 'asistencia' ? cargarSesionesAsistencia(periodo, a, trimestres, signal, a.asignatura_id, limiteSesiones) : []
   const cierre = tipo === 'notas' && anual && perfil === 'numerico' && /^ASIG-(00[1-9]|01[0-3]|EPC)$/.test(materia)
     ? supabase.rpc('gestionar_cierre_anual', {
       p_periodo: periodo, p_curso: a.curso_id, p_paralelo: a.paralelo_id, p_asignatura: materia, p_accion: 'consultar',

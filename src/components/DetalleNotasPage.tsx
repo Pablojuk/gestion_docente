@@ -9,6 +9,7 @@ import {
 import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
 import { fechaEnlaceNotas, InformeDetalleNotas } from './InformeDetalleNotas'
 import type { Carga } from './PanelDocumento'
+import { useEleccionDocumento, useEntornoDocumento } from './DocumentoEntorno'
 import './calificaciones.css'
 import './boletines.css'
 
@@ -37,12 +38,13 @@ function useConsulta<T>(consultar: (signal: AbortSignal) => Promise<T>) {
 }
 
 export default function DetalleNotasPage({ institucion }: { institucion: Institucion }) {
-  const [id, setId] = useState('')
+  const entorno = useEntornoDocumento()
+  const [id, setId] = useEleccionDocumento('detalle-periodo')
   const [carga, reintentar] = useConsulta(useCallback(signal => cargarPeriodos(institucion, signal), [institucion]))
   const periodos = carga.estado === 'lista' ? carga.datos.periodos : []
   const periodo = periodos.find(p => p.id_periodo === id) ?? periodos.find(p => p.estado === 'activo') ?? periodos[0]
   return <section className="documentos-page detalle-notas-page">
-    <div className="page-heading"><div><h1>Detalle de notas</h1><p>Consulta y comparte las notas del trimestre por estudiante y asignatura.</p></div></div>
+    <div className="page-heading"><div><h1>Detalle de notas</h1><p>{entorno ? 'Consulta las notas del trimestre por estudiante y asignatura.' : 'Consulta y comparte las notas del trimestre por estudiante y asignatura.'}</p></div></div>
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando períodos…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={reintentar} />
         : periodo ? <>
@@ -56,10 +58,10 @@ export default function DetalleNotasPage({ institucion }: { institucion: Institu
 }
 
 function DetalleDelPeriodo({ periodo }: { periodo: string }) {
-  const [curso, setCurso] = useState('')
-  const [paralelo, setParalelo] = useState('')
-  const [materia, setMateria] = useState('')
-  const [trimestre, setTrimestre] = useState('')
+  const [curso, setCurso] = useEleccionDocumento('detalle-curso-' + periodo)
+  const [paralelo, setParalelo] = useEleccionDocumento('detalle-paralelo-' + periodo)
+  const [materia, setMateria] = useEleccionDocumento('detalle-materia-' + periodo)
+  const [trimestre, setTrimestre] = useEleccionDocumento('detalle-trimestre-' + periodo)
   const [carga, reintentar] = useConsulta(useCallback(signal => cargarCatalogoNotas(periodo, signal), [periodo]))
   if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando asignaturas…</p>
   if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={reintentar} />
@@ -98,7 +100,7 @@ function DetalleDelPeriodo({ periodo }: { periodo: string }) {
 function DetalleDelGrupo({ periodo, curso, paralelo, materia, trimestre }: {
   periodo: string; curso: string; paralelo: string; materia: string; trimestre: string
 }) {
-  const [estudiante, setEstudiante] = useState('')
+  const [estudiante, setEstudiante] = useEleccionDocumento(JSON.stringify(['detalle-estudiante', periodo, curso, paralelo]))
   const [carga, reintentar] = useConsulta(useCallback(signal => cargarNominaNotas(periodo, {
     curso_id: curso, paralelo_id: paralelo,
   }, signal), [periodo, curso, paralelo]))
@@ -116,14 +118,15 @@ function DetalleDelGrupo({ periodo, curso, paralelo, materia, trimestre }: {
 }
 
 function VistaDetalle({ estudiante, trimestre, materia }: { estudiante: string; trimestre: string; materia: string }) {
+  const entorno = useEntornoDocumento()
   const [carga, actualizar] = useConsulta(useCallback(signal => cargarDetalleNotas({
     p_matricula: estudiante, p_trimestre: trimestre, p_asignatura: materia,
   }, signal), [estudiante, trimestre, materia]))
   if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando notas del estudiante…</p>
   if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
   return <>
-    <CompartirDetalleNotas vista={carga.datos} seleccion={{ p_matricula: estudiante, p_trimestre: trimestre, p_asignatura: materia }}
-      actualizar={actualizar} />
+    {!entorno && <CompartirDetalleNotas vista={carga.datos} seleccion={{ p_matricula: estudiante, p_trimestre: trimestre, p_asignatura: materia }}
+      actualizar={actualizar} />}
     <InformeDetalleNotas informe={carga.datos.informe} />
   </>
 }

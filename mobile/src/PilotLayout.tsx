@@ -19,12 +19,13 @@ export function NetworkStatus({ online }: { online: boolean }) {
   </span>
 }
 
-export function PilotLayout({ title, online, tab, onTab, onBack, children }: {
+export function PilotLayout({ title, online, tab, onTab, onBack, preproduction, children }: {
   title: string
   online: boolean
   tab: PilotTab
   onTab: (tab: PilotTab) => void
   onBack?: () => void
+  preproduction?: boolean
   children: ReactNode
 }) {
   return (
@@ -35,7 +36,7 @@ export function PilotLayout({ title, online, tab, onTab, onBack, children }: {
             <ArrowLeft aria-hidden="true" />
           </button>}
           <div>
-            <p className="eyebrow">Gestión Docente · Piloto</p>
+            <p className="eyebrow">{preproduction ? 'Gestión Docente — Preproducción' : 'Gestión Docente · Piloto'}</p>
             <h1 id="screen-title" tabIndex={-1}>{title}</h1>
           </div>
         </div>

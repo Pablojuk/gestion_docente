@@ -271,3 +271,22 @@ textarea { resize: vertical; min-block-size: 72px; font-weight: 400; }
   .app-header, .attendance-header { padding-inline: max(calc(var(--gutter) + var(--safe-left)), calc((100% - 42rem) / 2))
     max(calc(var(--gutter) + var(--safe-right)), calc((100% - 42rem) / 2)); }
 }
+
+.pilot-documentos {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  --grade-border: var(--border);
+  --grade-panel: var(--surface);
+  --grade-ink: var(--ink);
+  --grade-muted: var(--muted);
+}
+.pilot-documentos .documentos-page { max-inline-size: 100%; min-inline-size: 0; padding: 0; }
+.pilot-documentos .page-heading h1 { font-size: 1.25rem; }
+.pilot-documentos .boletines-filtros { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.pilot-documentos .boletines-filtros select { min-block-size: var(--tap); max-inline-size: 100%; }
+.pilot-documentos .boletines-cabecera { flex-wrap: wrap; gap: 12px; }
+.pilot-documentos .boletines-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.pilot-documentos .boletines-vista { inline-size: 100%; block-size: min(70dvh, 48rem); }
+.pilot-documentos .grades-secondary-button, .pilot-documentos .teachers-primary-button { min-block-size: var(--tap); }
+.pilot-documentos .detalle-notas-informe { min-inline-size: 0; }

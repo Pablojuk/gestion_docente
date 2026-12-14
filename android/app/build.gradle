@@ -1,10 +1,24 @@
 apply plugin: 'com.android.application'
 
 def mobileAuthorizedStorage = providers.gradleProperty('mobileAuthorizedStorage').orNull == 'true'
+def mobileAcceptance = providers.gradleProperty('mobileAcceptance').orNull == 'true'
+if (mobileAcceptance && !mobileAuthorizedStorage) throw new GradleException('Acceptance requires authorized storage')
+if (providers.gradleProperty('mobileProduction').orNull == 'true') throw new GradleException('Production configuration is not provisioned')
 def mobileAuthPilot = mobileAuthorizedStorage || providers.gradleProperty('mobileAuthPilot').orNull == 'true'
 def mobileUnlockDiagnostic = providers.gradleProperty('mobileUnlockDiagnostic').orNull == 'true'
 if (mobileAuthPilot && mobileUnlockDiagnostic) throw new GradleException('Choose only one pilot')
 def mobilePermitTrustDir = providers.gradleProperty('mobilePermitTrustDir').orNull
+if (mobileAcceptance && (mobilePermitTrustDir == null ||
+        file(mobilePermitTrustDir).list()?.toList() != ['pilot-permit-signer.der'] ||
+        !file(mobilePermitTrustDir + '/pilot-permit-signer.der').isFile())) {
+    throw new GradleException('Acceptance requires a trust directory containing only the isolated permit public key')
+}
+def mobileVersionCode = providers.gradleProperty('mobileVersionCode').orNull
+def mobileVersionName = providers.gradleProperty('mobileVersionName').orNull
+if (mobileVersionCode != null && !(mobileVersionCode ==~ /[1-9][0-9]{0,8}/)) throw new GradleException('Invalid versionCode')
+if (mobileVersionName != null && !(mobileVersionName ==~ /[0-9]+[.][0-9]+[.][0-9]+(?:-[A-Za-z0-9.-]+)?/)) {
+    throw new GradleException('Invalid versionName')
+}
 
 android {
     namespace = "ec.gestiondocente.piloto"
@@ -19,8 +33,9 @@ android {
         applicationId "ec.gestiondocente.piloto"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode = mobileVersionCode == null ? 1 : mobileVersionCode.toInteger()
+        versionName = mobileVersionName ?: (mobileAcceptance ? "0.8.0-pre" : "1.0")
+        manifestPlaceholders = [pilotLabel: "@string/app_name"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -50,7 +65,16 @@ android {
                 if (mobilePermitTrustDir != null) assets.srcDir(mobilePermitTrustDir)
             }
         }
-        release.java.srcDir('src/storagePilot/java')
+        release {
+            if (mobileAcceptance) {
+                java.srcDirs('src/authPilot/java', 'src/authorizedStorage/java', 'src/unlockShared/java')
+                manifest.srcFile('src/authPilot/AndroidManifest.xml')
+                res.srcDir('src/authPilot/res')
+                assets.srcDir(mobilePermitTrustDir)
+            } else {
+                java.srcDir('src/storagePilot/java')
+            }
+        }
         if (mobileAuthPilot) {
             androidTest.java.srcDir('src/authPilotTest/java')
         }
@@ -65,6 +89,10 @@ android {
             if (mobileUnlockDiagnostic) applicationIdSuffix '.unlock'
         }
         release {
+            if (mobileAcceptance) {
+                applicationIdSuffix '.aceptacion'
+                manifestPlaceholders.pilotLabel = 'Gestión Docente — Preproducción'
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

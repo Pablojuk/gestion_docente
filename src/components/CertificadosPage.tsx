@@ -16,6 +16,7 @@ import type { SeleccionFirmas } from '../features/certificados/enlaces'
 import { generarCertificado } from '../features/certificados/documento'
 import { ErrorDeCarga, SelectorDocumento } from './FiltrosDocumento'
 import { PanelDocumento, type Carga, type DocumentoImprimible } from './PanelDocumento'
+import { useEleccionDocumento } from './DocumentoEntorno'
 import './calificaciones.css'
 import './certificados.css'
 
@@ -36,7 +37,7 @@ function useCargar<T>(cargar: (signal: AbortSignal) => Promise<T>) {
 }
 
 export default function CertificadosPage({ institucion, canManage }: { institucion: Institucion; canManage: boolean }) {
-  const [periodoId, setPeriodoId] = useState('')
+  const [periodoId, setPeriodoId] = useEleccionDocumento('certificados-periodo')
   const [carga, actualizar] = useCargar(useCallback(signal => cargarPeriodos(institucion, signal), [institucion]))
   const periodos = carga.estado === 'lista' ? carga.datos.periodos : []
   const periodo = periodos.find(p => p.id_periodo === periodoId) ?? periodos.find(p => p.estado === 'activo') ?? periodos[0]
@@ -62,8 +63,8 @@ type Catalogo = Awaited<ReturnType<typeof cargarAsignaciones>>
 function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Periodo; institucion: Institucion; canManage: boolean }) {
   const periodoId = periodo.id_periodo
   const [carga, actualizar] = useCargar(useCallback(signal => cargarAsignaciones(periodoId, canManage, signal, !canManage), [periodoId, canManage]))
-  const [cursoId, setCursoId] = useState('')
-  const [paraleloId, setParaleloId] = useState('')
+  const [cursoId, setCursoId] = useEleccionDocumento('certificados-curso-' + periodoId)
+  const [paraleloId, setParaleloId] = useEleccionDocumento('certificados-paralelo-' + periodoId)
   if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando grupos y trimestres…</p>
   if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
 
@@ -105,9 +106,9 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
 }) {
   const [carga, actualizar] = useCargar(useCallback(signal =>
     cargarAlumnosCertificado(periodo.id_periodo, grupo, canManage, signal), [periodo.id_periodo, grupo, canManage]))
-  const [alumnoId, setAlumnoId] = useState('')
+  const [alumnoId, setAlumnoId] = useEleccionDocumento(JSON.stringify(['certificados-alumno', periodo.id_periodo, grupo.curso_id, grupo.paralelo_id]))
   const [cursoCompleto, setCursoCompleto] = useState(false)
-  const [corteId, setCorteId] = useState('')
+  const [corteId, setCorteId] = useEleccionDocumento(JSON.stringify(['certificados-corte', periodo.id_periodo, grupo.curso_id, grupo.paralelo_id]))
   const desarrollo = esCursoDeDesarrollo(grupo.curso_id)
   const tutor = useTutorSugerido(periodo.id_periodo, grupo, canManage)
   const controlFirmas = useFirmas({ tutor, rector: firmaRectorado(institucion.rector) }, canManage)

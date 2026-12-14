@@ -110,3 +110,7 @@ El propietario aceptó el ensayo del candidato integral en el Galaxy S21 Ultra, 
 ## M5 y M6 · Candidato validado en CI
 
 La rama `feature/m5-m6-integracion-academica` produjo el candidato `6561a68c623d738d86a5ed9a0ed08e3527e4cd9c`, con 93 pruebas aprobadas y 0 fallidas en la [ejecución 49156249634](https://github.com/Pablojuk/gestion_docente/actions/runs/49156249634). Se verificaron el emulador de 16 KiB y 0 artefactos. El [cierre de M5 y M6](mobile-m56-continuidad.md) registra qué aprobó CI y conserva las incidencias de los intentos anteriores. La [validación física única con Antigravity](mobile-m56-prueba-fisica.md) sigue pendiente.
+
+## Continuidad M7 y M8 · Preproducción Android
+
+La rama `feature/m7-m8-preproduccion-integral` parte del cierre `f1c4cb9332e3d797953be17d4adb5235dacee9a6` y conserva la evidencia base de 95 pruebas de M5 y M6. El [informe consolidado](mobile-m8-informe.md) registra los controles M7/M8, pruebas locales, validación automatizada disponible y pendientes. La aceptación física se concentra en una sola [campaña de varios días](mobile-m8-aceptacion-fisica.md).

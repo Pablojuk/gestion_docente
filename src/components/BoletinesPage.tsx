@@ -14,6 +14,7 @@ import { perfilDelCuaderno } from '../lib/cuaderno-insumos'
 import './calificaciones.css'
 import './boletines.css'
 import { PanelDocumento, type Carga } from './PanelDocumento'
+import { useEleccionDocumento, useEntornoDocumento } from './DocumentoEntorno'
 import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
 
 type Option = { id: string; nombre: string }
@@ -31,7 +32,7 @@ const seleccionar = (disponibles: Option[], id: string) => disponibles.some(o =>
 export default function BoletinesPage({ institucion, canManage }: { institucion: Institucion; canManage: boolean }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof cargarPeriodos>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
-  const [id, setId] = useState('')
+  const [id, setId] = useEleccionDocumento('boletines-periodo')
   const nombre = institucion.nombre
   const codigo = institucion.codigo_amie
   useEffect(() => {
@@ -64,12 +65,12 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
 }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof cargarAsignaciones>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
-  const [docente, setDocente] = useState('')
-  const [curso, setCurso] = useState('')
-  const [paralelo, setParalelo] = useState('')
-  const [materia, setMateria] = useState('')
-  const [tipo, setTipo] = useState<TipoReporte>('notas')
-  const [eleccion, setEleccion] = useState('')
+  const [docente, setDocente] = useEleccionDocumento('boletines-docente-' + periodo.id_periodo)
+  const [curso, setCurso] = useEleccionDocumento('boletines-curso-' + periodo.id_periodo)
+  const [paralelo, setParalelo] = useEleccionDocumento('boletines-paralelo-' + periodo.id_periodo)
+  const [materia, setMateria] = useEleccionDocumento('boletines-materia-' + periodo.id_periodo)
+  const [tipo, setTipo] = useEleccionDocumento('boletines-tipo-' + periodo.id_periodo, 'notas')
+  const [eleccion, setEleccion] = useEleccionDocumento('boletines-trimestre-' + periodo.id_periodo)
   const [compacto, setCompacto] = useState(false)
   const periodoId = periodo.id_periodo
   useEffect(() => {
@@ -99,9 +100,9 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   if (desarrollo) materias.unshift({ id: 'todos', nombre: 'Todos los ámbitos' })
   const materiaId = seleccionar(materias, materia) || (desarrollo ? 'todos' : '')
   const asignacion = porParalelo.find(a => a.asignatura_id === materiaId)
-  const ambitos = desarrollo && materiaId === 'todos' ? lista.filter(a =>
+  const ambitos = useMemo(() => desarrollo && materiaId === 'todos' ? lista.filter(a =>
     a.curso_id === cursoId && a.paralelo_id === paraleloId && perfilDeDesarrollo(a.curso_id, a.asignatura_id))
-    : desarrollo && asignacion ? [asignacion] : []
+    : desarrollo && asignacion ? [asignacion] : [], [asignacion, cursoId, desarrollo, lista, materiaId, paraleloId])
   const trimestres = carga.estado === 'lista' ? carga.datos.trimestres : sinTrimestres
   const partes = [...trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre })), { id: 'anual', nombre: 'Anual' }]
   const opcion = partes.find(o => o.id === eleccion) ?? partes[0]
@@ -142,7 +143,7 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
           : asignacion && terminos.length
           ? <VistaBoletin key={llaveReporte} periodo={periodo} asignacion={asignacion} institucion={institucion}
             trimestres={terminos} anual={anual}
-            compacto={formatoOpcional && compacto} tipo={tipo} />
+            compacto={formatoOpcional && compacto} tipo={tipo === 'asistencia' ? 'asistencia' : 'notas'} />
           : <p className="grades-message">{trimestres.length
             ? !docenteId && docentes.length > 1
               ? 'Elige un docente o Sin docente asignado para consultar los grupos del período.'
@@ -157,6 +158,8 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   anual: boolean; compacto: boolean; tipo: TipoReporte
 }) {
   const { logos } = useLogos()
+  const entorno = useEntornoDocumento()
+  const limiteSesiones = entorno?.limiteSesiones
   const [registros, setRegistros] = useState<Carga<Awaited<ReturnType<typeof cargarReporte>>>>({ estado: 'cargando' })
   const [reporte, setReporte] = useState<Carga<Awaited<ReturnType<typeof generarReporte>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
@@ -164,19 +167,19 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   const controlFirmas = useFirmas({
     docente: asignacion.docente_id === SIN_DOCENTE ? '' : firmaDocente(asignacion.docente),
     tutor, rector: firmaRectorado(institucion.rector),
-  })
+  }, !entorno)
   const firmas = controlFirmas.firmas
   const periodoId = periodo.id_periodo
   useEffect(() => {
     const request = new AbortController()
     setRegistros({ estado: 'cargando' })
-    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal).then(datos => {
+    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal, limiteSesiones).then(datos => {
       if (!request.signal.aborted) setRegistros({ estado: 'lista', datos })
     }, error => {
       if (!request.signal.aborted) setRegistros({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => request.abort()
-  }, [periodoId, asignacion, trimestres, anual, tipo, version])
+  }, [periodoId, asignacion, trimestres, anual, tipo, version, limiteSesiones])
 
   useEffect(() => {
     if (registros.estado !== 'lista') return
@@ -195,7 +198,7 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
     : carga.estado === 'lista' && carga.datos.cerrado ? 'Reporte del cierre anual definitivo.'
     : 'Reporte provisional con los registros guardados. Los resultados pendientes se muestran con un guion.'
   return <>
-    <FirmasDocumento cargos={cargosDelBoletin(asignacion, tipo)} control={controlFirmas} />
+    {!entorno && <FirmasDocumento cargos={cargosDelBoletin(asignacion, tipo)} control={controlFirmas} />}
     <PanelDocumento titulo={nombreMateria(asignacion)} detalle={`${nombreCurso(asignacion)} · ${asignacion.paralelo.nombre} · ${nombreDocente(asignacion)}`}
       carga={carga} estado={estado} actualizar={() => setVersion(v => v + 1)} />
   </>
@@ -205,9 +208,10 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
   periodo: Periodo; asignaciones: Asignacion[]; institucion: Institucion; trimestres: Trimestre[]; anual: boolean
   todosLosAmbitos: boolean
 }) {
+  const entorno = useEntornoDocumento()
   const [carga, setCarga] = useState<Carga<DatosDesarrollo>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
-  const [estudiante, setEstudiante] = useState('')
+  const [estudiante, setEstudiante] = useEleccionDocumento(JSON.stringify(['desarrollo-estudiante', periodo.id_periodo, asignaciones[0].curso_id, asignaciones[0].paralelo_id]))
   const [formato, setFormato] = useState('individual')
   useEffect(() => {
     const request = new AbortController()
@@ -227,7 +231,7 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
   const verConsolidado = trimestre && formato === 'consolidado'
   const tutor = useTutorSugerido(periodo.id_periodo, grupo, Boolean(trimestre))
   const docente = [...new Set(asignaciones.filter(a => a.docente_id !== SIN_DOCENTE).map(a => firmaDocente(a.docente)))].join(' · ')
-  const controlFirmas = useFirmas({ docente, tutor, rector: firmaRectorado(institucion.rector) })
+  const controlFirmas = useFirmas({ docente, tutor, rector: firmaRectorado(institucion.rector) }, !entorno)
   return <>
     {(trimestre || alumnos.length > 0) && <div className="grades-directory boletines-filtros">
       {trimestre && <Selector etiqueta="Formato del informe" opciones={[
@@ -237,7 +241,7 @@ function VistaDesarrollo({ periodo, asignaciones, institucion, trimestres, anual
       {!verConsolidado && alumnos.length > 0 && <Selector etiqueta="Estudiante" opciones={alumnos.map(a => ({ id: a.id, nombre: a.nombre }))}
         valor={alumno?.id ?? ''} cambiar={setEstudiante} />}
     </div>}
-    {(verConsolidado || alumno) && <FirmasDocumento cargos={verConsolidado ? cargosCertificado : cargosDocenteRector} control={controlFirmas} />}
+    {!entorno && (verConsolidado || alumno) && <FirmasDocumento cargos={verConsolidado ? cargosCertificado : cargosDocenteRector} control={controlFirmas} />}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando valoraciones de desarrollo…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
       : verConsolidado ? <DocumentoConsolidado grupo={grupo} institucion={institucion} periodo={periodo}

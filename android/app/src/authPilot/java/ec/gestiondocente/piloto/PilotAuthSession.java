@@ -270,6 +270,27 @@ final class PilotAuthSession {
         }
     }
 
+    JSONObject readDocument(PilotOfflinePermit.Access permit, JSONObject query, java.util.function.BooleanSupplier canRead)
+            throws JSONException, IOException {
+        synchronized (NETWORK) {
+            Request before = snapshot();
+            if (!canRead.getAsBoolean() || !permit.equals(storageAccess())) return status("unavailable");
+            if (before.remote() == null || elapsed.getAsLong() >= before.remote().deadline()) {
+                if (!"online".equals(validate(before).optString("status"))) return status("unavailable");
+            }
+            Request current = snapshot();
+            if (current.epoch() != before.epoch() || current.remote() == null
+                    || !canRead.getAsBoolean() || !permit.equals(storageAccess())) return status("unavailable");
+            try {
+                // The gateway validates the JWT and authorizes the read under the existing SQL policies.
+                return transport.send("/documents/read", current.remote().access(), query);
+            } catch (Rejected denied) {
+                if (denied.code == 401 || denied.code == 403) clear(current, "revoked", true);
+                throw denied;
+            }
+        }
+    }
+
     record SyncResponse(String state, JSONObject receipt, long retryAfterMs) {}
 
     SyncResponse transmitAttendance(PilotOfflinePermit.Access permit, String operation, String body, String fingerprint, boolean reconcile,
@@ -481,8 +502,9 @@ final class PilotAuthSession {
                 ByteArrayOutputStream body = new ByteArrayOutputStream();
                 byte[] chunk = new byte[4096];
                 int size;
+                int limit = "/documents/read".equals(path) ? 1024 * 1024 : MAX_RESPONSE;
                 while ((size = stream.read(chunk)) != -1) {
-                    if (body.size() + size > MAX_RESPONSE) throw new IOException("Oversized response");
+                    if (body.size() + size > limit) throw new IOException("Oversized response");
                     body.write(chunk, 0, size);
                 }
                 return new JSONObject(new String(body.toByteArray(), UTF_8));

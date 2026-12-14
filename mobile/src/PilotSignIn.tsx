@@ -1,3 +1,5 @@
+import { App as NativeApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { hasAuthorizedAttendance } from './localAttendance'
 import { BookOpenCheck } from 'lucide-react'
@@ -20,6 +22,7 @@ const blocked: PilotOfflineStatus = { status: 'blocked' }
 const warningSeconds = 60 * 60
 
 export function PilotSignIn({ online }: { online: boolean }) {
+  const [preproduction, setPreproduction] = useState(false)
   const [session, setSession] = useState<PilotSession>({ status: 'signedOut' })
   const [permit, setPermit] = useState<PilotOfflineStatus>(blocked)
   const [busy, setBusy] = useState(true)
@@ -32,6 +35,15 @@ export function PilotSignIn({ online }: { online: boolean }) {
   const logout = useRef(false)
   const activeAccount = useRef(false)
   const protectedPilot = hasAuthorizedAttendance()
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    let active = true
+    void NativeApp.getInfo().then(info => {
+      if (active) setPreproduction(info.id === 'ec.gestiondocente.piloto.aceptacion')
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
 
   const showSession = useCallback((next: PilotSession, restored: boolean) => {
     if (next.status === 'online') {
@@ -204,7 +216,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
   )
 
   if (!closing && (onlineSession || canUseLocal)) {
-    return <PilotDashboard online={online} identity={session.status === 'online' ? session.identity : undefined}
+    return <PilotDashboard online={online} preproduction={preproduction} identity={session.status === 'online' ? session.identity : undefined}
       permit={canUseLocal} protectedPilot={protectedPilot} status={status} authorization={authorization} actions={actions} />
   }
 
@@ -213,7 +225,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
       <header className="card sign-in-hero tone-lavender">
         <BookOpenCheck aria-hidden="true" size={28} />
         <p className="eyebrow">Piloto Android · Cuentas de prueba</p>
-        <p className="brand">Gestión Docente</p>
+        <p className="brand">{preproduction ? 'Gestión Docente — Preproducción' : 'Gestión Docente'}</p>
         <h1 id="screen-title">Iniciar sesión</h1>
       </header>
       {status}

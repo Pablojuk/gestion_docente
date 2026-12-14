@@ -136,6 +136,11 @@ public final class PilotAuthPlugin extends Plugin {
             new JSONObject().put("p_asignacion",assignment).put("p_trimestre",term == null ? JSONObject.NULL : term));
     }
 
+    JSONObject readDocument(PilotOfflinePermit.Access permit, JSONObject query, java.util.function.BooleanSupplier canRead)
+            throws JSONException, java.io.IOException {
+        return session.readDocument(permit, query, canRead);
+    }
+
     PilotOfflinePermit.Access storageAccess() {
         return session.storageAccess();
     }

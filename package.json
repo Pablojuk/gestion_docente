@@ -30,5 +30,13 @@
     "@vitejs/plugin-react": "5.1.2",
     "typescript": "5.9.3",
     "vite": "7.3.8"
+  },
+  "overrides": {
+    "archiver-node": {
+      "minimatch": "11.0.12",
+      "readdir-glob": {
+        "minimatch": "11.0.12"
+      }
+    }
   }
 }

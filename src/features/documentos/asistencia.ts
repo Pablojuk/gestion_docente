@@ -10,12 +10,11 @@ type Sesion = {
 
 export async function cargarSesionesAsistencia(
   periodoId: string, grupo: { curso_id: string; paralelo_id: string }, trimestres: Trimestre[],
-  signal: AbortSignal, asignatura?: string,
+  signal: AbortSignal, asignatura?: string, limite = 500,
 ) {
   if (!supabase) throw new Error('Conexión sin configurar')
   if (!trimestres.length) return []
   const sesiones: Sesion[] = []
-  const limite = 500
   for (let desde = 0; ; desde += limite) {
     let consulta = supabase.from('sesiones_asistencia').select('trimestre_id,fecha,marcas_asistencia(matricula_id,estado)')
       .eq('periodo_id', periodoId).eq('curso_id', grupo.curso_id).eq('paralelo_id', grupo.paralelo_id)

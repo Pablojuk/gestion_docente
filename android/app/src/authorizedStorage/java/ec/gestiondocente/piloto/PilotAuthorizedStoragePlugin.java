@@ -5,12 +5,15 @@ import android.net.NetworkCapabilities;
 import android.os.Handler;
 import android.os.Looper;
 
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.ActivityCallback;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -26,6 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class PilotAuthorizedStoragePlugin extends Plugin {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PilotNativeUnlock unlock;
+    private PilotDocumentTransfer documentTransfer;
     private boolean opening;
     private Connection connection;
     private boolean syncInFlight;
@@ -118,6 +122,8 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private final java.util.concurrent.ExecutorService academicWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean academicRefreshing;
     private boolean gradeRefreshing;
+    private final java.util.concurrent.ExecutorService documentWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int documentReads;
 
     private int bootCount() {
         return android.provider.Settings.Global.getInt(getContext().getContentResolver(),
@@ -552,6 +558,43 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void readDocument(PluginCall call) {
+        withConnection(call, active -> {
+            String path = call.getString("path");
+            String method = call.getString("method");
+            String query = call.getString("query");
+            if (path == null || !path.matches("(?:rpc/)?[a-z_]{1,48}") || query == null || query.length() > 24_000
+                    || !("GET".equals(method) || "POST".equals(method))) {
+                status(call,"denied");
+                return;
+            }
+            if (documentReads >= 20 || !networkAvailable()) { status(call,"unavailable"); return; }
+            JSONObject data = new JSONObject().put("path",path).put("method",method)
+                .put("query",query).put("body",call.getObject("body"));
+            if (data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32 * 1024) {
+                status(call,"denied");
+                return;
+            }
+            PilotAuthPlugin auth = authentication();
+            documentReads += 1;
+            documentWorker.execute(() -> {
+                JSONObject result = null;
+                try { result = auth.readDocument(active.permit(),data,() -> canSend(active)); }
+                catch (IOException | JSONException | RuntimeException failure) { /* Return a generic status. */ }
+                JSONObject response = result;
+                handler.post(() -> {
+                    documentReads -= 1;
+                    if (connection != active || !valid(active) || response == null) {
+                        status(call,"unavailable");
+                        return;
+                    }
+                    try { call.resolve(JSObject.fromJSONObject(response)); }
+                    catch (JSONException invalid) { status(call,"unavailable"); }
+                });
+            });
+        });
+    }
+
     @PluginMethod public void readGrades(PluginCall call) {
         withConnection(call, active -> {
             GradeKey key = gradeKey(call, active);
@@ -746,6 +789,19 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void nativeDocumentOutput(PluginCall call) {
+        withConnection(call, active -> {
+            if (documentTransfer == null) documentTransfer = new PilotDocumentTransfer(getActivity());
+            documentTransfer.output(call, () -> connection == active && valid(active),
+                () -> active.permit().equals(authentication().storageAccess()),
+                (pending, intent) -> startActivityForResult(pending, intent, "documentDestination"));
+        });
+    }
+
+    @ActivityCallback private void documentDestination(PluginCall call, ActivityResult result) {
+        if (documentTransfer != null) documentTransfer.picked(call, result);
+    }
+
     private void withConnection(PluginCall call, StoreOperation operation) {
         getActivity().runOnUiThread(() -> {
             synchronized (PilotPermitTime.class) {
@@ -807,6 +863,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
         Connection previous = connection;
         connection = null;
         syncGate = "idle";
+        if (documentTransfer != null) documentTransfer.relock();
         if (previous != null) {
             try { previous.database().close(); }
             catch (RuntimeException ignored) { /* The key buffer is cleared by AttendanceStore.close(). */ }
@@ -816,8 +873,13 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
 
     @Override protected void handleOnDestroy() {
         academicWorker.shutdownNow();
+        documentWorker.shutdownNow();
         getActivity().runOnUiThread(() -> {
             handler.removeCallbacks(cancelPending);
+            if (documentTransfer != null) {
+                documentTransfer.close();
+                documentTransfer = null;
+            }
             closeActive();
         });
     }

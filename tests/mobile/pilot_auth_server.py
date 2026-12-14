@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pilot_permits import PilotPermits, Rejected
+from pilot_document_queries import document_read
 
 GATEWAY = "http://127.0.0.1:54321"
 DEBUG_PORT = 54329
@@ -143,7 +144,7 @@ def serve(key, signing_key, short_grant_marker, sync_faults=False):
                 elif self.path == "/logout-refresh":
                     auth = refreshed(key, self.read_payload())
                     database_api(key, "/auth/v1/logout?scope=local", token=auth["access_token"], data={})
-                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context", "/academic/sync", "/grades/context", "/grades/sync"}:
+                elif self.path in {"/validate", "/logout", "/permit/challenge", "/permit/issue", "/academic/context", "/academic/sync", "/grades/context", "/grades/sync", "/documents/read"}:
                     authorization = self.headers.get("Authorization", "")
                     if not authorization.startswith("Bearer ") or not 8 < len(authorization) <= 8192:
                         raise Rejected(401)
@@ -173,6 +174,15 @@ def serve(key, signing_key, short_grant_marker, sync_faults=False):
                                 raise Rejected(403)
                             result = database_api(key, "/rest/v1/rpc/contexto_calificaciones_android_v1",
                                                   token=token, data=payload)
+                        elif self.path == "/documents/read":
+                            try:
+                                path, data = document_read(self.read_payload(32 * 1024))
+                                document = database_api(key, path, token=token, data=data)
+                                result = {"status": "ready", "data": document}
+                                if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > 1024 * 1024:
+                                    result = {"status": "unavailable"}
+                            except Rejected as error:
+                                result = {"status": "denied" if error.status in {400, 403} else "unavailable"}
                         elif self.path in {"/academic/sync", "/grades/sync"}:
                             payload = self.read_payload(768 * 1024)
                             if set(payload) not in ({"p_operacion", "p_captura", "p_huella"},
@@ -212,7 +222,7 @@ def serve(key, signing_key, short_grant_marker, sync_faults=False):
             if status in {429, 503} and re.fullmatch(r"[0-9]{1,8}", retry_after):
                 self.send_header("Retry-After", retry_after)
             if result is not None:
-                data = json.dumps(result).encode()
+                data = json.dumps(result, ensure_ascii=False).encode("utf-8")
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -561,7 +571,7 @@ def provision(config, fixture, integral=False, physical=False):
     print("Supabase Auth y RPC: sesión real validada y revocación rechazada.")
 
 
-M56_CI_REFS = {"refs/heads/feature/m5-m6-integracion-academica", "refs/heads/fix/m56-conflictos-calificaciones-offline"}
+M56_CI_REFS = {"refs/heads/feature/m5-m6-integracion-academica", "refs/heads/fix/m56-conflictos-calificaciones-offline", "refs/heads/feature/m7-m8-preproduccion-integral"}
 ALLOWED_CI_REFS = {
     "refs/heads/feature/mobile-offline-first",
     "refs/heads/feature/m3-android-diseno",

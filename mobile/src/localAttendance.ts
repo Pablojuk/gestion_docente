@@ -1,3 +1,5 @@
+import { nativeDocumentPayload, type NativeDocument, type NativeDocumentPayload, type NativeDocumentResult } from './nativeDocumentOutput'
+import type { DocumentRead, DocumentReadResult } from './documentClient'
 import type { GradeCapture, GradeContext, GradePatch, GradePortal, GradeResponse, GradeSelection, GradeWorkspace } from './gradesContext'
 import type { AcademicCapture, AcademicResult, AcademicSelection, AttendanceSync, AttendanceReview } from './academicContext'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
@@ -55,6 +57,7 @@ export const androidAttendanceStorage: LocalAttendanceStorage = {
 /** The authorized pilot derives identity and scope from the signed native permit. */
 export type AuthorizedSession = { id: string; title: string; students: string[] }
 export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'saveSession'> & GradePortal & {
+  readDocument(input: DocumentRead): Promise<DocumentReadResult>
   syncStatus(input?: AcademicSelection): Promise<AttendanceSync>
   retryAttendance(input: AcademicSelection): Promise<void>
   inspectAttendance(input: AcademicSelection): Promise<AttendanceReview>
@@ -66,6 +69,7 @@ export type AuthorizedAttendanceConnection = Omit<LocalAttendanceConnection, 'sa
   readAcademic(refresh: boolean): Promise<AcademicResult>
   listSessions(): Promise<AuthorizedSession[]>
   matchesClosure(event: { connection: string }): boolean
+  nativeDocumentOutput(input: NativeDocument): Promise<NativeDocumentResult>
 }
 type AuthorizedOpen = { status: 'open'; connection: string; version: number } | {
   status: 'verificationRequired' | 'noPermit' | 'locked' | 'cancelled' |
@@ -76,6 +80,7 @@ export type AuthorizedStorageResult = { status: 'open'; storage: AuthorizedAtten
 
 const authorized = registerPlugin<{
   open(): Promise<AuthorizedOpen>
+  readDocument(input: DocumentRead & {connection: string}): Promise<DocumentReadResult>
   syncStatus(input: Partial<AcademicSelection> & {connection: string}): Promise<AttendanceSync>
   retryAttendance(input: AcademicSelection & {connection: string}): Promise<void>
   inspectAttendance(input: AcademicSelection & {connection: string}): Promise<AttendanceReview>
@@ -94,6 +99,7 @@ const authorized = registerPlugin<{
   readAcademic(input: { connection: string }): Promise<AcademicResult>
   refreshAcademic(input: { connection: string }): Promise<AcademicResult>
   listSessions(input: { connection: string }): Promise<{ sessions: AuthorizedSession[] }>
+  nativeDocumentOutput(input: NativeDocumentPayload & { connection: string }): Promise<NativeDocumentResult>
   addListener(event: 'storageClosed', listener: (event: { connection: string }) => void): Promise<PluginListenerHandle>
   readSession(input: { connection: string; id: string }): Promise<{ value: SesionAsistencia | null }>
   readDraft(input: { connection: string; id: string }): Promise<{ value: AttendanceDraft | null }>
@@ -120,6 +126,7 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
     status: 'open',
     storage: {
       schemaVersion: version,
+      readDocument: input => authorized.readDocument({ ...input, connection }),
       syncStatus: input => authorized.syncStatus({ ...input, connection }),
       retryAttendance: input => authorized.retryAttendance({ ...input, connection }),
       inspectAttendance: input => authorized.inspectAttendance({ ...input, connection }),
@@ -136,6 +143,7 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
       readAcademic: refresh => refresh ? authorized.refreshAcademic({ connection }) : authorized.readAcademic({ connection }),
       listSessions: async () => (await authorized.listSessions({ connection })).sessions,
       matchesClosure: event => event.connection === connection,
+      nativeDocumentOutput: async input => authorized.nativeDocumentOutput({ ...nativeDocumentPayload(input), connection }),
       readSession: async id => (await authorized.readSession({ connection, id })).value,
       readDraft: async id => (await authorized.readDraft({ connection, id })).value,
       saveDraft: value => authorized.saveDraft({ connection, value }),
