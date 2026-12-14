@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { fechasEntre } from '../../src/lib/asistencia'
 import type { ReactNode } from 'react'
 
@@ -43,20 +43,20 @@ export function PilotSchedule({ selection, onSelection, dates, children }: {
       </div>
       <section className="card schedule" aria-label="Seleccionar fecha">
         {selection.view === 'agenda'
-          ? <label>Fecha de la agenda<input type="date" min="1900-01-01" max="2199-12-31"
+          ? <label className="field-label">Fecha de la agenda<input type="date" min="1900-01-01" max="2199-12-31"
               value={selection.date} onChange={event => selectDate(event.currentTarget.value)} /></label>
           : <>
             <div className="month-switch">
               <button type="button" className="icon-button" aria-label="Mes anterior"
                 disabled={selection.month <= '1900-01'}
                 onClick={() => onSelection({ ...selection, month: shiftMonth(selection.month, -1) })}>
-                <ChevronLeft aria-hidden="true" />
+                <ChevronLeft aria-hidden="true" size={20} />
               </button>
               <strong aria-live="polite">{monthTitle.format(currentMonth)}</strong>
               <button type="button" className="icon-button" aria-label="Mes siguiente"
                 disabled={selection.month >= '2199-12'}
                 onClick={() => onSelection({ ...selection, month: shiftMonth(selection.month, 1) })}>
-                <ChevronRight aria-hidden="true" />
+                <ChevronRight aria-hidden="true" size={20} />
               </button>
             </div>
             <div className="month-grid">
@@ -73,7 +73,10 @@ export function PilotSchedule({ selection, onSelection, dates, children }: {
             </div>
           </>}
       </section>
-      <h2 className="date-title">{formatPilotDate(selection.date)}</h2>
+      <div className="section-head">
+        <h2 className="date-title">{formatPilotDate(selection.date)}</h2>
+        <span className="pill tone-neutral"><CalendarDays size={13} aria-hidden="true" /> Día seleccionado</span>
+      </div>
       {children}
     </>
   )

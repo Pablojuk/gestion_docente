@@ -1,18 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, CalendarDays, ClipboardList, FileText, LockKeyhole, Settings } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BarChart3, CalendarDays, ClipboardList, Clock, FileText, Lock, LockKeyhole, Settings, ShieldCheck } from 'lucide-react'
 import { aplicabilidadAsistencia, fechaLocal } from '../../src/lib/asistencia'
 import { type PilotIdentity } from './pilotAuthentication'
 import { usePilotAttendance, type PilotClass } from './PilotAttendance'
 import { PilotAttendanceEditor, type EditorSheet } from './PilotAttendanceEditor'
 import { PilotLayout, useAndroidBack, type PilotTab } from './PilotLayout'
 import { formatPilotDate, initialSchedule, PilotSchedule, type ScheduleView } from './PilotSchedule'
-
 import { PilotAcademicSchedule } from './PilotAcademicSchedule'
-
 import type { AcademicCapture, AcademicClass, AcademicSelection, AttendanceReview, AcademicContext } from './academicContext'
 import type { AttendanceDraft } from './localAttendance'
 import { PilotGradebook } from './PilotGradebook'
 import { PilotAttendanceReview } from './PilotAttendanceReview'
+import { ActionRow, Pill, SectionHeader, StatTile } from './PilotUi'
 
 const PilotDocuments = lazy(() => import('./PilotDocuments').then(module => ({default: module.PilotDocuments})))
 
@@ -28,6 +27,15 @@ const captureLabels: Record<string, string> = {
 }
 
 type Origin = { focusId: string; scroll: number }
+
+function initials(name?: string) {
+  const parts = (name ?? 'GD').trim().split(/\s+/).filter(Boolean)
+  return (parts[0]?.[0] ?? 'G') + (parts[1]?.[0] ?? 'D')
+}
+
+function hourLabel(value: number) {
+  return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
+}
 
 export function PilotDashboard({ online, identity, permit, protectedPilot, status, authorization, actions, preproduction }: {
   online: boolean
@@ -275,7 +283,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
         marcas_asistencia: [] } }
     return <PilotAttendanceEditor lesson={lesson} draft={{sessionId: lesson.record.id, marks}}
       online={online} notice={feedback || attendance.academicNotice} busy={attendance.busy} dirty={dirty} hasSaved={data.saved}
-      sheet={sheet} setSheet={setSheet} close={requestClose} discard={exitEditor}
+      sheet={sheet} setSheet={setSheet} close={requestClose} discard={exitEditor} preproduction={preproduction}
       save={() => void saveCapture(false)}
       academic={{ rows, blocked: attendance.academicSnapshot !== academicEditor.selection.snapshot,
         state: ['queued', 'retry'].includes(data.state) && attendance.syncGate === 'authentication'
@@ -299,7 +307,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
     return <PilotAttendanceEditor lesson={attendance.selected} draft={attendance.draft} online={online}
       notice={attendance.notice} busy={attendance.busy} dirty={attendance.dirty} hasSaved={attendance.hasSaved}
       sheet={sheet} setSheet={setSheet} changeMark={attendance.changeMark} close={requestClose}
-      discard={exitEditor} save={() => void attendance.save()} />
+      discard={exitEditor} preproduction={preproduction} save={() => void attendance.save()} />
   }
 
   function list(items: readonly PilotClass[]) {
@@ -312,31 +320,47 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
             <strong>{item.roster.title}</strong>
             <span>{formatPilotDate(item.record.fecha)} · Período {item.record.hora}</span>
           </span>
-          <ArrowRight aria-hidden="true" size={20} />
+          <ArrowRight aria-hidden="true" size={18} />
         </button>
       </li>
     ))}</ul>
   }
 
-  const unlock = protectedPilot && permit && !sessions && <button type="button" className="primary"
-    disabled={!attendance.ready || attendance.busy} onClick={() => void attendance.unlock()}>
-    <LockKeyhole size={20} aria-hidden="true" /> Desbloquear con Android
-  </button>
-  const storageStatus = protectedPilot && permit && <p className="muted" role="status"
-    data-testid="pilot-storage">{attendance.notice}</p>
+  const unlock = protectedPilot && permit && !sessions && (
+    <section className="card unlock-card card-elevated">
+      <div className="unlock-head">
+        <span className="unlock-emblem" aria-hidden="true"><ShieldCheck size={24} /></span>
+        <div className="section-head-copy">
+          <h2>Almacén cifrado protegido</h2>
+          <p className="muted">Confirma con tu biometría o PIN de Android para abrir horarios, cuadernos y borradores.</p>
+        </div>
+      </div>
+      <button type="button" className="primary"
+        disabled={!attendance.ready || attendance.busy} onClick={() => void attendance.unlock()}>
+        <LockKeyhole size={19} aria-hidden="true" /> Desbloquear con Android
+      </button>
+    </section>
+  )
+  const storageStatus = protectedPilot && permit && (
+    <p className="status-inline" role="status" data-testid="pilot-storage">{attendance.notice}</p>
+  )
   const titles = { home: 'Inicio', schedule: 'Horario', grades: 'Calificaciones', profile: 'Perfil' }
   const title = activeDetail ? 'Detalle de clase' : settings ? 'Configuración' : documents ? 'Documentos' : titles[tab]
+
+  const todayClasses = attendance.academic?.clases.filter(item => item.fecha === attendance.academic?.hoy) ?? []
+  const pendingCount = attendance.academicPending ?? 0
+  const reviewCount = attendance.resolutions.length
 
   return (
     <PilotLayout title={title} online={online} tab={tab} onTab={switchTab}
       preproduction={preproduction}
+      scheduleAlert={pendingCount > 0 || reviewCount > 0}
       onBack={activeDetail ? closeDetail : settings ? closeSettings : documents ? () => setDocuments(false) : undefined}>
-      {status}
       {activeDetail ? (
         <section className="card detail-card" data-testid="pilot-academic">
-          <p className="pill tone-blue">Sesión de prueba</p>
+          <Pill tone="blue">Sesión de prueba</Pill>
           <h2>{activeDetail.roster.title}</h2>
-          <p>{formatPilotDate(activeDetail.record.fecha)} · Período {activeDetail.record.hora}</p>
+          <p className="muted">{formatPilotDate(activeDetail.record.fecha)} · Período {activeDetail.record.hora}</p>
           <p className="muted">Asignatura, curso, paralelo y horario institucional pendientes.</p>
           {activeDetail.record.fecha > fechaLocal() && <p className="info-note tone-cream">
             No se pueden registrar fechas futuras.
@@ -344,13 +368,18 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
           {storageStatus}
           <button className="primary" type="button" disabled={attendance.busy || activeDetail.record.fecha > fechaLocal()}
             onClick={() => void attendance.consult(activeDetail.roster)}>
-            <ClipboardList size={20} aria-hidden="true" /> Abrir asistencia
+            <ClipboardList size={19} aria-hidden="true" /> Abrir asistencia
           </button>
         </section>
       ) : settings ? (
         <>
+          {status}
           {authorization}
-          {sessions && <button className="secondary" type="button" onClick={attendance.lock}>Bloquear aplicación</button>}
+          {sessions && (
+            <button className="secondary" type="button" onClick={attendance.lock}>
+              <Lock size={18} aria-hidden="true" /> Bloquear aplicación
+            </button>
+          )}
           {storageStatus}
           {actions}
         </>
@@ -359,21 +388,44 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
           {!permit && authorization}
           {storageStatus}
           {unlock}
-          {attendance.gradePortal && <Suspense fallback={<p role="status">Cargando documentos…</p>}>
+          {attendance.gradePortal && <Suspense fallback={<p className="card muted" role="status">Cargando documentos…</p>}>
             <PilotDocuments portal={attendance.gradePortal} online={online} identity={identity} choices={documentChoices} />
           </Suspense>}
         </>
       ) : tab === 'profile' ? (
         <>
-          <section className="card tone-lavender">
-            <h2>{identity?.teacher.name ?? 'Acceso docente local'}</h2>
-            <p>{identity?.institution.name ?? 'Piloto Android'}</p>
-            {identity && <p className="muted">Docente · {identity.assignments.length} asignaciones verificadas</p>}
+          <section className="card hero-card">
+            <div className="profile-hero">
+              <span className="avatar-circle" aria-hidden="true">{initials(identity?.teacher.name)}</span>
+              <div className="section-head-copy">
+                <h2>{identity?.teacher.name ?? 'Acceso docente local'}</h2>
+                <p className="muted">{identity?.institution.name ?? 'Piloto Android'}</p>
+                {identity && <Pill tone="teal">{identity.assignments.length} asignaciones verificadas</Pill>}
+              </div>
+            </div>
+            {identity && identity.assignments.length > 0 && (
+              <div className="chip-wrap" aria-label="Asignaturas autorizadas">
+                {identity.assignments.map(item => (
+                  <span className="assignment-chip" key={item.id}>
+                    {item.subject} · {item.course} {item.parallel}
+                  </span>
+                ))}
+              </div>
+            )}
           </section>
-          <button type="button" id="pilot-settings" className="secondary" onClick={event => {
-            configurationOrigin.current = currentPosition(event.currentTarget.id)
-            setSettings(true)
-          }}><Settings size={20} aria-hidden="true" /> Configuración</button>
+          {status}
+          {authorization}
+          <div className="action-stack">
+            {protectedPilot && (
+              <button type="button" className="secondary" onClick={() => setDocuments(true)}>
+                <FileText size={19} aria-hidden="true" /> Documentos
+              </button>
+            )}
+            <button type="button" id="pilot-settings" className="secondary" onClick={event => {
+              configurationOrigin.current = currentPosition(event.currentTarget.id)
+              setSettings(true)
+            }}><Settings size={19} aria-hidden="true" /> Configuración</button>
+          </div>
           {actions}
         </>
       ) : tab === 'grades' ? (
@@ -385,63 +437,130 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
             online={online} navigation={gradeBack} dirtyChange={setGradeDirty}
             activeAssignment={Object.fromEntries((attendance.academic?.clases ?? []).map(item =>
               [item.asignacion_id, item.asignatura_nombre + ' · ' + item.curso_nombre + ' ' + item.paralelo_nombre]))} />
-            : permit && <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>}
+            : permit && sessions && <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>}
         </>
       ) : tab === 'schedule' ? (
         <>
-          {sessions && <div className="pilot-actions" role="group" aria-label="Origen del horario">
-            <button type="button" className="secondary" aria-pressed={academicView} disabled={attendance.busy}
-              onClick={() => { setAcademicView(true); void attendance.loadAcademic(false) }}>Horario académico</button>
-            <button type="button" className="secondary" aria-pressed={!academicView}
-              onClick={() => setAcademicView(false)}>Sesiones de prueba M3</button>
-          </div>}
+          {sessions && (
+            <div className="segmented" role="group" aria-label="Origen del horario">
+              <button type="button" aria-pressed={academicView} disabled={attendance.busy}
+                onClick={() => { setAcademicView(true); void attendance.loadAcademic(false) }}>Horario académico</button>
+              <button type="button" aria-pressed={!academicView}
+                onClick={() => setAcademicView(false)}>Sesiones de prueba M3</button>
+            </div>
+          )}
           {storageStatus}
           {unlock}
-          {academicView ? <section aria-label="Consulta académica">
-            {sessions && <button type="button" className="primary" disabled={!online || attendance.busy}
-              onClick={() => void attendance.loadAcademic(true)}>Actualizar horario académico</button>}
-            {attendance.academicNotice && <p role="status">{attendance.academicNotice}</p>}
-            {sessions && <p role="status">Asistencias pendientes: {attendance.academicPending ?? 0}</p>}
-            {!sessions && <p className="muted">La sincronización pendiente se reanuda después del desbloqueo autorizado.</p>}
-            {attendance.resolutions.length > 0 && <section className="card" aria-label="Sincronización de asistencia">
-              <h2>Asistencias para revisar</h2>
-              <ul className="session-list">{attendance.resolutions.map(entry => {
-                const match = attendance.academic?.clases.find(item => item.bloque_id === entry.block && item.fecha === entry.date)
-                const snapshot = attendance.academicSnapshot
-                return <li key={entry.block+'/'+entry.date}><button type="button" disabled={!online || attendance.busy || !match || snapshot===undefined}
-                  onClick={() => { if (snapshot!==undefined) void openReview({...entry,snapshot}) }}>
-                  <span className="session-text"><strong>{match?.asignatura_nombre ?? 'Clase fuera del horario descargado'}</strong>
-                  <span>{formatPilotDate(entry.date)} · {captureLabels[entry.state]}</span></span></button></li>
-              })}</ul>
-            </section>}
-            {attendance.academic && <>
-
-              <PilotAcademicSchedule busy={attendance.busy} context={attendance.academic} view={academicSchedule}
-                onSelection={setAcademicSchedule} occurrence={occurrence} onOccurrence={setOccurrence}
-                open={(item, trigger) => void openCapture(item, trigger)} />
-            </>}
-          </section> : <PilotSchedule selection={schedule} onSelection={setSchedule}
-            dates={sessions?.map(item => item.record.fecha) ?? []}>
-            {sessions && <div data-testid="pilot-academic">{list(sessions.filter(item => item.record.fecha === schedule.date))}</div>}
-          </PilotSchedule>}
+          {academicView ? (
+            <section className="form-stack" aria-label="Consulta académica">
+              {sessions && (
+                <div className="card form-stack">
+                  <div className="schedule-summary-bar">
+                    <span className="eyebrow">Sincronización</span>
+                    <Pill tone={pendingCount > 0 ? 'cream' : 'mint'} role="status">
+                      Asistencias pendientes: {pendingCount}
+                    </Pill>
+                  </div>
+                  <button type="button" className="primary" disabled={!online || attendance.busy}
+                    onClick={() => void attendance.loadAcademic(true)}>Actualizar horario académico</button>
+                  {attendance.academicNotice && <p className="muted" role="status">{attendance.academicNotice}</p>}
+                </div>
+              )}
+              {!sessions && <p className="muted">La sincronización pendiente se reanuda después del desbloqueo autorizado.</p>}
+              {attendance.resolutions.length > 0 && (
+                <section className="card tone-cream" aria-label="Sincronización de asistencia">
+                  <div className="section-head">
+                    <h2>Asistencias para revisar</h2>
+                    <Pill tone="rose" icon={AlertTriangle}>{attendance.resolutions.length}</Pill>
+                  </div>
+                  <ul className="session-list">{attendance.resolutions.map(entry => {
+                    const match = attendance.academic?.clases.find(item => item.bloque_id === entry.block && item.fecha === entry.date)
+                    const snapshot = attendance.academicSnapshot
+                    return <li key={entry.block+'/'+entry.date}><button type="button" disabled={!online || attendance.busy || !match || snapshot===undefined}
+                      onClick={() => { if (snapshot!==undefined) void openReview({...entry,snapshot}) }}>
+                      <span className="session-text"><strong>{match?.asignatura_nombre ?? 'Clase fuera del horario descargado'}</strong>
+                      <span>{formatPilotDate(entry.date)} · {captureLabels[entry.state]}</span></span>
+                      <ArrowRight size={18} aria-hidden="true" /></button></li>
+                  })}</ul>
+                </section>
+              )}
+              {attendance.academic && (
+                <PilotAcademicSchedule busy={attendance.busy} context={attendance.academic} view={academicSchedule}
+                  onSelection={setAcademicSchedule} occurrence={occurrence} onOccurrence={setOccurrence}
+                  open={(item, trigger) => void openCapture(item, trigger)} />
+              )}
+            </section>
+          ) : (
+            <PilotSchedule selection={schedule} onSelection={setSchedule}
+              dates={sessions?.map(item => item.record.fecha) ?? []}>
+              {sessions && <div data-testid="pilot-academic">{list(sessions.filter(item => item.record.fecha === schedule.date))}</div>}
+            </PilotSchedule>
+          )}
         </>
       ) : (
         <>
-          <section className="card home-hero tone-lavender">
-            <CalendarDays size={24} aria-hidden="true" />
-            <h2>{identity?.teacher.name ?? 'Acceso docente'}</h2>
-            <p>La clase actual y la próxima aparecerán cuando se conecte el horario institucional.</p>
+          <section className="card hero-card card-elevated">
+            <div className="section-head">
+              <div className="section-head-copy">
+                <span className="eyebrow">Panel docente</span>
+                <h2>{identity?.teacher.name ?? 'Acceso docente'}</h2>
+                <p className="muted">{identity?.institution.name ?? 'Gestión Docente'}</p>
+              </div>
+              <Pill tone={online ? 'mint' : 'cream'}>{online ? 'En línea' : 'Offline'}</Pill>
+            </div>
+            {todayClasses.length > 0 ? (
+              <div className="pause-item">
+                <span><Clock size={14} aria-hidden="true" /> Hoy · {todayClasses[0].asignatura_nombre} ({todayClasses[0].curso_nombre} {todayClasses[0].paralelo_nombre})</span>
+                <strong className="tabular">{hourLabel(todayClasses[0].inicio)}–{hourLabel(todayClasses[0].fin)}</strong>
+              </div>
+            ) : (
+              <p className="muted">
+                {sessions ? 'Consulta tu horario o abre tus cuadernos para registrar asistencia y notas.'
+                  : 'Desbloquea el almacenamiento para acceder a tus clases, notas y borradores.'}
+              </p>
+            )}
           </section>
-          {authorization}
-          {storageStatus}
           {unlock}
-          {protectedPilot && <button type="button" className="secondary" onClick={() => setDocuments(true)}>
-            <FileText size={20} aria-hidden="true" /> Documentos
-          </button>}
-          {sessions && <section data-testid="pilot-academic">
-            <h2>Sesiones de prueba</h2>
-            {list(sessions)}
-          </section>}
+          {storageStatus}
+          {sessions && (
+            <div className="stats-grid" aria-label="Resumen de actividad">
+              <StatTile icon={CalendarDays} value={attendance.academic ? todayClasses.length : identity?.assignments.length ?? 0}
+                label={attendance.academic ? 'Clases hoy' : 'Asignaturas'} tone="teal" />
+              <StatTile icon={Clock} value={pendingCount} label="Pendientes" tone={pendingCount > 0 ? 'cream' : 'mint'} />
+              <StatTile icon={AlertTriangle} value={reviewCount} label="Por revisar" tone={reviewCount > 0 ? 'rose' : 'blue'} />
+            </div>
+          )}
+          {sessions && (
+            <section className="form-stack" aria-label="Accesos rápidos">
+              <SectionHeader title="Accesos rápidos" subtitle="Trabajo diario autorizado" />
+              <div className="action-stack">
+                <ActionRow icon={CalendarDays} title="Horario académico" tone="teal"
+                  subtitle={todayClasses.length ? `${todayClasses.length} clase(s) programada(s) hoy` : 'Consulta clases y registra asistencia'}
+                  onClick={() => { switchTab('schedule'); setAcademicView(true); void attendance.loadAcademic(false) }} />
+                <ActionRow icon={BarChart3} title="Cuadernos de calificaciones" tone="blue"
+                  subtitle="Insumos, mejoras y promedios"
+                  onClick={() => switchTab('grades')} />
+                {protectedPilot && (
+                  <button type="button" className="secondary" onClick={() => setDocuments(true)}>
+                    <FileText size={19} aria-hidden="true" /> Documentos
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+          {!sessions && protectedPilot && (
+            <button type="button" className="secondary" onClick={() => setDocuments(true)}>
+              <FileText size={19} aria-hidden="true" /> Documentos
+            </button>
+          )}
+          {status}
+          {authorization}
+          {sessions && (
+            <section className="form-stack" data-testid="pilot-academic">
+              <SectionHeader title="Sesiones de prueba" subtitle="Referencia local sin conexión" />
+              {list(sessions)}
+            </section>
+          )}
         </>
       )}
     </PilotLayout>

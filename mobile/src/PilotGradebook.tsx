@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
-import { CalendarDays, ClipboardCheck } from 'lucide-react'
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, LockKeyhole, RefreshCw } from 'lucide-react'
 import { bandasDeDesarrollo, escalaDesarrollo, perfilDeDesarrollo } from '../../src/lib/cuaderno-desarrollo'
 import { aLetra, aplicarProyectoConsolidado, esSocioemocional, leerNota, notasAplicadas, notaVisible, perfilDelCuaderno,
   plantillaCuaderno, reglaDeMejora, resultadoDeFila, tipos, usaProyectoInterdisciplinar, type Insumo } from '../../src/lib/cuaderno-insumos'
@@ -9,6 +9,7 @@ import type { GradeCapture, GradeCatalog, GradeContext, GradeFields, GradeFields
   GradePortal, GradePosition, GradeSelection, GradeValue, GradeWorkspace } from './gradesContext'
 import { combineFields } from './academicMerge'
 import type { PilotIdentity } from './pilotAuthentication'
+import { Pill } from './PilotUi'
 
 const labels: Record<string, string> = {
   queued: 'Pendiente de sincronización', sending: 'Sincronizando', confirmed: 'Calificaciones confirmadas',
@@ -285,20 +286,30 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
     const value = local === undefined ? official : local
     if (range === 'frequency') {
       const options = profile === 'ovp' ? frecuenciasOvp : frecuencias
-      return <label key={label}>{label}<select disabled={!context?.editable || busy} value={value ?? ''}
-        onChange={event => edit(field,event.currentTarget.value ? Number(event.currentTarget.value) : null,id)}>
-        <option value="">Sin registro</option>{options.map(option => <option key={option.valor} value={option.valor}>
-          {profile === 'ovp' ? option.nombre : nombreFrecuencia(option.valor)}</option>)}</select></label>
+      return (
+        <div className="grade-item-card" key={label}>
+          <label>{label}<select disabled={!context?.editable || busy} value={value ?? ''}
+            onChange={event => edit(field,event.currentTarget.value ? Number(event.currentTarget.value) : null,id)}>
+            <option value="">Sin registro</option>{options.map(option => <option key={option.valor} value={option.valor}>
+              {profile === 'ovp' ? option.nombre : nombreFrecuencia(option.valor)}</option>)}</select></label>
+          {local !== undefined && <Pill tone="blue">Cambio local</Pill>}
+        </div>
+      )
     }
-    return <label key={label}>{label}<input type="text" inputMode="decimal" disabled={!context?.editable || busy}
-      placeholder="Sin registro" value={editing[key] ?? (typeof value === 'number' ? notaVisible(value) : '')}
-      onChange={event => {
-        const text = event.currentTarget.value
-        setEditing(current => ({...current,[key]:text}))
-        setDirty(true)
-        const parsed = leerNota(text)
-        if (parsed !== undefined) edit(field,parsed,id)
-      }} /> {local !== undefined && <small>Cambio local</small>}</label>
+    return (
+      <div className="grade-item-card" key={label}>
+        <label>{label}<input type="text" inputMode="decimal" disabled={!context?.editable || busy}
+          placeholder="Sin registro" value={editing[key] ?? (typeof value === 'number' ? notaVisible(value) : '')}
+          onChange={event => {
+            const text = event.currentTarget.value
+            setEditing(current => ({...current,[key]:text}))
+            setDirty(true)
+            const parsed = leerNota(text)
+            if (parsed !== undefined) edit(field,parsed,id)
+          }} /></label>
+        {local !== undefined && <Pill tone="blue">Cambio local</Pill>}
+      </div>
+    )
   }
 
   const localRows = { ...context?.matrix.notas[student] }
@@ -331,149 +342,215 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
   useEffect(() => {setProjectText(undefined)},[student,response])
   if (!portal) return <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>
 
-  return <section className="card form-stack" aria-label="Cuadernos de calificaciones">
-    <header className="app-heading"><div><h2><ClipboardCheck size={18} aria-hidden="true" /> Calificaciones</h2>
-      {catalog && <p>{catalog.periodName} · {catalog.courseName} {catalog.parallelName} · {catalog.subjectName}</p>}</div></header>
-    <label>Asignación<select disabled={busy} value={assignment} onChange={event => {
-      const id = event.currentTarget.value
-      leave(() => {
-        setAssignment(id); setTerm(''); setCatalog(undefined); setResponse(undefined); setCapture(undefined)
-        setMode(undefined); setCompare(false); setNotice('')
-        if (id) void read(id)
-      })
-    }}>
-      <option value="">Selecciona tu asignatura</option>
-      {gradeOptions.map(item => <option key={item.id} value={item.id}>
-        {activeAssignment[item.id] ?? item.label ?? identityLabels[item.id] ?? item.id}
-      </option>)}
-    </select></label>
-    {catalog && <label>Trimestre<select disabled={busy} value={term} onChange={event => {
-      const id=event.currentTarget.value
-      leave(() => {
-        setTerm(id); setResponse(undefined); setCapture(undefined); setMode(undefined); setCompare(false)
-        if (id) void read(assignment,id, false, {assignment,term:id,mode:'matrix'})
-      })
-    }}><option value="">Selecciona el trimestre</option>{catalog.terms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    <button className="secondary" disabled={!assignment || !online || busy || dirty || compare} onClick={() => void read(assignment,term || undefined,true)}>
-      <CalendarDays size={17} aria-hidden="true" /> Actualizar cuaderno</button>
-    <p role="status">{capture?.review ? labels[capture.status] : notice || labels[capture?.status ?? ''] ||
-      (busy ? 'Consultando cuaderno…' : '')}</p>
-    {stale && <p role="alert">La copia superó su vigencia. Actualiza el cuaderno para continuar.</p>}
-    {!stale && context && scope && <>
-      {context.direct && (profile || development) && <label>Cuaderno<select value={mode} disabled={busy} onChange={event => {
-        const next = event.currentTarget.value as GradeMode
-        leave(() => { void switchMode(next) })
-      }}>
-        {context.matrixAuthorized && <option value={development ? 'development' : 'matrix'}>{development ? 'Desarrollo' : 'Insumos'}</option>}
-        <option value="direct">Valoración directa</option>
-      </select></label>}
-      {!context.editable && <p>Período cerrado · consulta</p>}
-      {!online && <p>Sin conexión · copia autorizada</p>}
-      {capture?.review && <section className="card" aria-label="Sincronización de calificaciones">
-        <button className={compare ? 'secondary' : 'primary'} disabled={dirty || busy} onClick={() => {
-          if (compare) setCompare(false)
-          else void openComparison()
-        }}>{compare ? 'Cerrar comparación' : 'Revisar sincronización'}</button>
-      </section>}
-      {review ? <>
-        {!comparisonCurrent && <p role="status">{busy ? 'Consultando la versión oficial…'
-          : 'Se muestra la última copia autorizada. Actualiza la versión oficial para resolver.'}</p>}
-        {!comparisonCurrent && !busy && <button className="secondary" disabled={!online}
-          onClick={() => void openComparison()}>Consultar versión oficial</button>}
-        {categories.flatMap(field => Object.entries(review.proposal[field] ?? {}).flatMap(([id,value]) => {
-          const entries = field === 'notes' || field === 'improvements' ? Object.entries(value as Record<string,GradeValue>) : [[undefined,value]]
-          return entries.map(([column,value]) => {
-            const key = [field,id,column].join('/')
-            const col = typeof column === 'string' ? column : undefined
-            const before = scalar(review.original,field,id,col)
-            const current = scalar(capture?.base ?? null,field,id,col)
-            const proposed = field === 'direct' ? (value as GradeFieldsValue).value : value as GradeValue
-            const merge = combineFields(review.original ? {value: before} : undefined,{value:proposed},{value:current})
-            return <section className="card" key={key}><strong>{context.students.find(row=>row.id===id)?.name ?? 'Matrícula fuera del grupo'}</strong>
-              <p>{fieldLabels[field]} {matrixColumns.find(item=>item.id===col)?.titulo ?? devColumns.find(item=>item.id===col)?.titulo}</p>
-              <dl><dt>Original</dt><dd>{review.original ? display(before) : 'Contexto original no disponible'}</dd>
-                <dt>Propuesta local</dt><dd>{display(proposed)}</dd>
-                <dt>{comparisonCurrent ? 'Versión oficial' : 'Última copia oficial'}</dt><dd>{display(current)}</dd></dl>
-              <p>{merge.review ? 'El valor cambió en ambas versiones.'
-                : (merge.proposal.value ?? null) === (current ?? null)
-                  ? 'La versión oficial ya conserva el valor que corresponde.' : 'Este valor admite aplicar la propuesta local.'}</p>
-              <label><input type="checkbox" disabled={busy || !comparisonCurrent || review.state !== 'review' || !context.editable || !context.students.some(row=>row.id===id)}
-                checked={selected[key] ?? false} onChange={event=>{const checked=event.currentTarget.checked;setSelected(s=>({...s,[key]:checked}))}} />
-                Aplicar este valor tras revisar la diferencia</label></section>
+  const studentIndex = context?.students.findIndex(row => row.id === student) ?? -1
+  const totalStudents = context?.students.length ?? 0
+  const statusText = capture?.review ? labels[capture.status] : notice || labels[capture?.status ?? ''] || (busy ? 'Consultando cuaderno…' : '')
+  const statusTone = capture?.status === 'confirmed' ? 'mint'
+    : capture?.status === 'conflict' || capture?.status === 'rejected' ? 'rose'
+    : capture?.status === 'queued' || capture?.status === 'retry' ? 'cream' : 'teal'
+
+  return (
+    <section className="card form-stack" aria-label="Cuadernos de calificaciones">
+      <header className="grade-card-head">
+        <div className="section-head-copy">
+          <h2><ClipboardCheck size={18} aria-hidden="true" /> Calificaciones</h2>
+          {catalog && <p className="muted">{catalog.periodName} · {catalog.courseName} {catalog.parallelName} · {catalog.subjectName}</p>}
+        </div>
+        {context && <Pill tone={context.editable ? 'mint' : 'neutral'}>{context.editable ? 'Editable' : 'Consulta'}</Pill>}
+      </header>
+      <div className="grade-selectors">
+        <label>Asignación<select disabled={busy} value={assignment} onChange={event => {
+          const id = event.currentTarget.value
+          leave(() => {
+            setAssignment(id); setTerm(''); setCatalog(undefined); setResponse(undefined); setCapture(undefined)
+            setMode(undefined); setCompare(false); setNotice('')
+            if (id) void read(id)
           })
-        }))}
-        {review.state !== 'review' ? <button className="primary" disabled={!online || busy} onClick={()=>void resolve(false)}>Consultar comprobante</button> : <>
-          <button className="primary" disabled={!online || busy || !comparisonCurrent || !Object.values(selected).some(Boolean)} onClick={() => {
-            let patch: GradePatch = {}
-            for (const field of categories) for (const [id,value] of Object.entries(review.proposal[field] ?? {})) {
-              if (field==='notes' || field==='improvements') {
-                for (const [column,data] of Object.entries(value as Record<string,GradeValue>)) {
-                  if (selected[[field,id,column].join('/')]) patch=writePatch(patch,field,id,data,column)
-                }
-              } else if (selected[[field,id,undefined].join('/')]) {
-                patch=writePatch(patch,field,id,field==='direct' ? (value as GradeFieldsValue).value : value as GradeValue,
-                  undefined,context.ratings[id]?.revision ?? 0)
-              }
-            }
-            void save(true,patch,review.operation)
-          }}>Confirmar nueva operación</button>
-          <button className="secondary" disabled={busy || !comparisonCurrent} onClick={()=>void resolve(true)}>Conservar versión oficial</button>
-        </>}
-      </> : <>
-        <label>Estudiante<select value={student} disabled={busy} onChange={event=>setStudent(event.currentTarget.value)}>
-          {context.students.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        }}>
+          <option value="">Selecciona tu asignatura</option>
+          {gradeOptions.map(item => <option key={item.id} value={item.id}>
+            {activeAssignment[item.id] ?? item.label ?? identityLabels[item.id] ?? item.id}
+          </option>)}
         </select></label>
-        {student && mode==='direct' && <label>Valoración<select disabled={!context.editable || busy}
-          value={scalar(marks,'direct',student) === undefined ? context.ratings[student]?.value ?? '' : scalar(marks,'direct',student) ?? ''}
-          onChange={event=>edit('direct',event.currentTarget.value || null)}>
-          <option value="">Sin registro</option>{['A+','A-','B+','B-','C+','C-','D+','D-','E+','E-'].map(value=><option key={value}>{value}</option>)}
+        {catalog && <label>Trimestre<select disabled={busy} value={term} onChange={event => {
+          const id=event.currentTarget.value
+          leave(() => {
+            setTerm(id); setResponse(undefined); setCapture(undefined); setMode(undefined); setCompare(false)
+            if (id) void read(assignment,id, false, {assignment,term:id,mode:'matrix'})
+          })
+        }}><option value="">Selecciona el trimestre</option>{catalog.terms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      </div>
+      <button type="button" className="tonal-button" disabled={!assignment || !online || busy || dirty || compare} onClick={() => void read(assignment,term || undefined,true)}>
+        <CalendarDays size={17} aria-hidden="true" /> Actualizar cuaderno</button>
+      <p className={statusText ? `pill tone-${statusTone}` : 'status-inline'} role="status">{statusText}</p>
+      {stale && <p className="info-note tone-rose" role="alert">La copia superó su vigencia. Actualiza el cuaderno para continuar.</p>}
+      {!stale && context && scope && <>
+        {context.direct && (profile || development) && <label>Cuaderno<select value={mode} disabled={busy} onChange={event => {
+          const next = event.currentTarget.value as GradeMode
+          leave(() => { void switchMode(next) })
+        }}>
+          {context.matrixAuthorized && <option value={development ? 'development' : 'matrix'}>{development ? 'Desarrollo' : 'Insumos'}</option>}
+          <option value="direct">Valoración directa</option>
         </select></label>}
-        {student && mode==='development' && devColumns.map(column => {
-          const local=scalar(marks,'notes',student,column.id)
-          const current=local === undefined ? context.matrix.notas[student]?.[column.id] : local
-          const change=(value: string)=>edit('notes',value || null,column.id)
-          return <label key={column.id}>{column.titulo}{column.id.endsWith(':observacion')
-            ? <textarea maxLength={500} disabled={!context.editable || busy} value={current ?? ''} onChange={event=>change(event.currentTarget.value)}/>
-            : <select disabled={!context.editable || busy} value={current ?? ''} onChange={event=>change(event.currentTarget.value)}>
-              <option value="">Sin registro</option>{escalaDesarrollo.flatMap(group=>group.valores.map(value=><option key={value}>{value}</option>))}
-            </select>}</label>
-        })}
-        {civicsSetup && gruposHabilidades.map(group=><fieldset key={group.id}>
-          <legend>{group.nombre} · selecciona {group.cupo}</legend>
-          {group.habilidades.map(skill=><label key={skill.id}><input type="checkbox"
-            disabled={busy || !context.editable} checked={skills.includes(skill.id)}
-            onChange={event=>{const checked=event.currentTarget.checked;setSkills(prev=>checked ? [...prev,skill.id] : prev.filter(id=>id!==skill.id))}} />
-            {skill.titulo}</label>)}
-        </fieldset>)}
-        {student && mode==='matrix' && profile && <>
-          {matrixColumns.filter(column => (profile!=='comportamiento' || perteneceAComportamiento(column.id)) &&
-            (column.tipo!=='proyecto' || !usaProyectoInterdisciplinar(context.course,context.subject))).map(column =>
-            <section key={column.id}>
-              {input(column.titulo + ' · ' + (tipos.find(tipo=>tipo.id===column.tipo)?.nombre ?? ''),column.id,
-                esSocioemocional(profile) || profile==='ovp' ? 'frequency' : 'number')}
-              {profile==='numerico' && reglaDeMejora(column.tipo,numeric[column.id]) && input('Mejora',column.id,'number','improvements')}
-            </section>)}
-          {usaProyectoInterdisciplinar(context.course,context.subject) && <><label>Proyecto individual<input inputMode="decimal"
-            value={projectText ?? display(scalar(marks,'projects',student) === undefined
-              ? context.matrix.proyecto_individual?.[student] : scalar(marks,'projects',student)).replace('Sin registro','')}
-            disabled={!context.editable || busy} onChange={event=>{
-              const value=event.currentTarget.value
-              setProjectText(value)
-              setEditing(current=>({...current,[student+'/project']:value}))
-              const parsed=leerNota(value)
-              if (parsed!==undefined) edit('projects',parsed)
-            }}/></label><p>Proyecto consolidado oficial · {display(project)}</p></>}
-          {summary?.resultado != null && <p>Resultado provisional · {esSocioemocional(profile) || profile === 'ovp'
-            ? profile === 'ovp' ? valoracionOvp(summary.resultado) : resultadoSocioemocional(summary.resultado,profile === 'comportamiento') : profile==='elemental' || profile==='lectura' ? aLetra(summary.resultado) : notaVisible(summary.resultado)}</p>}
+        {!context.editable && <p className="info-note tone-neutral">Período cerrado · consulta</p>}
+        {!online && <p className="info-note tone-cream">Sin conexión · copia autorizada</p>}
+        {capture?.review && <section className="card tone-cream" aria-label="Sincronización de calificaciones">
+          <div className="section-head">
+            <Pill tone="rose" icon={AlertTriangle}>Conflicto detectado</Pill>
+          </div>
+          <button type="button" className={compare ? 'secondary' : 'primary'} disabled={dirty || busy} onClick={() => {
+            if (compare) setCompare(false)
+            else void openComparison()
+          }}>{compare ? 'Cerrar comparación' : 'Revisar sincronización'}</button>
+        </section>}
+        {review ? <>
+          {!comparisonCurrent && <p className="info-note tone-cream" role="status">{busy ? 'Consultando la versión oficial…'
+            : 'Se muestra la última copia autorizada. Actualiza la versión oficial para resolver.'}</p>}
+          {!comparisonCurrent && !busy && <button type="button" className="secondary" disabled={!online}
+            onClick={() => void openComparison()}><RefreshCw size={17} aria-hidden="true" /> Consultar versión oficial</button>}
+          {categories.flatMap(field => Object.entries(review.proposal[field] ?? {}).flatMap(([id,value]) => {
+            const entries = field === 'notes' || field === 'improvements' ? Object.entries(value as Record<string,GradeValue>) : [[undefined,value]]
+            return entries.map(([column,value]) => {
+              const key = [field,id,column].join('/')
+              const col = typeof column === 'string' ? column : undefined
+              const before = scalar(review.original,field,id,col)
+              const current = scalar(capture?.base ?? null,field,id,col)
+              const proposed = field === 'direct' ? (value as GradeFieldsValue).value : value as GradeValue
+              const merge = combineFields(review.original ? {value: before} : undefined,{value:proposed},{value:current})
+              return (
+                <section className="card" key={key}>
+                  <div className="section-head">
+                    <strong>{context.students.find(row=>row.id===id)?.name ?? 'Matrícula fuera del grupo'}</strong>
+                    <Pill tone={merge.review ? 'cream' : 'mint'}>{fieldLabels[field]}</Pill>
+                  </div>
+                  <p className="muted">{matrixColumns.find(item=>item.id===col)?.titulo ?? devColumns.find(item=>item.id===col)?.titulo ?? 'Registro'}</p>
+                  <dl className="diff-list">
+                    <div className="diff-row">
+                      <dt>Original</dt>
+                      <dd>{review.original ? display(before) : 'Contexto original no disponible'}</dd>
+                    </div>
+                    <div className="diff-row is-local">
+                      <dt>Propuesta local</dt>
+                      <dd>{display(proposed)}</dd>
+                    </div>
+                    <div className="diff-row is-official">
+                      <dt>{comparisonCurrent ? 'Versión oficial' : 'Última copia oficial'}</dt>
+                      <dd>{display(current)}</dd>
+                    </div>
+                  </dl>
+                  <p className="muted">{merge.review ? 'El valor cambió en ambas versiones.'
+                    : (merge.proposal.value ?? null) === (current ?? null)
+                      ? 'La versión oficial ya conserva el valor que corresponde.' : 'Este valor admite aplicar la propuesta local.'}</p>
+                  <label className="check-card">
+                    <input type="checkbox" disabled={busy || !comparisonCurrent || review.state !== 'review' || !context.editable || !context.students.some(row=>row.id===id)}
+                      checked={selected[key] ?? false} onChange={event=>{const checked=event.currentTarget.checked;setSelected(s=>({...s,[key]:checked}))}} />
+                    <span>Aplicar este valor tras revisar la diferencia</span>
+                  </label>
+                </section>
+              )
+            })
+          }))}
+          {review.state !== 'review' ? <button type="button" className="primary" disabled={!online || busy} onClick={()=>void resolve(false)}>Consultar comprobante</button> : <>
+            <button type="button" className="primary" disabled={!online || busy || !comparisonCurrent || !Object.values(selected).some(Boolean)} onClick={() => {
+              let patch: GradePatch = {}
+              for (const field of categories) for (const [id,value] of Object.entries(review.proposal[field] ?? {})) {
+                if (field==='notes' || field==='improvements') {
+                  for (const [column,data] of Object.entries(value as Record<string,GradeValue>)) {
+                    if (selected[[field,id,column].join('/')]) patch=writePatch(patch,field,id,data,column)
+                  }
+                } else if (selected[[field,id,undefined].join('/')]) {
+                  patch=writePatch(patch,field,id,field==='direct' ? (value as GradeFieldsValue).value : value as GradeValue,
+                    undefined,context.ratings[id]?.revision ?? 0)
+                }
+              }
+              void save(true,patch,review.operation)
+            }}><CheckCircle2 size={18} aria-hidden="true" /> Confirmar nueva operación</button>
+            <button type="button" className="secondary" disabled={busy || !comparisonCurrent} onClick={()=>void resolve(true)}>Conservar versión oficial</button>
+          </>}
+        </> : <>
+          <div className="section-head">
+            <span className="eyebrow">Nómina</span>
+            {totalStudents > 0 && studentIndex >= 0 && (
+              <Pill tone="teal">Estudiante {studentIndex + 1} de {totalStudents}</Pill>
+            )}
+          </div>
+          <div className="student-stepper">
+            <button type="button" className="icon-button" aria-label="Estudiante anterior"
+              disabled={busy || studentIndex <= 0}
+              onClick={() => studentIndex > 0 && setStudent(context.students[studentIndex - 1].id)}>
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+            <label aria-label="Estudiante"><select value={student} disabled={busy} onChange={event=>setStudent(event.currentTarget.value)}>
+              {context.students.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select></label>
+            <button type="button" className="icon-button" aria-label="Siguiente estudiante"
+              disabled={busy || studentIndex < 0 || studentIndex >= totalStudents - 1}
+              onClick={() => studentIndex < totalStudents - 1 && setStudent(context.students[studentIndex + 1].id)}>
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
+          </div>
+          {student && mode==='direct' && <div className="grade-item-card">
+            <label>Valoración<select disabled={!context.editable || busy}
+              value={scalar(marks,'direct',student) === undefined ? context.ratings[student]?.value ?? '' : scalar(marks,'direct',student) ?? ''}
+              onChange={event=>edit('direct',event.currentTarget.value || null)}>
+              <option value="">Sin registro</option>{['A+','A-','B+','B-','C+','C-','D+','D-','E+','E-'].map(value=><option key={value}>{value}</option>)}
+            </select></label>
+          </div>}
+          {student && mode==='development' && devColumns.map(column => {
+            const local=scalar(marks,'notes',student,column.id)
+            const current=local === undefined ? context.matrix.notas[student]?.[column.id] : local
+            const change=(value: string)=>edit('notes',value || null,column.id)
+            return <div className="grade-item-card" key={column.id}>
+              <label>{column.titulo}{column.id.endsWith(':observacion')
+                ? <textarea maxLength={500} disabled={!context.editable || busy} value={current ?? ''} onChange={event=>change(event.currentTarget.value)}/>
+                : <select disabled={!context.editable || busy} value={current ?? ''} onChange={event=>change(event.currentTarget.value)}>
+                  <option value="">Sin registro</option>{escalaDesarrollo.flatMap(group=>group.valores.map(value=><option key={value}>{value}</option>))}
+                </select>}</label>
+            </div>
+          })}
+          {civicsSetup && gruposHabilidades.map(group=><fieldset className="civics-fieldset" key={group.id}>
+            <legend>{group.nombre} · selecciona {group.cupo}</legend>
+            {group.habilidades.map(skill=><label className="check-card" key={skill.id}><input type="checkbox"
+              disabled={busy || !context.editable} checked={skills.includes(skill.id)}
+              onChange={event=>{const checked=event.currentTarget.checked;setSkills(prev=>checked ? [...prev,skill.id] : prev.filter(id=>id!==skill.id))}} />
+              <span>{skill.titulo}</span></label>)}
+          </fieldset>)}
+          {student && mode==='matrix' && profile && <>
+            {matrixColumns.filter(column => (profile!=='comportamiento' || perteneceAComportamiento(column.id)) &&
+              (column.tipo!=='proyecto' || !usaProyectoInterdisciplinar(context.course,context.subject))).map(column =>
+              <div className="form-stack" key={column.id}>
+                {input(column.titulo + ' · ' + (tipos.find(tipo=>tipo.id===column.tipo)?.nombre ?? ''),column.id,
+                  esSocioemocional(profile) || profile==='ovp' ? 'frequency' : 'number')}
+                {profile==='numerico' && reglaDeMejora(column.tipo,numeric[column.id]) && input('Mejora',column.id,'number','improvements')}
+              </div>)}
+            {usaProyectoInterdisciplinar(context.course,context.subject) && <div className="grade-item-card">
+              <label>Proyecto individual<input inputMode="decimal"
+                value={projectText ?? display(scalar(marks,'projects',student) === undefined
+                  ? context.matrix.proyecto_individual?.[student] : scalar(marks,'projects',student)).replace('Sin registro','')}
+                disabled={!context.editable || busy} onChange={event=>{
+                  const value=event.currentTarget.value
+                  setProjectText(value)
+                  setEditing(current=>({...current,[student+'/project']:value}))
+                  const parsed=leerNota(value)
+                  if (parsed!==undefined) edit('projects',parsed)
+                }}/></label>
+              <p className="muted tabular">Proyecto consolidado oficial · {display(project)}</p>
+            </div>}
+            {summary?.resultado != null && <div className="grade-summary-banner">
+              <span>Resultado provisional</span>
+              <strong>{esSocioemocional(profile) || profile === 'ovp'
+                ? profile === 'ovp' ? valoracionOvp(summary.resultado) : resultadoSocioemocional(summary.resultado,profile === 'comportamiento') : profile==='elemental' || profile==='lectura' ? aLetra(summary.resultado) : notaVisible(summary.resultado)}</strong>
+            </div>}
+          </>}
+          {officialDraftMismatch && <p className="info-note tone-cream" role="status">Borrador de la revisión {capture?.draft?.revision}. Copia oficial en la revisión {context.matrix.revision}. Al sincronizar se comprobará si debes revisar los cambios.</p>}
+          {directLimit && <p className="info-note tone-rose">La valoración directa admite hasta 100 estudiantes por guardado oficial.</p>}
+          {invalid && <p className="info-note tone-rose" role="alert">Revisa la escala y los decimales permitidos.</p>}
+          <button type="button" className="primary" disabled={busy || !context.editable || !civicsComplete || directLimit || invalid || !Object.keys(marks).length}
+            onClick={() => void save(true)}><CheckCircle2 size={18} aria-hidden="true" /> Guardar calificaciones</button>
+          <button type="button" className="secondary" disabled={busy || !context.editable || !civicsComplete || invalid || !Object.keys(marks).length}
+            onClick={() => void save(false)}><LockKeyhole size={18} aria-hidden="true" /> Guardar solo como borrador</button>
         </>}
-        {officialDraftMismatch && <p role="status">Borrador de la revisión {capture?.draft?.revision}. Copia oficial en la revisión {context.matrix.revision}. Al sincronizar se comprobará si debes revisar los cambios.</p>}
-        {directLimit && <p>La valoración directa admite hasta 100 estudiantes por guardado oficial.</p>}
-        {invalid && <p role="alert">Revisa la escala y los decimales permitidos.</p>}
-        <button className="primary" disabled={busy || !context.editable || !civicsComplete || directLimit || invalid || !Object.keys(marks).length}
-          onClick={() => void save(true)}>Guardar calificaciones</button>
-        <button className="secondary" disabled={busy || !context.editable || !civicsComplete || invalid || !Object.keys(marks).length}
-          onClick={() => void save(false)}>Guardar solo como borrador</button>
       </>}
-    </>}
-  </section>
+    </section>
+  )
 }

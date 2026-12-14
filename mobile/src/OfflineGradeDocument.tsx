@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { WifiOff } from 'lucide-react'
 import { InformeDetalleNotas } from '../../src/components/InformeDetalleNotas'
 import type { InformeNotas } from '../../src/features/detalle-notas/datos'
 import { perfilDeDesarrollo } from '../../src/lib/cuaderno-desarrollo'
 import { COMPORTAMIENTO, perteneceAComportamiento } from '../../src/lib/cuaderno-elemental'
 import type { GradeCatalog, GradeContext, GradePortal, GradeWorkspace } from './gradesContext'
+import { Pill } from './PilotUi'
 
 const missing = 'No hay una copia vigente para esta selección. Abre el cuaderno en Notas con conexión para descargarla.'
 
@@ -77,7 +79,10 @@ export function OfflineGradeDocument({ portal }: {portal: GradePortal}) {
 
   const details = context ? gradeDocument(context, student) : null
   return <section className="card form-stack" aria-label="Consulta offline de notas">
-    <h2>Datos descargados</h2>
+    <div className="section-head">
+      <h2>Datos descargados</h2>
+      <Pill tone="teal" icon={WifiOff}>Offline cifrado</Pill>
+    </div>
     <p className="info-note tone-cream">Vista provisional · Calificaciones oficiales descargadas. Puede requerir actualización.</p>
     <label>Asignación<select value={assignment} onChange={event => {
       setAssignment(event.currentTarget.value); setCatalog(undefined); setContext(undefined); setTerm(''); setStudent(''); setNotice('')
@@ -95,7 +100,7 @@ export function OfflineGradeDocument({ portal }: {portal: GradePortal}) {
       <option value="">Selecciona un estudiante</option>
       {context.students.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="muted" role="status">{notice}</p>}
     {details && <InformeDetalleNotas informe={details} />}
   </section>
 }

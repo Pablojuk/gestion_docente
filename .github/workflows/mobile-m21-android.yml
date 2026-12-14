@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia, feature/m4-sincronizacion-integral, feature/m5-m6-integracion-academica, fix/m56-conflictos-calificaciones-offline, feature/m7-m8-preproduccion-integral]
+    branches: [feature/mobile-offline-first, feature/m3-android-diseno, qa/m3-cierre-integrado, feature/m4-sincronizacion-asistencia, feature/m4-sincronizacion-integral, feature/m5-m6-integracion-academica, fix/m56-conflictos-calificaciones-offline, feature/m7-m8-preproduccion-integral, feature/android-redisenio-ui-ux]
     paths:
       - '.github/workflows/mobile-m21-android.yml'
       - 'android/**'
@@ -48,12 +48,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: mobile-android-${{ github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' && github.ref || github.run_id }}
+  group: mobile-android-${{ (github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux') && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   android-storage:
-    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia' || github.ref == 'refs/heads/feature/m4-sincronizacion-integral' || github.ref == 'refs/heads/feature/m5-m6-integracion-academica' || github.ref == 'refs/heads/fix/m56-conflictos-calificaciones-offline' || github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral'
+    if: github.ref == 'refs/heads/feature/mobile-offline-first' || github.ref == 'refs/heads/feature/m3-android-diseno' || github.ref == 'refs/heads/qa/m3-cierre-integrado' || github.ref == 'refs/heads/feature/m4-sincronizacion-asistencia' || github.ref == 'refs/heads/feature/m4-sincronizacion-integral' || github.ref == 'refs/heads/feature/m5-m6-integracion-academica' || github.ref == 'refs/heads/fix/m56-conflictos-calificaciones-offline' || github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -99,7 +99,7 @@ jobs:
           git merge-base --is-ancestor "$base" HEAD
           git diff --exit-code "$base" HEAD -- src public index.html vite.config.ts package.json package-lock.json ios supabase ':(exclude)supabase/migrations/20261213011000_sincronizar_asistencia_android.sql'
       - name: Probar combinación de tres versiones
-        if: github.ref == 'refs/heads/feature/m5-m6-integracion-academica' || github.ref == 'refs/heads/fix/m56-conflictos-calificaciones-offline' || github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral'
+        if: github.ref == 'refs/heads/feature/m5-m6-integracion-academica' || github.ref == 'refs/heads/fix/m56-conflictos-calificaciones-offline' || github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux'
         run: node --experimental-strip-types --test tests/mobile/academic-merge.test.mjs
       - name: Verificar alcance de M5 y M6
         if: github.ref == 'refs/heads/feature/m5-m6-integracion-academica' || github.ref == 'refs/heads/fix/m56-conflictos-calificaciones-offline'
@@ -113,7 +113,7 @@ jobs:
             ':(exclude)supabase/migrations/20261213014000_resolver_asistencia_android.sql' \
             ':(exclude)supabase/migrations/20261213015000_calificaciones_android.sql'
       - name: Contratos documentales y alcance de preproducción
-        if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral'
+        if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux'
         run: |
           git merge-base --is-ancestor f1c4cb9332e3d797953be17d4adb5235dacee9a6 HEAD
           git diff --exit-code f1c4cb9332e3d797953be17d4adb5235dacee9a6 HEAD -- ios supabase .github/workflows/deploy.yml
@@ -190,7 +190,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
       - name: Compilar APK de aceptación y verificar su aislamiento
-        if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral'
+        if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux'
         run: |
           (cd android && ./gradlew --no-daemon --init-script "$RUNNER_TEMP/m21-central.gradle" \
             -PmobileAuthorizedStorage=true -PmobileAcceptance=true \
@@ -339,7 +339,7 @@ jobs:
             adb logcat -b events -d -v brief -s am_kill am_proc_died | grep -E 'ec\.gestiondocente\.piloto' | tail -15 || true
             return 1
           }
-          if [ "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]; then
+          if [ "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ] || [ "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]; then
             for method in paginatesAndRendersLongDocumentsWithHeaders xlsxRetainsUserTextWithoutAcceptingActiveParts \
                           temporaryProviderOnlyOpensFreshReadOnlyDocuments testAuthorizedPreviewIsAvailableAndClosesOnLock; do
               run_webview_test "$auth_runner" "ec.gestiondocente.piloto.PilotDocumentOutputTest#$method" "$RUNNER_TEMP/$method.txt"
@@ -385,11 +385,11 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-asistencia ]; then
             grep -Fx 'M4.2: ámbito docente, RLS, horario, nómina y revisión verificados.' "$auth_temp/stack.log"
           fi
-          if [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+          if [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
             grep -Fx 'M4 integral: transacción, idempotencia, revisiones, vigencias y revocación verificadas.' "$auth_temp/stack.log"
             grep -E '^M4 capacidad: [0-9]+ bytes, 200 matrículas, 5 asignaciones\.$' "$auth_temp/stack.log"
           fi
-          if [[ "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+          if [[ "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
             grep -F 'M5 y M6: conciliación, calificaciones, precedencia web y capacidad verificadas' "$auth_temp/stack.log"
           fi
           "$PILOT_AUTH_PYTHON" tests/mobile/verify_pilot_permits.py "$auth_temp/status.json" "$auth_temp/accounts.json" \
@@ -457,7 +457,7 @@ jobs:
             if run_webview_test "$auth_runner" "$android_test" "$report"; then
               return
             fi
-            if [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+            if [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
               return 1
             fi
             if [[ "$GITHUB_REF" != refs/heads/feature/m4-sincronizacion-integral && "$GITHUB_REF" != refs/heads/feature/m5-m6-integracion-academica ]] ||
@@ -488,7 +488,7 @@ jobs:
             run_webview_test "$auth_runner" "$e_suite#lifecycleClosesOnResumeRevocationTimeoutAndScreenOff" \
               "$RUNNER_TEMP/m23-authorized-lifecycle.txt" || storage_result=failed
           fi
-          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
             touch "$auth_temp/sync-before-commit" "$auth_temp/sync-after-commit"
             session_fixture
             write_h_pin
@@ -502,16 +502,16 @@ jobs:
                   where s.id='4a420000-0000-4000-8000-000000000002' and s.revision=8 and r.revision=8
                     and m.matricula_id='m42-b' and m.estado='FJ'" | grep -Fxq 1 || storage_result=failed
           fi
-          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m4-sincronizacion-integral || "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
             outbox_suite=ec.gestiondocente.piloto.PilotOutboxTest
             run_webview_test "$auth_runner" "$outbox_suite#migrationPreservesRecordsAndInterruptedQueueReplaysExactly" \
               "$RUNNER_TEMP/m4-outbox.txt" || storage_result=failed
-            if [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+            if [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
               run_webview_test "$auth_runner" "$outbox_suite#gradeConflictsAndAttendanceAdvanceIndependentlyAfterMigration" \
                 "$RUNNER_TEMP/m56-outbox.txt" || storage_result=failed
             fi
           fi
-          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+          if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m5-m6-integracion-academica || "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
             grade_fixture() {
               docker exec supabase_db_gd-mobile-auth-test psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres \
                 -c "update public.asignaciones_docente set activo=$1 where id_asignacion='m6-assignment'"
@@ -526,7 +526,7 @@ jobs:
             docker exec supabase_db_gd-mobile-auth-test psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres \
               -c "select count(*) from public.cuadernos_por_insumos where curso_id='CUR-001' and paralelo_id='m6-notas'
                  and revision=4 and notas->'m6-student-1'->>'aporte-1'='750'" | grep -Fxq 1 || storage_result=failed
-            if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]]; then
+            if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/fix/m56-conflictos-calificaciones-offline || "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
               m56_package=ec.gestiondocente.piloto.authorized
               m56_web() {
                 "$PILOT_AUTH_PYTHON" tests/mobile/m56-grade-web.py ci "$auth_temp/status.json" "$auth_temp/accounts.json" "$@"
@@ -577,7 +577,7 @@ jobs:
               adb reverse tcp:54329 tcp:54329
               m56_web check 8 m6-student-3 425 || storage_result=failed
             fi
-            if [ "$storage_result" = passed ] && [ "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]; then
+            if [ "$storage_result" = passed ] && [[ "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral || "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]]; then
               "$PILOT_AUTH_PYTHON" tests/mobile/m7-document-gateway.py "$auth_temp/status.json" "$auth_temp/accounts.json" ||
                 storage_result=failed
             fi
@@ -696,7 +696,7 @@ jobs:
           adb shell am instrument -w -r -e class "$storage_suite" -e notClass "$storage_bridge" "$storage_runner" | tee "$RUNNER_TEMP/m21-test.txt"
           grep -Eq '^OK \(3 tests\)' "$RUNNER_TEMP/m21-test.txt"
           run_webview_test "$storage_runner" "$storage_bridge" "$RUNNER_TEMP/m21-storage-bridge.txt"
-          if [ "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ]; then
+          if [ "$GITHUB_REF" = refs/heads/feature/m7-m8-preproduccion-integral ] || [ "$GITHUB_REF" = refs/heads/feature/android-redisenio-ui-ux ]; then
             adb install "$RUNNER_TEMP/m78-ci.apk"
             adb shell am start -W -n ec.gestiondocente.piloto.aceptacion/ec.gestiondocente.piloto.MainActivity |
               tee "$RUNNER_TEMP/m78-start.txt"
@@ -715,7 +715,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/m23-permit-keys/private.pem"
 
   acceptance-recovery:
-    if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral'
+    if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -746,7 +746,7 @@ jobs:
           done
 
   document-layout:
-    if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral'
+    if: github.ref == 'refs/heads/feature/m7-m8-preproduccion-integral' || github.ref == 'refs/heads/feature/android-redisenio-ui-ux'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

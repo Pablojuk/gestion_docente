@@ -2,7 +2,7 @@ import { App as NativeApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { hasAuthorizedAttendance } from './localAttendance'
-import { BookOpenCheck } from 'lucide-react'
+import { BookOpenCheck, Eye, EyeOff, KeyRound, LogIn, LogOut, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { NetworkStatus } from './PilotLayout'
 import { PilotDashboard } from './PilotDashboard'
 import { pilotAuthentication, type PilotOfflineStatus, type PilotSession } from './pilotAuthentication'
@@ -29,6 +29,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
   const [closing, setClosing] = useState(false)
   const [recovered, setRecovered] = useState(false)
   const [notice, setNotice] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const mounted = useRef(false)
   const command = useRef(0)
   const pending = useRef<number | null>(null)
@@ -116,6 +117,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
     const email = String(new FormData(form).get('email') ?? '').trim()
     const password = input.value
     input.value = ''
+    setShowPassword(false)
     setNotice('')
     void run(() => pilotAuthentication.signIn({ email, password }))
   }
@@ -184,46 +186,85 @@ export function PilotSignIn({ online }: { online: boolean }) {
     session.status !== 'revoked' && session.status !== 'forbidden'
   const showSignOut = onlineSession || canUseLocal ||
     ['offline', 'unavailable', 'signOutFirst', 'expired'].includes(session.status)
+  const sessionTone = closing || busy ? 'neutral' : session.status === 'online' ? 'mint'
+    : ['credentials', 'forbidden', 'revoked', 'unavailable'].includes(session.status) ? 'rose' : 'blue'
 
-  const status = <div className="session-status">
-    <p role="status" data-testid="pilot-session">
-      {closing ? 'Cerrando sesión…' : busy ? 'Verificando acceso…'
-        : session.status === 'online' ? recovered ? 'Sesión recuperada y verificada.' : 'Sesión verificada en el servidor.'
-          : messages[session.status]}
-    </p>
-    {!closing && notice && <p role="status">{notice}</p>}
-  </div>
-  const authorization = <section className="card" aria-label="Autorización sin conexión">
-    <h2>Acceso sin conexión</h2>
-    <p role="status" className="muted" data-testid="pilot-permit">
-      {permit.status === 'valid' ? permit.remainingSeconds <= warningSeconds
-        ? 'La autorización sin conexión está próxima a vencer.'
-        : 'Autorización sin conexión vigente.'
-        : permit.status === 'expired' ? 'La autorización sin conexión venció. Los borradores guardados permanecen cifrados.'
-        : 'Sin autorización para trabajar sin conexión.'}
-    </p>
-    {onlineSession && (!localPermit || permit.remainingSeconds <= warningSeconds) && (
-      <button type="button" className="secondary" disabled={busy} onClick={() => void requestPermit()}>
-        {localPermit ? 'Renovar autorización' : 'Obtener autorización sin conexión'}
-      </button>
-    )}
-  </section>
+  const status = (
+    <div className="session-status">
+      <div className={`pill tone-${sessionTone}`}>
+        {session.status === 'online' ? <ShieldCheck size={14} aria-hidden="true" /> : <ShieldAlert size={14} aria-hidden="true" />}
+        <p role="status" data-testid="pilot-session">
+          {closing ? 'Cerrando sesión…' : busy ? 'Verificando acceso…'
+            : session.status === 'online' ? recovered ? 'Sesión recuperada y verificada.' : 'Sesión verificada en el servidor.'
+              : messages[session.status]}
+        </p>
+      </div>
+      {!closing && notice && <p className="muted" role="status">{notice}</p>}
+    </div>
+  )
+
+  const permitTone = permit.status === 'valid'
+    ? (permit.remainingSeconds <= warningSeconds ? 'cream' : 'mint')
+    : (permit.status === 'expired' ? 'rose' : 'neutral')
+
+  const authorization = (
+    <section className="card" aria-label="Autorización sin conexión">
+      <div className="section-head">
+        <div className="section-head-copy">
+          <h2>Acceso sin conexión</h2>
+        </div>
+        <span className={`pill tone-${permitTone}`}>
+          <KeyRound size={13} aria-hidden="true" />
+          {permit.status === 'valid' ? 'Vigente' : permit.status === 'expired' ? 'Vencido' : 'Pendiente'}
+        </span>
+      </div>
+      <p role="status" className="muted" data-testid="pilot-permit">
+        {permit.status === 'valid' ? permit.remainingSeconds <= warningSeconds
+          ? 'La autorización sin conexión está próxima a vencer.'
+          : 'Autorización sin conexión vigente.'
+          : permit.status === 'expired' ? 'La autorización sin conexión venció. Los borradores guardados permanecen cifrados.'
+          : 'Sin autorización para trabajar sin conexión.'}
+      </p>
+      {onlineSession && (!localPermit || permit.remainingSeconds <= warningSeconds) && (
+        <button type="button" className="tonal-button" disabled={busy} onClick={() => void requestPermit()}>
+          {localPermit ? 'Renovar autorización' : 'Obtener autorización sin conexión'}
+        </button>
+      )}
+    </section>
+  )
+
   const actions = showSignOut && (
     <div className="pilot-actions">
-      <button type="button" className="secondary" onClick={() => void signOut(true)}>Cambiar de cuenta</button>
-      <button type="button" className="secondary danger" onClick={() => void signOut(false)}>Cerrar sesión</button>
+      <button type="button" className="secondary" onClick={() => void signOut(true)}>
+        <RefreshCw size={18} aria-hidden="true" /> Cambiar de cuenta
+      </button>
+      <button type="button" className="secondary danger" onClick={() => void signOut(false)}>
+        <LogOut size={18} aria-hidden="true" /> Cerrar sesión
+      </button>
     </div>
   )
 
   if (!closing && (onlineSession || canUseLocal)) {
-    return <PilotDashboard online={online} preproduction={preproduction} identity={session.status === 'online' ? session.identity : undefined}
-      permit={canUseLocal} protectedPilot={protectedPilot} status={status} authorization={authorization} actions={actions} />
+    return (
+      <PilotDashboard
+        online={online}
+        preproduction={preproduction}
+        identity={session.status === 'online' ? session.identity : undefined}
+        permit={canUseLocal}
+        protectedPilot={protectedPilot}
+        status={status}
+        authorization={authorization}
+        actions={actions}
+      />
+    )
   }
 
   return (
     <main className="sign-in" aria-labelledby="screen-title">
-      <header className="card sign-in-hero tone-lavender">
-        <BookOpenCheck aria-hidden="true" size={28} />
+      <header className="card hero-card sign-in-hero card-elevated">
+        <span className="brand-emblem" aria-hidden="true">
+          <BookOpenCheck size={28} />
+        </span>
         <p className="eyebrow">Piloto Android · Cuentas de prueba</p>
         <p className="brand">{preproduction ? 'Gestión Docente — Preproducción' : 'Gestión Docente'}</p>
         <h1 id="screen-title">Iniciar sesión</h1>
@@ -231,16 +272,42 @@ export function PilotSignIn({ online }: { online: boolean }) {
       {status}
       {!closing && (
         <>
-          <form className="form-stack" autoComplete="off" onSubmit={signIn}>
-            <label>Correo de prueba<input name="email" type="email" required maxLength={254} /></label>
-            <label>Contraseña<input name="password" type="password" required maxLength={1024} /></label>
-            <button type="submit" className="primary" disabled={busy}>Ingresar</button>
+          <form className="card form-stack" autoComplete="off" onSubmit={signIn}>
+            <label>
+              Correo de prueba
+              <input name="email" type="email" inputMode="email" placeholder="docente@ejemplo.test" required maxLength={254} />
+            </label>
+            <label>
+              Contraseña
+              <div className="input-wrap">
+                <input
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Ingresa tu contraseña"
+                  required
+                  maxLength={1024}
+                />
+                <button
+                  type="button"
+                  className="input-toggle"
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  onClick={() => setShowPassword(value => !value)}
+                >
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
+            </label>
+            <button type="submit" className="primary" disabled={busy}>
+              <LogIn size={19} aria-hidden="true" /> Ingresar
+            </button>
           </form>
           {authorization}
           {actions}
         </>
       )}
-      <NetworkStatus online={online} />
+      <div className="sign-in-footer">
+        <NetworkStatus online={online} />
+      </div>
     </main>
   )
 }
