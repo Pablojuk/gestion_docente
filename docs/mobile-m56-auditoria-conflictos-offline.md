@@ -12,7 +12,7 @@ Repositorio [Gestión Docente](https://github.com/Pablojuk/gestion_docente). Cor
 | La interfaz podía ocultar el conflicto | `PilotGradebook` daba prioridad al aviso local de encolado. El sondeo actualizaba el estado y habilitaba el botón, pero el aviso podía seguir indicando que la operación estaba pendiente. |
 | Un comprobante o una resolución podían borrar un borrador posterior con las mismas notas | `AttendanceStore` identificaba el borrador vinculado a una operación por coincidencia textual de las notas. Los registros nuevos distinguen el UUID de su operación de un borrador guardado por separado. El esquema v7 añade una tabla pequeña para la última selección y conserva los datos v6. |
 | Concurrencia en el servidor | La migración `20261213015000_calificaciones_android.sql` exige la revisión del cuaderno en Insumos y Desarrollo y revisiones por estudiante en Valoración directa. Usa el contrato académico existente, registra por UUID y huella y devuelve un comprobante sellado. Los desfases producen un conflicto sin aplicar la propuesta. La verificación histórica incluye cambios web seguidos de un envoltorio Android con revisión obsoleta. |
-| Cierres nativos | El registro de la CI aprobada contiene el texto del guion de recuperación de WebView. Ese texto por sí mismo no constituye un cierre observado en esa ejecución. Una traza que termina en `libc.so` es insuficiente para atribuir un SIGSEGV al emulador o a la aplicación. La rama de corrección conserva el primer fallo de instrumentación como fallo de la ejecución. |
+| Cierres nativos | La reapertura histórica sin gateway en [CI 49155142515](https://github.com/Pablojuk/gestion_docente/actions/runs/49155142515/job/151210830042) mostró `SIGSEGV`, salida `APP CRASH(NATIVE)`, WebView 133.0.6943.137 y marcos de `libc.so`. La traza no identifica al llamador. La atribución al emulador, a WebView o al código nativo de la aplicación sigue indeterminada. La CI aprobada de base y la CI final de la corrección carecen de un SIGSEGV registrado. La rama de corrección conserva el primer fallo de instrumentación como fallo de la ejecución. |
 
 ## Ciclo de vida y precondiciones
 
@@ -40,7 +40,7 @@ Los borradores creados con una versión que ya sustituyó su base conservan el h
 | `PilotOutboxTest.java` | Verificación de revisión y cuerpo persistidos, aislamiento por asignación, conflicto de asistencia y de calificaciones, recuperación v6 → v7, duplicados y borrador separado tras comprobante. |
 | `mobile-m21-android.yml`, `pilot-auth-stack.sh`, `pilot_auth_server.py` | Reutiliza la regresión aprobada y ejecuta la prueba dirigida solo en la rama de corrección, con el mismo stack sintético y la imagen de 16 KiB. |
 
-La CI histórica es evidencia previa sobre contratos, boletines, almacenamiento y empaquetado. Los pasos nuevos de instrumentación y la validación física deben quedar asociados al SHA de la corrección y a sus resultados propios. La validación instrumentada recrea la actividad; la muerte real del proceso y el bloqueo físico se verifican con el procedimiento siguiente.
+La CI histórica es evidencia previa sobre contratos, boletines, almacenamiento y empaquetado. La instrumentación nueva recrea la actividad con el gateway retirado. La suite previa cubre además el cierre de proceso y el bloqueo del almacén autorizado. La reapertura del cuaderno tras muerte de proceso o bloqueo en el Galaxy queda en el procedimiento físico.
 
 ## Procedimiento determinista para Antigravity
 
@@ -65,8 +65,28 @@ Preparar el laboratorio con [la guía de prueba física](mobile-m56-prueba-fisic
 
 Cambiar la conectividad solo después de comprobar el estado de cada paso evita depender de la velocidad de interacción. Guardar capturas y trazas saneadas junto con los SHA del código y APK. Producción, `main`, las ramas y los proyectos excluidos quedan fuera del ensayo. La prueba termina en M6.
 
-## Registro de la primera ejecución de la corrección
+## Registro de ejecuciones de la corrección
 
 [CI 49184195356](https://github.com/Pablojuk/gestion_docente/actions/runs/49184195356) compiló los APK, verificó firma y alineación, aprobó la prueba nueva de independencia de colas y se detuvo en la regresión de recuperación de asistencia. Al reemplazar una operación, la primera versión de la corrección comparaba también el contenido anterior de asistencia, incluso cuando esa comparación solo correspondía a calificaciones o a la elección de conservar la versión oficial. Se restringió la comparación a esos casos. La ejecución fallida se conserva como evidencia. El caso de concurrencia del formulario se encontraba después del paso que se detuvo.
 
 [CI 49185107647](https://github.com/Pablojuk/gestion_docente/actions/runs/49185107647) aprobó el reemplazo de operaciones de asistencia, la independencia de colas y la recuperación del comprobante de notas. La instrumentación nueva llegó a abrir la nota original. Se detuvo antes de retirar el túnel porque la función `Files.writeString` usada para señalizar al anfitrión no está disponible en la biblioteca Java de Android. La prueba pasó a usar la API de bytes empleada por la suite existente. Ese fallo de instrumentación se conserva en el historial de CI.
+
+
+[CI 49185932573](https://github.com/Pablojuk/gestion_docente/actions/runs/49185932573), iniciada antes de publicar la corrección del marcador, aprobó la migración y las comprobaciones de vigencia y de colas. La nueva prueba agotó el plazo esperando el selector habilitado del trimestre `m42-trim`, antes de la fase `downloaded`. El registro identifica la aserción y carece de señales suficientes para atribuirla a una causa concreta. El candidato final ejecutó la misma selección y completó las barreras.
+
+## Resultado final automatizado
+
+El candidato [a552f66882c604f0b1ae5c636065c946d30504c6](https://github.com/Pablojuk/gestion_docente/commit/a552f66882c604f0b1ae5c636065c946d30504c6) aprobó la [CI 49186057876](https://github.com/Pablojuk/gestion_docente/actions/runs/49186057876/job/151309870839). El registro suma **95 pruebas aprobadas**. Son 46 instrumentales Android, 38 regresiones académicas, 3 pruebas de combinación y 8 de modos del laboratorio. Pasaron la verificación de firma y alineación y la instrumentación en Android 36 con `PAGE_SIZE=16384`. La ejecución mantuvo privados los APK y las claves.
+
+| Punto de control del ensayo | Resultado observado |
+| --- | --- |
+| Antes de desconectar Android | En R4 el Aporte 1 de la matrícula 2 estaba sin registro. |
+| Operación pendiente y reapertura | Android guardó 9,10, recreó la actividad sin gateway y recuperó el borrador, la operación pendiente y la selección del estudiante. |
+| Primer conflicto | La web escribió 5,25 en R5. Android presentó sin registro / 9,10 / 5,25. La consulta independiente confirmó que R5 y 5,25 se mantuvieron. |
+| Segundo conflicto | La web escribió 5,75 en R6 mientras estaba abierta la comparación. Android presentó 5,25 / 9,10 / 5,75. La consulta independiente confirmó que R6 y 5,75 se mantuvieron. |
+| Confirmación posterior | La nueva decisión explícita obtuvo comprobante. La web confirmó 9,10 en R7. |
+| Borrador con copia actualizada | Android conservó R7 tras actualizar a R8 y volver a guardar el borrador de 8,25 de la matrícula 3. Mostró sin registro / 8,25 / 4,25. Al conservar la versión oficial, la web siguió en R8 con 4,25. |
+| Colas, ámbito y vencimiento | SQLCipher conservó la propuesta, revisión y selección en la migración de v6 a v7. La instrumentación reclamó asistencia con una nota en conflicto y luego reclamó calificaciones con la asistencia en conflicto. Verificó la exclusión por ámbito, la deduplicación y el límite de 24 horas de la caché. |
+| Cambios en otra calificación | Una prueba local de React con puente simulado presentó, en la misma comparación, una nota superpuesta y otra con cambio independiente. La interfaz distinguió ambos casos. El contrato global del cuaderno conserva su comprobación de revisión. |
+
+El Galaxy S21 Ultra y los documentos del laboratorio físico quedan pendientes de comprobación con Antigravity. Para seguir la incidencia de la tercera ejecución, incluir en el primer resultado físico la selección del trimestre y su restauración tras bloquear o cerrar el proceso. La validación y las escrituras de CI se hicieron contra cuentas y bases desechables. `main`, el candidato original, Supabase productivo y el proyecto excluido quedaron intactos.
