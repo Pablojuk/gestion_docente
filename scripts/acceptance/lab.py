@@ -31,6 +31,7 @@ BRIDGE_BIND = "com.docker.network.bridge.host_binding_ipv4"
 SERVICES_SKIP = "studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy,edge-runtime,mailpit"
 PROJECT = re.compile(r"gd-mobile-acceptance-[0-9a-f]{12}")
 CI_BRANCH = "refs/heads/feature/m7-m8-preproduccion-integral"
+CI_BRANCHES = (CI_BRANCH, "refs/heads/feature/android-redisenio-ui-ux")
 MIN_BASE = "f1c4cb9332e3d797953be17d4adb5235dacee9a6"
 
 
@@ -100,8 +101,8 @@ def env():
     if os.environ.get("DOCKER_HOST") or os.environ.get("DOCKER_CONTEXT"):
         raise RuntimeError("Usa el contexto Docker local sin sobrescribir DOCKER_HOST ni DOCKER_CONTEXT.")
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        if os.environ.get("GITHUB_REF") != CI_BRANCH or not os.environ.get("RUNNER_TEMP"):
-            raise RuntimeError("Solo se autoriza CI de aceptación desde la rama M7–M8.")
+        if os.environ.get("GITHUB_REF") not in CI_BRANCHES or not os.environ.get("RUNNER_TEMP"):
+            raise RuntimeError("Solo se autoriza CI de aceptación desde una rama permitida.")
     return {key: value for key, value in os.environ.items() if not key.startswith(("SUPABASE_", "PG"))} | {
         "SUPABASE_TELEMETRY_DISABLED": "1", "SUPABASE_NO_UPDATE_NOTIFIER": "1",
     }

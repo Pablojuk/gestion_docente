@@ -571,7 +571,12 @@ def provision(config, fixture, integral=False, physical=False):
     print("Supabase Auth y RPC: sesión real validada y revocación rechazada.")
 
 
-M56_CI_REFS = {"refs/heads/feature/m5-m6-integracion-academica", "refs/heads/fix/m56-conflictos-calificaciones-offline", "refs/heads/feature/m7-m8-preproduccion-integral"}
+M56_CI_REFS = {
+    "refs/heads/feature/m5-m6-integracion-academica",
+    "refs/heads/fix/m56-conflictos-calificaciones-offline",
+    "refs/heads/feature/m7-m8-preproduccion-integral",
+    "refs/heads/feature/android-redisenio-ui-ux",
+}
 ALLOWED_CI_REFS = {
     "refs/heads/feature/mobile-offline-first",
     "refs/heads/feature/m3-android-diseno",
