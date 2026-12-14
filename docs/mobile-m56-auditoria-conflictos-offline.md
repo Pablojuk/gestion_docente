@@ -56,3 +56,7 @@ Preparar el laboratorio con [la guía de prueba física](mobile-m56-prueba-fisic
 8. Dejar una calificación en conflicto y encolar una asistencia de otro contexto. Verificar el comprobante de asistencia y la persistencia del conflicto. Repetir en orden inverso. Cambiar de docente sintético y comprobar que el otro cuaderno, la selección y la cola no aparecen. Verificar permisos y caché vencidos con su vigencia real o una autorización corta del laboratorio. Los borradores se revisan tras recuperar acceso autorizado.
 
 Cambiar la conectividad solo después de comprobar el estado de cada paso evita depender de la velocidad de interacción. Guardar capturas y trazas saneadas junto con los SHA del código y APK. Producción, `main`, las ramas y los proyectos excluidos quedan fuera del ensayo. La prueba termina en M6.
+
+## Registro de la primera ejecución de la corrección
+
+[CI 49184195356](https://github.com/Pablojuk/gestion_docente/actions/runs/49184195356) compiló los APK, verificó firma y alineación, aprobó la prueba nueva de independencia de colas y se detuvo en la regresión de recuperación de asistencia. Al reemplazar una operación, la primera versión de la corrección comparaba también el contenido anterior de asistencia, incluso cuando esa comparación solo correspondía a calificaciones o a la elección de conservar la versión oficial. Se restringió la comparación a esos casos. La ejecución fallida se conserva como evidencia. El caso de concurrencia del formulario se encontraba después del paso que se detuvo.

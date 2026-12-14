@@ -269,7 +269,7 @@ final class AttendanceStore implements AutoCloseable {
                 if (database.update("attendance_outbox", archived,
                         "id=? AND occurrence=? AND state='review' AND receipt IS NOT NULL",
                         new String[]{replaces, occurrence}) != 1) throw new IllegalStateException("Resolution changed");
-                boolean matches = previous != null && replaced != null && (grade
+                boolean matches = (grade || keepOfficial) && previous != null && replaced != null && (grade
                     ? matchesGradeDraft(previous, replaces, replaced.getJSONObject("proposal"), replaced.getInt("revision"))
                     : previous.getJSONObject("marks").toString().equals(replaced.getJSONObject("proposal").toString()));
                 preserveDraft = grade && previous != null && !matches;
