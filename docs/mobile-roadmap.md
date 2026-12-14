@@ -13,8 +13,8 @@ El 9 de diciembre de 2026, el propietario priorizó Android porque el personal d
 | M4 | Sincronización automática de asistencia | CI aprobada y ensayo físico aceptado para continuar. Véanse las [comprobaciones físicas pendientes](mobile-m47-cierre-fisico.md). |
 | M5 | Concurrencia, idempotencia y resolución de conflictos | Implementada y validada en CI. [Validación física pendiente](mobile-m56-prueba-fisica.md). |
 | M6 | Calificaciones offline | Implementada y validada en CI. [Validación física pendiente](mobile-m56-prueba-fisica.md). |
-| M7 | Documentos y funcionalidades nativas | Implementación Android y pruebas dirigidas. [Matriz documental](mobile-m7-documentos.md) |
-| M8 | Preproducción Android y campaña física | Variante y laboratorio de aceptación preparados. [Informe de estado](mobile-m8-informe.md) |
+| M7 | Documentos y funcionalidades nativas | Implementación Android y verificación automatizada de documentos. [Matriz documental](mobile-m7-documentos.md) |
+| M8 | Preproducción Android y campaña física | Candidato Android y restauración Docker validados en CI. Campaña física pendiente. [Informe consolidado](mobile-m8-informe.md) |
 
 ## Límites de la arquitectura
 

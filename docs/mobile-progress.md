@@ -113,4 +113,4 @@ La rama `feature/m5-m6-integracion-academica` produjo el candidato `6561a68c623d
 
 ## Continuidad M7 y M8 · Preproducción Android
 
-La rama `feature/m7-m8-preproduccion-integral` parte del cierre `f1c4cb9332e3d797953be17d4adb5235dacee9a6` y conserva la evidencia base de 95 pruebas de M5 y M6. El [informe consolidado](mobile-m8-informe.md) registra los controles M7/M8, pruebas locales, validación automatizada disponible y pendientes. La aceptación física se concentra en una sola [campaña de varios días](mobile-m8-aceptacion-fisica.md).
+La rama `feature/m7-m8-preproduccion-integral` parte del cierre `f1c4cb9332e3d797953be17d4adb5235dacee9a6` y conserva la evidencia base de 95 pruebas de M5 y M6. El [informe consolidado](mobile-m8-informe.md) registra la ejecución integral [49288408374](https://github.com/Pablojuk/gestion_docente/actions/runs/49288408374) de `67c6ad1a3c96dc5083ed7f8c11c8b5a643ab4899`. Aprobaron 114 pruebas contabilizadas, Android 36 de 16 KiB, PDF y Excel, y respaldo y restauración en Docker. Se registraron cero artefactos. La aceptación física se concentra en una sola [campaña de varios días](mobile-m8-aceptacion-fisica.md).
