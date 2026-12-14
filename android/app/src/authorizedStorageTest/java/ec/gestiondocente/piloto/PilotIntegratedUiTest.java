@@ -291,11 +291,11 @@ public final class PilotIntegratedUiTest {
     }
 
     private static void editFirstGrade(ActivityScenario<MainActivity> activity, String value) throws Exception {
-        evaluate(activity,"""
+        evaluate(activity,String.format(Locale.ROOT,"""
             (()=>{const input=document.querySelector('input[inputmode=decimal]');
                   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,%s);
                   input.dispatchEvent(new Event('input',{bubbles:true}));})()
-            """.formatted(JSONObject.quote(value)));
+            """,JSONObject.quote(value)));
     }
 
     private static void expectFirstGrade(ActivityScenario<MainActivity> activity, String value) throws Exception {
@@ -326,11 +326,11 @@ public final class PilotIntegratedUiTest {
 
     private static void gradeBarrier(Context context, String phase) throws Exception {
         File dir = context.getNoBackupFilesDir();
-        Files.writeString(new File(dir,"m56-phase").toPath(),phase);
+        Files.write(new File(dir,"m56-phase").toPath(),phase.getBytes(StandardCharsets.UTF_8));
         File release = new File(dir,"m56-release");
         long limit = SystemClock.elapsedRealtime() + 60_000;
         while (SystemClock.elapsedRealtime() < limit) {
-            if (release.isFile() && phase.equals(Files.readString(release.toPath()))) return;
+            if (release.isFile() && phase.equals(new String(Files.readAllBytes(release.toPath()),StandardCharsets.UTF_8))) return;
             SystemClock.sleep(100);
         }
         fail("CI did not release grade phase " + phase);
