@@ -361,13 +361,14 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
         </>
       ) : tab === 'grades' ? (
         <>
+          {!permit && authorization}
           {storageStatus}
           {unlock}
           {attendance.gradePortal ? <PilotGradebook portal={attendance.gradePortal} identity={identity}
             online={online} navigation={gradeBack} dirtyChange={setGradeDirty}
             activeAssignment={Object.fromEntries((attendance.academic?.clases ?? []).map(item =>
               [item.asignacion_id, item.asignatura_nombre + ' · ' + item.curso_nombre + ' ' + item.paralelo_nombre]))} />
-            : <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>}
+            : permit && <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>}
         </>
       ) : tab === 'schedule' ? (
         <>

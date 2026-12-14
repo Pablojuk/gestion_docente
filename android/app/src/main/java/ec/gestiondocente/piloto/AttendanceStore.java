@@ -216,8 +216,11 @@ final class AttendanceStore implements AutoCloseable {
     }
 
     String captureState(String occurrence) {
-        try (Cursor cursor = database.rawQuery("SELECT state FROM attendance_outbox WHERE occurrence=? "
-                + "AND state NOT IN ('resolved','superseded') ORDER BY state='confirmed', rowid DESC LIMIT 1", new String[]{occurrence})) {
+        String latest = occurrence.startsWith("grade/")
+            ? "state<>'superseded' ORDER BY rowid DESC"
+            : "state NOT IN ('resolved','superseded') ORDER BY state='confirmed', rowid DESC";
+        try (Cursor cursor = database.rawQuery("SELECT state FROM attendance_outbox WHERE occurrence=? AND "
+                + latest + " LIMIT 1", new String[]{occurrence})) {
             return cursor.moveToFirst() ? cursor.getString(0) : "none";
         }
     }

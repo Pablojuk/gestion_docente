@@ -55,6 +55,14 @@ Preparar el laboratorio con [la guía de prueba física](mobile-m56-prueba-fisic
 7. Para el caso de borrador, guardar una segunda propuesta con **Guardar solo como borrador** en una matrícula sin nota. Escribir en web sobre ese aporte, actualizar el cuaderno en Android y volver a guardar el borrador. Verificar que conserva la revisión original, encolar y comprobar el conflicto. Repetir con una modificación web en otra matrícula o insumo para comprobar la indicación de cambios independientes.
 8. Dejar una calificación en conflicto y encolar una asistencia de otro contexto. Verificar el comprobante de asistencia y la persistencia del conflicto. Repetir en orden inverso. Cambiar de docente sintético y comprobar que el otro cuaderno, la selección y la cola no aparecen. Verificar permisos y caché vencidos con su vigencia real o una autorización corta del laboratorio. Los borradores se revisan tras recuperar acceso autorizado.
 
+| Variante física | Evidencia requerida |
+| --- | --- |
+| Sin acceso al gateway con Wi-Fi activo | Retirar el túnel. Registrar el estado de la cola antes y después de recuperarlo. |
+| Sin red en Android | Deshabilitar Wi-Fi y datos móviles. Con copia y permiso vigentes, comprobar el catálogo y la edición de Notas. Registrar por separado el estado de la red y del túnel. |
+| Pantalla apagada, segundo plano y proceso detenido | Ejecutar cada transición con una nota guardada, desbloquear y confirmar la misma matrícula, revisión base y propuesta. |
+| Permiso vencido o renovado | Usar el permiso de corta duración del laboratorio si se requiere una espera breve. En Notas se debe indicar el vencimiento. Tras renovar y actualizar en línea, el borrador debe seguir disponible con su revisión original. |
+| Caché vencida | Verificar el aviso que solicita actualización y volver a descargar con acceso vigente. El umbral de 24 horas, la vinculación a un permiso y la separación por arranque se verifican en la instrumentación con reloj controlado. |
+
 Cambiar la conectividad solo después de comprobar el estado de cada paso evita depender de la velocidad de interacción. Guardar capturas y trazas saneadas junto con los SHA del código y APK. Producción, `main`, las ramas y los proyectos excluidos quedan fuera del ensayo. La prueba termina en M6.
 
 ## Registro de la primera ejecución de la corrección

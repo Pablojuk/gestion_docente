@@ -99,6 +99,13 @@ public final class PilotOutboxTest {
             .put("asignacion_id","attendance").put("marks",new JSONObject()).toString();
         JSONObject selection = new JSONObject().put("assignment","grades").put("term","term")
             .put("mode","matrix").put("student","student");
+        JSONObject snapshot = new JSONObject().put("saved",500L).put("boot", 1).put("permit","grant");
+        long day = 24 * 60 * 60 * 1000L;
+        assertTrue(PilotAuthorizedStoragePlugin.gradeEntryCurrent(snapshot,"grant",1,499L + day));
+        assertFalse(PilotAuthorizedStoragePlugin.gradeEntryCurrent(snapshot,"grant",1,500L + day));
+        assertFalse(PilotAuthorizedStoragePlugin.gradeEntryCurrent(snapshot,"grant",1,499L));
+        assertFalse(PilotAuthorizedStoragePlugin.gradeEntryCurrent(snapshot,"renewed-grant",1,501L));
+        assertFalse(PilotAuthorizedStoragePlugin.gradeEntryCurrent(snapshot,"grant",2,501L));
 
         try {
             try (var old = AttendanceStore.open(file,key.clone(),6)) {
@@ -133,6 +140,17 @@ public final class PilotOutboxTest {
                 store.finish(gradeOperation,"confirmed",0,new JSONObject().put("sealed",true));
                 assertEquals(5,store.academicDraft(grade).getInt("revision"));
                 assertEquals(1,store.attendancePendingCount());
+
+                String nextBody = new JSONObject(replacement).put("revision",6).toString();
+                JSONObject nextDraft = new JSONObject(replacementDraft.toString()).put("revision",6);
+                assertEquals("queued",store.saveCapture(grade,nextDraft,nextBody,506,current,null,false));
+                var next = store.claim(507,Set.of("grades"),null);
+                store.finish(next,"conflict",0,new JSONObject().put("sealed",true));
+                store.requestReconciliation(grade,next.id());
+                assertEquals("draft",store.saveCapture(grade,replacementDraft,null,508,current,null,false));
+                assertEquals("resolved",store.saveCapture(grade,new JSONObject(),null,0,null,next.id(),true));
+                assertEquals("resolved",store.captureState(grade));
+                assertEquals(5,store.academicDraft(grade).getInt("revision"));
             }
             try (var reopened = AttendanceStore.open(file,key.clone(),AttendanceStore.SCHEMA_VERSION)) {
                 assertEquals(selection.toString(),reopened.gradeSelection().toString());

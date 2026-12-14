@@ -502,11 +502,16 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
 
     private JSONObject gradeEntry(Connection active, GradeKey key) throws JSONException {
         JSONObject entry = active.database().gradeSnapshot(key.cache());
-        long now = android.os.SystemClock.elapsedRealtime();
-        int boot = bootCount();
-        if (entry == null || boot < 0 || entry.optInt("boot",-1) != boot || !active.permit().jti().equals(entry.optString("permit"))
-            || now < entry.optLong("saved",Long.MAX_VALUE) || now - entry.getLong("saved") >= ACADEMIC_CACHE_MS) return null;
-        return entry;
+        return gradeEntryCurrent(entry, active.permit().jti(), bootCount(), android.os.SystemClock.elapsedRealtime())
+            ? entry : null;
+    }
+
+    static boolean gradeEntryCurrent(JSONObject entry, String permit, int boot, long now) {
+        if (entry == null || boot < 0 || entry.optInt("boot", -1) != boot || !permit.equals(entry.optString("permit"))) {
+            return false;
+        }
+        long saved = entry.optLong("saved", -1);
+        return saved >= 0 && saved <= now && now - saved < ACADEMIC_CACHE_MS;
     }
 
     @PluginMethod public void gradeWorkspace(PluginCall call) {
@@ -602,7 +607,7 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             JSONObject draft = active.database().academicDraft(key.occurrence());
             JSONObject review = active.database().resolution(key.occurrence());
             String state = active.database().captureState(key.occurrence());
-            if (draft != null && ("none".equals(state) || "confirmed".equals(state))) state = "draft";
+            if (draft != null && java.util.Set.of("none","resolved","confirmed").contains(state)) state = "draft";
             JSONObject confirmed = active.database().confirmedCapture(key.occurrence());
             call.resolve(new JSObject().put("status",state)
                 .put("receipt",confirmed == null ? JSONObject.NULL : confirmed.getJSONObject("receipt").getString("operation"))
