@@ -199,14 +199,19 @@ jobs:
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/m78-package.txt"
           grep -F "package: name='ec.gestiondocente.piloto.aceptacion'" "$RUNNER_TEMP/m78-package.txt"
-          grep -F "Gestión Docente — Preproducción" "$RUNNER_TEMP/m78-package.txt"
+          grep -Fx "application-label:'Gestión Docente — Preproducción'" "$RUNNER_TEMP/m78-package.txt"
           ! grep -q '^application-debuggable' "$RUNNER_TEMP/m78-package.txt"
           python3 tests/mobile/check_package.py dist-mobile "$apk"
           python3 tests/mobile/check_auth_apk.py "$apk" --trust "$RUNNER_TEMP/m23-permit-keys/public/pilot-permit-signer.der"
           python3 tests/mobile/check_sqlcipher_apk.py "$apk"
           "$build_tools/zipalign" -P 16 4 "$apk" "$RUNNER_TEMP/m78-aligned.apk"
           "$build_tools/zipalign" -c -P 16 4 "$RUNNER_TEMP/m78-aligned.apk"
-          "$build_tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
+          signer="$(mktemp -d "$RUNNER_TEMP/m78-sign.XXXXXXXX")"
+          trap 'rm -f "$signer/ci.p12"; rmdir "$signer"' EXIT
+          keytool -genkeypair -keystore "$signer/ci.p12" -storetype PKCS12 -alias ci-acceptance \
+            -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Gestion Docente CI Test Only' \
+            -storepass android -keypass android
+          "$build_tools/apksigner" sign --ks "$signer/ci.p12" --ks-key-alias ci-acceptance \
             --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/m78-ci.apk" "$RUNNER_TEMP/m78-aligned.apk"
           "$build_tools/apksigner" verify "$RUNNER_TEMP/m78-ci.apk"
           wc -c "$RUNNER_TEMP/m78-ci.apk"
