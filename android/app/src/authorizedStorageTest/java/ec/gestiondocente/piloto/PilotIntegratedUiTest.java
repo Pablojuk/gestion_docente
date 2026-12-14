@@ -219,6 +219,123 @@ public final class PilotIntegratedUiTest {
         }
     }
 
+    @Test public void gradesRecoverOfflineAndDetectTwoSuccessiveWebChanges() throws Exception {
+        Context context = PilotAuthSessionTest.context();
+        JSONObject account = readAccounts(context).getJSONObject("two");
+        String pin = PilotUnlockTest.readFixturePin(context);
+        unlockDeviceIfNeeded(context,pin);
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            status(activity,"session",START);
+            login(activity,account.getString("email"),account.getString("password"));
+            status(activity,"session","Sesión verificada en el servidor.");
+            click(activity,"Obtener autorización sin conexión");
+            status(activity,"permit","Autorización sin conexión vigente.");
+            open(activity,pin);
+            click(activity,"Notas");
+            select(activity,"m6-assignment");
+            select(activity,"m42-trim");
+            select(activity,"m6-student-2");
+            expectFirstGrade(activity,"");
+            gradeBarrier(context,"downloaded");
+
+            editFirstGrade(activity,"9.10");
+            click(activity,"Guardar solo como borrador");
+            awaitText(activity,"Borrador cifrado guardado");
+            click(activity,"Guardar calificaciones");
+            await(activity,"/Pendiente de sincronización|Sincronizando|Error recuperable/.test(document.body.textContent)",
+                "encrypted operation pending without the gateway");
+            activity.recreate();
+            open(activity,pin);
+            click(activity,"Notas");
+            expectFirstGrade(activity,"9,10");
+            await(activity,"[...document.querySelectorAll('select')].some(s=>s.value==='m6-student-2')",
+                "the encrypted workspace restores the previous student");
+            gradeBarrier(context,"queued");
+
+            reviewGrade(activity,"Sin registro","9,10","5,25");
+            gradeBarrier(context,"comparing");
+            applyGradeChoice(activity);
+            reviewGrade(activity,"5,25","9,10","5,75");
+            gradeBarrier(context,"compared-again");
+            applyGradeChoice(activity);
+            awaitText(activity,"Calificaciones confirmadas");
+            expectFirstGrade(activity,"9,10");
+
+            select(activity,"m6-student-3");
+            editFirstGrade(activity,"8.25");
+            click(activity,"Guardar solo como borrador");
+            awaitText(activity,"Borrador cifrado guardado");
+            gradeBarrier(context,"draft");
+            click(activity,"Actualizar cuaderno");
+            awaitText(activity,"Borrador de la revisión 7");
+            click(activity,"Guardar solo como borrador");
+            awaitText(activity,"Borrador cifrado guardado");
+            awaitText(activity,"Borrador de la revisión 7");
+            click(activity,"Guardar calificaciones");
+            reviewGrade(activity,"Sin registro","8,25","4,25");
+            click(activity,"Conservar versión oficial");
+            awaitText(activity,"Versión oficial conservada");
+            expectFirstGrade(activity,"4,25");
+            click(activity,"Perfil");
+            click(activity,"Cerrar sesión");
+            status(activity,"session",START);
+        }
+    }
+
+    private static void select(ActivityScenario<MainActivity> activity, String option) throws Exception {
+        String element = "[...document.querySelectorAll('select:enabled')].find(s=>[...s.options].some(o=>o.value==="
+            + JSONObject.quote(option) + "))";
+        await(activity,"Boolean("+element+")","enabled option " + option);
+        evaluate(activity,"(()=>{const s="+element+";s.value="+JSONObject.quote(option)
+            +";s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    }
+
+    private static void editFirstGrade(ActivityScenario<MainActivity> activity, String value) throws Exception {
+        evaluate(activity,"""
+            (()=>{const input=document.querySelector('input[inputmode=decimal]');
+                  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,%s);
+                  input.dispatchEvent(new Event('input',{bubbles:true}));})()
+            """.formatted(JSONObject.quote(value)));
+    }
+
+    private static void expectFirstGrade(ActivityScenario<MainActivity> activity, String value) throws Exception {
+        await(activity,"document.querySelector('input[inputmode=decimal]:enabled')?.value === " + JSONObject.quote(value),
+            "first displayed grade is " + value);
+    }
+
+    private static void reviewGrade(ActivityScenario<MainActivity> activity, String original, String local, String official)
+            throws Exception {
+        awaitText(activity,"Conflicto de revisión");
+        click(activity,"Revisar sincronización");
+        await(activity,"[...document.querySelectorAll('dl')].some(dl=>dl.textContent.includes('Versión oficial') && "
+            +"JSON.stringify([...dl.querySelectorAll('dd')].map(d=>d.textContent))==="
+            +JSONObject.quote(new org.json.JSONArray(java.util.List.of(original,local,official)).toString())+")",
+            "three versions " + original + " / " + local + " / " + official,35_000);
+        click(activity,"Consultar comprobante");
+        await(activity,"Boolean(document.querySelector('input[type=checkbox]:enabled'))","explicit grade choice");
+    }
+
+    private static void applyGradeChoice(ActivityScenario<MainActivity> activity) throws Exception {
+        evaluate(activity,"document.querySelector('input[type=checkbox]:enabled').click()");
+        click(activity,"Confirmar nueva operación");
+    }
+
+    private static void awaitText(ActivityScenario<MainActivity> activity, String text) throws Exception {
+        await(activity,"document.body.textContent.includes("+JSONObject.quote(text)+")",text,50_000);
+    }
+
+    private static void gradeBarrier(Context context, String phase) throws Exception {
+        File dir = context.getNoBackupFilesDir();
+        Files.writeString(new File(dir,"m56-phase").toPath(),phase);
+        File release = new File(dir,"m56-release");
+        long limit = SystemClock.elapsedRealtime() + 60_000;
+        while (SystemClock.elapsedRealtime() < limit) {
+            if (release.isFile() && phase.equals(Files.readString(release.toPath()))) return;
+            SystemClock.sleep(100);
+        }
+        fail("CI did not release grade phase " + phase);
+    }
+
     @Test public void revalidatesAfterReconnectThenRevokesChangesAccountAndSignsOut() throws Exception {
         Context context = PilotAuthSessionTest.context();
         JSONObject accounts = readAccounts(context);
@@ -274,7 +391,7 @@ public final class PilotIntegratedUiTest {
             status(activity, "session", "Sesión verificada en el servidor.");
             click(activity, "Obtener autorización sin conexión");
             status(activity, "permit", "La autorización sin conexión está próxima a vencer.");
-            status(activity, "permit", "La autorización sin conexión venció.", 35_000);
+            status(activity, "permit", "La autorización sin conexión venció. Los borradores guardados permanecen cifrados.", 35_000);
             assertProtectedContentAbsent(activity);
             assertEquals("true", evaluate(activity, "![...document.querySelectorAll('button')].some(b => b.textContent === "
                 + JSONObject.quote(UNLOCK) + ")"));

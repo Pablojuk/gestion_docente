@@ -1,4 +1,4 @@
-import type { GradeCapture, GradeContext, GradePatch, GradePortal, GradeResponse, GradeSelection } from './gradesContext'
+import type { GradeCapture, GradeContext, GradePatch, GradePortal, GradeResponse, GradeSelection, GradeWorkspace } from './gradesContext'
 import type { AcademicCapture, AcademicResult, AcademicSelection, AttendanceSync, AttendanceReview } from './academicContext'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { MarcaAsistencia, SesionAsistencia } from '../../src/features/asistencia/repository'
@@ -84,10 +84,12 @@ const authorized = registerPlugin<{
   attendanceCapture(input: AcademicSelection & {connection: string}): Promise<AcademicCapture>
   saveAcademicCapture(input: AcademicSelection & {connection: string; marks: AttendanceDraft['marks'];
     enqueue: boolean; reviewed: boolean; replaces?: string}): Promise<{status: string; pending?: number}>
+  gradeWorkspace(input: {connection: string}): Promise<GradeWorkspace>
+  rememberGradeSelection(input: GradeSelection & {connection: string; student?: string}): Promise<void>
   readGrades(input: {connection: string; assignment: string; term?: string; refresh: boolean}): Promise<GradeResponse>
   gradeCapture(input: GradeSelection & {connection: string}): Promise<GradeCapture>
   saveGrades(input: GradeSelection & {connection: string; columns: GradeContext['matrix']['insumos']; marks: GradePatch;
-    enqueue: boolean; replaces?: string; reviewed?: boolean}): Promise<{status: string}>
+    enqueue: boolean; replaces?: string}): Promise<{status: string}>
   resolveGrades(input: GradeSelection & {connection: string; operation: string; accept: boolean}): Promise<{status: string}>
   readAcademic(input: { connection: string }): Promise<AcademicResult>
   refreshAcademic(input: { connection: string }): Promise<AcademicResult>
@@ -125,6 +127,8 @@ export async function openAuthorizedAttendance(): Promise<AuthorizedStorageResul
       acceptOfficialAttendance: input => authorized.acceptOfficialAttendance({ ...input, connection }),
       attendanceCapture: input => authorized.attendanceCapture({ ...input, connection }),
       saveAcademicCapture: input => authorized.saveAcademicCapture({ ...input, connection }),
+      gradeWorkspace: () => authorized.gradeWorkspace({ connection }),
+      rememberGradeSelection: input => authorized.rememberGradeSelection({ ...input, connection }),
       readGrades: input => authorized.readGrades({ ...input, connection }),
       gradeCapture: input => authorized.gradeCapture({ ...input, connection }),
       saveGrades: input => authorized.saveGrades({ ...input, connection }),

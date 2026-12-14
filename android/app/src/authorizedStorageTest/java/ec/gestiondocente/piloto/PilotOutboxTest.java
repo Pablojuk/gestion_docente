@@ -83,4 +83,65 @@ public final class PilotOutboxTest {
             net.zetetic.database.sqlcipher.SQLiteDatabase.deleteDatabase(file);
         }
     }
+
+    @Test public void gradeConflictsAndAttendanceAdvanceIndependentlyAfterMigration() throws Exception {
+        File file = File.createTempFile("m56-conflicts", ".db", PilotAuthSessionTest.context().getCacheDir());
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        String grade = "grade/grades/term/matrix";
+        String attendance = "attendance/class/2026-12-13";
+        JSONObject marks = new JSONObject("{\"notes\":{\"student\":{\"aporte-1\":910}}}");
+        JSONObject base = new JSONObject("{\"notes\":{}}");
+        JSONObject draft = new JSONObject().put("revision",4).put("marks",marks).put("base",base);
+        String capture = new JSONObject().put("kind","grades").put("session",grade).put("revision",4)
+            .put("asignacion_id","grades").put("marks",marks).toString();
+        String roll = new JSONObject().put("session","roll").put("revision",3)
+            .put("asignacion_id","attendance").put("marks",new JSONObject()).toString();
+        JSONObject selection = new JSONObject().put("assignment","grades").put("term","term")
+            .put("mode","matrix").put("student","student");
+
+        try {
+            try (var old = AttendanceStore.open(file,key.clone(),6)) {
+                assertEquals("queued",old.saveCapture(grade,draft,capture,500,base,null,false));
+            }
+            try (var store = AttendanceStore.open(file,key.clone(),AttendanceStore.SCHEMA_VERSION)) {
+                store.rememberGradeSelection(selection);
+                assertEquals("queued",store.saveCapture(attendance,new JSONObject(),roll,501));
+                assertNull(store.claim(501,Set.of("other"),null));
+                var stale = store.claim(501,Set.of("grades","attendance"),null);
+                assertEquals(4,new JSONObject(stale.body()).getInt("revision"));
+                store.finish(stale,"conflict",0,new JSONObject().put("sealed",true));
+                assertEquals(base.toString(),store.resolution(grade).getJSONObject("original").toString());
+                assertEquals(1,store.attendancePendingCount());
+
+                var rollOperation = store.claim(502,Set.of("attendance"),null);
+                assertEquals(attendance,rollOperation.occurrence());
+                store.finish(rollOperation,"conflict",0,new JSONObject().put("sealed",true));
+                assertEquals("conflict",store.captureState(attendance));
+
+                store.requestReconciliation(grade,stale.id());
+                JSONObject current = new JSONObject("{\"notes\":{\"student\":{\"aporte-1\":525}}}");
+                JSONObject replacementDraft = new JSONObject().put("revision",5).put("marks",marks).put("base",current);
+                String replacement = new JSONObject(capture).put("revision",5).toString();
+                assertEquals("queued",store.saveCapture(grade,replacementDraft,replacement,503,current,stale.id(),false));
+                assertEquals("queued",store.saveCapture(grade,replacementDraft,replacement,503,current,null,false));
+                var gradeOperation = store.claim(504,Set.of("grades","attendance"),null);
+                assertEquals(grade,gradeOperation.occurrence());
+                assertNotEquals(stale.id(),gradeOperation.id());
+                assertNull(store.claim(504,Set.of("grades","attendance"),null));
+                assertEquals("draft",store.saveCapture(grade,replacementDraft,null,505,current,null,false));
+                store.finish(gradeOperation,"confirmed",0,new JSONObject().put("sealed",true));
+                assertEquals(5,store.academicDraft(grade).getInt("revision"));
+                assertEquals(1,store.attendancePendingCount());
+            }
+            try (var reopened = AttendanceStore.open(file,key.clone(),AttendanceStore.SCHEMA_VERSION)) {
+                assertEquals(selection.toString(),reopened.gradeSelection().toString());
+                assertEquals(marks.toString(),reopened.academicDraft(grade).getJSONObject("marks").toString());
+            }
+            assertFalse(new String(Files.readAllBytes(file.toPath()),StandardCharsets.ISO_8859_1).contains(grade));
+        } finally {
+            java.util.Arrays.fill(key,(byte)0);
+            net.zetetic.database.sqlcipher.SQLiteDatabase.deleteDatabase(file);
+        }
+    }
 }

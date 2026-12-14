@@ -25,19 +25,25 @@ export type GradeContext = GradeCatalog & {
 }
 
 export type GradeSelection = {assignment: string; term: string; mode: GradeMode; snapshot: number}
-export type GradeResponse = {status: 'ready'; snapshot: number; remainingMs: number; context: GradeCatalog | GradeContext} |
+export type GradeResponse = {status: 'ready'; snapshot: number; remainingMs: number; refreshed: boolean; context: GradeCatalog | GradeContext} |
   {status: 'busy' | 'missing' | 'unavailable' | 'locked'}
 export type GradeCapture = {
   status: string
+  receipt: string | null
   draft: {marks: GradePatch; base: GradePatch; revision: number; columns?: GradeContext['matrix']['insumos']} | null
   base: GradePatch
   review: {operation: string; proposal: GradePatch; original: GradePatch | null; state: string; reason: string} | null
 }
 
+export type GradePosition = Pick<GradeSelection, 'assignment' | 'term' | 'mode'> & {student?: string}
+export type GradeWorkspace = {assignments: {id: string; label?: string}[]; selection: GradePosition | null}
+
 export interface GradePortal {
+  gradeWorkspace(): Promise<GradeWorkspace>
+  rememberGradeSelection(input: GradeSelection & {student?: string}): Promise<void>
   readGrades(input: { assignment: string; term?: string; refresh: boolean }): Promise<GradeResponse>
   gradeCapture(input: GradeSelection): Promise<GradeCapture>
   saveGrades(input: GradeSelection & {columns: GradeContext['matrix']['insumos']; marks: GradePatch; enqueue: boolean;
-    replaces?: string; reviewed?: boolean}): Promise<{status: string}>
+    replaces?: string}): Promise<{status: string}>
   resolveGrades(input: GradeSelection & {operation: string; accept: boolean}): Promise<{status: string}>
 }

@@ -537,7 +537,7 @@ def provision(config, fixture, integral=False, physical=False):
     if integral:
         verify_sync(public, accounts)
         verify_capacity(public, accounts)
-    if os.environ.get("GITHUB_REF") == "refs/heads/feature/m5-m6-integracion-academica":
+    if os.environ.get("GITHUB_REF") in M56_CI_REFS:
         verify_m56(public,accounts)
         sql("update public.asignaciones_docente set activo=false where id_asignacion in ('m6-assignment','m6-development')")
     elif physical and Path(__file__).with_name("m6-grade-fixture.sql").is_file():
@@ -561,14 +561,14 @@ def provision(config, fixture, integral=False, physical=False):
     print("Supabase Auth y RPC: sesión real validada y revocación rechazada.")
 
 
+M56_CI_REFS = {"refs/heads/feature/m5-m6-integracion-academica", "refs/heads/fix/m56-conflictos-calificaciones-offline"}
 ALLOWED_CI_REFS = {
     "refs/heads/feature/mobile-offline-first",
     "refs/heads/feature/m3-android-diseno",
     "refs/heads/qa/m3-cierre-integrado",
     "refs/heads/feature/m4-sincronizacion-asistencia",
     "refs/heads/feature/m4-sincronizacion-integral",
-    "refs/heads/feature/m5-m6-integracion-academica",
-}
+} | M56_CI_REFS
 ISOLATED_PROJECT_ID = "gd-mobile-auth-test"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -633,8 +633,8 @@ if __name__ == "__main__":
     target_file = Path(args[0])
     config = validate_runtime(mode, action, config_file, target_file)
     integral = mode == "ci" and os.environ.get("GITHUB_REF") in {
-        "refs/heads/feature/m4-sincronizacion-integral", "refs/heads/feature/m5-m6-integracion-academica",
-    }
+        "refs/heads/feature/m4-sincronizacion-integral",
+    } | M56_CI_REFS
     if action == "provision":
         provision(config, target_file, integral=integral, physical=mode == "physical")
     else:

@@ -187,7 +187,7 @@ export function PilotSignIn({ online }: { online: boolean }) {
       {permit.status === 'valid' ? permit.remainingSeconds <= warningSeconds
         ? 'La autorización sin conexión está próxima a vencer.'
         : 'Autorización sin conexión vigente.'
-        : permit.status === 'expired' ? 'La autorización sin conexión venció.'
+        : permit.status === 'expired' ? 'La autorización sin conexión venció. Los borradores guardados permanecen cifrados.'
         : 'Sin autorización para trabajar sin conexión.'}
     </p>
     {onlineSession && (!localPermit || permit.remainingSeconds <= warningSeconds) && (

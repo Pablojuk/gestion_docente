@@ -363,7 +363,7 @@ export function PilotDashboard({ online, identity, permit, protectedPilot, statu
         <>
           {storageStatus}
           {unlock}
-          {attendance.gradePortal ? <PilotGradebook key={identity?.userId} portal={attendance.gradePortal} identity={identity}
+          {attendance.gradePortal ? <PilotGradebook portal={attendance.gradePortal} identity={identity}
             online={online} navigation={gradeBack} dirtyChange={setGradeDirty}
             activeAssignment={Object.fromEntries((attendance.academic?.clases ?? []).map(item =>
               [item.asignacion_id, item.asignatura_nombre + ' · ' + item.curso_nombre + ' ' + item.paralelo_nombre]))} />

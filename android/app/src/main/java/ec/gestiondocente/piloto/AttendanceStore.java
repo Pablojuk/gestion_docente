@@ -20,7 +20,7 @@ import java.util.Arrays;
 
 final class AttendanceStore implements AutoCloseable {
     static final int LEGACY_SCHEMA_VERSION = 2;
-    static final int SCHEMA_VERSION = 6;
+    static final int SCHEMA_VERSION = 7;
 
     enum Kind {
         SESSION("sessions"), DRAFT("drafts");
@@ -114,6 +114,9 @@ final class AttendanceStore implements AutoCloseable {
             }
             if (current < 6 && version >= 6) {
                 database.execSQL("CREATE TABLE grade_snapshots (id TEXT PRIMARY KEY NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL)");
+            }
+            if (current < 7 && version >= 7) {
+                database.execSQL("CREATE TABLE grade_selection (id INTEGER PRIMARY KEY CHECK (id=1), body TEXT NOT NULL)");
             }
             if (current != version) database.setVersion(version);
             database.setTransactionSuccessful();
@@ -255,6 +258,9 @@ final class AttendanceStore implements AutoCloseable {
                        String replaces, boolean keepOfficial) {
         database.beginTransaction();
         try {
+            boolean grade = occurrence.startsWith("grade/");
+            boolean preserveDraft = false;
+            if (grade) draft.put("operation", JSONObject.NULL);
             if (replaces != null) {
                 JSONObject previous = academicDraft(occurrence);
                 JSONObject replaced = resolution(occurrence);
@@ -263,34 +269,37 @@ final class AttendanceStore implements AutoCloseable {
                 if (database.update("attendance_outbox", archived,
                         "id=? AND occurrence=? AND state='review' AND receipt IS NOT NULL",
                         new String[]{replaces, occurrence}) != 1) throw new IllegalStateException("Resolution changed");
+                boolean matches = previous != null && replaced != null && (grade
+                    ? matchesGradeDraft(previous, replaces, replaced.getJSONObject("proposal"), replaced.getInt("revision"))
+                    : previous.getJSONObject("marks").toString().equals(replaced.getJSONObject("proposal").toString()));
+                preserveDraft = grade && previous != null && !matches;
                 if (keepOfficial) {
-                    if (previous != null && replaced != null &&
-                        previous.getJSONObject("marks").toString().equals(replaced.getJSONObject("proposal").toString())) {
+                    if (matches) {
                         database.delete("academic_drafts", "id=?", new String[]{occurrence});
                     }
                     database.setTransactionSuccessful();
                     return "resolved";
                 }
             }
-            ContentValues row = new ContentValues();
-            row.put("id", occurrence);
-            row.put("body", draft.toString());
-            if (database.insertWithOnConflict("academic_drafts", null, row, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
-                throw new IllegalStateException("Draft not saved");
-            }
             String result = "draft";
             if (body != null) {
                 try (Cursor cursor = database.rawQuery(
-                        "SELECT fingerprint,state FROM attendance_outbox WHERE occurrence=? AND state NOT IN ('resolved','superseded') "
+                        "SELECT fingerprint,state,id FROM attendance_outbox WHERE occurrence=? AND state NOT IN ('resolved','superseded') "
                         + "ORDER BY state='confirmed', rowid DESC LIMIT 1",
                         new String[]{occurrence})) {
                     String hash = fingerprint(body);
                     boolean found = cursor.moveToFirst();
                     if (found && (cursor.getString(0).equals(hash) || !"confirmed".equals(cursor.getString(1)))) {
                         result = cursor.getString(0).equals(hash) ? cursor.getString(1) : "draftWithPending";
+                        if (grade && cursor.getString(0).equals(hash)) {
+                            draft.put("operation", cursor.getString(2));
+                        }
+                        if (grade && "confirmed".equals(result)) preserveDraft = true;
                     } else {
                         ContentValues item = new ContentValues();
-                        item.put("id", java.util.UUID.randomUUID().toString());
+                        String operation = java.util.UUID.randomUUID().toString();
+                        item.put("id", operation);
+                        if (grade) draft.put("operation", operation);
                         item.put("occurrence", occurrence);
                         item.put("body", body);
                         item.put("fingerprint", hash);
@@ -302,6 +311,14 @@ final class AttendanceStore implements AutoCloseable {
                     }
                 }
             }
+            if (!preserveDraft) {
+                ContentValues row = new ContentValues();
+                row.put("id", occurrence);
+                row.put("body", draft.toString());
+                if (database.insertWithOnConflict("academic_drafts", null, row, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
+                    throw new IllegalStateException("Draft not saved");
+                }
+            }
             database.setTransactionSuccessful();
             return result;
         } catch (JSONException invalid) {
@@ -309,6 +326,17 @@ final class AttendanceStore implements AutoCloseable {
         } finally {
             database.endTransaction();
         }
+    }
+
+    JSONObject gradeSelection() throws JSONException {
+        try (Cursor cursor = database.rawQuery("SELECT body FROM grade_selection WHERE id=1", null)) {
+            return cursor.moveToFirst() ? new JSONObject(cursor.getString(0)) : null;
+        }
+    }
+
+    void rememberGradeSelection(JSONObject selection) {
+        database.execSQL("INSERT OR REPLACE INTO grade_selection (id, body) VALUES (1, ?)",
+            new Object[]{selection.toString()});
     }
 
     JSONObject gradeSnapshot(String key) throws JSONException {
@@ -371,9 +399,10 @@ final class AttendanceStore implements AutoCloseable {
             String state = cursor.getString(4);
             if (!java.util.Set.of("conflict","rejected","expired","review").contains(state)) return null;
             JSONObject receipt = cursor.isNull(3) ? null : new JSONObject(cursor.getString(3));
+            JSONObject body = new JSONObject(cursor.getString(1));
             return new JSONObject().put("operation", cursor.getString(0)).put("state",state)
                 .put("original",cursor.isNull(2) ? JSONObject.NULL : new JSONObject(cursor.getString(2)))
-                .put("proposal",new JSONObject(cursor.getString(1)).getJSONObject("marks"))
+                .put("proposal",body.getJSONObject("marks")).put("revision",body.getInt("revision"))
                 .put("reason",receipt == null ? "" : receipt.optString("reason"));
         }
     }
@@ -397,8 +426,8 @@ final class AttendanceStore implements AutoCloseable {
             }
             if ("confirmed".equals(state) && item.occurrence().startsWith("grade/")) {
                 JSONObject draft = academicDraft(item.occurrence());
-                if (draft != null && draft.getJSONObject("marks").toString()
-                        .equals(new JSONObject(item.body()).getJSONObject("marks").toString())) {
+                JSONObject body = new JSONObject(item.body());
+                if (draft != null && matchesGradeDraft(draft, item.id(), body.getJSONObject("marks"), body.getInt("revision"))) {
                     database.delete("academic_drafts", "id=?", new String[]{item.occurrence()});
                 }
             }
@@ -408,6 +437,12 @@ final class AttendanceStore implements AutoCloseable {
         } finally {
             database.endTransaction();
         }
+    }
+
+    private static boolean matchesGradeDraft(JSONObject draft, String operation, JSONObject marks, int revision)
+            throws JSONException {
+        if (draft.has("operation")) return operation.equals(draft.optString("operation"));
+        return draft.getInt("revision") == revision && draft.getJSONObject("marks").toString().equals(marks.toString());
     }
 
     JSONObject confirmedCapture(String occurrence) throws JSONException {

@@ -473,7 +473,8 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
 
     static boolean validReceipt(AttendanceStore.Operation item, JSONObject receipt) throws JSONException {
         JSONObject capture = new JSONObject(item.body());
-        return receipt != null && item.id().equals(receipt.optString("operation"))
+        return receipt != null && (!"grades".equals(capture.optString("kind")) || receipt.optBoolean("sealed"))
+            && item.id().equals(receipt.optString("operation"))
             && item.fingerprint().equals(receipt.optString("fingerprint"))
             && capture.getString("session").equals(receipt.optString("session"))
             && receipt.opt("revision") instanceof Number
@@ -502,9 +503,48 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
     private JSONObject gradeEntry(Connection active, GradeKey key) throws JSONException {
         JSONObject entry = active.database().gradeSnapshot(key.cache());
         long now = android.os.SystemClock.elapsedRealtime();
-        if (entry == null || entry.optInt("boot",-1) != bootCount() || !active.permit().jti().equals(entry.optString("permit"))
+        int boot = bootCount();
+        if (entry == null || boot < 0 || entry.optInt("boot",-1) != boot || !active.permit().jti().equals(entry.optString("permit"))
             || now < entry.optLong("saved",Long.MAX_VALUE) || now - entry.getLong("saved") >= ACADEMIC_CACHE_MS) return null;
         return entry;
+    }
+
+    @PluginMethod public void gradeWorkspace(PluginCall call) {
+        withConnection(call, active -> {
+            JSArray assignments = new JSArray();
+            for (String id : new java.util.TreeSet<>(active.permit().assignments())) {
+                JSONObject entry = gradeEntry(active, new GradeKey(id, null, null));
+                JSONObject catalog = entry == null ? null : entry.getJSONObject("context");
+                JSONObject item = new JSONObject().put("id", id);
+                if (catalog != null) {
+                    item.put("label", catalog.getString("subjectName") + " · " + catalog.getString("courseName")
+                        + " " + catalog.getString("parallelName"));
+                }
+                assignments.put(item);
+            }
+            JSONObject selection = active.database().gradeSelection();
+            boolean allowed = selection != null && active.permit().assignments().contains(selection.optString("assignment"));
+            call.resolve(new JSObject().put("assignments", assignments).put("selection", allowed ? selection : JSONObject.NULL));
+        });
+    }
+
+    @PluginMethod public void rememberGradeSelection(PluginCall call) {
+        withConnection(call, active -> {
+            GradeKey key = gradeKey(call, active);
+            JSONObject context = gradeCaptureContext(call, active, key);
+            String student = call.getString("student");
+            if (student != null) {
+                boolean allowed = false;
+                var students = context.getJSONArray("students");
+                for (int i = 0; i < students.length(); i++) {
+                    if (student.equals(students.getJSONObject(i).getString("id"))) { allowed = true; break; }
+                }
+                if (!allowed) throw new IllegalArgumentException("Student outside gradebook");
+            }
+            active.database().rememberGradeSelection(new JSONObject().put("assignment", key.assignment())
+                .put("term", key.term()).put("mode", key.mode()).put("student", student));
+            call.resolve();
+        });
     }
 
     @PluginMethod public void readGrades(PluginCall call) {
@@ -512,10 +552,14 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             GradeKey key = gradeKey(call, active);
             JSONObject cached = gradeEntry(active,key);
             if (!Boolean.TRUE.equals(call.getBoolean("refresh"))) {
-                gradeView(call,cached);
+                gradeView(call,cached,false);
                 return;
             }
-            if (gradeRefreshing) { status(call,"busy"); return; }
+            if (!networkAvailable() || gradeRefreshing) {
+                if (cached != null) gradeView(call,cached,false);
+                else status(call,gradeRefreshing ? "busy" : "unavailable");
+                return;
+            }
             gradeRefreshing = true;
             PilotAuthPlugin auth = authentication();
             int boot = bootCount();
@@ -528,20 +572,25 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
                     gradeRefreshing = false;
                     if (connection != active || !valid(active)) { status(call,"locked"); return; }
                     try {
-                        if (response == null || boot < 0 || bootCount() != boot) { status(call,"unavailable"); return; }
+                        if (response == null || boot < 0 || bootCount() != boot) {
+                            JSONObject fallback = gradeEntry(active,key);
+                            if (fallback == null) status(call,"unavailable");
+                            else gradeView(call,fallback,false);
+                            return;
+                        }
                         JSONObject entry = new JSONObject().put("boot",boot).put("permit",active.permit().jti())
                             .put("saved",android.os.SystemClock.elapsedRealtime()).put("context",response);
                         active.database().replaceGradeSnapshot(key.cache(),entry);
-                        gradeView(call,entry);
+                        gradeView(call,entry,true);
                     } catch (JSONException | RuntimeException invalid) { reject(call); }
                 });
             });
         });
     }
 
-    private void gradeView(PluginCall call, JSONObject entry) throws JSONException {
+    private void gradeView(PluginCall call, JSONObject entry, boolean refreshed) throws JSONException {
         if (entry == null) { status(call,"missing"); return; }
-        call.resolve(new JSObject().put("status","ready").put("snapshot",entry.getLong("saved"))
+        call.resolve(new JSObject().put("status","ready").put("refreshed",refreshed).put("snapshot",entry.getLong("saved"))
             .put("remainingMs",entry.getLong("saved") + ACADEMIC_CACHE_MS - android.os.SystemClock.elapsedRealtime())
             .put("context",entry.getJSONObject("context")));
     }
@@ -552,7 +601,11 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             JSONObject context = gradeCaptureContext(call,active,key);
             JSONObject draft = active.database().academicDraft(key.occurrence());
             JSONObject review = active.database().resolution(key.occurrence());
-            call.resolve(new JSObject().put("status",active.database().captureState(key.occurrence()))
+            String state = active.database().captureState(key.occurrence());
+            if (draft != null && ("none".equals(state) || "confirmed".equals(state))) state = "draft";
+            JSONObject confirmed = active.database().confirmedCapture(key.occurrence());
+            call.resolve(new JSObject().put("status",state)
+                .put("receipt",confirmed == null ? JSONObject.NULL : confirmed.getJSONObject("receipt").getString("operation"))
                 .put("draft",draft == null ? JSONObject.NULL : draft)
                 .put("review",review == null ? JSONObject.NULL : review)
                 .put("base",gradeBase(context,key)));
@@ -589,16 +642,34 @@ public final class PilotAuthorizedStoragePlugin extends Plugin {
             int revision = "direct".equals(key.mode()) ? 0 : context.getJSONObject("matrix").getInt("revision");
             JSONObject base = gradeBase(context,key);
             JSONObject previous = active.database().academicDraft(key.occurrence());
-            if (enqueue && replaces == null && previous != null && !Boolean.TRUE.equals(call.getBoolean("reviewed")) && (!previous.getJSONObject("base").toString().equals(base.toString())
-                    || previous.optInt("revision",-1)!=revision)) { status(call,"review"); return; }
-            var columns = call.getArray("columns");
-            JSONObject draft = new JSONObject().put("base",base).put("revision",revision).put("marks",marks)
-                .put("columns",columns == null ? new org.json.JSONArray() : columns);
+            var requestedColumns = call.getArray("columns");
+            org.json.JSONArray columns = requestedColumns == null ? new org.json.JSONArray() : requestedColumns;
+            if (previous != null && replaces == null) {
+                // A cache refresh changes the official copy, never the baseline of a saved draft.
+                revision = previous.getInt("revision");
+                base = previous.getJSONObject("base");
+                if (revision == 0 && !"direct".equals(key.mode()) && context.getJSONObject("matrix").getInt("revision") != 0) {
+                    columns = previous.getJSONArray("columns");
+                }
+            }
+            if ("direct".equals(key.mode())) {
+                JSONObject ratings = base.getJSONObject("direct");
+                JSONObject edits = marks.getJSONObject("direct");
+                for (var ids = edits.keys(); ids.hasNext();) {
+                    String id = ids.next();
+                    JSONObject rating = ratings.optJSONObject(id);
+                    int expected = rating == null ? 0 : rating.getInt("revision");
+                    JSONObject prior = previous == null || replaces != null ? null
+                        : previous.getJSONObject("marks").getJSONObject("direct").optJSONObject(id);
+                    edits.getJSONObject(id).put("revision", prior == null ? expected : Math.min(expected, prior.getInt("revision")));
+                }
+            }
+            JSONObject draft = new JSONObject().put("base",base).put("revision",revision).put("marks",marks).put("columns",columns);
             String body = enqueue ? new JSONObject().put("version",1).put("kind","grades")
                 .put("account",active.permit().user()).put("institution",active.permit().institution())
                 .put("asignacion_id",key.assignment()).put("term",key.term()).put("mode",key.mode())
                 .put("session",key.occurrence()).put("revision",revision).put("marks",marks)
-                .put("columns",columns == null ? new org.json.JSONArray() : columns).toString() : null;
+                .put("columns",columns).toString() : null;
             if (body != null && body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>240*1024) {
                 status(call,"captureTooLarge"); return;
             }

@@ -6,7 +6,8 @@ import { aLetra, aplicarProyectoConsolidado, esSocioemocional, leerNota, notasAp
 import { perteneceAComportamiento, frecuencias, gruposHabilidades, nombreFrecuencia, resultadoSocioemocional } from '../../src/lib/cuaderno-elemental'
 import { frecuenciasOvp, valoracionOvp } from '../../src/lib/cuaderno-ovp'
 import type { GradeCapture, GradeCatalog, GradeContext, GradeFields, GradeFieldsValue, GradeMode, GradePatch,
-  GradePortal, GradeSelection, GradeValue } from './gradesContext'
+  GradePortal, GradePosition, GradeSelection, GradeValue, GradeWorkspace } from './gradesContext'
+import { combineFields } from './academicMerge'
 import type { PilotIdentity } from './pilotAuthentication'
 
 const labels: Record<string, string> = {
@@ -54,7 +55,8 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
   const [mode, setMode] = useState<GradeMode>()
   const [student, setStudent] = useState('')
   const [capture, setCapture] = useState<GradeCapture>()
-  const [confirmation, setConfirmation] = useState(false)
+  const [workspace, setWorkspace] = useState<GradeWorkspace>()
+  const [comparisonSnapshot, setComparisonSnapshot] = useState<number>()
   const [compare, setCompare] = useState(false)
   const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [marks, setMarks] = useState<GradePatch>({})
@@ -64,7 +66,7 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
   const [skills, setSkills] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [stale, setStale] = useState(false)
-  const refreshedReceipt = useRef<string | undefined>(undefined)
+  const refreshedReceipt = useRef<string | null>(null)
   const request = useRef(0)
   const alive = useRef(false)
   useEffect(() => {
@@ -106,7 +108,7 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
   }
   useEffect(() => () => { navigation.current = null }, [navigation])
 
-  async function read(assignmentId: string, termId?: string, force = false) {
+  async function read(assignmentId: string, termId?: string, force = false, position?: GradePosition) {
     if (!portal || !assignmentId || busy) return
     const version = ++request.current
     setBusy(true)
@@ -118,42 +120,88 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
       }
       if (!alive.current || version !== request.current) return
       if (result.status !== 'ready') {
-        setNotice('El cuaderno requiere una actualización autorizada.')
+        setNotice('No hay una copia vigente del cuaderno. Conéctate para actualizarla. Los borradores guardados permanecen cifrados.')
         return
       }
       setCatalog(result.context)
       if (!termId || !('students' in result.context)) return
       const latest = result.context
-      const nextMode = mode ?? (perfilDeDesarrollo(latest.course,latest.subject) && latest.matrixAuthorized ? 'development'
-        : perfilDelCuaderno(latest.course,latest.subject) && latest.matrixAuthorized ? 'matrix' : latest.direct ? 'direct' : undefined)
+      const authorizedMode = latest.matrixAuthorized && (perfilDeDesarrollo(latest.course,latest.subject) ? 'development'
+        : perfilDelCuaderno(latest.course,latest.subject) ? 'matrix' : undefined)
+      const preferred = position?.mode ?? mode
+      const nextMode: GradeMode | undefined = preferred === 'direct' && latest.direct ? 'direct'
+        : authorizedMode || (latest.direct ? 'direct' : undefined)
+      const key: GradeSelection | undefined = nextMode && {assignment: assignmentId,term: termId,mode: nextMode,snapshot: result.snapshot}
+      const data = key ? await portal.gradeCapture(key) : undefined
+      if (!alive.current || version !== request.current) return
       setResponse({snapshot: result.snapshot,remainingMs: result.remainingMs,context: latest})
       setStale(false)
-      if (!force) setSkills([])
       setMode(nextMode)
-      setStudent(value => latest.students.some(item => item.id === value) ? value : latest.students[0]?.id ?? '')
-      if (nextMode) await open({assignment: assignmentId,term: termId,mode: nextMode,snapshot: result.snapshot},force)
+      setStudent(value => {
+        const preferredStudent = position?.student ?? value
+        return latest.students.some(item => item.id === preferredStudent) ? preferredStudent : latest.students[0]?.id ?? ''
+      })
+      showCapture(data)
+      if (force && !result.refreshed) setNotice('Servidor fuera de alcance. Se conserva la copia autorizada.')
+      return result.refreshed ? result.snapshot : undefined
     } catch {
       if (alive.current && version===request.current) setNotice('No se pudo consultar el cuaderno.')
     } finally { if (alive.current && version===request.current) setBusy(false) }
   }
 
-  async function open(key: GradeSelection, preserve = false) {
-    if (!portal) return
-    const data = await portal.gradeCapture(key)
-    if (!alive.current) return
+  function showCapture(data?: GradeCapture) {
     setCapture(data)
-    if (!preserve || !dirty) {
-      setMarks(data.draft?.marks ?? {})
-      setSkills(data.draft?.columns?.map(column => column.id) ?? [])
-      setEditing({})
-      setDirty(false)
+    setMarks(data?.draft?.marks ?? {})
+    setSkills(data?.draft?.columns?.map(column => column.id) ?? [])
+    setEditing({})
+    setDirty(false)
+  }
+
+  async function switchMode(next: GradeMode) {
+    if (!portal || !scope || busy) return
+    setBusy(true)
+    try {
+      const data = await portal.gradeCapture({...scope,mode:next})
+      if (!alive.current) return
+      setMode(next)
+      setCompare(false)
+      setNotice('')
+      showCapture(data)
+    } catch {
+      if (alive.current) setNotice('Actualiza el cuaderno para cambiar de modo.')
+    } finally {
+      if (alive.current) setBusy(false)
     }
-    setConfirmation(false)
   }
 
   useEffect(() => {
-    if (portal && assignment && !catalog) void read(assignment)
-  }, [portal,assignment,catalog])
+    if (!portal) return
+    let active = true
+    setBusy(true)
+    void portal.gradeWorkspace().then(async workspace => {
+      if (!active) return
+      setWorkspace(workspace)
+      const position = workspace.selection
+      const initial = position?.assignment || requestedAssignment
+      if (!initial) return
+      setAssignment(initial)
+      setTerm(position?.term ?? '')
+      await read(initial,position?.term,false,position ?? undefined)
+    }).catch(() => {
+      if (active) setNotice('No se pudo consultar el catálogo autorizado.')
+    }).finally(() => {
+      if (active) setBusy(false)
+    })
+    return () => { active = false }
+  }, [portal])
+
+  useEffect(() => {
+    if (!portal || !scope || stale) return
+    void portal.rememberGradeSelection({...scope,student: student || undefined}).catch(() => {
+      // A concurrent lock or expiry leaves the previous authorized position intact.
+    })
+  }, [portal,response,assignment,term,mode,student,stale])
+
   useEffect(() => {
     if (!portal || !scope || !compare && !['queued','sending','retry'].includes(capture?.status ?? '')) return
     let current = true
@@ -173,26 +221,24 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
   },[response])
 
   useEffect(() => {
-    if (capture?.status !== 'confirmed' || !online || dirty || busy || !scope) return
-    const key=[assignment,term,mode].join('/')
-    if (refreshedReceipt.current===key) return
-    refreshedReceipt.current=key
+    if (!capture?.receipt || !['confirmed','draft'].includes(capture.status) || !online || dirty || busy || compare || !scope || stale) return
+    if (refreshedReceipt.current === capture.receipt) return
+    refreshedReceipt.current = capture.receipt
     void read(assignment,term,true)
-  },[capture?.status,assignment,term,mode,online,dirty,busy])
+  },[capture?.receipt,assignment,term,mode,online,dirty,busy,compare,stale])
 
   async function save(enqueue: boolean, proposal = marks, replaces?: string) {
     if (!portal || !context || !scope || busy) return
     setBusy(true)
     try {
-      refreshedReceipt.current=undefined
-      const result = await portal.saveGrades({...scope,marks: proposal,enqueue,replaces,reviewed: confirmation,
+      const result = await portal.saveGrades({...scope,marks: proposal,enqueue,replaces,
         columns: mode === 'matrix' ? matrixColumns : context.matrix.insumos})
       if (!alive.current) return
-      setNotice(labels[result.status] ?? 'Revisa los campos, la vigencia y el estado del cuaderno.')
+      setNotice(['queued','confirmed'].includes(result.status) ? '' :
+        labels[result.status] ?? 'Revisa los campos, la vigencia y el estado del cuaderno.')
       if (['queued','draft','draftWithPending','confirmed'].includes(result.status)) {
         setDirty(false)
         setCompare(false)
-        setConfirmation(false)
       }
       setCapture(await portal.gradeCapture(scope))
     } catch { if (alive.current) setNotice('No se pudo guardar el registro local.') }
@@ -201,16 +247,33 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
 
   async function resolve(accept: boolean) {
     if (!portal || !scope || !capture?.review) return
+    if (busy) return
+    setBusy(true)
     try {
       const result = await portal.resolveGrades({...scope,operation: capture.review.operation,accept})
       if (!alive.current) return
-      if (result.status === 'resolved') { setCompare(false); setMarks({}); setEditing({}); setDirty(false) }
-      setCapture(await portal.gradeCapture(scope))
+      const data = await portal.gradeCapture(scope)
+      if (!alive.current) return
+      if (result.status === 'resolved') {
+        setCompare(false)
+        setNotice(labels.resolved)
+        showCapture(data)
+      } else {
+        setCapture(data)
+      }
     } catch { if (alive.current) setNotice('No se pudo verificar el estado de la operación.') }
+    finally { if (alive.current) setBusy(false) }
+  }
+
+  async function openComparison() {
+    setCompare(true)
+    setSelected({})
+    setComparisonSnapshot(undefined)
+    if (online) setComparisonSnapshot(await read(assignment,term,true))
   }
 
   function edit(field: GradeFields, value: GradeValue, id?: string) {
-    setMarks(valueBefore => writePatch(valueBefore,field,student,value,id,context?.ratings[student]?.revision ?? 0))
+    setMarks(valueBefore => writePatch(valueBefore,field,student,value,id,(capture?.draft?.base.direct?.[student] as GradeFieldsValue | undefined)?.revision ?? context?.ratings[student]?.revision ?? 0))
     setDirty(true)
     setNotice('')
   }
@@ -258,8 +321,12 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
   const directLimit = mode==='direct' && Object.keys(marks.direct ?? {}).length>100
   const invalid = Object.values(editing).some(value => leerNota(value) === undefined)
   const review = compare ? capture?.review : null
-  const officialDraftMismatch = Boolean(capture?.draft && context && mode !== 'direct' &&
-    capture.draft.revision !== context.matrix.revision)
+  const officialDraftMismatch = capture?.draft && context && mode !== 'direct' &&
+    capture.draft.revision !== context.matrix.revision
+  const comparisonCurrent = comparisonSnapshot !== undefined && comparisonSnapshot === scope?.snapshot
+  const gradeOptions = workspace?.assignments ?? []
+  const identityLabels = Object.fromEntries(identity?.assignments.map(item =>
+    [item.id, item.subject + ' · ' + item.course + ' ' + item.parallel]) ?? [])
   const [projectText, setProjectText] = useState<string>()
   useEffect(() => {setProjectText(undefined)},[student,response])
   if (!portal) return <p className="info-note">Desbloquea el almacenamiento autorizado para consultar tus cuadernos.</p>
@@ -269,34 +336,50 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
       {catalog && <p>{catalog.periodName} · {catalog.courseName} {catalog.parallelName} · {catalog.subjectName}</p>}</div></header>
     <label>Asignación<select disabled={busy} value={assignment} onChange={event => {
       const id = event.currentTarget.value
-      leave(() => {setAssignment(id); setTerm(''); setCatalog(undefined); setResponse(undefined); setCapture(undefined); setMode(undefined)})
+      leave(() => {
+        setAssignment(id); setTerm(''); setCatalog(undefined); setResponse(undefined); setCapture(undefined)
+        setMode(undefined); setCompare(false); setNotice('')
+        if (id) void read(id)
+      })
     }}>
       <option value="">Selecciona tu asignatura</option>
-      {identity?.assignments.map(item => <option key={item.id} value={item.id}>{activeAssignment[item.id] ?? item.subject + ' · ' + item.course + ' ' + item.parallel}</option>)}
+      {gradeOptions.map(item => <option key={item.id} value={item.id}>
+        {activeAssignment[item.id] ?? item.label ?? identityLabels[item.id] ?? item.id}
+      </option>)}
     </select></label>
     {catalog && <label>Trimestre<select disabled={busy} value={term} onChange={event => {
       const id=event.currentTarget.value
-      leave(() => {setTerm(id); setResponse(undefined); setCapture(undefined); setMode(undefined); if (id) void read(assignment,id)})
+      leave(() => {
+        setTerm(id); setResponse(undefined); setCapture(undefined); setMode(undefined); setCompare(false)
+        if (id) void read(assignment,id, false, {assignment,term:id,mode:'matrix'})
+      })
     }}><option value="">Selecciona el trimestre</option>{catalog.terms.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    <button className="secondary" disabled={!assignment || !online || busy || dirty} onClick={() => void read(assignment,term || undefined,true)}>
+    <button className="secondary" disabled={!assignment || !online || busy || dirty || compare} onClick={() => void read(assignment,term || undefined,true)}>
       <CalendarDays size={17} aria-hidden="true" /> Actualizar cuaderno</button>
-    <p role="status">{notice || labels[capture?.status ?? ''] || (busy ? 'Consultando cuaderno…' : '')}</p>
+    <p role="status">{capture?.review ? labels[capture.status] : notice || labels[capture?.status ?? ''] ||
+      (busy ? 'Consultando cuaderno…' : '')}</p>
     {stale && <p role="alert">La copia superó su vigencia. Actualiza el cuaderno para continuar.</p>}
     {!stale && context && scope && <>
       {context.direct && (profile || development) && <label>Cuaderno<select value={mode} disabled={busy} onChange={event => {
         const next = event.currentTarget.value as GradeMode
-        leave(() => {setMode(next); setCompare(false); void open({...scope,mode:next})})
+        leave(() => { void switchMode(next) })
       }}>
         {context.matrixAuthorized && <option value={development ? 'development' : 'matrix'}>{development ? 'Desarrollo' : 'Insumos'}</option>}
         <option value="direct">Valoración directa</option>
       </select></label>}
       {!context.editable && <p>Período cerrado · consulta</p>}
       {!online && <p>Sin conexión · copia autorizada</p>}
-      {capture?.review && <button className="secondary" disabled={dirty || busy} onClick={() => {
-        setCompare(value => !value); setSelected({})
-        if (!compare && online) void read(assignment,term,true)
-      }}>Revisar sincronización</button>}
+      {capture?.review && <section className="card" aria-label="Sincronización de calificaciones">
+        <button className={compare ? 'secondary' : 'primary'} disabled={dirty || busy} onClick={() => {
+          if (compare) setCompare(false)
+          else void openComparison()
+        }}>{compare ? 'Cerrar comparación' : 'Revisar sincronización'}</button>
+      </section>}
       {review ? <>
+        {!comparisonCurrent && <p role="status">{busy ? 'Consultando la versión oficial…'
+          : 'Se muestra la última copia autorizada. Actualiza la versión oficial para resolver.'}</p>}
+        {!comparisonCurrent && !busy && <button className="secondary" disabled={!online}
+          onClick={() => void openComparison()}>Consultar versión oficial</button>}
         {categories.flatMap(field => Object.entries(review.proposal[field] ?? {}).flatMap(([id,value]) => {
           const entries = field === 'notes' || field === 'improvements' ? Object.entries(value as Record<string,GradeValue>) : [[undefined,value]]
           return entries.map(([column,value]) => {
@@ -305,17 +388,22 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
             const before = scalar(review.original,field,id,col)
             const current = scalar(capture?.base ?? null,field,id,col)
             const proposed = field === 'direct' ? (value as GradeFieldsValue).value : value as GradeValue
+            const merge = combineFields(review.original ? {value: before} : undefined,{value:proposed},{value:current})
             return <section className="card" key={key}><strong>{context.students.find(row=>row.id===id)?.name ?? 'Matrícula fuera del grupo'}</strong>
               <p>{fieldLabels[field]} {matrixColumns.find(item=>item.id===col)?.titulo ?? devColumns.find(item=>item.id===col)?.titulo}</p>
               <dl><dt>Original</dt><dd>{review.original ? display(before) : 'Contexto original no disponible'}</dd>
-                <dt>Propuesta local</dt><dd>{display(proposed)}</dd><dt>Versión oficial</dt><dd>{display(current)}</dd></dl>
-              <label><input type="checkbox" disabled={review.state !== 'review' || !context.editable || !context.students.some(row=>row.id===id)}
+                <dt>Propuesta local</dt><dd>{display(proposed)}</dd>
+                <dt>{comparisonCurrent ? 'Versión oficial' : 'Última copia oficial'}</dt><dd>{display(current)}</dd></dl>
+              <p>{merge.review ? 'El valor cambió en ambas versiones.'
+                : (merge.proposal.value ?? null) === (current ?? null)
+                  ? 'La versión oficial ya conserva el valor que corresponde.' : 'Este valor admite aplicar la propuesta local.'}</p>
+              <label><input type="checkbox" disabled={busy || !comparisonCurrent || review.state !== 'review' || !context.editable || !context.students.some(row=>row.id===id)}
                 checked={selected[key] ?? false} onChange={event=>{const checked=event.currentTarget.checked;setSelected(s=>({...s,[key]:checked}))}} />
                 Aplicar este valor tras revisar la diferencia</label></section>
           })
         }))}
         {review.state !== 'review' ? <button className="primary" disabled={!online || busy} onClick={()=>void resolve(false)}>Consultar comprobante</button> : <>
-          <button className="primary" disabled={!online || busy || !Object.values(selected).some(Boolean)} onClick={() => {
+          <button className="primary" disabled={!online || busy || !comparisonCurrent || !Object.values(selected).some(Boolean)} onClick={() => {
             let patch: GradePatch = {}
             for (const field of categories) for (const [id,value] of Object.entries(review.proposal[field] ?? {})) {
               if (field==='notes' || field==='improvements') {
@@ -329,7 +417,7 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
             }
             void save(true,patch,review.operation)
           }}>Confirmar nueva operación</button>
-          <button className="secondary" disabled={busy} onClick={()=>void resolve(true)}>Conservar versión oficial</button>
+          <button className="secondary" disabled={busy || !comparisonCurrent} onClick={()=>void resolve(true)}>Conservar versión oficial</button>
         </>}
       </> : <>
         <label>Estudiante<select value={student} disabled={busy} onChange={event=>setStudent(event.currentTarget.value)}>
@@ -378,11 +466,10 @@ export function PilotGradebook({ portal, identity, online, navigation, dirtyChan
           {summary?.resultado != null && <p>Resultado provisional · {esSocioemocional(profile) || profile === 'ovp'
             ? profile === 'ovp' ? valoracionOvp(summary.resultado) : resultadoSocioemocional(summary.resultado,profile === 'comportamiento') : profile==='elemental' || profile==='lectura' ? aLetra(summary.resultado) : notaVisible(summary.resultado)}</p>}
         </>}
-        {officialDraftMismatch && <label><input type="checkbox" checked={confirmation}
-          onChange={event=>setConfirmation(event.currentTarget.checked)} /> Revisé el borrador con la versión actual</label>}
+        {officialDraftMismatch && <p role="status">Borrador de la revisión {capture?.draft?.revision}. Copia oficial en la revisión {context.matrix.revision}. Al sincronizar se comprobará si debes revisar los cambios.</p>}
         {directLimit && <p>La valoración directa admite hasta 100 estudiantes por guardado oficial.</p>}
         {invalid && <p role="alert">Revisa la escala y los decimales permitidos.</p>}
-        <button className="primary" disabled={busy || !context.editable || !civicsComplete || directLimit || invalid || !Object.keys(marks).length || officialDraftMismatch && !confirmation}
+        <button className="primary" disabled={busy || !context.editable || !civicsComplete || directLimit || invalid || !Object.keys(marks).length}
           onClick={() => void save(true)}>Guardar calificaciones</button>
         <button className="secondary" disabled={busy || !context.editable || !civicsComplete || invalid || !Object.keys(marks).length}
           onClick={() => void save(false)}>Guardar solo como borrador</button>
