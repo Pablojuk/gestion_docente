@@ -1,10 +1,10 @@
 .distributivo-page {
-  --distributivo-texto: var(--text-main, #172744);
-  --distributivo-secundario: var(--text-secondary, #475773);
-  --distributivo-fondo: var(--bg-surface, #fff);
-  --distributivo-fondo-suave: var(--bg-surface-alt, #f7f9fd);
-  --distributivo-borde: var(--border-subtle, #e5eaf2);
-  --distributivo-borde-campo: var(--border-strong, #d8e1ee);
+  --distributivo-texto: var(--text-main, var(--gd-texto, #172744));
+  --distributivo-secundario: var(--text-secondary, var(--gd-secundario, #475773));
+  --distributivo-fondo: var(--bg-surface, var(--gd-superficie, #fff));
+  --distributivo-fondo-suave: var(--bg-surface-alt, var(--gd-superficie-suave, #f7f9fd));
+  --distributivo-borde: var(--border-subtle, var(--gd-borde, #e5eaf2));
+  --distributivo-borde-campo: var(--border-strong, var(--gd-borde-campo, #d8e1ee));
   display: grid;
   gap: 18px;
   color: var(--distributivo-texto);
@@ -101,7 +101,7 @@
 }
 
 .distributivo-page :is(select, input, textarea):focus-visible {
-  outline: 2px solid #4265b8;
+  outline: 2px solid var(--gd-primario, #4265b8);
   outline-offset: 1px;
 }
 
