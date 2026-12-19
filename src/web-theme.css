@@ -403,7 +403,8 @@
   .login-layout :is(.login-brand span, .story-copy p, .story-foot, .eyebrow.light) { color: var(--gd-secundario); }
   .login-layout .login-panel-wrap { background: var(--gd-superficie); }
   .login-layout :is(.field-label, .login-panel h2) { color: var(--gd-texto); }
-  .login-layout :is(.login-panel p, .login-security, .input-wrap input::placeholder) { color: var(--gd-atenuado); }
+  .login-layout :is(.login-panel p, .login-security),
+  .login-layout .input-wrap input::placeholder { color: var(--gd-atenuado); }
   .login-layout .input-wrap { border-color: var(--gd-borde-campo); border-radius: var(--gd-radio-campo); background: var(--gd-superficie); }
   .login-layout .input-wrap:focus-within { border-color: var(--gd-primario); }
   .login-layout :is(.input-wrap, .password-toggle) { color: var(--gd-secundario); }
