@@ -11,7 +11,7 @@
   color:var(--text-secondary); background:var(--bg-surface-alt); font-size:11px;
 }
 .matriculas-dialog { border:1px solid var(--border-subtle); color:var(--text-main); }
-.matriculas-dialog::backdrop { background:#0c1934a8; }
+.matriculas-dialog::backdrop { background:var(--gd-velo,#0c1934a8); }
 .matriculas-dialog .students-search { flex:1 1 210px; }
 .matriculas-inline-picker { padding:16px 20px; border-bottom:1px solid var(--border-subtle); }
 .matriculas-inline-picker h3, .matriculas-roster-title { margin:0 0 10px; color:var(--text-main); font-size:13px; }
@@ -19,7 +19,7 @@
 .matriculas-available-table { margin-top:12px; max-height:min(44vh, 360px); overflow:auto; border:1px solid var(--border-subtle); border-radius:8px; }
 .matriculas-available-table th { position:sticky; inset-block-start:0; }
 .matriculas-table .matriculas-checkbox-cell { width:82px; text-align:center; }
-.matriculas-checkbox-cell input { width:16px; height:16px; margin:0; vertical-align:middle; accent-color:#4265d8; }
+.matriculas-checkbox-cell input { width:16px; height:16px; margin:0; vertical-align:middle; accent-color:var(--gd-primario,#4265d8); }
 .matriculas-picker-footer { margin-top:12px; }
 .matriculas-inline-picker > .matriculas-message { padding:10px 0 0; }
 @media (max-width:480px) {

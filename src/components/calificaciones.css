@@ -86,13 +86,13 @@
 .grades-select:focus-within,
 .grades-secondary-button:focus-visible,
 .grades-pagination button:focus-visible {
-  outline: 2px solid #4269d8;
+  outline: 2px solid var(--gd-primario, #4269d8);
   outline-offset: 2px;
 }
 
 .grades-select-disabled {
   color: var(--grade-muted);
-  background: #f6f8fc;
+  background: var(--gd-superficie-suave, #f6f8fc);
 }
 
 .grades-select-value {
@@ -188,7 +188,7 @@
 }
 
 .grades-table th {
-  background: #f6f8fc;
+  background: var(--gd-superficie-suave, #f6f8fc);
 }
 
 .grades-code {
@@ -230,16 +230,16 @@
 
 .grades-save {
   color: #fff;
-  background: #305bc4;
-  border-color: #305bc4;
+  background: var(--gd-primario, #305bc4);
+  border-color: var(--gd-primario, #305bc4);
 }
 
 .grades-feedback.ok {
-  color: #226749;
+  color: var(--gd-menta-tinta, #226749);
 }
 
 .grades-feedback.error {
-  color: #962f38;
+  color: var(--gd-error-tinta, #962f38);
 }
 
 .grades-qualitative {
@@ -303,7 +303,7 @@
   font: inherit;
 }
 
-.grades-ponderacion-campos input[aria-invalid="true"] { border-color: #962f38; }
+.grades-ponderacion-campos input[aria-invalid="true"] { border-color: var(--gd-error-tinta, #962f38); }
 
 .cierre-anual-herramientas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px}
 .cierre-anual-herramientas label,.cierre-anual-nota label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
