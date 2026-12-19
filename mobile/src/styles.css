@@ -61,27 +61,3 @@ a:focus-visible, h1:focus-visible { outline: 2px solid #124983; outline-offset: 
 
 footer { margin-block-start: auto; font-size: .875rem; }
 
-.auth-form {
-  display: grid;
-  gap: 0.75rem;
-  max-width: 24rem;
-  margin-block: 1rem;
-}
-
-.auth-form label {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.auth-form input,
-.pilot button {
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  font: inherit;
-}
-
-.pilot-panel { margin-block: 1rem; }
-.pilot-panel button, .pilot-actions button { margin-block: .3rem; }
-.pilot-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.pilot-panel fieldset { min-width: 0; }
-.pilot-panel select, .pilot-panel textarea { min-height: 44px; font: inherit; }
