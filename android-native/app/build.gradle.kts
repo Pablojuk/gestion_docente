@@ -28,8 +28,8 @@ android {
         applicationId = "ec.edu.ueeh.gestiondocente"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl.get()}\"")
         buildConfigField("String", "ANDROID_OAUTH_CLIENT_ID", "\"${oauthClient.get()}\"")
@@ -53,6 +53,25 @@ android {
         buildConfig = true
     }
     testOptions { unitTests { isIncludeAndroidResources = true } }
+}
+
+// La distribución institucional no puede compilarse con el acceso provisional de debug.
+val verifyInstitutionalReleaseConfig = tasks.register("verifyInstitutionalReleaseConfig") {
+    doLast {
+        require(supabaseUrl.get() == "https://pvfmyvymhwrwaqtzmmho.supabase.co") {
+            "La versión institucional requiere el proyecto Supabase autorizado."
+        }
+        require(authOrigin.get() == "https://gd-android-auth-portal.gd-android-auth-portal.workers.dev") {
+            "La versión institucional requiere el portal HTTPS aprobado."
+        }
+        require(oauthClient.get().isNotEmpty() && oauthClient.get() != "00000000-0000-0000-0000-000000000000") {
+            "Configura el cliente OAuth institucional antes de generar release."
+        }
+        require(publishableKey.get().isNotEmpty()) { "Configura la clave publicable del proyecto." }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyInstitutionalReleaseConfig)
 }
 
 kotlin {
