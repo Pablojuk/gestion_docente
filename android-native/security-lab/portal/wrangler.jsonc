@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
+  "name": "gd-android-auth-portal",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-04-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+  "build": {
+    "command": "node build-worker-assets.mjs"
+  },
+  "vars": {
+    "GD_AUTH_LOOPBACK": "0",
+    "GD_ANDROID_REDIRECT_URI": "ec.edu.ueeh.gestiondocente://auth/callback"
+  }
+}
