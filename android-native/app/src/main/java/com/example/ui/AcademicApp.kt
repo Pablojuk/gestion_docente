@@ -1,0 +1,589 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.LocalAcademicData
+import com.example.model.AppScreen
+import com.example.model.NavTab
+import com.example.ui.components.AcademicTopBar
+import com.example.ui.components.CourseStudentsSheet
+import com.example.ui.components.AcademicSyncSheet
+import com.example.ui.components.TeacherProfileSheet
+import com.example.ui.components.WorkloadSummarySheet
+import com.example.ui.screens.AcercaDeScreen
+import com.example.ui.screens.AsistenciaScreen
+import com.example.ui.screens.BoletinesScreen
+import com.example.ui.screens.CalificacionesScreen
+import com.example.ui.screens.CentroSincronizacionScreen
+import com.example.ui.screens.ClassDetailSheet
+import com.example.ui.screens.ConfiguracionPersonalScreen
+import com.example.ui.screens.DetalleNotasScreen
+import com.example.ui.screens.EstudiantesScreen
+import com.example.ui.screens.HistorialScreen
+import com.example.ui.screens.HorarioScreen
+import com.example.ui.screens.InicioScreen
+import com.example.ui.screens.MasScreen
+import com.example.ui.screens.MisAsignaturasScreen
+import com.example.ui.screens.MisCursosScreen
+import com.example.ui.screens.PerfilDocenteScreen
+import com.example.ui.theme.academicColors
+
+private fun navIconResFor(tab: NavTab, selected: Boolean): Int = when (tab) {
+    NavTab.INICIO -> if (selected) R.drawable.ic_nav_home else R.drawable.ic_nav_home_outlined
+    NavTab.HORARIO -> if (selected) R.drawable.ic_nav_schedule else R.drawable.ic_nav_schedule_outlined
+    NavTab.ASISTENCIA -> if (selected) R.drawable.ic_nav_attendance else R.drawable.ic_nav_attendance_outlined
+    NavTab.CALIFICACIONES -> if (selected) R.drawable.ic_nav_grades else R.drawable.ic_nav_grades_outlined
+    NavTab.MAS -> if (selected) R.drawable.ic_nav_more else R.drawable.ic_nav_more_outlined
+}
+
+@Composable
+internal fun AcademicApp(
+    viewModel: AcademicViewModel,
+    sessionMessage: String?,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val report by viewModel.gradeReport.collectAsStateWithLifecycle()
+    val annual by viewModel.annualGrades.collectAsStateWithLifecycle()
+    val academicData = LocalAcademicData.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val ac = MaterialTheme.academicColors
+
+    LaunchedEffect(state.snackbarMessage) {
+        val message = state.snackbarMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.consumeSnackbar()
+        }
+    }
+
+    LaunchedEffect(sessionMessage) {
+        if (sessionMessage != null) snackbarHostState.showSnackbar(sessionMessage)
+    }
+
+    BackHandler(enabled = state.currentScreen != AppScreen.INICIO || state.selectedStudentId != null) {
+        viewModel.navigateBack()
+    }
+
+    val currentWeek = academicData.weeks[state.selectedWeekIndex]
+    val topBarTitle = when (state.currentScreen) {
+        AppScreen.LOGIN_DEMO -> "Acceso docente"
+        AppScreen.INICIO -> "Gestión Docente"
+        AppScreen.HORARIO -> "Horario de clases"
+        AppScreen.ASISTENCIA -> "Asistencia"
+        AppScreen.CALIFICACIONES -> "Calificaciones"
+        AppScreen.ESTUDIANTES -> "Estudiantes"
+        AppScreen.DETALLE_NOTAS -> "Detalle de notas"
+        AppScreen.BOLETINES_PDF -> "Boletines PDF"
+        AppScreen.CERTIFICADOS -> "Certificados"
+        AppScreen.HISTORIAL_DOCUMENTAL -> "Historial documental"
+        AppScreen.MAS -> "Más"
+        AppScreen.MIS_ASIGNATURAS -> "Mis asignaturas"
+        AppScreen.MIS_CURSOS -> "Mis cursos"
+        AppScreen.PERFIL_DOCENTE -> "Perfil docente"
+        AppScreen.CONFIGURACION_PERSONAL -> "Configuración personal"
+        AppScreen.ACERCA_DE -> "Acerca de"
+        AppScreen.CENTRO_SINCRONIZACION -> "Sincronización"
+    }
+    val isCurrentAttendanceSaved = academicData.pendingToday == 0
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val isExpandedTablet = maxWidth >= 840.dp
+        LaunchedEffect(isExpandedTablet) {
+            viewModel.initScheduleViewModeForWidth(isExpandedTablet)
+        }
+
+        val hideNavForFullscreenEditor =
+            (state.currentScreen == AppScreen.ASISTENCIA && state.attendanceOpenedFromSchedule) ||
+                state.currentScreen == AppScreen.CALIFICACIONES
+
+        val showBottomNav = !isExpandedTablet && !hideNavForFullscreenEditor
+        val showNavRail = isExpandedTablet && !hideNavForFullscreenEditor
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = if (hideNavForFullscreenEditor) Modifier.padding(bottom = 96.dp) else Modifier
+                )
+            },
+            topBar = {
+                AcademicTopBar(
+                    title = topBarTitle,
+                    subtitle = academicData.teacherProfile.institution,
+                    syncMode = state.syncMode,
+                    pendingOfflineCount = state.pendingOfflineQueueCount,
+                    onSyncChipClick = { viewModel.toggleSyncSheet(true) },
+                    onProfileClick = { viewModel.toggleProfileSheet(true) }
+                )
+            },
+            bottomBar = {
+                if (showBottomNav) {
+                    AcademicBottomNavigationBar(
+                        activeTab = state.activeNavTab,
+                        onSelectTab = viewModel::selectNavTab
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (showNavRail) {
+                    AcademicNavigationRail(
+                        activeTab = state.activeNavTab,
+                        onSelectTab = viewModel::selectNavTab
+                    )
+                    VerticalDivider(thickness = 1.dp, color = ac.cardBorder)
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when (state.currentScreen) {
+                        AppScreen.LOGIN_DEMO -> Unit
+                        AppScreen.INICIO -> {
+                            InicioScreen(
+                                isCurrentAttendanceSaved = isCurrentAttendanceSaved,
+                                isDocumentsExpanded = state.isDocumentsExpanded,
+                                syncMode = state.syncMode,
+                                pendingOfflineCount = state.pendingOfflineQueueCount,
+                                onOpenSchedule = { viewModel.selectNavTab(NavTab.HORARIO) },
+                                onOpenAttendance = { viewModel.selectNavTab(NavTab.ASISTENCIA) },
+                                onOpenGrades = { viewModel.selectNavTab(NavTab.CALIFICACIONES) },
+                                onOpenStudents = { viewModel.openScreen(AppScreen.ESTUDIANTES, NavTab.MAS) },
+                                onToggleDocuments = viewModel::toggleDocumentsExpanded,
+                                onOpenDocument = { title, _ ->
+                                    val screen = when {
+                                        title.contains("Detalle", true) -> AppScreen.DETALLE_NOTAS
+                                        title.contains("Boletines", true) -> AppScreen.BOLETINES_PDF
+                                        title.contains("Certificados", true) -> AppScreen.CERTIFICADOS
+                                        else -> AppScreen.HISTORIAL_DOCUMENTAL
+                                    }
+                                    viewModel.openScreen(screen, NavTab.MAS)
+                                },
+                                onOpenSyncSheet = { viewModel.toggleSyncSheet(true) }
+                            )
+                        }
+                        AppScreen.HORARIO -> {
+                            HorarioScreen(
+                                isExpandedTablet = isExpandedTablet,
+                                weekIndex = state.selectedWeekIndex,
+                                week = currentWeek,
+                                selectedDayIndex = state.selectedDayIndex,
+                                viewMode = state.scheduleViewMode,
+                                isLoading = state.isScheduleLoading,
+                                savedAttendance = state.savedAttendance,
+                                selectedDetailSlot = state.selectedDetailSlot,
+                                onViewModeChange = viewModel::setScheduleViewMode,
+                                onSelectDay = viewModel::selectDay,
+                                onStepWeek = viewModel::stepWeek,
+                                onGoToday = viewModel::goToTodayMonday,
+                                onRefresh = viewModel::refreshSchedule,
+                                onOpenWorkloadSheet = { viewModel.toggleWorkloadSheet(true) },
+                                onSlotClick = { slot -> viewModel.onClassSlotClicked(slot, isExpandedTablet) },
+                                onTakeAttendance = viewModel::openAttendanceForSlot,
+                                onViewStudents = { courseId -> viewModel.openStudentsSheet(courseId) },
+                                slotStatusProvider = { slot -> viewModel.slotStatus(slot, state.savedAttendance) }
+                            )
+                        }
+                        AppScreen.ASISTENCIA -> {
+                            val activeSlot = state.activeAttendanceSlot
+                                ?: academicData.currentPendingSlot
+                            if (activeSlot == null) {
+                                ModuleNotice("No hay una clase habilitada en el horario descargado.")
+                                return@Box
+                            }
+                            val slotWeek = academicData.weeks.firstOrNull { it.id == activeSlot.weekId }
+                                ?: currentWeek
+                            AsistenciaScreen(
+                                slot = activeSlot,
+                                week = slotWeek,
+                                openedFromSchedule = state.attendanceOpenedFromSchedule,
+                                viewTab = state.attendanceViewTab,
+                                trimester = state.attendanceTrimester,
+                                searchQuery = state.attendanceSearchQuery,
+                                draftStatuses = state.attendanceDraft,
+                                draftNotes = state.attendanceNotesDraft,
+                                savedAttendance = state.savedAttendance,
+                                isAlreadyRegistered = state.savedAttendance.containsKey(activeSlot.sessionKey),
+                                onBack = viewModel::navigateBack,
+                                onViewTabChange = viewModel::selectAttendanceViewTab,
+                                onSelectAssignment = viewModel::selectAttendanceAssignment,
+                                onSelectSlot = viewModel::selectAttendanceSlot,
+                                onSelectTrimester = viewModel::selectAttendanceTrimester,
+                                onSearchChange = viewModel::updateAttendanceSearch,
+                                onSetStudentStatus = viewModel::setStudentAttendance,
+                                onSetStudentNote = viewModel::setStudentAttendanceNote,
+                                onMarkAllPresent = viewModel::markAllPresent,
+                                onSaveAttendance = viewModel::saveAttendance
+                            )
+                        }
+                        AppScreen.CALIFICACIONES -> {
+                            if (academicData.assignments.isEmpty()) {
+                                ModuleNotice("No hay asignaciones docentes activas.")
+                                return@Box
+                            }
+                            CalificacionesScreen(
+                                schoolYear = state.schoolYear,
+                                selectedAssignmentId = state.selectedGradeAssignmentId,
+                                selectedTrimester = state.selectedGradeTrimester,
+                                showAnnualSummary = state.showAnnualGradeSummary,
+                                annualGrades = annual,
+                                selectedProfile = state.selectedGradeProfile,
+                                gradeColumnsByKey = state.gradeColumnsByKey,
+                                draftNumericGrades = state.draftNumericGrades,
+                                draftQualitativeEntries = state.draftQualitativeEntries,
+                                hasUnsavedChanges = state.hasUnsavedGradeChanges,
+                                onSelectAssignment = viewModel::selectGradeAssignment,
+                                onSelectTrimester = viewModel::selectGradeTrimester,
+                                onToggleAnnualSummary = viewModel::toggleAnnualGradeSummary,
+                                onSelectProfile = viewModel::selectGradeProfile,
+                                onUpdateNumericCell = viewModel::updateNumericGradeCell,
+                                onAddColumn = viewModel::addGradeColumn,
+                                onRenameColumn = viewModel::renameGradeColumn,
+                                onUpdateQualitative = viewModel::updateQualitativeEntry,
+                                onSaveGrades = viewModel::saveGrades,
+                                onOpenStudentDetail = viewModel::openDetailNotesForStudent
+                            )
+                        }
+                        AppScreen.ESTUDIANTES -> {
+                            if (academicData.courses.isEmpty()) {
+                                ModuleNotice("No hay grupos asignados.")
+                                return@Box
+                            }
+                            EstudiantesScreen(
+                                selectedCourseId = state.selectedCourseFilterId,
+                                searchQuery = state.studentSearchQuery,
+                                selectedStudentId = state.selectedStudentId,
+                                gradeColumnsByKey = state.gradeColumnsByKey,
+                                savedNumericGrades = state.savedNumericGrades,
+                                savedAttendance = state.savedAttendance,
+                                onSelectCourse = viewModel::selectCourseFilter,
+                                onSearchChange = viewModel::updateStudentSearch,
+                                onSelectStudent = viewModel::selectStudentDossier,
+                                onOpenDetalleNotas = viewModel::openDetailNotesForStudent,
+                                onOpenBoletines = { cId, sId ->
+                                    viewModel.selectCourseFilter(cId)
+                                    viewModel.selectDetailStudent(sId)
+                                    viewModel.openScreen(AppScreen.BOLETINES_PDF, NavTab.MAS)
+                                },
+                                onOpenGrades = { aId ->
+                                    viewModel.selectGradeAssignment(aId)
+                                    viewModel.selectNavTab(NavTab.CALIFICACIONES)
+                                },
+                                onOpenAttendance = { aId ->
+                                    viewModel.selectAttendanceAssignment(aId)
+                                }
+                            )
+                        }
+                        AppScreen.DETALLE_NOTAS -> {
+                            if (academicData.assignments.isEmpty()) {
+                                ModuleNotice("No hay asignaciones docentes activas.")
+                                return@Box
+                            }
+                            DetalleNotasScreen(
+                                schoolYear = state.schoolYear,
+                                assignmentId = state.detailAssignmentId,
+                                trimester = state.detailTrimester,
+                                selectedStudentId = state.detailStudentId,
+                                report = report,
+                                onLoadReport = viewModel::loadGradeReport,
+                                shareLinkState = state.shareLinkState,
+                                onSelectAssignment = viewModel::selectDetailAssignment,
+                                onSelectTrimester = viewModel::selectDetailTrimester,
+                                onSelectStudent = viewModel::selectDetailStudent,
+                                onGenerateShareLink = viewModel::generateShareLink,
+                                onMarkLinkCopied = viewModel::markShareLinkCopied,
+                                onDeactivateShareLink = viewModel::deactivateShareLink
+                            )
+                        }
+                        AppScreen.BOLETINES_PDF -> if (academicData.courses.isEmpty()) {
+                            ModuleNotice("No hay grupos asignados.")
+                        } else {
+                            BoletinesScreen(state.schoolYear, state.selectedCourseFilterId, state.detailStudentId,
+                                state.selectedReportType, state.selectedReportPeriod, state.gradeColumnsByKey,
+                                state.savedNumericGrades, viewModel::selectCourseFilter, viewModel::selectDetailStudent,
+                                viewModel::selectReportType, viewModel::selectReportPeriod, viewModel::addDocumentHistoryRecord,
+                                viewModel::showMessage)
+                        }
+                        AppScreen.CERTIFICADOS -> Unit
+                        AppScreen.HISTORIAL_DOCUMENTAL -> {
+                            HistorialScreen(
+                                records = state.documentHistory,
+                                searchQuery = state.historySearchQuery,
+                                filter = state.historyFilter,
+                                onSearchChange = viewModel::updateHistorySearch,
+                                onFilterChange = viewModel::selectHistoryFilter,
+                                onReopenRecord = viewModel::reopenDocumentInBoletines
+                            )
+                        }
+                        AppScreen.MAS -> {
+                            MasScreen(
+                                syncMode = state.syncMode,
+                                pendingCount = state.pendingOfflineQueueCount,
+                                onNavigate = { screen -> viewModel.openScreen(screen, NavTab.MAS) },
+                                onSignOut = viewModel::signOut
+                            )
+                        }
+                        AppScreen.MIS_ASIGNATURAS -> {
+                            MisAsignaturasScreen(
+                                onOpenGrades = { aId ->
+                                    viewModel.selectGradeAssignment(aId)
+                                    viewModel.selectNavTab(NavTab.CALIFICACIONES)
+                                }
+                            )
+                        }
+                        AppScreen.MIS_CURSOS -> {
+                            MisCursosScreen(
+                                onOpenCourseStudents = { cId ->
+                                    viewModel.selectCourseFilter(cId)
+                                    viewModel.openScreen(AppScreen.ESTUDIANTES, NavTab.MAS)
+                                }
+                            )
+                        }
+                        AppScreen.PERFIL_DOCENTE -> {
+                            PerfilDocenteScreen()
+                        }
+                        AppScreen.CONFIGURACION_PERSONAL -> {
+                            ConfiguracionPersonalScreen(
+                                prefs = state.personalPreferences,
+                                onUpdatePrefs = viewModel::updatePreferences
+                            )
+                        }
+                        AppScreen.ACERCA_DE -> AcercaDeScreen()
+                        AppScreen.CENTRO_SINCRONIZACION -> {
+                            CentroSincronizacionScreen(
+                                syncMode = state.syncMode,
+                                lastSyncLabel = state.lastSyncLabel,
+                                pendingCount = state.pendingOfflineQueueCount,
+                                operations = state.syncOperations,
+                                onResolveConflict = viewModel::resolveConflict,
+                                onRetrySync = viewModel::retrySync
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showUnsavedGradesDialog) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissUnsavedGradesDialog,
+            title = { Text("Cambios sin guardar") },
+            text = { Text("Tienes modificaciones en borrador dentro del cuaderno de calificaciones. ¿Deseas guardarlas antes de salir?") },
+            confirmButton = {
+                Button(onClick = viewModel::saveGradesAndNavigate) {
+                    Text("Guardar y salir")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = viewModel::dismissUnsavedGradesDialog) { Text("Quedarme") }
+                    OutlinedButton(onClick = viewModel::discardGradesAndNavigate) { Text("Descartar") }
+                }
+            }
+        )
+    }
+
+    if (state.showSyncSheet) {
+        AcademicSyncSheet(
+            currentMode = state.syncMode,
+            pendingOfflineCount = state.pendingOfflineQueueCount,
+            onDismiss = { viewModel.toggleSyncSheet(false) },
+            onOpenSyncCenter = { viewModel.openScreen(AppScreen.CENTRO_SINCRONIZACION, NavTab.MAS) }
+        )
+    }
+
+    if (state.showProfileSheet) {
+        TeacherProfileSheet(onDismiss = { viewModel.toggleProfileSheet(false) })
+    }
+
+    if (state.showWorkloadSheet) {
+        WorkloadSummarySheet(onDismiss = { viewModel.toggleWorkloadSheet(false) })
+    }
+
+    if (state.showStudentsSheet && academicData.courses.isNotEmpty()) {
+        CourseStudentsSheet(
+            selectedCourseId = state.selectedCourseFilterId,
+            onSelectCourse = viewModel::selectCourseFilter,
+            onDismiss = viewModel::dismissStudentsSheet
+        )
+    }
+
+    if (state.showDetailSheet && state.selectedDetailSlot != null) {
+        val detailSlot = state.selectedDetailSlot!!
+        val detailWeek = academicData.weeks.firstOrNull { it.id == detailSlot.weekId } ?: currentWeek
+        val assignment = detailSlot.assignment
+        if (assignment != null) {
+            ClassDetailSheet(
+                slot = detailSlot,
+                week = detailWeek,
+                status = viewModel.slotStatus(detailSlot, state.savedAttendance),
+                record = state.savedAttendance[detailSlot.sessionKey],
+                onTakeAttendance = { viewModel.openAttendanceForSlot(detailSlot) },
+                onViewStudents = { viewModel.openStudentsSheet(assignment.courseId) },
+                onDismiss = viewModel::dismissDetailSheet
+            )
+        }
+    }
+}
+
+@Composable
+private fun AcademicBottomNavigationBar(
+    activeTab: NavTab,
+    onSelectTab: (NavTab) -> Unit
+) {
+    val ac = MaterialTheme.academicColors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 1.dp, color = ac.barDivider)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            windowInsets = WindowInsets.navigationBars
+        ) {
+            NavTab.entries.forEach { tab ->
+                val selected = activeTab == tab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = navIconResFor(tab, selected)),
+                            contentDescription = tab.label,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = ac.navInactive,
+                        unselectedTextColor = ac.navInactive
+                    ),
+                    modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AcademicNavigationRail(
+    activeTab: NavTab,
+    onSelectTab: (NavTab) -> Unit
+) {
+    val ac = MaterialTheme.academicColors
+    NavigationRail(
+        modifier = Modifier
+            .width(80.dp)
+            .fillMaxHeight()
+            .windowInsetsPadding(WindowInsets.navigationBars),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Spacer(modifier = Modifier.size(12.dp))
+        NavTab.entries.forEach { tab ->
+            val selected = activeTab == tab
+            NavigationRailItem(
+                selected = selected,
+                onClick = { onSelectTab(tab) },
+                icon = {
+                    Icon(
+                        painter = painterResource(id = navIconResFor(tab, selected)),
+                        contentDescription = tab.label,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = ac.navInactive,
+                    unselectedTextColor = ac.navInactive
+                ),
+                modifier = Modifier.padding(vertical = 4.dp).testTag("rail_${tab.name.lowercase()}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModuleNotice(message: String) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Text(message, style = MaterialTheme.typography.bodyLarge)
+    }
+}

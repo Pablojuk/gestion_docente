@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ueeh_primary">#1B4F9C</color>
+    <color name="ueeh_background">#F4F7FC</color>
+    <color name="ueeh_surface">#FFFFFF</color>
+</resources>

@@ -1,0 +1,857 @@
+package com.example.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.auth.AccessDenied
+import com.example.data.AcademicData
+import com.example.data.AcademicRepository
+import com.example.data.humanDate
+import com.example.data.contract
+import com.example.data.gradeColumns
+import com.example.data.gradeValues
+import com.example.data.prepareGradeWrite
+import com.example.data.trimesterFor
+import com.example.data.remote.text
+import java.io.IOException
+import com.example.data.remote.GradeReport
+import com.example.data.remote.AnnualGrade
+import com.example.data.remote.SupabaseFailure
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
+import com.example.data.NotebookKeys
+import com.example.model.AcademicUiState
+import com.example.model.AppScreen
+import com.example.model.AssessmentCategory
+import com.example.model.AttendanceRecord
+import com.example.model.AttendanceViewTab
+import com.example.model.GeneratedDocumentRecord
+import com.example.model.GradeCalculator
+import com.example.model.GradeColumn
+import com.example.model.GradebookProfileType
+import com.example.model.HistoryFilter
+import com.example.model.NavTab
+import com.example.model.PersonalPreferences
+import com.example.model.PrototypeAttendanceStatus
+import com.example.model.QualitativeEntry
+import com.example.model.ReportPeriod
+import com.example.model.ReportType
+import com.example.model.ScheduleSlot
+import com.example.model.ScheduleViewMode
+import com.example.model.ShareLinkState
+import com.example.model.SlotStatus
+import com.example.model.SyncMode
+import com.example.model.SyncOperationLog
+import com.example.model.SyncOperationStatus
+import com.example.model.Trimester
+import com.example.model.WeekOption
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+internal class AcademicViewModel(
+    data: AcademicData,
+    private val repository: AcademicRepository,
+    private val onSignOut: () -> Unit,
+    private val onAccessLost: (String) -> Unit,
+) : ViewModel() {
+    private val activeData = MutableStateFlow(data)
+    val academicData = activeData.asStateFlow()
+    private val academic get() = activeData.value
+    private var gradeBase: AcademicData? = null
+    private var attendanceBase: AcademicData? = null
+    private var pending: List<Pair<String, org.json.JSONObject>> = emptyList()
+
+    init {
+        viewModelScope.launch {
+            repository.preferences(data.owner).collect { preferences ->
+                _uiState.update { it.copy(personalPreferences = preferences) }
+            }
+        }
+        viewModelScope.launch {
+            repository.updates(data.owner).collect { operations ->
+                pending = operations
+                repository.cached(data.owner)?.let { if (it.updatedAt > academic.updatedAt) applySnapshot(it) }
+                refreshOutbox()
+            }
+        }
+    }
+
+    private fun refreshOutbox() {
+        _uiState.update { state -> state.copy(
+            pendingOfflineQueueCount = pending.size,
+            syncMode = when {
+                pending.any { it.first == "conflict" } -> SyncMode.CONFLICT
+                pending.any { it.first == "error" } -> SyncMode.ERROR
+                pending.isNotEmpty() -> SyncMode.PENDING_CHANGES
+                state.syncMode == SyncMode.OFFLINE -> SyncMode.OFFLINE
+                else -> SyncMode.SYNCED
+            },
+            syncOperations = pending.map { (status, operation) ->
+                val target = operation.getString("target")
+                SyncOperationLog(target, operation.getString("module").replaceFirstChar { it.uppercase() },
+                    if (status == "conflict") "El registro remoto cambió" else if (status == "error") "El servidor rechazó la operación" else "Guardado en el dispositivo",
+                    "", if (status == "conflict" || status == "error") SyncOperationStatus.CONFLICT else SyncOperationStatus.PENDING)
+            },
+        ) }
+    }
+
+    private fun applySnapshot(data: AcademicData) {
+        activeData.value = data
+        _uiState.update { state -> state.copy(
+            schoolYear = data.schoolYear,
+            selectedWeekIndex = data.weeks.indexOfFirst { it.id == currentWeek.id }.takeIf { it >= 0 } ?: data.todayWeekIndex,
+            selectedGradeAssignmentId = state.selectedGradeAssignmentId.takeIf { id -> data.assignments.any { it.id == id } }
+                ?: data.assignments.firstOrNull()?.id.orEmpty(),
+            selectedCourseFilterId = state.selectedCourseFilterId.takeIf { it in data.coursesById }
+                ?: data.courses.firstOrNull()?.id.orEmpty(),
+            savedAttendance = data.attendance,
+            gradeColumnsByKey = data.gradeColumns(),
+            savedNumericGrades = data.gradeValues(),
+            draftNumericGrades = if (state.hasUnsavedGradeChanges) state.draftNumericGrades else data.gradeValues(),
+            lastSyncLabel = formatSyncTime(data.updatedAt),
+        ) }
+    }
+
+    private fun formatSyncTime(milliseconds: Long): String = DateTimeFormatter.ofPattern("dd/MM HH:mm")
+        .withZone(ZoneId.of("America/Guayaquil")).format(Instant.ofEpochMilli(milliseconds))
+
+
+    private val _uiState = MutableStateFlow(AcademicUiState(
+        schoolYear = data.schoolYear,
+        selectedWeekIndex = data.todayWeekIndex,
+        selectedDayIndex = data.todayDayIndex,
+        selectedGradeAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
+        detailAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
+        selectedCourseFilterId = data.courses.firstOrNull()?.id.orEmpty(),
+        savedAttendance = data.attendance,
+        documentHistory = data.history(),
+        selectedDetailSlot = data.currentPendingSlot,
+        gradeColumnsByKey = data.gradeColumns(),
+        savedNumericGrades = data.gradeValues(),
+        draftNumericGrades = data.gradeValues(),
+        selectedGradeProfile = data.contract(data.assignments.firstOrNull()?.id.orEmpty()).profile,
+        lastSyncLabel = formatSyncTime(data.updatedAt),
+    ))
+    val uiState: StateFlow<AcademicUiState> = _uiState.asStateFlow()
+
+    val currentWeek: WeekOption
+        get() = academic.weeks[_uiState.value.selectedWeekIndex]
+
+    fun initScheduleViewModeForWidth(isExpanded: Boolean) {
+        _uiState.update { state ->
+            if (state.hasInitializedViewModeForWidth) state
+            else state.copy(
+                scheduleViewMode = if (isExpanded) ScheduleViewMode.WEEK else ScheduleViewMode.DAY,
+                hasInitializedViewModeForWidth = true
+            )
+        }
+    }
+
+    // --------------------------------------------------------
+    // Navegación con guarda de cambios sin guardar en notas
+    // --------------------------------------------------------
+    fun selectNavTab(tab: NavTab) {
+        val targetScreen = when (tab) {
+            NavTab.INICIO -> AppScreen.INICIO
+            NavTab.HORARIO -> AppScreen.HORARIO
+            NavTab.ASISTENCIA -> AppScreen.ASISTENCIA
+            NavTab.CALIFICACIONES -> AppScreen.CALIFICACIONES
+            NavTab.MAS -> AppScreen.MAS
+        }
+        if (tab == NavTab.ASISTENCIA) {
+            requestNavigation(targetScreen, tab) {
+                openAttendanceStandalone()
+            }
+            return
+        }
+        requestNavigation(targetScreen, tab)
+    }
+
+    fun openScreen(screen: AppScreen, tabOverride: NavTab? = null) {
+        val targetTab = tabOverride ?: defaultTabForScreen(screen)
+        requestNavigation(screen, targetTab)
+    }
+
+    private fun defaultTabForScreen(screen: AppScreen): NavTab = when (screen) {
+        AppScreen.INICIO -> NavTab.INICIO
+        AppScreen.HORARIO -> NavTab.HORARIO
+        AppScreen.ASISTENCIA -> NavTab.ASISTENCIA
+        AppScreen.CALIFICACIONES -> NavTab.CALIFICACIONES
+        else -> NavTab.MAS
+    }
+
+    private fun requestNavigation(
+        targetScreen: AppScreen,
+        targetTab: NavTab,
+        onCommit: (() -> Unit)? = null
+    ) {
+        val state = _uiState.value
+        if (state.currentScreen == targetScreen && onCommit == null) return
+        if (state.currentScreen == AppScreen.CALIFICACIONES &&
+            state.hasUnsavedGradeChanges &&
+            state.personalPreferences.confirmBeforeExit &&
+            targetScreen != AppScreen.CALIFICACIONES
+        ) {
+            _uiState.update {
+                it.copy(
+                    showUnsavedGradesDialog = true,
+                    pendingNavTarget = targetScreen to targetTab
+                )
+            }
+            return
+        }
+        if (onCommit != null) {
+            onCommit()
+        } else {
+            pushScreen(targetScreen, targetTab)
+        }
+    }
+
+    private fun pushScreen(screen: AppScreen, tab: NavTab) {
+        _uiState.update { state ->
+            val updatedStack = if (state.currentScreen != screen) {
+                (state.navBackStack + (state.currentScreen to state.activeNavTab)).takeLast(12)
+            } else state.navBackStack
+            state.copy(
+                navBackStack = updatedStack,
+                currentScreen = screen,
+                activeNavTab = tab,
+                showDetailSheet = false
+            )
+        }
+    }
+
+    fun navigateBack() {
+        val state = _uiState.value
+        if (state.currentScreen == AppScreen.CALIFICACIONES &&
+            state.hasUnsavedGradeChanges &&
+            state.personalPreferences.confirmBeforeExit
+        ) {
+            val fallback = state.navBackStack.lastOrNull() ?: (AppScreen.INICIO to NavTab.INICIO)
+            _uiState.update {
+                it.copy(
+                    showUnsavedGradesDialog = true,
+                    pendingNavTarget = fallback
+                )
+            }
+            return
+        }
+        if (state.currentScreen == AppScreen.ESTUDIANTES && state.selectedStudentId != null) {
+            _uiState.update { it.copy(selectedStudentId = null) }
+            return
+        }
+        if (state.navBackStack.isNotEmpty()) {
+            val (prevScreen, prevTab) = state.navBackStack.last()
+            _uiState.update {
+                it.copy(
+                    navBackStack = it.navBackStack.dropLast(1),
+                    currentScreen = prevScreen,
+                    activeNavTab = prevTab,
+                    activeAttendanceSlot = if (it.currentScreen == AppScreen.ASISTENCIA) null else it.activeAttendanceSlot,
+                    attendanceDraft = if (it.currentScreen == AppScreen.ASISTENCIA) emptyMap() else it.attendanceDraft,
+                    attendanceNotesDraft = if (it.currentScreen == AppScreen.ASISTENCIA) emptyMap() else it.attendanceNotesDraft
+                )
+            }
+        } else if (state.currentScreen != AppScreen.INICIO) {
+            _uiState.update {
+                it.copy(
+                    currentScreen = AppScreen.INICIO,
+                    activeNavTab = NavTab.INICIO
+                )
+            }
+        }
+    }
+
+    fun dismissUnsavedGradesDialog() {
+        _uiState.update { it.copy(showUnsavedGradesDialog = false, pendingNavTarget = null) }
+    }
+
+    fun discardGradesAndNavigate() {
+        gradeBase = null
+        val target = _uiState.value.pendingNavTarget ?: (AppScreen.INICIO to NavTab.INICIO)
+        _uiState.update { state ->
+            state.copy(
+                draftNumericGrades = state.savedNumericGrades,
+                draftQualitativeEntries = state.savedQualitativeEntries,
+                hasUnsavedGradeChanges = false,
+                showUnsavedGradesDialog = false,
+                pendingNavTarget = null,
+                currentScreen = target.first,
+                activeNavTab = target.second,
+                snackbarMessage = "Cambios en borrador descartados"
+            )
+        }
+    }
+
+    fun saveGradesAndNavigate() {
+        val target = _uiState.value.pendingNavTarget ?: return
+        persistGrades {
+            _uiState.update { it.copy(showUnsavedGradesDialog = false, pendingNavTarget = null,
+                currentScreen = target.first, activeNavTab = target.second) }
+        }
+    }
+
+    // --------------------------------------------------------
+    // Inicio & Horario
+    // --------------------------------------------------------
+    fun toggleDocumentsExpanded() {
+        _uiState.update { it.copy(isDocumentsExpanded = !it.isDocumentsExpanded) }
+    }
+
+    fun setScheduleViewMode(mode: ScheduleViewMode) {
+        _uiState.update { it.copy(scheduleViewMode = mode) }
+    }
+
+    fun selectDay(dayIndex: Int) {
+        _uiState.update { it.copy(selectedDayIndex = dayIndex.coerceIn(0, 4)) }
+    }
+
+    fun stepWeek(delta: Int) {
+        val nextIndex = (_uiState.value.selectedWeekIndex + delta)
+            .coerceIn(0, academic.weeks.lastIndex)
+        if (nextIndex == _uiState.value.selectedWeekIndex) return
+        changeWeekWithShimmer(nextIndex)
+    }
+
+    fun goToTodayMonday() {
+        changeWeekWithShimmer(targetWeekIndex = 1, targetDayIndex = 0)
+    }
+
+    fun refreshSchedule() {
+        if (_uiState.value.isScheduleLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isScheduleLoading = true, syncMode = SyncMode.SYNCING) }
+            try {
+                val access = repository.auth.access(academic.owner, recheck = true)
+                    ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+                repository.sync(academic.owner)
+                applySnapshot(repository.refresh(access))
+                _uiState.update { it.copy(syncMode = SyncMode.SYNCED) }
+                refreshOutbox()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: AccessDenied) {
+                onAccessLost(failure.message.orEmpty())
+            } catch (_: IOException) {
+                _uiState.update { it.copy(syncMode = SyncMode.OFFLINE) }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(syncMode = SyncMode.ERROR) }
+            } finally {
+                _uiState.update { it.copy(isScheduleLoading = false) }
+            }
+        }
+    }
+
+    private fun changeWeekWithShimmer(targetWeekIndex: Int, targetDayIndex: Int? = null) {
+        viewModelScope.launch {
+            _uiState.update { state ->
+                val newWeek = academic.weeks[targetWeekIndex]
+                val firstClassSlot = academic.scheduleSlotsByWeek[newWeek.id]
+                    .orEmpty()
+                    .firstOrNull { it.isCurrentSession }
+                    ?: academic.scheduleSlotsByWeek[newWeek.id]
+                        .orEmpty()
+                        .firstOrNull { it.assignment != null }
+                state.copy(
+                    selectedWeekIndex = targetWeekIndex,
+                    selectedDayIndex = targetDayIndex ?: state.selectedDayIndex,
+                    selectedDetailSlot = firstClassSlot,
+                    showDetailSheet = false,
+                    isScheduleLoading = true
+                )
+            }
+            delay(420L)
+            _uiState.update { it.copy(isScheduleLoading = false) }
+        }
+    }
+
+    fun onClassSlotClicked(slot: ScheduleSlot, isExpandedTablet: Boolean) {
+        if (slot.assignment == null) return
+        _uiState.update { state ->
+            state.copy(
+                selectedDetailSlot = slot,
+                showDetailSheet = !isExpandedTablet
+            )
+        }
+    }
+
+    fun dismissDetailSheet() {
+        _uiState.update { it.copy(showDetailSheet = false) }
+    }
+
+    // --------------------------------------------------------
+    // Asistencia (4 estados: P, AT, FI, FJ + notas + mensual + trimestral)
+    // --------------------------------------------------------
+    fun openAttendanceStandalone() {
+        val currentSlot = _uiState.value.activeAttendanceSlot
+            ?: academic.currentPendingSlot
+        if (currentSlot == null) { pushScreen(AppScreen.ASISTENCIA, NavTab.ASISTENCIA); return }
+        prepareAttendanceScreen(currentSlot, fromSchedule = false)
+    }
+
+    fun selectAttendanceSlot(slot: ScheduleSlot) = prepareAttendanceScreen(slot, fromSchedule = false)
+
+    fun openAttendanceForSlot(slot: ScheduleSlot) {
+        prepareAttendanceScreen(slot, fromSchedule = true)
+    }
+
+    private fun prepareAttendanceScreen(slot: ScheduleSlot, fromSchedule: Boolean) {
+        attendanceBase = academic
+        val assignment = slot.assignment ?: return
+        _uiState.update { state ->
+            val existing = state.savedAttendance[slot.sessionKey]
+            val initialDraft = existing?.statuses
+                ?: if (slot.enabled) academic.studentsForSlot(slot).filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT } else emptyMap()
+            val initialNotes = existing?.notes ?: emptyMap()
+            val updatedStack = if (state.currentScreen != AppScreen.ASISTENCIA) {
+                (state.navBackStack + (state.currentScreen to state.activeNavTab)).takeLast(12)
+            } else state.navBackStack
+            state.copy(
+                navBackStack = updatedStack,
+                currentScreen = AppScreen.ASISTENCIA,
+                activeNavTab = NavTab.ASISTENCIA,
+                attendanceOpenedFromSchedule = fromSchedule,
+                attendanceViewTab = AttendanceViewTab.REGISTER,
+                attendanceSearchQuery = "",
+                attendanceDateLabel = humanDate(slot.date),
+                attendanceTrimester = trimesterFor(slot.trimesterNumber),
+                activeAttendanceSlot = slot,
+                attendanceDraft = initialDraft,
+                attendanceNotesDraft = initialNotes,
+                showDetailSheet = false
+            )
+        }
+    }
+
+    fun selectAttendanceViewTab(tab: AttendanceViewTab) {
+        _uiState.update { it.copy(attendanceViewTab = tab) }
+    }
+
+    fun updateAttendanceSearch(query: String) {
+        _uiState.update { it.copy(attendanceSearchQuery = query) }
+    }
+
+    fun selectAttendanceTrimester(trimester: Trimester) {
+        _uiState.update { it.copy(attendanceTrimester = trimester) }
+    }
+
+    fun selectAttendanceAssignment(assignmentId: String) {
+        val matchSlot = academic.slotForAssignment(assignmentId) ?: run {
+            showMessage("Esta asignatura no tiene una clase habilitada en el horario descargado.")
+            return
+        }
+        prepareAttendanceScreen(matchSlot, fromSchedule = false)
+    }
+
+    fun setStudentAttendance(studentId: String, status: PrototypeAttendanceStatus) {
+        _uiState.update { state ->
+            val updated = state.attendanceDraft.toMutableMap()
+            updated[studentId] = status
+            state.copy(attendanceDraft = updated)
+        }
+    }
+
+    fun setStudentAttendanceNote(studentId: String, note: String) {
+        _uiState.update { state ->
+            val updated = state.attendanceNotesDraft.toMutableMap()
+            if (note.isBlank()) updated.remove(studentId) else updated[studentId] = note.trim()
+            state.copy(attendanceNotesDraft = updated)
+        }
+    }
+
+    fun markAllPresent() {
+        _uiState.update { state ->
+            val slot = state.activeAttendanceSlot ?: return@update state
+            val reset = academic.studentsForSlot(slot).filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT }
+            state.copy(attendanceDraft = reset)
+        }
+    }
+
+    fun saveAttendance() {
+        val state = _uiState.value
+        val slot = state.activeAttendanceSlot ?: return
+        if (!slot.enabled) return showMessage("Esta clase está disponible para consulta.")
+        viewModelScope.launch {
+            try {
+                repository.queueAttendance(attendanceBase ?: academic, slot, state.attendanceDraft, state.attendanceNotesDraft)
+                if (state.attendanceOpenedFromSchedule) navigateBack()
+                showMessage("Asistencia guardada en el dispositivo, pendiente de sincronizar.")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: AccessDenied) {
+                showMessage(failure.message.orEmpty())
+            } catch (_: Exception) {
+                showMessage("No se pudo guardar la asistencia en el dispositivo.")
+            }
+        }
+    }
+
+    fun slotStatus(slot: ScheduleSlot, savedMap: Map<String, AttendanceRecord>): SlotStatus {
+        return when {
+            savedMap[slot.sessionKey]?.statuses?.isNotEmpty() == true -> SlotStatus.REGISTERED
+            slot.isCurrentSession -> SlotStatus.PENDING_CURRENT
+            else -> SlotStatus.UPCOMING
+        }
+    }
+
+    // --------------------------------------------------------
+    // Calificaciones (numérico + perfiles cualitativos)
+    // --------------------------------------------------------
+    fun selectGradeAssignment(assignmentId: String) {
+        _uiState.update { state ->
+            if (state.hasUnsavedGradeChanges) state.copy(snackbarMessage = "Guarda el borrador antes de cambiar de asignatura.")
+            else state.copy(selectedGradeAssignmentId = assignmentId, showAnnualGradeSummary = false,
+                selectedGradeProfile = academic.contract(assignmentId).profile)
+        }
+    }
+
+    fun selectGradeTrimester(trimester: Trimester) {
+        _uiState.update {
+            if (it.hasUnsavedGradeChanges) it.copy(snackbarMessage = "Guarda el borrador antes de cambiar de trimestre.")
+            else it.copy(selectedGradeTrimester = trimester, showAnnualGradeSummary = false)
+        }
+    }
+
+    private val annual = MutableStateFlow<List<AnnualGrade>?>(null)
+    val annualGrades = annual.asStateFlow()
+    private var annualJob: kotlinx.coroutines.Job? = null
+
+    fun toggleAnnualGradeSummary(show: Boolean) {
+        _uiState.update { it.copy(showAnnualGradeSummary = show) }
+        annualJob?.cancel()
+        annual.value = null
+        if (!show) return
+        val assignment = _uiState.value.selectedGradeAssignmentId
+        annualJob = viewModelScope.launch {
+            try {
+                annual.value = repository.annualGrades(academic, assignment)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                annual.value = emptyList()
+                showMessage("El resumen anual no está disponible para esta selección.")
+            }
+        }
+    }
+
+    fun selectGradeProfile(profile: GradebookProfileType) {
+        _uiState.update { it.copy(selectedGradeProfile = profile) }
+    }
+
+    fun updateNumericGradeCell(studentId: String, columnId: String, value: Double?) {
+        if (gradeBase == null) gradeBase = academic
+        _uiState.update { state ->
+            val key = NotebookKeys.notebookKey(state.selectedGradeAssignmentId, state.selectedGradeTrimester)
+            val currentNotebook = state.draftNumericGrades[key].orEmpty().toMutableMap()
+            val cellKey = GradeCalculator.cellKey(studentId, columnId)
+            currentNotebook[cellKey] = value
+            val updatedDraft = state.draftNumericGrades.toMutableMap()
+            updatedDraft[key] = currentNotebook
+            state.copy(
+                draftNumericGrades = updatedDraft,
+                hasUnsavedGradeChanges = true
+            )
+        }
+    }
+
+    fun addGradeColumn(title: String, category: AssessmentCategory) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return
+        _uiState.update { state ->
+            val key = NotebookKeys.notebookKey(state.selectedGradeAssignmentId, state.selectedGradeTrimester)
+            val currentCols = state.gradeColumnsByKey[key].orEmpty()
+            val newCol = GradeColumn(
+                id = "col_${System.currentTimeMillis()}",
+                title = cleanTitle,
+                shortTitle = "${category.shortLabel} ${currentCols.count { it.category == category } + 1}",
+                category = category,
+                isProtected = false
+            )
+            val updatedCols = state.gradeColumnsByKey.toMutableMap()
+            updatedCols[key] = currentCols + newCol
+            state.copy(
+                gradeColumnsByKey = updatedCols,
+                hasUnsavedGradeChanges = true,
+                snackbarMessage = "Insumo «$cleanTitle» agregado al borrador"
+            )
+        }
+    }
+
+    fun renameGradeColumn(columnId: String, newTitle: String) {
+        val clean = newTitle.trim()
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            val key = NotebookKeys.notebookKey(state.selectedGradeAssignmentId, state.selectedGradeTrimester)
+            val updatedList = state.gradeColumnsByKey[key].orEmpty().map { col ->
+                if (col.id == columnId && !col.isProtected) col.copy(title = clean) else col
+            }
+            val updatedMap = state.gradeColumnsByKey.toMutableMap()
+            updatedMap[key] = updatedList
+            state.copy(
+                gradeColumnsByKey = updatedMap,
+                hasUnsavedGradeChanges = true,
+                snackbarMessage = "Actividad renombrada en borrador"
+            )
+        }
+    }
+
+    fun updateQualitativeEntry(studentId: String, code: String, skillNote: String, observation: String) {
+        _uiState.update { state ->
+            val assignment = academic.assignments.firstOrNull { it.id == state.selectedGradeAssignmentId }
+                ?: academic.assignments.first()
+            val key = NotebookKeys.qualitativeKey(
+                state.selectedGradeProfile,
+                assignment.courseId,
+                state.selectedGradeTrimester
+            )
+            val currentMap = state.draftQualitativeEntries[key].orEmpty().toMutableMap()
+            currentMap[studentId] = QualitativeEntry(code, skillNote, observation)
+            val updatedDraft = state.draftQualitativeEntries.toMutableMap()
+            updatedDraft[key] = currentMap
+            state.copy(
+                draftQualitativeEntries = updatedDraft,
+                hasUnsavedGradeChanges = true
+            )
+        }
+    }
+
+    fun saveGrades() = persistGrades {}
+
+    private fun persistGrades(onSaved: () -> Unit) {
+        val state = _uiState.value
+        if (!state.hasUnsavedGradeChanges) return
+        viewModelScope.launch {
+            try {
+                val key = NotebookKeys.notebookKey(state.selectedGradeAssignmentId, state.selectedGradeTrimester)
+                val write = (gradeBase ?: academic).prepareGradeWrite(state.selectedGradeAssignmentId, state.selectedGradeTrimester,
+                    state.draftNumericGrades[key].orEmpty()) ?: throw AccessDenied("Este cuaderno todavía está en consulta.")
+                repository.enqueue(academic.owner, "calificaciones", write.target, write.rpc, write.arguments)
+                gradeBase = null
+                _uiState.update { it.copy(hasUnsavedGradeChanges = false) }
+                showMessage("Calificaciones guardadas en el dispositivo, pendientes de sincronizar.")
+                onSaved()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: AccessDenied) {
+                showMessage(failure.message.orEmpty())
+            } catch (failure: IllegalArgumentException) {
+                showMessage(failure.message.orEmpty())
+            } catch (_: Exception) {
+                showMessage("No se pudieron guardar las calificaciones en el dispositivo.")
+            }
+        }
+    }
+
+    // --------------------------------------------------------
+    // Estudiantes (solo consulta)
+    // --------------------------------------------------------
+    fun selectCourseFilter(courseId: String) {
+        _uiState.update { state ->
+            val firstStudent = academic.studentsForCourse(courseId).firstOrNull()?.id
+            state.copy(
+                selectedCourseFilterId = courseId,
+                detailStudentId = firstStudent ?: state.detailStudentId
+            )
+        }
+    }
+
+    fun updateStudentSearch(query: String) {
+        _uiState.update { it.copy(studentSearchQuery = query) }
+    }
+
+    fun selectStudentDossier(studentId: String?) {
+        _uiState.update { it.copy(selectedStudentId = studentId) }
+    }
+
+    fun openDetailNotesForStudent(courseId: String, studentId: String) {
+        val assignmentId = academic.assignments.firstOrNull { it.courseId == courseId }?.id ?: ""
+        _uiState.update { state ->
+            state.copy(
+                selectedCourseFilterId = courseId,
+                detailAssignmentId = assignmentId,
+                detailStudentId = studentId
+            )
+        }
+        openScreen(AppScreen.DETALLE_NOTAS, NavTab.MAS)
+    }
+
+    // --------------------------------------------------------
+    // Vista previa autorizada y enlaces de la web
+    // --------------------------------------------------------
+    private val detail = MutableStateFlow<GradeReport?>(null)
+    val gradeReport = detail.asStateFlow()
+    private var reportJob: kotlinx.coroutines.Job? = null
+    private var shareJob: kotlinx.coroutines.Job? = null
+
+    fun selectDetailAssignment(assignmentId: String) {
+        val courseId = academic.assignments.firstOrNull { it.id == assignmentId }?.courseId ?: return
+        val firstStudent = academic.studentsForCourse(courseId).firstOrNull { it.enrolled }?.id
+        _uiState.update { it.copy(detailAssignmentId = assignmentId, detailStudentId = firstStudent) }
+    }
+
+    fun selectDetailTrimester(trimester: Trimester) {
+        _uiState.update { it.copy(detailTrimester = trimester) }
+    }
+
+    fun selectDetailStudent(studentId: String) {
+        _uiState.update { it.copy(detailStudentId = studentId) }
+    }
+
+    fun loadGradeReport(assignment: String, student: String, term: Trimester) {
+        reportJob?.cancel()
+        shareJob?.cancel()
+        detail.value = null
+        _uiState.update { it.copy(shareLinkState = ShareLinkState()) }
+        if (assignment.isEmpty() || student.isEmpty()) return
+        reportJob = viewModelScope.launch {
+            try {
+                detail.value = repository.gradeReport(academic, assignment, student, term)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                showMessage("No se pudo cargar el detalle autorizado. Comprueba tu conexión y la selección.")
+            }
+        }
+    }
+
+    fun generateShareLink(assignment: String, student: String, term: Trimester) {
+        val version = detail.value?.version ?: return
+        if (shareJob?.isActive == true) return
+        shareJob = viewModelScope.launch {
+            try {
+                val (url, expires) = repository.shareGradeReport(academic, assignment, student, term, version)
+                _uiState.update { it.copy(shareLinkState = ShareLinkState(isActive = true, url = url,
+                    createdAtLabel = "Vence el ${expires.take(10)}")) }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: SupabaseFailure) {
+                showMessage(if (failure.code == "40001") "Las notas cambiaron. Actualiza la vista previa." else "No se pudo crear el enlace.")
+            } catch (_: Exception) {
+                showMessage("No se pudo crear el enlace.")
+            }
+        }
+    }
+
+    fun markShareLinkCopied() = showMessage("Enlace copiado al portapapeles.")
+
+    fun deactivateShareLink(assignment: String, student: String, term: Trimester) {
+        if (shareJob?.isActive == true) return
+        shareJob = viewModelScope.launch {
+            try {
+                repository.revokeGradeReport(academic, assignment, student, term)
+                _uiState.update { it.copy(shareLinkState = ShareLinkState()) }
+                detail.value = detail.value?.copy(expires = null)
+                showMessage("Enlace revocado.")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                showMessage("No se pudo revocar el enlace.")
+            }
+        }
+    }
+
+    // --------------------------------------------------------
+    // Boletines PDF, Certificados e Historial Documental
+    // --------------------------------------------------------
+    fun selectReportType(type: ReportType) {
+        _uiState.update { it.copy(selectedReportType = type) }
+    }
+
+    fun selectReportPeriod(period: ReportPeriod) {
+        _uiState.update { it.copy(selectedReportPeriod = period) }
+    }
+
+    fun addDocumentHistoryRecord(record: GeneratedDocumentRecord) {
+        _uiState.update { state ->
+            state.copy(
+                documentHistory = listOf(record) + state.documentHistory.take(29),
+                snackbarMessage = "${record.typeLabel} registrado en esta sesión"
+            )
+        }
+    }
+
+    fun updateHistorySearch(query: String) {
+        _uiState.update { it.copy(historySearchQuery = query) }
+    }
+
+    fun selectHistoryFilter(filter: HistoryFilter) {
+        _uiState.update { it.copy(historyFilter = filter) }
+    }
+
+    fun reopenDocumentInBoletines(record: GeneratedDocumentRecord) {
+        if (record.pdfFilePath == null) {
+            showMessage("El historial conserva el evento. El archivo original no está disponible para descarga.")
+            return
+        }
+        _uiState.update { it.copy(selectedCourseFilterId = record.courseId, detailStudentId = record.studentId,
+            selectedReportType = record.reportType, selectedReportPeriod = record.reportPeriod) }
+        openScreen(AppScreen.BOLETINES_PDF, NavTab.MAS)
+    }
+
+    // --------------------------------------------------------
+    // Sincronización y cuenta
+    // --------------------------------------------------------
+    fun retrySync() = refreshSchedule()
+
+    fun resolveConflict(target: String) {
+        viewModelScope.launch {
+            try {
+                repository.resolveWithServer(academic.owner, target)
+                showMessage("Se conservó el registro del servidor.")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                showMessage("No se pudo recuperar la versión del servidor.")
+            }
+        }
+    }
+
+    fun updatePreferences(transform: (PersonalPreferences) -> PersonalPreferences) {
+        val next = transform(_uiState.value.personalPreferences)
+        viewModelScope.launch { repository.savePreferences(academic.owner, next) }
+    }
+
+    fun signOut() = onSignOut()
+
+    // --------------------------------------------------------
+    // Hojas modales y Snackbar
+    // --------------------------------------------------------
+    fun toggleSyncSheet(show: Boolean) {
+        _uiState.update { it.copy(showSyncSheet = show) }
+    }
+
+    fun toggleProfileSheet(show: Boolean) {
+        _uiState.update { it.copy(showProfileSheet = show) }
+    }
+
+    fun toggleWorkloadSheet(show: Boolean) {
+        _uiState.update { it.copy(showWorkloadSheet = show) }
+    }
+
+    fun openStudentsSheet(courseId: String? = null) {
+        _uiState.update { state ->
+            state.copy(
+                showStudentsSheet = true,
+                showDetailSheet = false,
+                selectedCourseFilterId = courseId ?: state.selectedCourseFilterId
+            )
+        }
+    }
+
+    fun dismissStudentsSheet() {
+        _uiState.update { it.copy(showStudentsSheet = false) }
+    }
+
+    fun showMessage(message: String) {
+        _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun consumeSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
+    }
+}
