@@ -210,7 +210,7 @@ api("/rest/v1/asignaciones_docente?docente_id=eq.qa-doc2", {"activo": False}, du
 rpc("assign_user_role", {"_user_id": dual_id, "_role": "admin_general", "_is_active": True},
     dual_token, (401, 403, 404))
 rpc("gestionar_cierre_anual", {**common, "p_accion": "cerrar"}, dual_token, (401, 403, 404))
-api("/auth/v1/user", token=dual_token, expected=(401, 403))
+api("/auth/v1/user", {"data": {"qa_android": True}}, dual_token, (401, 403), method="PUT")
 api("/functions/v1/account-management", {"action": "inspect", "user_id": teacher_id}, dual_token, (401, 403))
 scope_check = sql("""select not pg_has_role('android_docente','authenticated','USAGE')
   and not pg_has_role('android_docente','service_role','USAGE')
@@ -236,7 +236,8 @@ rows = api("/rest/v1/sesiones_asistencia?select=id,revision,marcas_asistencia(ma
            token=teacher_token)
 assert any(row["id"] == slot["sesion_id"] and row["marcas_asistencia"] for row in rows)
 sheet = api("/rest/v1/cuadernos_por_insumos?select=revision,insumos,notas,mejoras,proyecto_individual"
-            "&periodo_id=eq.qa-period&trimestre_id=eq.qa-t1&asignatura_id=eq.ASIG-001", token=teacher_token)[0]
+            "&periodo_id=eq.qa-period&trimestre_id=eq.qa-t1&curso_id=eq.CUR-001"
+            "&paralelo_id=eq.qa-a&asignatura_id=eq.ASIG-001", token=teacher_token)[0]
 write = {**common, "p_trimestre": "qa-t1", "p_revision": sheet["revision"],
          "p_insumos": sheet["insumos"], "p_notas": sheet["notas"]}
 assert rpc("guardar_cuaderno_por_insumos", write, teacher_token) == sheet["revision"] + 1
