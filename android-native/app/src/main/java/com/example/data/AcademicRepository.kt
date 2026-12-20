@@ -23,6 +23,8 @@ import com.example.data.local.SnapshotRow
 import com.example.data.local.TeacherPreferences
 import com.example.model.PersonalPreferences
 import com.example.data.remote.AcademicRemote
+import com.example.data.remote.attendanceWasSaved
+import com.example.data.remote.notebookWasSaved
 import com.example.data.remote.GradeReport
 import com.example.data.remote.AnnualGrade
 import com.example.data.remote.objects
@@ -171,14 +173,17 @@ internal class AcademicRepository(private val context: Application) {
 
     suspend fun enqueue(owner: String, module: String, target: String, rpc: String, body: JSONObject) = withContext(Dispatchers.IO) {
         check(rpc in writable)
-        val storageOwner = storageOwner(owner)
-        val id = UUID.randomUUID().toString()
-        store.withTransaction {
-            if (dao.operations(storageOwner).any { unpack(owner, it).getString("target") == target })
-                throw AccessDenied("Ya hay un registro pendiente para esta selección.")
-            val payload = jsonObject("module" to module, "target" to target, "rpc" to rpc, "payload" to body)
-            val encrypted = vault.seal(owner, id, payload.toString())
-            dao.enqueue(OutboxRow(id, storageOwner, encrypted, System.currentTimeMillis()))
+        operations.withLock {
+            if (auth.savedOwner() != owner) throw AccessDenied("Verifica nuevamente tu cuenta docente antes de guardar.")
+            val storageOwner = storageOwner(owner)
+            val id = UUID.randomUUID().toString()
+            store.withTransaction {
+                if (dao.operations(storageOwner).any { unpack(owner, it).getString("target") == target })
+                    throw AccessDenied("Ya hay un registro pendiente para esta selección.")
+                val payload = jsonObject("module" to module, "target" to target, "rpc" to rpc, "payload" to body)
+                val encrypted = vault.seal(owner, id, payload.toString())
+                dao.enqueue(OutboxRow(id, storageOwner, encrypted, System.currentTimeMillis()))
+            }
         }
         schedule(owner)
     }
@@ -204,28 +209,47 @@ internal class AcademicRepository(private val context: Application) {
             check(rpc in writable)
             val data = operation.getJSONObject("payload")
             if (row.status == "pending") {
-                try {
+                val confirmed = try {
                     val revision = api.rpc(rpc, data, access.token)
-                    if ((revision as? Number)?.toInt() != data.getInt("p_revision") + 1) {
-                        dao.status(key, row.id, "conflict")
-                        continue
-                    }
-                    dao.status(key, row.id, "confirming")
+                    (revision as? Number)?.toInt() == data.getInt("p_revision") + 1 ||
+                        confirmWrittenContent(access, rpc, data)
                 } catch (failure: SupabaseFailure) {
                     when {
-                        failure.code == "40001" -> dao.status(key, row.id, "conflict")
-                        failure.status == 401 -> return@withLock false
-                        failure.status == 429 || failure.status >= HttpURLConnection.HTTP_INTERNAL_ERROR -> return@withLock false
-                        else -> dao.status(key, row.id, "error")
+                        failure.code == "40001" -> confirmWrittenContent(access, rpc, data)
+                        failure.status == 401 || failure.status == 429 ||
+                            failure.status >= HttpURLConnection.HTTP_INTERNAL_ERROR -> return@withLock false
+                        else -> {
+                            dao.status(key, row.id, "error")
+                            continue
+                        }
                     }
-                    continue
                 }
+                dao.status(key, row.id, if (confirmed) "confirming" else "conflict")
+                if (!confirmed) continue
             }
             // Una escritura confirmada localmente nunca se repite por un fallo de descarga.
             refresh(access)
             dao.remove(key, row.id)
         }
         true
+    }
+
+    private suspend fun confirmWrittenContent(access: TeacherAccess, rpc: String, body: JSONObject): Boolean {
+        val owner = access.identity.accountId
+        if (rpc == "guardar_asistencia_horario") {
+            val row = api.read("sesiones_asistencia", access.token, mapOf(
+                "select" to "id,fecha,revision,actualizado_por,marcas_asistencia(matricula_id,estado,observacion)",
+                "id" to "eq.${body.getString("p_id")}",
+            )).singleOrNull() ?: return false
+            return attendanceWasSaved(owner, body, row)
+        }
+        val filters = listOf("periodo", "trimestre", "curso", "paralelo", "asignatura").associate { key ->
+            "${key}_id" to "eq.${body.getString("p_$key")}"
+        }
+        val row = api.read("cuadernos_por_insumos", access.token, filters + mapOf(
+            "select" to "revision,actualizado_por,insumos,notas,mejoras,proyecto_individual",
+        )).singleOrNull() ?: return false
+        return notebookWasSaved(owner, body, row)
     }
 
     suspend fun resolveWithServer(owner: String, target: String) = operations.withLock {
@@ -265,7 +289,7 @@ class AcademicSyncWorker(context: Context, parameters: WorkerParameters) : Corou
         } catch (_: IOException) {
             Result.retry()
         } catch (failure: SupabaseFailure) {
-            if (failure.status >= 500 || failure.status == 429) Result.retry() else Result.failure()
+            if (failure.status >= 500 || failure.status == 429 || failure.status == 401) Result.retry() else Result.failure()
         }
     }
 }

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.LocalAcademicData
 import com.example.data.humanDate
+import com.example.model.AttendanceApplicability
 import com.example.model.AttendanceRecord
 import com.example.model.AttendanceViewTab
 import com.example.model.PrototypeAttendanceStatus
@@ -359,6 +360,7 @@ fun AsistenciaScreen(
                                     )
                                     OutlinedButton(
                                         onClick = onMarkAllPresent,
+                                        enabled = slot.enabled && allStudents.any { it.enrolled },
                                         shape = RoundedCornerShape(14.dp),
                                         border = BorderStroke(1.2.dp, ac.successBorder),
                                         colors = ButtonDefaults.outlinedButtonColors(
@@ -383,7 +385,8 @@ fun AsistenciaScreen(
                             key = { _, student -> student.id }
                         ) { _, student ->
                             val originalIndex = allStudents.indexOfFirst { it.id == student.id }
-                            val status = draftStatuses[student.id] ?: PrototypeAttendanceStatus.PRESENT
+                            val editable = slot.enabled && student.enrolled
+                            val status = draftStatuses[student.id] ?: PrototypeAttendanceStatus.PRESENT.takeIf { editable }
                             val note = draftNotes[student.id].orEmpty()
                             val rowBg = when (status) {
                                 PrototypeAttendanceStatus.UNJUSTIFIED_ABSENT -> ac.absentRowTint
@@ -434,6 +437,14 @@ fun AsistenciaScreen(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (!editable) {
+                                                val reason = when (student.attendanceApplicability) {
+                                                    AttendanceApplicability.UNVERIFIED -> "Sin fecha verificada"
+                                                    AttendanceApplicability.OUTSIDE -> "Fuera de vigencia"
+                                                    else -> "Solo consulta"
+                                                }
+                                                Text(reason, style = MaterialTheme.typography.labelSmall, color = ac.textSecondary)
+                                            }
                                             if (note.isNotBlank()) {
                                                 Text(
                                                     text = "Obs.: $note",
@@ -448,7 +459,7 @@ fun AsistenciaScreen(
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .clickable { noteEditingStudent = student.id to student.fullName },
+                                                .clickable(enabled = editable) { noteEditingStudent = student.id to student.fullName },
                                             color = Color.Transparent
                                         ) {
                                             Box(
@@ -487,7 +498,7 @@ fun AsistenciaScreen(
                                                     .weight(1f)
                                                     .heightIn(min = 48.dp)
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .clickable { onSetStudentStatus(student.id, option) },
+                                                    .clickable(enabled = editable) { onSetStudentStatus(student.id, option) },
                                                 color = if (isSelected) bg else ac.freeSlotBg,
                                                 shape = RoundedCornerShape(10.dp),
                                                 border = BorderStroke(

@@ -112,7 +112,7 @@ fun BoletinesScreen(
                 metaLines = listOf(
                     "Año lectivo: $schoolYear · ${course.displayName}",
                     "Docente: ${academicData.teacherProfile.fullName}",
-                    "Resumen de marcas confirmadas"
+                    "Resumen de sesiones y marcas descargadas"
                 ),
                 tableHeaders = listOf("Asignatura", "Presencias / atrasos", "Faltas"),
                 tableRows = tableRows,
@@ -288,7 +288,7 @@ fun BoletinesScreen(
                         HorizontalDivider(color = ac.subtleDivider)
 
                         Text(
-                            text = "Solo se incluyen marcas de asistencia descargadas y confirmadas.",
+                            text = "El presente por defecto aplica durante la vigencia confirmada, desde la fecha de la clase.",
                             style = MaterialTheme.typography.labelSmall,
                             color = ac.textTertiary,
                             textAlign = TextAlign.Center,

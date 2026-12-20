@@ -451,6 +451,8 @@ internal class AcademicViewModel(
 
     fun setStudentAttendance(studentId: String, status: PrototypeAttendanceStatus) {
         _uiState.update { state ->
+            val slot = state.activeAttendanceSlot ?: return@update state
+            if (!slot.enabled || (attendanceBase ?: academic).studentsForSlot(slot).none { it.id == studentId && it.enrolled }) return@update state
             val updated = state.attendanceDraft.toMutableMap()
             updated[studentId] = status
             state.copy(attendanceDraft = updated)
@@ -459,6 +461,8 @@ internal class AcademicViewModel(
 
     fun setStudentAttendanceNote(studentId: String, note: String) {
         _uiState.update { state ->
+            val slot = state.activeAttendanceSlot ?: return@update state
+            if (!slot.enabled || (attendanceBase ?: academic).studentsForSlot(slot).none { it.id == studentId && it.enrolled }) return@update state
             val updated = state.attendanceNotesDraft.toMutableMap()
             if (note.isBlank()) updated.remove(studentId) else updated[studentId] = note.trim()
             state.copy(attendanceNotesDraft = updated)
@@ -468,7 +472,8 @@ internal class AcademicViewModel(
     fun markAllPresent() {
         _uiState.update { state ->
             val slot = state.activeAttendanceSlot ?: return@update state
-            val reset = academic.studentsForSlot(slot).filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT }
+            if (!slot.enabled) return@update state
+            val reset = (attendanceBase ?: academic).studentsForSlot(slot).filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT }
             state.copy(attendanceDraft = reset)
         }
     }

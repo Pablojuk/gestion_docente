@@ -98,6 +98,7 @@ enum class MatrixCellStatus(val code: String, val label: String) {
     UNJUSTIFIED_ABSENT("FI", "Falta injustificada"),
     JUSTIFIED_ABSENT("FJ", "Falta justificada"),
     UNREGISTERED("—", "Sin registrar"),
+    UNVERIFIED("?", "Sin fecha verificada"),
     OUT_OF_ENROLLMENT("NV", "Fuera de vigencia")
 }
 
@@ -159,11 +160,14 @@ enum class SyncOperationStatus(val label: String) {
     CONFLICT("En conflicto")
 }
 
+enum class AttendanceApplicability { ACTIVE, OUTSIDE, UNVERIFIED }
+
 @Immutable
 data class Student(
     val id: String,
     val fullName: String,
-    val enrolled: Boolean = true
+    val enrolled: Boolean = true,
+    val attendanceApplicability: AttendanceApplicability? = null,
 )
 
 @Immutable

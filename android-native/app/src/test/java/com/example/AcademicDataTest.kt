@@ -7,6 +7,7 @@ import com.example.data.prepareGradeWrite
 import com.example.data.gradeValues
 import com.example.data.NotebookKeys
 import com.example.model.GradeCalculator
+import com.example.model.MatrixCellStatus
 import com.example.model.Trimester
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -72,6 +73,24 @@ class AcademicDataTest {
         val change = checkNotNull(snapshot.prepareGradeWrite("a1", Trimester.T1, mapOf(key to 8.25)))
         assertEquals(825, change.arguments.getJSONObject("p_proyecto_individual").getInt("mat-1"))
         assertFalse(change.arguments.getJSONObject("p_notas").getJSONObject("mat-1").has("@proyecto-individual"))
+    }
+
+    @Test fun `attendance counts default present only during confirmed enrollment and after session date`() {
+        val raw = fixture().raw
+        val today = todayInEcuador()
+        raw.put("rosters", JSONObject("""{"a1":[
+          {"id":"vigente","nombre":"Uno","editable":true,"vigencias":[{"desde":"${today.minusDays(1)}","hasta":null}]},
+          {"id":"no-verificada","nombre":"Dos","editable":true,"vigencias":[{"desde":null,"hasta":"${today.plusDays(1)}"}]},
+          {"id":"fuera","nombre":"Tres","editable":false,"vigencias":[{"desde":"${today.minusDays(1)}","hasta":"$today"}]}
+        ]}"""))
+        raw.put("attendance", JSONObject("""{"a1":[
+          {"fecha":"$today","hora":1,"trimestre_id":"t1","marcas_asistencia":[{"matricula_id":"fuera","estado":"FI"}]},
+          {"fecha":"${today.plusDays(1)}","hora":1,"trimestre_id":"t1","marcas_asistencia":[]}
+        ]}"""))
+        val matrix = AcademicData(raw).matrix("a1", Trimester.T1)
+        assertEquals(listOf(MatrixCellStatus.PRESENT, MatrixCellStatus.UNREGISTERED), matrix.rows["vigente"])
+        assertEquals(listOf(MatrixCellStatus.UNVERIFIED, MatrixCellStatus.OUT_OF_ENROLLMENT), matrix.rows["no-verificada"])
+        assertEquals(listOf(MatrixCellStatus.OUT_OF_ENROLLMENT, MatrixCellStatus.OUT_OF_ENROLLMENT), matrix.rows["fuera"])
     }
 
     private fun fixture(): AcademicData {

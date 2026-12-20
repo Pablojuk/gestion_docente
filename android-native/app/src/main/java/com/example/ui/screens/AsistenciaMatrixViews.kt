@@ -82,7 +82,7 @@ fun AttendanceMonthlyMatrixView(
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Text(
-                        text = "Las sesiones sin registrar («—») no se contabilizan como confirmadas. Desliza horizontalmente para ver todas las fechas.",
+                        text = "El presente por defecto aplica desde la fecha de clase durante la vigencia confirmada.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ac.textSecondary
                     )
@@ -102,6 +102,7 @@ fun AttendanceMonthlyMatrixView(
                 MatrixLegendChip("FI", "Falta inj.", ac.conflictBg, ac.conflictText, ac.conflictBorder)
                 MatrixLegendChip("FJ", "Falta just.", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, ac.cardBorder)
                 MatrixLegendChip("—", "Sin registrar", ac.freeSlotBg, ac.textTertiary, ac.freeSlotBorder)
+                MatrixLegendChip("?", "Sin verificar", ac.pendingBg, ac.pendingText, ac.pendingBorder)
                 MatrixLegendChip("NV", "Fuera vigencia", ac.recessBg, ac.recessText, ac.cardBorder)
             }
         }
@@ -277,13 +278,19 @@ fun AttendanceTrimesterSummaryView(
 
         itemsIndexed(students, key = { _, s -> s.id }) { idx, student ->
             val cells = matrix[student.id].orEmpty()
-                .filter { it != MatrixCellStatus.UNREGISTERED && it != MatrixCellStatus.OUT_OF_ENROLLMENT }
+                .filter { it != MatrixCellStatus.UNREGISTERED && it != MatrixCellStatus.UNVERIFIED && it != MatrixCellStatus.OUT_OF_ENROLLMENT }
             val p = cells.count { it == MatrixCellStatus.PRESENT }
             val at = cells.count { it == MatrixCellStatus.LATE }
             val fi = cells.count { it == MatrixCellStatus.UNJUSTIFIED_ABSENT }
             val fj = cells.count { it == MatrixCellStatus.JUSTIFIED_ABSENT }
-            val total = cells.size.coerceAtLeast(1)
-            val pct = ((p + at * 0.8 + fj) / total.toDouble()).coerceIn(0.0, 1.0).toFloat()
+            val pct = if (cells.isEmpty()) 0f else (p + at) / cells.size.toFloat()
+            val percentage = if (cells.isEmpty()) "—" else {
+                val hundredths = (20_000L * (p + at) + cells.size) / (2L * cells.size)
+                java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("es-EC")).apply {
+                    minimumFractionDigits = 2
+                    maximumFractionDigits = 2
+                }.format(hundredths / 100.0) + " %"
+            }
 
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -310,7 +317,7 @@ fun AttendanceTrimesterSummaryView(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${(pct * 100).toInt()}%",
+                            text = percentage,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = if (pct >= 0.85f) ac.successText else ac.pendingText
                         )
@@ -348,6 +355,7 @@ private fun matrixColors(cell: MatrixCellStatus): Pair<Color, Color> {
         MatrixCellStatus.UNJUSTIFIED_ABSENT -> ac.conflictBg to ac.conflictText
         MatrixCellStatus.JUSTIFIED_ABSENT -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         MatrixCellStatus.UNREGISTERED -> ac.freeSlotBg to ac.textTertiary
+        MatrixCellStatus.UNVERIFIED -> ac.pendingBg to ac.pendingText
         MatrixCellStatus.OUT_OF_ENROLLMENT -> ac.recessBg to ac.recessText
     }
 }

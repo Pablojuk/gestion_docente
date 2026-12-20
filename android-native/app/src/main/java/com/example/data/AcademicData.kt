@@ -131,7 +131,8 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     fun periodByNumber(number: Int) = periods.firstOrNull { it.number == number } ?: PeriodDefinition(number, "Hora $number", "", "")
     fun studentsForCourse(courseId: String) = coursesById[courseId]?.students.orEmpty()
     fun studentsForSlot(slot: ScheduleSlot): List<Student> = roster.rows(slot.assignment?.id.orEmpty()).map {
-        Student(it.getString("id"), it.getString("nombre"), inForce(it, slot.date) && it.optBoolean("editable"))
+        val status = applicability(it, slot.date)
+        Student(it.getString("id"), it.getString("nombre"), status == AttendanceApplicability.ACTIVE && it.optBoolean("editable"), status)
     }
     fun attendanceSlots(assignment: String) = slots.filter { it.assignment?.id == assignment && it.date <= today.toString() }.asReversed()
     fun slotForAssignment(assignment: String) = slots.lastOrNull { it.assignment?.id == assignment && it.enabled }
@@ -149,10 +150,14 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         val students = roster.rows(assignment).associate { student ->
             val id = student.getString("id")
             id to records.mapIndexed { index, session ->
-                val mark = marks[index][id]?.text("estado")
+                val date = session.getString("fecha")
+                val status = applicability(student, date)
+                val mark = marks[index][id]?.text("estado")?.let { code -> MatrixCellStatus.entries.firstOrNull { it.code == code } }
                 when {
-                    mark != null -> MatrixCellStatus.entries.firstOrNull { it.code == mark } ?: MatrixCellStatus.UNREGISTERED
-                    student.rows("vigencias").isNotEmpty() && !inForce(student, session.getString("fecha")) -> MatrixCellStatus.OUT_OF_ENROLLMENT
+                    status == AttendanceApplicability.OUTSIDE -> MatrixCellStatus.OUT_OF_ENROLLMENT
+                    mark != null -> mark
+                    status == AttendanceApplicability.UNVERIFIED -> MatrixCellStatus.UNVERIFIED
+                    date <= today.toString() -> MatrixCellStatus.PRESENT
                     else -> MatrixCellStatus.UNREGISTERED
                 }
             }
@@ -179,10 +184,20 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
 
     private fun JSONObject.belongsTo(a: JSONObject) = listOf("curso_id", "paralelo_id", "asignatura_id").all { text(it) == a.text(it) }
     private fun JSONObject.group() = "${getString("curso_id")}/${getString("paralelo_id")}"
-    private fun inForce(row: JSONObject, date: String) = row.rows("vigencias").any {
-        val first = it.text("desde") ?: return@any false
-        val last = it.text("hasta")
-        first <= date && (last == null || date < last)
+    private fun inForce(row: JSONObject, date: String) = applicability(row, date) == AttendanceApplicability.ACTIVE
+
+    private fun applicability(row: JSONObject, date: String): AttendanceApplicability {
+        val periods = row.rows("vigencias")
+        if (periods.any {
+                val start = it.text("desde")
+                val end = it.text("hasta")
+                start != null && start <= date && (end == null || date < end)
+            }) return AttendanceApplicability.ACTIVE
+        if (periods.isEmpty() || periods.any {
+                val end = it.text("hasta")
+                it.text("desde") == null && end != null && date < end
+            }) return AttendanceApplicability.UNVERIFIED
+        return AttendanceApplicability.OUTSIDE
     }
     private fun time(minutes: Int) = LocalTime.of(minutes / 60, minutes % 60).toString()
 }
