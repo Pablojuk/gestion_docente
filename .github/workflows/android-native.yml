@@ -1,0 +1,96 @@
+name: Gestión Docente Android nativo
+
+on:
+  push:
+    branches: [android/reinicio-desde-cero]
+    paths: ['android-native/**', '.github/workflows/android-native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gestion-docente-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/android/reinicio-desde-cero'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Instalar SDK de compilación
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Compilar APK y ejecutar pruebas unitarias
+        working-directory: android-native
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+      - name: Verificar firma de la APK de pruebas
+        run: $ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs android-native/app/build/outputs/apk/debug/app-debug.apk
+      - name: Entregar APK de pruebas
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestion-docente-android-pruebas
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-gestion-docente-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instalar y abrir en Android 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: cd android-native && ./gradlew :app:connectedDebugAndroidTest
+      - name: Entregar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestion-docente-android-resultados
+          path: |
+            android-native/app/build/test-results/testDebugUnitTest/*.xml
+            android-native/app/build/outputs/androidTest-results/connected/debug/**/*.xml
+          retention-days: 30
+
+  backend-isolated:
+    if: github.ref == 'refs/heads/android/reinicio-desde-cero'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar permisos docentes en PostgreSQL desechable
+        run: |
+          docker run -d --rm --name native-scope-test -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+          trap 'docker stop native-scope-test' EXIT
+          for i in {1..30}; do
+            if docker exec native-scope-test pg_isready -h 127.0.0.1; then break; fi
+            sleep 1
+          done
+          docker exec -i native-scope-test psql -v ON_ERROR_STOP=1 -U postgres < android-native/security-lab/oauth_scope.sql
+      - name: Regresión académica con Supabase local y datos ficticios
+        run: bash scripts/backend-isolated.sh --academic-regression
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gestion-docente-supabase-resultados
+          path: |
+            academic-postgres.tap
+            academic-performance.json
+            backend-recovery-evidence.txt
+          if-no-files-found: ignore
+          retention-days: 30
