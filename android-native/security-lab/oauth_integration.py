@@ -187,6 +187,8 @@ for token, actor, teacher_code in [(teacher_token, teacher_id, "qa-doc1"), (dual
     assignments = api("/rest/v1/asignaciones_docente?select=docente_id,curso:cursos(nombre),paralelo:paralelos(nombre),materia:asignaturas(nombre)", token=token)
     assert {row["docente_id"] for row in assignments} == {teacher_code}
     assert all(row["curso"] and row["paralelo"] and row["materia"] for row in assignments)
+    assert api("/rest/v1/docentes?select=id_docente", token=token) == [{"id_docente": teacher_code}]
+    assert isinstance(api("/rest/v1/historial_documental?select=id", token=token), list)
 assert {row["role"] for row in rpc("roles_de_sesion", {}, dual_web)} == {"docente", "admin_institucional"}
 assert {row["docente_id"] for row in api("/rest/v1/asignaciones_docente?select=docente_id", token=dual_web)} >= {"qa-doc1", "qa-doc2"}
 assert rpc("verificar_sesion_cuenta", {
@@ -215,6 +217,7 @@ api("/auth/v1/user", {"data": {"qa_android": True}}, dual_token, (401, 403), met
 api("/functions/v1/account-management", {"action": "inspect", "user_id": teacher_id}, dual_token, (401, 403))
 scope_check = sql("""select not pg_has_role('android_docente','authenticated','USAGE')
   and not pg_has_role('android_docente','service_role','USAGE')
+  and not has_schema_privilege('android_docente','auth','USAGE')
   and not has_function_privilege('android_docente',
     'public.verificar_sesion_cuenta(uuid,uuid,boolean)','EXECUTE')
   and not has_table_privilege('android_docente','public.asignaciones_docente','INSERT,UPDATE,DELETE')

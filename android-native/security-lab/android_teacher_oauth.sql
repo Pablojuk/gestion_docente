@@ -1,8 +1,7 @@
 -- Aplicar primero a una copia aislada. No forma parte de las migraciones de producción.
 create role android_docente nologin noinherit;
 grant android_docente to authenticator;
-grant usage on schema public, private, auth to android_docente;
-grant execute on function auth.uid(), auth.jwt() to android_docente;
+grant usage on schema public, private to android_docente;
 
 create table private.android_oauth_client (
   singleton boolean primary key default true check (singleton),
@@ -161,36 +160,52 @@ grant execute on function public.identificar_sesion_android(), public.revocar_se
   private.guardar_cuaderno_con_proyecto(text,text,text,text,text,integer,jsonb,jsonb,jsonb,jsonb)
 to android_docente;
 
-grant execute on function private.has_any_role(public.app_role[]), private.has_role(public.app_role),
-  private.is_academic_admin(), private.is_teacher_for_assignment(text),
-  private.puede_consultar_cuaderno_cualitativo(text,text,text,text)
-to android_docente;
+-- Evalúa la identidad desde funciones locales. El rol Android carece de acceso
+-- directo al esquema auth, incluso en una instalación administrada de Supabase.
+create function private.android_cuenta()
+returns uuid language sql stable security definer set search_path=''
+as $$
+  select auth.uid() where private.sesion_docente_android();
+$$;
 
--- Reuse only the reviewed SELECT policies. Guard all reads, including the self policy,
--- with an independent scoped-session check. No mutation grants on base tables.
+create function private.android_puede_consultar_grupo(p_periodo text,p_curso text,p_paralelo text,p_asignatura text)
+returns boolean language sql stable security definer set search_path=''
+as $$
+  select private.sesion_docente_android()
+    and private.puede_consultar_cuaderno_cualitativo(p_periodo,p_curso,p_paralelo,p_asignatura);
+$$;
+
+revoke all on function private.android_cuenta(),
+  private.android_puede_consultar_grupo(text,text,text,text) from public, anon, authenticated, service_role;
+grant execute on function private.android_cuenta(), private.is_teacher_for_assignment(text),
+  private.android_puede_consultar_grupo(text,text,text,text) to android_docente;
+
+grant select on public.docentes, public.periodos_lectivos, public.institucion, public.asignaciones_docente,
+  public.cursos, public.paralelos, public.asignaturas, public.trimestres, public.historial_documental,
+  public.sesiones_asistencia, public.marcas_asistencia, public.cuadernos_por_insumos to android_docente;
+
+create policy lectura_android on public.docentes for select to android_docente
+  using (user_id=(select private.android_cuenta()) and activo);
+create policy lectura_android on public.asignaciones_docente for select to android_docente
+  using (private.is_teacher_for_assignment(id_asignacion));
+create policy lectura_android on public.historial_documental for select to android_docente
+  using (usuario_id=(select private.android_cuenta()));
+create policy lectura_android on public.sesiones_asistencia for select to android_docente
+  using (private.android_puede_consultar_grupo(periodo_id,curso_id,paralelo_id,asignatura_id));
+create policy lectura_android on public.cuadernos_por_insumos for select to android_docente
+  using (private.android_puede_consultar_grupo(periodo_id,curso_id,paralelo_id,asignatura_id));
+create policy lectura_android on public.marcas_asistencia for select to android_docente
+  using (exists (select from public.sesiones_asistencia s where s.id=sesion_id));
+
+-- Los catálogos compartidos son de lectura para las sesiones docentes activas.
 do $$
 declare
-  item record;
+  catalogo text;
 begin
-  for item in select * from (values
-    ('docentes','docentes_select_admin_or_self'),
-    ('periodos_lectivos','periodos_select_authorized'),
-    ('institucion','institucion_select_authorized'),
-    ('asignaciones_docente','asignaciones_select_admin_or_teacher'),
-    ('cursos','cursos_select_authorized'),
-    ('paralelos','paralelos_select_authorized'),
-    ('asignaturas','asignaturas_select_authorized'),
-    ('trimestres','trimestres_select_authorized'),
-    ('historial_documental','historial_lectura'),
-    ('sesiones_asistencia','sesiones_asistencia_lectura'),
-    ('marcas_asistencia','marcas_asistencia_lectura'),
-    ('cuadernos_por_insumos','cuadernos_por_insumos_lectura')
-  ) as policies(tab,pol)
+  foreach catalogo in array array['periodos_lectivos','institucion','cursos','paralelos','asignaturas','trimestres']
   loop
-    execute format('grant select on table public.%I to android_docente',item.tab);
-    execute format('alter policy %I on public.%I to authenticated, android_docente',item.pol,item.tab);
-    execute format('create policy sesion_android on public.%I as restrictive for select
-      to android_docente using ((select private.sesion_docente_android()))',item.tab);
+    execute format('create policy lectura_android on public.%I for select
+      to android_docente using ((select private.sesion_docente_android()))',catalogo);
   end loop;
 end;
 $$;
