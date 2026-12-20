@@ -121,7 +121,7 @@ internal fun TeacherEntry(model: TeacherEntryModel = viewModel()) {
         )
     } else {
         key(data.owner) {
-            val academic: AcademicViewModel = viewModel(key = "academic-${data.owner}") { model.academicModel(data) }
+            val academic: AcademicViewModel = viewModel(key = "academic-${data.owner}-${data.updatedAt}") { model.academicModel(data) }
             val current by academic.academicData.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalAcademicData provides current) {
                 AcademicApp(viewModel = academic, sessionMessage = state.message)

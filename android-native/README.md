@@ -4,7 +4,7 @@ Aplicación nativa Kotlin y Compose. El código web se consulta en `main` y el p
 
 ## Compilar la versión de pruebas
 
-Se requieren JDK 21, Android SDK Platform 37.0 y Build Tools 37.0.0. En Android Studio abre `android-native` como proyecto independiente. Desde esta carpeta ejecuta:
+Se requieren JDK 21, Android SDK Platform 36 y Build Tools 36.0.0. En Android Studio abre `android-native` como proyecto independiente. Desde esta carpeta ejecuta:
 
 ```sh
 ./gradlew :app:assembleDebug :app:testDebugUnitTest

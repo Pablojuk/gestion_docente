@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -134,6 +140,23 @@ fun BoletinesScreen(
         } catch (_: Exception) {
             onShowMessage("No se pudo generar el PDF local en este entorno.")
             null
+        }
+    }
+
+    val documentScope = rememberCoroutineScope()
+    var exportFile by remember { mutableStateOf<File?>(null) }
+    val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
+        val source = exportFile
+        exportFile = null
+        if (destination != null && source != null) documentScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    checkNotNull(context.contentResolver.openOutputStream(destination)).use { output ->
+                        source.inputStream().use { it.copyTo(output) }
+                    }
+                }.isSuccess
+            }
+            onShowMessage(if (saved) "PDF guardado." else "No se pudo guardar el PDF.")
         }
     }
 
@@ -283,7 +306,8 @@ fun BoletinesScreen(
                         onClick = {
                             val file = generateLocalPdf("PDF local generado")
                             if (file != null) {
-                                onShowMessage("PDF preparado (${file.name})")
+                                exportFile = file
+                                savePdf.launch("asistencia-${selectedReportPeriod.name.lowercase()}.pdf")
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -291,7 +315,7 @@ fun BoletinesScreen(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Preparar PDF")
+                        Text("Guardar PDF")
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -313,15 +337,19 @@ fun BoletinesScreen(
                             Text("Compartir")
                         }
                         OutlinedButton(
+                            enabled = tableRows.isNotEmpty(),
                             onClick = {
-                                onShowMessage("Simulación de impresión enviada (documento no oficial)")
+                                val file = lastGeneratedFile ?: generateLocalPdf("Vista previa")
+                                if (file != null && !TeacherPdf.preview(context, file)) {
+                                    onShowMessage("No hay una app disponible para abrir PDF.")
+                                }
                             },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.Print, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Imprimir")
+                            Text("Abrir PDF")
                         }
                     }
                     if (lastGeneratedFile != null) {

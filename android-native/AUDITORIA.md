@@ -4,7 +4,7 @@
 
 - `main` en `18718492740529425a7423789b297f0a5f399539` y Android en `54433a6743d75fc90f65d4ca08fa527b0d0b2b9a` antes de este trabajo. La base común es `455d0f3c`. Los tres commits de `main` modifican nueve hojas CSS con la paleta institucional azul y mejoras de contraste. Android contiene un commit adicional que retiró el piloto anterior. El proyecto Compose está en `android-native/`.
 - Supabase `pvfmyvymhwrwaqtzmmho` tiene 38 tablas públicas con RLS. Se consultaron catálogos de tablas, relaciones, políticas y firmas RPC con acceso de lectura. La verificación no necesitó datos académicos individuales.
-- El ZIP contiene una app Compose con 34 archivos Kotlin, recursos gráficos y de tipografía, pantallas completas y una capa de simulación. Las cifras, vigencias, fechas, notas, enlaces y persistencia de muestra se contrastaron con la web. Se retiraron Firebase, Gemini, el SDK de secretos de AI Studio y sus ajustes de firma. El SDK 37.0 es el requerido por el prototipo. El primer intento de compilar el ZIP se detuvo al resolver el plugin de aprovisionamiento de Java. El proyecto aislado usa un JDK local y el wrapper de Gradle.
+- El ZIP contiene una app Compose con 34 archivos Kotlin, recursos gráficos y de tipografía, pantallas completas y una capa de simulación. Las cifras, vigencias, fechas, notas, enlaces y persistencia de muestra se contrastaron con la web. Se retiraron Firebase, Gemini, el SDK de secretos de AI Studio y sus ajustes de firma. El SDK 37.0 es el requerido por el prototipo. El primer intento de compilar el ZIP se detuvo al resolver el plugin de aprovisionamiento de Java. El proyecto aislado usa JDK 21, el wrapper de Gradle y el SDK 36 compatible con sus dependencias.
 
 ## Correspondencia
 

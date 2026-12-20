@@ -23,7 +23,7 @@ internal fun humanDate(date: String): String = LocalDate.parse(date).format(dayF
 internal fun trimesterFor(number: Int?): Trimester = Trimester.entries.getOrNull((number ?: 1) - 1) ?: Trimester.T1
 internal val LocalAcademicData = staticCompositionLocalOf<AcademicData> { error("Falta el contexto docente.") }
 
-internal class AcademicData(val raw: JSONObject) {
+internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     private val identity = raw.getJSONObject("identity")
     val owner = identity.getString("owner")
     private val institution = raw.optJSONObject("institution") ?: JSONObject()

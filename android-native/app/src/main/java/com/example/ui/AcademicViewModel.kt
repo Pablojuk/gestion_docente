@@ -123,6 +123,7 @@ internal class AcademicViewModel(
 
     private val _uiState = MutableStateFlow(AcademicUiState(
         schoolYear = data.schoolYear,
+        syncMode = if (data.offline) SyncMode.OFFLINE else SyncMode.SYNCED,
         selectedWeekIndex = data.todayWeekIndex,
         selectedDayIndex = data.todayDayIndex,
         selectedGradeAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),

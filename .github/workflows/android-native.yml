@@ -26,12 +26,12 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Instalar SDK de compilación
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+        run: test -f "$ANDROID_HOME/platforms/android-36/android.jar" && test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" || sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Compilar APK y ejecutar pruebas unitarias
         working-directory: android-native
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
       - name: Verificar firma de la APK de pruebas
-        run: $ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs android-native/app/build/outputs/apk/debug/app-debug.apk
+        run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Entregar APK de pruebas
         uses: actions/upload-artifact@v4
         with:

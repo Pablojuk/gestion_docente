@@ -86,7 +86,7 @@ internal class AcademicRepository(private val context: Application) {
 
     suspend fun cached(owner: String): AcademicData? = withContext(Dispatchers.IO) {
         val row = dao.snapshot(storageOwner(owner)) ?: return@withContext null
-        val data = AcademicData(JSONObject(vault.open(owner, "snapshot", row.encrypted)))
+        val data = AcademicData(JSONObject(vault.open(owner, "snapshot", row.encrypted)), offline = true)
         val age = System.currentTimeMillis() - data.updatedAt
         data.takeIf { it.owner == owner && age in 0..OFFLINE_WINDOW }
     }
