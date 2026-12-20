@@ -27,9 +27,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Instalar SDK de compilación
         run: test -f "$ANDROID_HOME/platforms/android-36/android.jar" && test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" || sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Compilar APK y ejecutar pruebas unitarias
+      - name: Compilar APK de pruebas
         working-directory: android-native
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+        run: ./gradlew :app:assembleDebug
       - name: Verificar firma de la APK de pruebas
         run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Entregar APK de pruebas
@@ -39,6 +39,9 @@ jobs:
           path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Ejecutar pruebas unitarias
+        working-directory: android-native
+        run: ./gradlew :app:testDebugUnitTest
       - name: Habilitar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-gestion-docente-kvm.rules
@@ -82,6 +85,14 @@ jobs:
             sleep 1
           done
           docker exec -i native-scope-test psql -v ON_ERROR_STOP=1 -U postgres < android-native/security-lab/oauth_scope.sql
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preparar la regresión de navegador existente
+        run: |
+          npm ci
+          python -m pip install playwright==1.55.0 openpyxl==3.1.5
+          python -m playwright install --with-deps chromium
       - name: Regresión académica con Supabase local y datos ficticios
         run: bash scripts/backend-isolated.sh --academic-regression
       - uses: actions/upload-artifact@v4
