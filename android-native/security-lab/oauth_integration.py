@@ -49,7 +49,8 @@ def api(path, body=None, token=None, expected=(200,), form=False, method=None):
     if status not in expected:
         # Nunca se imprimen tokens ni correos.
         error_code = data.get("code", data.get("error", "")) if isinstance(data, dict) else ""
-        raise AssertionError(f"{path.split('?')[0]}: HTTP {status}, esperado {expected}; código {error_code}")
+        detail = data.get("message", "")[:240] if isinstance(data, dict) and path.startswith("/rest/v1/") else ""
+        raise AssertionError(f"{path.split('?')[0]}: HTTP {status}, esperado {expected}; código {error_code} {detail}")
     return data
 
 

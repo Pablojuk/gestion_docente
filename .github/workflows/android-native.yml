@@ -29,7 +29,13 @@ jobs:
         run: test -f "$ANDROID_HOME/platforms/android-36/android.jar" && test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" || sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Compilar APK de pruebas
         working-directory: android-native
-        run: ./gradlew :app:assembleDebug
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/android-gradle.log"
+          if ! ./gradlew :app:assembleDebug 2>&1 | tee "$log"; then
+            if ! grep -q 'could not resolve plugin artifact' "$log"; then exit 1; fi
+            ./gradlew --refresh-dependencies :app:assembleDebug
+          fi
       - name: Verificar firma de la APK de pruebas
         run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs android-native/app/build/outputs/apk/debug/app-debug.apk
       - name: Entregar APK de pruebas
