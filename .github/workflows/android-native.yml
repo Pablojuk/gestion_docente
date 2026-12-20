@@ -85,7 +85,22 @@ jobs:
           python -m pip install playwright==1.55.0 openpyxl==3.1.5
           python -m playwright install --with-deps chromium
       - name: Regresión académica con Supabase local y datos ficticios
-        run: bash android-native/security-lab/academic-regression.sh
+        shell: bash
+        run: |
+          evidence="$RUNNER_TEMP/academic-ci.log"
+          if ! bash android-native/security-lab/academic-regression.sh 2>&1 | tee "$evidence"; then
+            python3 - "$evidence" <<'PY'
+          from pathlib import Path
+          import sys
+
+          tail = "\n".join(Path(sys.argv[1]).read_text(errors="replace").splitlines()[-24:])
+          print("::error title=Regresión Supabase::" + tail.replace("%", "%25").replace("\n", "%0A"))
+          PY
+            exit 1
+          fi
+          if test -f android-oauth.tap; then
+            cat android-oauth.tap >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -11,8 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal class TeacherOAuth(private val vault: DeviceVault) {
-    val client = BuildConfig.ANDROID_OAUTH_CLIENT_ID
+internal class TeacherOAuth(
+    private val vault: DeviceVault,
+    val client: String = BuildConfig.ANDROID_OAUTH_CLIENT_ID,
+    private val portal: String = BuildConfig.ANDROID_AUTH_ORIGIN,
+) {
     val enabled get() = client.isNotEmpty()
     val redirect = "${BuildConfig.APPLICATION_ID}://auth/callback"
     private val random = SecureRandom()
@@ -25,7 +28,7 @@ internal class TeacherOAuth(private val vault: DeviceVault) {
             "state" to state, "verifier" to verifier, "issued" to System.currentTimeMillis(), "client" to client,
         ).toString())
         val challenge = base64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
-        Uri.parse(BuildConfig.ANDROID_AUTH_ORIGIN).buildUpon().appendPath("start")
+        Uri.parse(portal).buildUpon().appendPath("start")
             .appendQueryParameter("redirect_uri", redirect)
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge)

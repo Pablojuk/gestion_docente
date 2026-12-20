@@ -112,7 +112,11 @@ def begin(browser, credentials):
         page.get_by_label("Contraseña").fill(credentials["password"])
         page.get_by_role("button", name="Autorizar acceso docente").click()
         link = page.get_by_role("link", name="Volver a Gestión Docente")
-        link.wait_for(timeout=15_000)
+        try:
+            link.wait_for(timeout=15_000)
+        except Exception as error:
+            status = page.locator("#status").text_content(timeout=2_000)
+            raise AssertionError(f"El portal no devolvió el código OAuth: {status}") from error
         redirect = urlsplit(link.get_attribute("href"))
         assert f"{redirect.scheme}://{redirect.netloc}{redirect.path}" == callback
         query = parse_qs(redirect.query)
@@ -251,4 +255,11 @@ sql(f"update private.user_roles set is_active=false where user_id='{teacher_id}'
 rpc("identificar_sesion_android", {}, teacher_token, (403,))
 assert api("/rest/v1/asignaciones_docente?select=id_asignacion", token=teacher_token) == []
 ok("Renovación conserva alcance; cierre local y cambio de rol bloquean acceso sin cerrar sesión web")
+sql(f"update private.user_roles set is_active=true where user_id='{teacher_id}' and role='docente';")
+assert rpc("identificar_sesion_android", {}, teacher_token)["id"] == teacher_id
+api(f"/auth/v1/admin/oauth/clients/{client}", token=service, expected=(204,), method="DELETE")
+rpc("identificar_sesion_android", {}, teacher_token, (403,))
+assert api("/rest/v1/asignaciones_docente?select=id_asignacion", token=teacher_token) == []
+assert "admin_institucional" in {row["role"] for row in rpc("roles_de_sesion", {}, dual_web)}
+ok("La baja del cliente OAuth revoca el acceso a la API incluso con un token aún vigente")
 print(f"1..{section}")

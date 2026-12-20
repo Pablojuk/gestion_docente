@@ -39,7 +39,10 @@ begin
     return event;
   end if;
   if client is null or claim->>'client_id' is distinct from client::text
-    or not exists (select from private.android_oauth_client c where c.client_id=client)
+    or not exists (
+      select from private.android_oauth_client c join auth.oauth_clients a on a.id=c.client_id
+      where c.client_id=client and a.deleted_at is null
+    )
     or not private.android_perfil_activo(actor)
     or not private.sesion_vigente(actor,(claim->>'session_id')::uuid) then
     return jsonb_build_object('error',jsonb_build_object('http_code',403,
@@ -59,6 +62,7 @@ as $$
     and private.android_perfil_activo(auth.uid())
     and exists (
       select from auth.sessions s join private.android_oauth_client c on c.client_id=s.oauth_client_id
+      join auth.oauth_clients a on a.id=c.client_id and a.deleted_at is null
       where s.id::text=auth.jwt()->>'session_id' and s.user_id=auth.uid()
         and c.client_id::text=auth.jwt()->>'client_id'
     );
