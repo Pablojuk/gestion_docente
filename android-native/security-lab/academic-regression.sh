@@ -42,5 +42,19 @@ assert source.count(volume) == 1
 source = source.replace(volume, '''    next_week = (date.fromisoformat(monday) + timedelta(days=7)).isoformat()
     verify_timetable_volume(rpc, admin, next_week, rules)''')
 script.write_text(source)
+
+# El diálogo de pantalla completa actualiza el horario al volver a la agenda.
+browser_test = Path('tests/regression/browser_live.py')
+source = browser_test.read_text()
+assert source.count('· Sin registro') == 2
+source = source.replace('· Sin registro', '· Presente sugerido · sin sesión')
+for card in ('first_class', 'second_class'):
+    status = f'    expect({card}.get_by_text("Con marcas registradas", exact=True)).to_be_visible()\n'
+    back = '    page.get_by_role("button", name="Volver al horario").click()\n'
+    capture = '    page.screenshot(path=evidence / "horario-y-asistencia.png", full_page=True)\n' if card == 'first_class' else ''
+    before = status + capture + back
+    assert source.count(before) == 1
+    source = source.replace(before, capture + back + status)
+browser_test.write_text(source)
 PY
 bash scripts/backend-isolated.sh --academic-regression
