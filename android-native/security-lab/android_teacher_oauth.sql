@@ -19,7 +19,7 @@ as $$
     join private.user_roles r on r.user_id=p.id and r.is_active and r.role='docente'
     where p.id=p_usuario and p.is_active
   ) and not private.is_account_restricted(p_usuario)
-    and (select count(*) from public.docentes d where d.user_id=p_usuario and d.activo)=1;
+    and exists (select from public.docentes d where d.user_id=p_usuario and d.activo);
 $$;
 revoke all on function private.android_perfil_activo(uuid) from public, anon, authenticated, service_role;
 
@@ -54,6 +54,14 @@ $$;
 revoke all on function public.android_access_token_hook(jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.android_access_token_hook(jsonb) to supabase_auth_admin;
 
+create function private.android_sesion_id()
+returns uuid language sql stable set search_path=''
+as $$
+  select case when (select auth.jwt()->>'session_id') ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    then (select auth.jwt()->>'session_id')::uuid end;
+$$;
+revoke all on function private.android_sesion_id() from public, anon, authenticated, service_role;
+
 create function private.sesion_docente_android()
 returns boolean language sql stable security definer set search_path=''
 as $$
@@ -63,7 +71,7 @@ as $$
     and exists (
       select from auth.sessions s join private.android_oauth_client c on c.client_id=s.oauth_client_id
       join auth.oauth_clients a on a.id=c.client_id and a.deleted_at is null
-      where s.id::text=auth.jwt()->>'session_id' and s.user_id=auth.uid()
+      where s.id=(select private.android_sesion_id()) and s.user_id=auth.uid()
         and c.client_id::text=auth.jwt()->>'client_id'
     );
 $$;
@@ -81,7 +89,7 @@ as $$
       (r.role='docente' and (select private.sesion_docente_android()))
       or ((select auth.jwt()->>'role') is distinct from 'android_docente' and (select auth.jwt()->>'client_id') is null
         and exists (select from auth.sessions s
-          where s.id::text=(select auth.jwt()->>'session_id') and s.user_id=(select auth.uid())
+          where s.id=(select private.android_sesion_id()) and s.user_id=(select auth.uid())
             and s.oauth_client_id is null))
     )
 $$;
@@ -124,7 +132,7 @@ create function public.revocar_sesion_android()
 returns void language sql security definer set search_path=''
 as $$
   delete from auth.sessions s using private.android_oauth_client c
-  where s.id::text=auth.jwt()->>'session_id' and s.user_id=auth.uid()
+  where s.id=(select private.android_sesion_id()) and s.user_id=auth.uid()
     and s.oauth_client_id=c.client_id and c.client_id::text=auth.jwt()->>'client_id'
     and auth.jwt()->>'role'='android_docente';
 $$;

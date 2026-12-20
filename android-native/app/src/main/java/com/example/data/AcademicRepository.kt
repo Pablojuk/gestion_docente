@@ -62,7 +62,7 @@ internal class AcademicRepository(private val context: Application) {
     suspend fun savePreferences(owner: String, values: PersonalPreferences) = preferences.save(storageOwner(owner), values)
 
     suspend fun signIn(email: String, password: String): TeacherAccess =
-        changeSession { owner -> auth.signIn(email, password, owner) }!!
+        requireNotNull(changeSession { owner -> auth.signIn(email, password, owner) })
 
     suspend fun completeOAuth(callback: android.net.Uri): TeacherAccess? =
         changeSession { owner -> auth.completeOAuth(callback, owner) }

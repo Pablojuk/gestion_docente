@@ -205,10 +205,12 @@ report = {"p_matricula": "qa-m1", "p_trimestre": "qa-t1", "p_asignatura": "ASIG-
 assert "informe" in rpc("gestionar_detalle_notas", report, teacher_token)
 rpc("gestionar_detalle_notas", {**report, "p_asignatura": "ASIG-002"}, teacher_token, (403,))
 api("/rest/v1/account_security_audit?select=*", token=dual_token, expected=(401, 403, 404))
-api("/rest/v1/asignaciones_docente", {}, dual_token, (401, 403), method="PATCH")
+api("/rest/v1/asignaciones_docente?docente_id=eq.qa-doc2", {"activo": False}, dual_token,
+    (401, 403), method="PATCH")
 rpc("assign_user_role", {"_user_id": dual_id, "_role": "admin_general", "_is_active": True},
     dual_token, (401, 403, 404))
 rpc("gestionar_cierre_anual", {**common, "p_accion": "cerrar"}, dual_token, (401, 403, 404))
+api("/auth/v1/user", token=dual_token, expected=(401, 403))
 api("/functions/v1/account-management", {"action": "inspect", "user_id": teacher_id}, dual_token, (401, 403))
 scope_check = sql("""select not pg_has_role('android_docente','authenticated','USAGE')
   and not pg_has_role('android_docente','service_role','USAGE')
