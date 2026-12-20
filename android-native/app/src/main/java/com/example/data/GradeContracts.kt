@@ -8,15 +8,16 @@ import com.example.model.GradebookProfileType
 import com.example.model.Trimester
 import java.math.BigDecimal
 import org.json.JSONObject
+import org.json.JSONArray
 
 internal enum class NotebookContract(val profile: GradebookProfileType, val rpc: String? = null) {
     NUMERIC(GradebookProfileType.QUANTITATIVE, "guardar_cuaderno_con_mejoras"),
     PROJECT(GradebookProfileType.QUANTITATIVE, "guardar_cuaderno_con_proyecto"),
     ELEMENTARY(GradebookProfileType.QUALITATIVE, "guardar_cuaderno_por_insumos"),
     READING(GradebookProfileType.READING_ANIMATION),
-    CIVICS(GradebookProfileType.CIVICS_ACCOMPANIMENT),
+    CIVICS(GradebookProfileType.CIVICS_ACCOMPANIMENT, "guardar_cuaderno_por_insumos"),
     BEHAVIOR(GradebookProfileType.BEHAVIOR),
-    GUIDANCE(GradebookProfileType.OVP),
+    GUIDANCE(GradebookProfileType.OVP, "guardar_cuaderno_por_insumos"),
     DEVELOPMENT(GradebookProfileType.SKILLS_DOMAINS),
     OTHER(GradebookProfileType.QUALITATIVE);
 
@@ -46,18 +47,45 @@ internal fun AcademicData.contract(assignment: String): NotebookContract = group
     NotebookContract.from(it.getString("curso_id"), it.getString("asignatura_id"))
 } ?: NotebookContract.OTHER
 
+private const val INDIVIDUAL_PROJECT = "@proyecto-individual"
+
+internal fun AcademicData.editableSheet(assignment: String, term: Trimester): JSONObject? {
+    if (termId(term) == null) return null
+    sheet(assignment, term)?.let { return it }
+    val contract = contract(assignment)
+    if (!contract.profile.isNumeric && contract != NotebookContract.ELEMENTARY) return null
+    val insumos = JSONArray().put(jsonObject("id" to "aporte-1", "titulo" to "Aporte 1", "tipo" to "aporte"))
+    if (contract.profile.isNumeric) {
+        insumos.put(jsonObject("id" to "proyecto-1", "titulo" to "Proyecto 1", "tipo" to "proyecto"))
+        insumos.put(jsonObject("id" to "evaluacion-1", "titulo" to "Evaluación 1", "tipo" to "evaluacion"))
+    }
+    return jsonObject("insumos" to insumos, "notas" to JSONObject(), "revision" to 0)
+}
+
+internal fun NotebookContract.gradeChoices(): List<Pair<String, Double>> = when (this) {
+    NotebookContract.CIVICS -> listOf("Nunca" to 1.0, "Ocasionalmente" to 2.0, "Frecuentemente" to 3.0, "Siempre" to 4.0)
+    NotebookContract.GUIDANCE -> listOf("Ocasionalmente" to 2.0, "Frecuentemente" to 3.0, "Siempre" to 4.0)
+    NotebookContract.ELEMENTARY -> listOf("E-", "E+", "D-", "D+", "C-", "C+", "B-", "B+", "A-", "A+")
+        .mapIndexed { index, label -> label to (index + 1).toDouble() }
+    else -> emptyList()
+}
+
 internal fun AcademicData.gradeColumns(): Map<String, List<GradeColumn>> = buildMap {
     assignments.forEach { assignment ->
         Trimester.entries.forEach { term ->
-            val sheet = sheet(assignment.id, term) ?: return@forEach
-            put(NotebookKeys.notebookKey(assignment.id, term), sheet.rows("insumos").map { item ->
+            val sheet = editableSheet(assignment.id, term) ?: return@forEach
+            val kind = contract(assignment.id)
+            val columns = sheet.rows("insumos").filter { kind != NotebookContract.PROJECT || it.optString("tipo") != "proyecto" }.map { item ->
                 val category = when (item.optString("tipo")) {
                     "proyecto" -> AssessmentCategory.PROYECTO
                     "evaluacion" -> AssessmentCategory.EVALUACION
                     else -> AssessmentCategory.APORTE
                 }
                 GradeColumn(item.getString("id"), item.getString("titulo"), item.getString("titulo"), category, true)
-            })
+            }.toMutableList()
+            if (kind == NotebookContract.PROJECT) columns.add(GradeColumn(INDIVIDUAL_PROJECT,
+                "Proyecto interdisciplinar individual", "Proyecto individual", AssessmentCategory.PROYECTO, true))
+            put(NotebookKeys.notebookKey(assignment.id, term), columns)
         }
     }
 }
@@ -65,9 +93,13 @@ internal fun AcademicData.gradeColumns(): Map<String, List<GradeColumn>> = build
 internal fun AcademicData.gradeValues(): Map<String, Map<String, Double?>> = buildMap {
     assignments.forEach { assignment ->
         Trimester.entries.forEach { term ->
-            val sheet = sheet(assignment.id, term) ?: return@forEach
+            val sheet = editableSheet(assignment.id, term) ?: return@forEach
             val notes = sheet.optJSONObject("notas") ?: JSONObject()
             put(NotebookKeys.notebookKey(assignment.id, term), buildMap {
+                val individual = sheet.optJSONObject("proyecto_individual") ?: JSONObject()
+                if (contract(assignment.id) == NotebookContract.PROJECT) individual.keys().forEach { student ->
+                    put(GradeCalculator.cellKey(student, INDIVIDUAL_PROJECT), individual.getInt(student) / 100.0)
+                }
                 notes.keys().forEach { student ->
                     val row = notes.getJSONObject(student)
                     row.keys().forEach { column ->
@@ -82,28 +114,36 @@ internal fun AcademicData.gradeValues(): Map<String, Map<String, Double?>> = bui
 
 internal fun AcademicData.prepareGradeWrite(assignment: String, term: Trimester, changes: Map<String, Double?>): GradeWrite? {
     val group = groupContext(assignment) ?: return null
-    val sheet = sheet(assignment, term) ?: return null
+    val sheet = editableSheet(assignment, term) ?: return null
     val kind = contract(assignment)
-    if (!kind.profile.isNumeric) return null
     val rpc = kind.rpc ?: return null
     val cols = sheet.rows("insumos")
     val allowed = cols.filter { it.optString("tipo") != "proyecto" || kind != NotebookContract.PROJECT }
         .map { it.getString("id") }.toSet()
     val notes = JSONObject(sheet.getJSONObject("notas").toString())
+    val projects = JSONObject(sheet.optJSONObject("proyecto_individual")?.toString() ?: "{}")
     val roster = raw.optJSONObject("rosters")?.rows(assignment).orEmpty().filter { it.optBoolean("editable") }
     val original = gradeValues()[NotebookKeys.notebookKey(assignment, term)].orEmpty()
     val remaining = changes.filter { (key, value) -> original[key] != value }.toMutableMap()
     roster.forEach { student ->
         val id = student.getString("id")
         val row = notes.optJSONObject(id) ?: JSONObject()
-        allowed.forEach { column ->
+        val columns = if (kind == NotebookContract.PROJECT) allowed + INDIVIDUAL_PROJECT else allowed
+        columns.forEach { column ->
             val key = GradeCalculator.cellKey(id, column)
             if (!remaining.containsKey(key)) return@forEach
             val value = remaining.remove(key)
-            if (value == null) row.remove(column) else {
+            val target = if (column == INDIVIDUAL_PROJECT) projects else row
+            val targetKey = if (column == INDIVIDUAL_PROJECT) id else column
+            if (value == null) target.remove(targetKey) else {
                 val centavos = BigDecimal.valueOf(value).movePointRight(2).intValueExact()
-                require(centavos in 100..1000) { "Las notas válidas van de 1,00 a 10,00." }
-                row.put(column, centavos)
+                val valid = when (kind) {
+                    NotebookContract.CIVICS -> centavos in setOf(100, 200, 300, 400)
+                    NotebookContract.GUIDANCE -> centavos in setOf(200, 300, 400)
+                    else -> centavos in 100..1000
+                }
+                require(valid) { "La valoración no está en la escala de este cuaderno." }
+                target.put(targetKey, centavos)
             }
         }
         if (row.length() == 0) notes.remove(id) else notes.put(id, row)
@@ -112,7 +152,10 @@ internal fun AcademicData.prepareGradeWrite(assignment: String, term: Trimester,
     val arguments = jsonObject("p_periodo" to checkNotNull(periodId), "p_trimestre" to checkNotNull(termId(term)),
         "p_curso" to group.getString("curso_id"), "p_paralelo" to group.getString("paralelo_id"),
         "p_asignatura" to group.getString("asignatura_id"), "p_revision" to sheet.getInt("revision"),
-        "p_insumos" to sheet.getJSONArray("insumos"), "p_notas" to notes, "p_mejoras" to (sheet.optJSONObject("mejoras") ?: JSONObject()))
-    if (kind == NotebookContract.PROJECT) arguments.put("p_proyecto_individual", sheet.optJSONObject("proyecto_individual") ?: JSONObject())
+        "p_insumos" to sheet.getJSONArray("insumos"), "p_notas" to notes)
+    if (kind == NotebookContract.PROJECT || kind == NotebookContract.NUMERIC) {
+        arguments.put("p_mejoras", sheet.optJSONObject("mejoras") ?: JSONObject())
+    }
+    if (kind == NotebookContract.PROJECT) arguments.put("p_proyecto_individual", projects)
     return GradeWrite(NotebookKeys.notebookKey(assignment, term), rpc, arguments)
 }

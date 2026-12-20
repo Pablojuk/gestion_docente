@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LocalAcademicData
 import com.example.data.contract
+import com.example.data.editableSheet
+import com.example.data.gradeChoices
 import com.example.data.NotebookContract
 import com.example.data.rows
 import com.example.data.remote.AnnualGrade
@@ -96,8 +99,9 @@ internal fun CalificacionesScreen(
     val students = academicData.studentsForCourse(assignment.courseId)
     val nbKey = NotebookKeys.notebookKey(assignment.id, selectedTrimester)
     val contract = academicData.contract(assignment.id)
-    val editable = contract.profile.isNumeric && academicData.sheet(assignment.id, selectedTrimester) != null
-    fun canEdit(column: GradeColumn) = editable && (column.category != AssessmentCategory.PROYECTO || contract != NotebookContract.PROJECT)
+    val editable = contract.rpc != null && academicData.editableSheet(assignment.id, selectedTrimester) != null
+    fun canEdit(column: GradeColumn) = editable && column.id.isNotBlank()
+    var qualitativeCell by remember(assignment.id, selectedTrimester) { mutableStateOf<Pair<String, String>?>(null) }
     val columns = gradeColumnsByKey[nbKey].orEmpty()
     val scores = draftNumericGrades[nbKey].orEmpty()
 
@@ -209,7 +213,7 @@ internal fun CalificacionesScreen(
                     )
                 }
                 else -> {
-                    val sheet = academicData.sheet(assignment.id, selectedTrimester)
+                    val sheet = academicData.editableSheet(assignment.id, selectedTrimester)
                     val insumos = sheet?.rows("insumos").orEmpty()
                     val notes = sheet?.optJSONObject("notas")
                     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -219,13 +223,16 @@ internal fun CalificacionesScreen(
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(student.fullName, style = MaterialTheme.typography.titleSmall)
                                     insumos.forEach { component ->
-                                        val value = notes?.optJSONObject(student.id)?.opt(component.getString("id"))
-                                        val display = when (value) {
-                                            is Number -> GradeCalculator.formatScore(value.toDouble() / 100.0)
-                                            is String -> value
-                                            else -> "—"
-                                        }
-                                        Text("${component.getString("titulo")} · $display", style = MaterialTheme.typography.bodySmall)
+                                        val id = component.getString("id")
+                                        val raw = notes?.optJSONObject(student.id)?.opt(id)
+                                        val numeric = scores[GradeCalculator.cellKey(student.id, id)]
+                                        val choice = contract.gradeChoices().firstOrNull { it.second == numeric }?.first
+                                        val display = choice ?: (raw as? String) ?: GradeCalculator.formatScore(numeric)
+                                        if (editable && student.enrolled && contract.gradeChoices().isNotEmpty()) {
+                                            TextButton(onClick = { qualitativeCell = student.id to id }) {
+                                                Text("${component.getString("titulo")} · $display")
+                                            }
+                                        } else Text("${component.getString("titulo")} · $display", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -283,6 +290,21 @@ internal fun CalificacionesScreen(
                 }
             }
         }
+    }
+
+    qualitativeCell?.let { (student, indicator) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { qualitativeCell = null },
+            title = { Text("Seleccionar valoración") },
+            text = {
+                Column {
+                    contract.gradeChoices().forEach { (label, value) ->
+                        TextButton(onClick = { onUpdateNumericCell(student, indicator, value); qualitativeCell = null }) { Text(label) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { onUpdateNumericCell(student, indicator, null); qualitativeCell = null }) { Text("Quitar marca") } },
+        )
     }
 
     editingCell?.let { (sIdx, cIdx) ->

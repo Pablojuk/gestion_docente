@@ -55,6 +55,25 @@ class AcademicDataTest {
         }
     }
 
+    @Test fun `starts numeric notebooks with the web template and a zero revision`() {
+        val raw = fixture().raw
+        raw.remove("sheets")
+        val snapshot = AcademicData(raw)
+        val key = GradeCalculator.cellKey("mat-1", "aporte-1")
+        val change = checkNotNull(snapshot.prepareGradeWrite("a1", Trimester.T1, mapOf(key to 8.5)))
+        assertEquals(0, change.arguments.getInt("p_revision"))
+        assertEquals(3, change.arguments.getJSONArray("p_insumos").length())
+        assertEquals(850, change.arguments.getJSONObject("p_notas").getJSONObject("mat-1").getInt("aporte-1"))
+    }
+
+    @Test fun `individual project updates its own payload field`() {
+        val snapshot = fixture()
+        val key = GradeCalculator.cellKey("mat-1", "@proyecto-individual")
+        val change = checkNotNull(snapshot.prepareGradeWrite("a1", Trimester.T1, mapOf(key to 8.25)))
+        assertEquals(825, change.arguments.getJSONObject("p_proyecto_individual").getInt("mat-1"))
+        assertFalse(change.arguments.getJSONObject("p_notas").getJSONObject("mat-1").has("@proyecto-individual"))
+    }
+
     private fun fixture(): AcademicData {
         val date = todayInEcuador()
         return AcademicData(JSONObject("""{
