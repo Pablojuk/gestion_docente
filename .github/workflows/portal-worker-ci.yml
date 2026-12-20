@@ -1,0 +1,138 @@
+name: Cloudflare Worker Portal OAuth E2E
+
+on:
+  push:
+    branches: [feat/android-portal-cloudflare-worker]
+    paths:
+      - 'android-native/security-lab/portal/**'
+      - '.github/workflows/portal-worker-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gd-portal-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-e2e:
+    if: github.ref == 'refs/heads/feat/android-portal-cloudflare-worker'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pruebas unitarias y dry-run de Cloudflare Workers Free
+        working-directory: android-native/security-lab/portal
+        run: |
+          npm test
+          npx --yes wrangler@4 deploy --dry-run --outdir=.dryrun-out
+          rm -rf .dryrun-out
+      - name: Preparar entorno aislado de navegador
+        run: |
+          npm ci
+          python -m pip install playwright==1.55.0 openpyxl==3.1.5
+          python -m playwright install --with-deps chromium
+      - name: Prueba integral OAuth del Worker Fetch API contra GoTrue y PostgREST reales
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reutiliza exactamente academic-regression.sh y oauth_integration.py (50581636599),
+          # ejecutando portal-core.mjs mediante worker-loopback-adapter.mjs en vez de server.mjs.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android-native/security-lab/oauth_integration.py")
+          src = p.read_text()
+          old_cmd = '["node", "android-native/security-lab/portal/server.mjs"]'
+          new_cmd = '["node", "android-native/security-lab/portal/worker-loopback-adapter.mjs"]'
+          assert old_cmd in src, "No se encontró server.mjs en oauth_integration.py"
+          src = src.replace(old_cmd, new_cmd, 1)
+
+          old_close = '            browser.close()\n    finally:\n        portal.terminate()'
+          extra = '''            browser.close()
+        # Verificaciones adicionales del Worker Fetch API en vivo (cabeceras, CSRF, cookie y rate limit)
+        for bad_qs in [
+            "redirect_uri=https://evil.example/cb&state=" + "a" * 43 + "&code_challenge=" + "b" * 43,
+            "redirect_uri=" + callback + "&state=short&code_challenge=" + "b" * 43,
+        ]:
+            try:
+                urlopen(portal_url + "/start?" + bad_qs, timeout=5)
+                raise AssertionError("Debía rechazar /start inválido")
+            except HTTPError as err:
+                assert err.code == 400
+                assert err.headers.get("Cache-Control") == "no-store"
+                assert err.headers.get("Referrer-Policy") == "no-referrer"
+                assert err.headers.get("X-Content-Type-Options") == "nosniff"
+                assert "frame-ancestors 'none'" in (err.headers.get("Content-Security-Policy") or "")
+        # POST /consent con Origin de terceros debe devolver 403
+        csrf_req = Request(
+            portal_url + "/consent",
+            data=json.dumps({"email": "x@example.test", "password": "y"}).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Origin": "https://attacker.example",
+                "Cookie": "gd_consent=" + "a" * 24 + "." + "b" * 43,
+            },
+            method="POST",
+        )
+        try:
+            urlopen(csrf_req, timeout=5)
+            raise AssertionError("Debía rechazar Origin de terceros")
+        except HTTPError as err:
+            assert err.code == 403
+        # POST /consent repetido desde la misma IP alcanza 429 (limitación de intentos activa)
+        statuses = []
+        for _ in range(18):
+            rl_req = Request(
+                portal_url + "/consent",
+                data=json.dumps({"email": "invalid@example.test", "password": "wrong"}).encode(),
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": portal_url,
+                    "Sec-Fetch-Site": "same-origin",
+                    "Cookie": "gd_consent=" + "a" * 24 + "." + "b" * 43,
+                },
+                method="POST",
+            )
+            try:
+                with urlopen(rl_req, timeout=5) as resp:
+                    statuses.append(resp.status)
+            except HTTPError as err:
+                statuses.append(err.code)
+        assert 429 in statuses, f"Esperaba 429 por rate limit, recibí {statuses}"
+        ok("Worker Fetch API: cabeceras, rechazo CSRF/Origin, redirect inválido y rate limit 429 activos")
+    finally:
+        portal.terminate()'''
+          assert old_close in src, "No se encontró cierre del navegador en oauth_integration.py"
+          src = src.replace(old_close, extra, 1)
+          p.write_text(src)
+          PY
+          evidence="$RUNNER_TEMP/portal-worker-e2e.log"
+          git config user.name "ci-runner"
+          git config user.email "ci-runner@local.invalid"
+          git commit -am "temp(ci): apunta oauth_integration al adaptador Fetch API del Worker" >/dev/null
+          if ! bash android-native/security-lab/academic-regression.sh 2>&1 | tee "$evidence"; then
+            exit 1
+          fi
+          if test -f android-oauth.tap; then
+            cat android-oauth.tap >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gestion-docente-worker-oauth-resultados
+          path: |
+            android-oauth.tap
+            academic-postgres.tap
+            backend-recovery-evidence.txt
+          if-no-files-found: ignore
+          retention-days: 30

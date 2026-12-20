@@ -1,6 +1,8 @@
 /**
  * Portal OAuth docente adaptado al modelo Fetch API (Cloudflare Workers Free y Node.js 22+).
  * Conserva todas las protecciones de server.mjs sin requerir service_role ni secretos administrativos.
+ * En despliegue HTTPS (!loopback), exige bindings nativos RATE_LIMITER y START_RATE_LIMITER
+ * de Cloudflare Workers Free (fail-closed si faltan).
  */
 
 const OPAQUE = /^[A-Za-z0-9_-]{43}$/
@@ -11,11 +13,12 @@ const MAX_BODY_BYTES = 4096
 const COOKIE_MAX_AGE_SECONDS = 600
 const RATE_WINDOW_MS = 60_000
 const RATE_MAX_POSTS = 15
+const RATE_MAX_STARTS = 30
 
 const SECURITY_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-// Respaldo de limitación de intentos por isolate cuando no hay binding RATE_LIMITER en Cloudflare.
+// Respaldo exclusivo para entorno loopback/pruebas locales cuando GD_AUTH_LOOPBACK === '1'.
 const isolateBuckets = new Map()
 
 function pruneBuckets(now) {
@@ -30,12 +33,15 @@ async function hashClientKey(raw) {
   return Array.from(new Uint8Array(digest).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function allowPostAttempt(request, env, now = Date.now()) {
+async function allowAttempt(request, cfg, binding, prefix, maxInLoopback, now = Date.now()) {
   const rawIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip') || 'unknown'
-  const key = 'consent:' + await hashClientKey(rawIp)
-  if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === 'function') {
-    const result = await env.RATE_LIMITER.limit({ key })
+  const key = prefix + ':' + await hashClientKey(rawIp)
+  if (binding && typeof binding.limit === 'function') {
+    const result = await binding.limit({ key })
     return Boolean(result?.success)
+  }
+  if (!cfg.loopback) {
+    throw new Error('Limitador de solicitudes no configurado')
   }
   pruneBuckets(now)
   const entry = isolateBuckets.get(key)
@@ -43,7 +49,7 @@ async function allowPostAttempt(request, env, now = Date.now()) {
     isolateBuckets.set(key, { start: now, count: 1 })
     return true
   }
-  if (entry.count >= RATE_MAX_POSTS) return false
+  if (entry.count >= maxInLoopback) return false
   entry.count += 1
   return true
 }
@@ -60,6 +66,8 @@ function parseConfig(env) {
     GD_ANDROID_CLIENT_ID,
     GD_ANDROID_REDIRECT_URI,
     GD_AUTH_LOOPBACK = '0',
+    RATE_LIMITER,
+    START_RATE_LIMITER,
   } = env ?? {}
 
   let portal, supabase, callback
@@ -76,6 +84,10 @@ function parseConfig(env) {
     url.href === url.origin + '/' &&
     (url.protocol === 'https:' || (loopback && url.protocol === 'http:' && url.hostname === '127.0.0.1'))
 
+  const hasRateBindings =
+    typeof RATE_LIMITER?.limit === 'function' &&
+    typeof START_RATE_LIMITER?.limit === 'function'
+
   if (
     !validOrigin(portal) ||
     !validOrigin(supabase) ||
@@ -84,7 +96,8 @@ function parseConfig(env) {
     /^sb_secret_/i.test(GD_SUPABASE_PUBLIC_KEY) ||
     typeof GD_ANDROID_CLIENT_ID !== 'string' ||
     !UUID.test(GD_ANDROID_CLIENT_ID) ||
-    !CALLBACK_PATTERN.test(callback.href)
+    !CALLBACK_PATTERN.test(callback.href) ||
+    (!loopback && !hasRateBindings)
   ) {
     throw new Error('Configuración de acceso docente inválida')
   }
@@ -97,6 +110,8 @@ function parseConfig(env) {
     publicKey: GD_SUPABASE_PUBLIC_KEY,
     clientId: GD_ANDROID_CLIENT_ID,
     cookieName: loopback ? 'gd_consent' : '__Host-gd_consent',
+    rateLimiter: RATE_LIMITER,
+    startRateLimiter: START_RATE_LIMITER,
   }
 }
 
@@ -189,7 +204,16 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
     })
   }
 
-  async function handleStart(cfg, url) {
+  async function handleStart(cfg, request, url) {
+    if (!(await allowAttempt(request, cfg, cfg.startRateLimiter, 'start', RATE_MAX_STARTS))) {
+      return send(
+        cfg,
+        429,
+        { message: 'Espera unos minutos antes de volver a intentarlo.' },
+        'application/json',
+        { 'Retry-After': '60' },
+      )
+    }
     const params = url.searchParams
     const state = params.get('state')
     const challenge = params.get('code_challenge')
@@ -229,7 +253,7 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
     })
   }
 
-  async function handleApprove(cfg, request, env, pending) {
+  async function handleApprove(cfg, request, pending) {
     const fetchSite = request.headers.get('sec-fetch-site')
     if (
       !pending ||
@@ -240,7 +264,7 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
       return send(cfg, 403, { message: 'Vuelve a iniciar el acceso desde Android.' })
     }
 
-    if (!(await allowPostAttempt(request, env))) {
+    if (!(await allowAttempt(request, cfg, cfg.rateLimiter, 'consent', RATE_MAX_POSTS))) {
       return send(
         cfg,
         429,
@@ -356,7 +380,7 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
       const url = new URL(request.url)
       const pending = readPendingCookie(request, cfg)
       if (request.method === 'GET' && url.pathname === '/start') {
-        return await handleStart(cfg, url)
+        return await handleStart(cfg, request, url)
       }
       if (request.method === 'GET' && url.pathname === '/consent' && pending) {
         return send(cfg, 200, html, 'text/html; charset=utf-8')
@@ -366,7 +390,7 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
         return send(cfg, 200, body, type)
       }
       if (request.method === 'POST' && url.pathname === '/consent') {
-        return await handleApprove(cfg, request, env, pending)
+        return await handleApprove(cfg, request, pending)
       }
       return send(cfg, 404, { message: 'Abre el acceso docente desde Android.' })
     } catch {
