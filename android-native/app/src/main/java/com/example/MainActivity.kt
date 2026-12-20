@@ -1,6 +1,8 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -10,8 +12,17 @@ import com.example.auth.TeacherEntry
 import com.example.ui.theme.GestionDocenteTheme
 
 class MainActivity : ComponentActivity() {
+    private val callback = mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        callback.value = intent.takeIf { it.action == Intent.ACTION_VIEW }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_MyApplication)
         super.onCreate(savedInstanceState)
+        callback.value = intent.takeIf { it.action == Intent.ACTION_VIEW }
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
@@ -25,7 +36,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             GestionDocenteTheme {
-                TeacherEntry()
+                TeacherEntry(callback.value)
             }
         }
     }

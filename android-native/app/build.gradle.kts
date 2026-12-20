@@ -4,6 +4,14 @@ plugins {
     alias(libs.plugins.google.devtools.ksp)
 }
 
+val supabaseUrl = providers.environmentVariable("GESTION_SUPABASE_URL")
+    .orElse("https://pvfmyvymhwrwaqtzmmho.supabase.co")
+val oauthClient = providers.environmentVariable("GESTION_ANDROID_OAUTH_CLIENT_ID").orElse("")
+val authOrigin = providers.environmentVariable("GESTION_ANDROID_AUTH_ORIGIN").orElse("")
+val httpsOrigin = Regex("https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?")
+require(supabaseUrl.get().matches(httpsOrigin) && (authOrigin.get().isEmpty() || authOrigin.get().matches(httpsOrigin)))
+require(oauthClient.get().isEmpty() == authOrigin.get().isEmpty())
+require(oauthClient.get().isEmpty() || oauthClient.get().matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")))
 val publishableKey = providers.gradleProperty("gestionSupabasePublishableKey")
     .orElse(providers.environmentVariable("GESTION_SUPABASE_PUBLISHABLE_KEY"))
     .orElse("sb_publishable_Z0L0W1X2dA4yWq3DpizirA_8krnA0Rf")
@@ -20,10 +28,12 @@ android {
         applicationId = "ec.edu.ueeh.gestiondocente"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "SUPABASE_URL", "\"https://pvfmyvymhwrwaqtzmmho.supabase.co\"")
+        buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl.get()}\"")
+        buildConfigField("String", "ANDROID_OAUTH_CLIENT_ID", "\"${oauthClient.get()}\"")
+        buildConfigField("String", "ANDROID_AUTH_ORIGIN", "\"${authOrigin.get()}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${publishableKey.get()}\"")
     }
 

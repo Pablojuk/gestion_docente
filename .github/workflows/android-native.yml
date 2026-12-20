@@ -76,15 +76,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validar permisos docentes en PostgreSQL desechable
-        run: |
-          docker run -d --rm --name native-scope-test -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
-          trap 'docker stop native-scope-test' EXIT
-          for i in {1..30}; do
-            if docker exec native-scope-test pg_isready -h 127.0.0.1; then break; fi
-            sleep 1
-          done
-          docker exec -i native-scope-test psql -v ON_ERROR_STOP=1 -U postgres < android-native/security-lab/oauth_scope.sql
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -103,5 +94,6 @@ jobs:
             academic-postgres.tap
             academic-performance.json
             backend-recovery-evidence.txt
+            android-oauth.tap
           if-no-files-found: ignore
           retention-days: 30

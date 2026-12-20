@@ -61,10 +61,16 @@ internal class AcademicRepository(private val context: Application) {
     fun preferences(owner: String) = preferences.flow(storageOwner(owner))
     suspend fun savePreferences(owner: String, values: PersonalPreferences) = preferences.save(storageOwner(owner), values)
 
-    suspend fun signIn(email: String, password: String): TeacherAccess = operations.withLock {
+    suspend fun signIn(email: String, password: String): TeacherAccess =
+        changeSession { owner -> auth.signIn(email, password, owner) }!!
+
+    suspend fun completeOAuth(callback: android.net.Uri): TeacherAccess? =
+        changeSession { owner -> auth.completeOAuth(callback, owner) }
+
+    private suspend fun changeSession(signIn: suspend (String?) -> TeacherAccess?): TeacherAccess? = operations.withLock {
         val former = auth.savedOwner()
         val retain = former != null && dao.operations(storageOwner(former)).isNotEmpty()
-        val access = auth.signIn(email, password, former.takeIf { retain })
+        val access = signIn(former.takeIf { retain }) ?: return@withLock null
         if (former != null && former != access.identity.accountId) {
             WorkManager.getInstance(context).cancelUniqueWork(workName(former))
             withContext(Dispatchers.IO) {
@@ -112,9 +118,12 @@ internal class AcademicRepository(private val context: Application) {
     suspend fun annualGrades(data: AcademicData, assignment: String): List<AnnualGrade> {
         val group = data.groupContext(assignment) ?: return emptyList()
         val access = auth.access(data.owner) ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
-        val result = api.rpc("gestionar_cierre_anual", jsonObject("p_periodo" to data.periodId,
-            "p_curso" to group.getString("curso_id"), "p_paralelo" to group.getString("paralelo_id"),
-            "p_asignatura" to group.getString("asignatura_id"), "p_accion" to "consultar"), access.token) as JSONObject
+        val body = jsonObject("p_periodo" to data.periodId, "p_curso" to group.getString("curso_id"),
+            "p_paralelo" to group.getString("paralelo_id"), "p_asignatura" to group.getString("asignatura_id"))
+        val rpc = if (access.scoped) "consultar_cierre_android" else "gestionar_cierre_anual".also {
+            body.put("p_accion", "consultar")
+        }
+        val result = api.rpc(rpc, body, access.token) as JSONObject
         return result.rows("filas").map { row ->
             fun score(key: String) = (row.opt(key) as? Number)?.toInt()
             AnnualGrade(row.getString("nombre"), score("t1"), score("t2"), score("t3"), score("promedio"), score("definitiva"))

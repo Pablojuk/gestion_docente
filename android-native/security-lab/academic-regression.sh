@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d "${RUNNER_TEMP:?}/gd-android-academic.XXXXXX")
 cleanup() {
-  for result in academic-postgres.tap academic-performance.json backend-recovery-evidence.txt; do
+  for result in academic-postgres.tap academic-performance.json backend-recovery-evidence.txt android-oauth.tap; do
     if test -f "$work/$result"; then cp "$work/$result" "$root/$result"; fi
   done
   rm -rf -- "$work"
@@ -15,6 +15,24 @@ trap cleanup EXIT
 git -C "$root" archive HEAD | tar -x -C "$work"
 ln -s "$root/node_modules" "$work/node_modules"
 cd "$work"
+cp android-native/security-lab/android_teacher_oauth.sql supabase/migrations/20261231000000_android_teacher_oauth.sql
+cat >> supabase/config.toml <<'TOML'
+
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/android-consent"
+allow_dynamic_registration = false
+
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/android_access_token_hook"
+TOML
+
+# El proceso de Auth real y los datos sintéticos siguen activos al ejecutar la matriz OAuth.
+cat >> scripts/backend-isolated.sh <<'BASH'
+python3 -u android-native/security-lab/oauth_integration.py | tee android-oauth.tap
+BASH
+
 python3 - <<'PY'
 from pathlib import Path
 

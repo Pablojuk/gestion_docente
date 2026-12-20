@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acceso docente de Gestión Docente</title>
+  <link rel="stylesheet" href="/consent.css">
+  <script src="/consent.js" defer></script>
+</head>
+<body>
+  <main>
+    <img src="/escudo.png" alt="Escudo de la Unidad Educativa Emiliano Hinostroza" width="70">
+    <h1>Acceso docente</h1>
+    <p>Autoriza a Gestión Docente Android para trabajar con tus asignaciones académicas.</p>
+    <form>
+      <label for="email">Correo institucional</label>
+      <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+      <label for="password">Contraseña</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+      <button type="submit">Autorizar acceso docente</button>
+    </form>
+    <p id="status" role="status"></p>
+    <a id="return" hidden>Volver a Gestión Docente</a>
+  </main>
+</body>
+</html>

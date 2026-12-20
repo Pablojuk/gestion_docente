@@ -6,4 +6,7 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <style name="Theme.MyApplication.Inicio" parent="Theme.MyApplication">
+        <item name="android:windowBackground">@drawable/fondo_inicio</item>
+    </style>
 </resources>

@@ -14,6 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal class DeviceVault(context: Context) {
     private val root = context.noBackupFilesDir
     private val session = AtomicFile(File(root, "docente-session"))
+    private val authorization = AtomicFile(File(root, "docente-authorization"))
     private val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     @Synchronized
@@ -34,19 +35,31 @@ internal class DeviceVault(context: Context) {
         return cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8)
     }
 
-    fun saveSession(text: String) {
-        val bytes = seal("auth", "session", text)
-        val stream = session.startWrite()
+    fun saveSession(text: String) = save(session, "session", text)
+    fun saveAuthorization(text: String) = save(authorization, "authorization", text)
+    fun readAuthorization(): String? = read(authorization, "authorization")
+    fun clearAuthorization() = authorization.delete()
+
+    private fun save(file: AtomicFile, purpose: String, text: String) {
+        val bytes = seal("auth", purpose, text)
+        val stream = file.startWrite()
         try {
             stream.write(bytes)
-            session.finishWrite(stream)
+            file.finishWrite(stream)
         } catch (failure: Exception) {
-            session.failWrite(stream)
+            file.failWrite(stream)
             throw failure
         }
     }
 
-    fun readSession(): String? = if (session.baseFile.exists()) open("auth", "session", session.readFully()) else null
+    fun readSession(): String? = read(session, "session")
+
+    private fun read(file: AtomicFile, purpose: String): String? =
+        try {
+            open("auth", purpose, file.readFully())
+        } catch (_: java.io.FileNotFoundException) {
+            null
+        }
 
     fun clearSession() {
         session.delete()

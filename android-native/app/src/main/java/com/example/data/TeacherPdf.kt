@@ -97,7 +97,13 @@ object TeacherPdf {
                 isAntiAlias = true
             }
             ContextCompat.getDrawable(context, R.drawable.escudo_ueeh)?.let { shield ->
-                shield.setBounds(48, 72, 97, 121)
+                val maxSize = 46
+                val scale = maxSize.toFloat() / maxOf(shield.intrinsicWidth, shield.intrinsicHeight)
+                val width = (shield.intrinsicWidth * scale).toInt()
+                val height = (shield.intrinsicHeight * scale).toInt()
+                val left = 49 + (maxSize - width) / 2
+                val top = 74 + (maxSize - height) / 2
+                shield.setBounds(left, top, left + width, top + height)
                 shield.draw(canvas)
             }
             canvas.drawText("Unidad Educativa Emiliano Hinostroza", 108f, 90f, headerTitle)

@@ -28,6 +28,9 @@ internal class SupabaseApi(baseUrl: String, private val key: String) {
     suspend fun auth(path: String, token: String? = null, body: JSONObject? = null): Any? =
         request("/auth/v1/$path", emptyMap(), body, token)
 
+    suspend fun oauth(fields: Map<String, String>): Any? =
+        request("/auth/v1/oauth/token", emptyMap(), null, null, fields)
+
     suspend fun rpc(name: String, body: JSONObject, token: String): Any? =
         request("/rest/v1/rpc/$name", emptyMap(), body, token)
 
@@ -47,7 +50,10 @@ internal class SupabaseApi(baseUrl: String, private val key: String) {
         }
     }
 
-    private suspend fun request(path: String, params: Map<String, String>, body: JSONObject?, token: String?): Any? =
+    private suspend fun request(
+        path: String, params: Map<String, String>, body: JSONObject?, token: String?,
+        form: Map<String, String>? = null,
+    ): Any? =
         withContext(Dispatchers.IO) {
             check(key.isNotBlank()) { "Configura la clave publicable de Gestión Docente." }
             val query = params.entries.joinToString("&") { (name, value) -> "${encode(name)}=${encode(value)}" }
@@ -59,11 +65,14 @@ internal class SupabaseApi(baseUrl: String, private val key: String) {
                 connection.setRequestProperty("apikey", key)
                 connection.setRequestProperty("Accept", "application/json")
                 if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-                if (body != null) {
+                if (body != null || form != null) {
+                    val payload = form?.entries?.joinToString("&") { (name, value) -> "${encode(name)}=${encode(value)}" }
+                        ?: body.toString()
                     connection.requestMethod = "POST"
                     connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    connection.setRequestProperty("Content-Type", if (form == null)
+                        "application/json; charset=utf-8" else "application/x-www-form-urlencoded")
+                    connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 }
                 val status = connection.responseCode
                 val ok = status in 200..299
@@ -79,7 +88,7 @@ internal class SupabaseApi(baseUrl: String, private val key: String) {
                     bytes.toString("UTF-8")
                 }.orEmpty()
                 if (!ok) {
-                    val code = runCatching { JSONObject(raw).optString("code").ifBlank { JSONObject(raw).optString("error_code") } }
+                    val code = runCatching { JSONObject(raw).optString("code").ifBlank { JSONObject(raw).optString("error_code").ifBlank { JSONObject(raw).optString("error") } } }
                         .getOrDefault("").takeIf { it.matches(Regex("[A-Za-z0-9_]{1,60}")) }.orEmpty()
                     throw SupabaseFailure(status, code)
                 }

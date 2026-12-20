@@ -47,7 +47,8 @@ internal fun TeacherLoginScreen(
     error: String?,
     onSignIn: (String, String) -> Unit,
     onRecover: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBrowserSignIn: (() -> Unit)? = null,
 ) {
     val ac = MaterialTheme.academicColors
     var email by remember { mutableStateOf("") }
@@ -94,29 +95,37 @@ internal fun TeacherLoginScreen(
                         modifier = Modifier.fillMaxWidth().testTag("login_error"))
                 }
 
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Correo institucional") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    enabled = !busy,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Contraseña") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    enabled = !busy,
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (onBrowserSignIn == null) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Correo institucional") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        enabled = !busy,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Contraseña") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Button(
-                    onClick = { onSignIn(email, password); password = "" },
-                    enabled = !busy && email.isNotBlank() && password.isNotEmpty(),
+                    onClick = {
+                        if (onBrowserSignIn != null) onBrowserSignIn()
+                        else {
+                            onSignIn(email, password)
+                            password = ""
+                        }
+                    },
+                    enabled = !busy && (onBrowserSignIn != null || email.isNotBlank() && password.isNotEmpty()),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("teacher_login_button")
                 ) {

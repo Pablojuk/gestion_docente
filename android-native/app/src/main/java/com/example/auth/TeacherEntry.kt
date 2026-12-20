@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,7 +33,37 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
     private val state = MutableStateFlow(EntryState())
     val entry = state.asStateFlow()
 
-    init { start() }
+    val scoped = repository.auth.scoped
+    private val initialization = start()
+
+    fun beginOAuth(open: (Uri) -> Unit) = viewModelScope.launch {
+        if (state.value.busy) return@launch
+        state.value = EntryState(busy = true)
+        try {
+            open(repository.auth.beginOAuth())
+            state.value = EntryState(busy = false)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            state.value = EntryState(busy = false, message = message(failure))
+        }
+    }
+
+    fun completeOAuth(callback: Uri) = viewModelScope.launch {
+        initialization.join()
+        if (state.value.data != null || state.value.busy) return@launch
+        state.value = EntryState(busy = true)
+        try {
+            val access = repository.completeOAuth(callback)
+            val data = access?.let { repository.refresh(it) }
+            state.value = EntryState(busy = false, data = data)
+            if (data != null) repository.schedule(data.owner)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            state.value = EntryState(busy = false, message = message(failure))
+        }
+    }
 
     private fun start() = viewModelScope.launch {
         try {
@@ -105,7 +136,10 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
 }
 
 @Composable
-internal fun TeacherEntry(model: TeacherEntryModel = viewModel()) {
+internal fun TeacherEntry(callback: Intent? = null, model: TeacherEntryModel = viewModel()) {
+    LaunchedEffect(callback) {
+        if (callback?.action == Intent.ACTION_VIEW) callback.data?.let(model::completeOAuth)
+    }
     val state by model.entry.collectAsStateWithLifecycle()
     val data = state.data
     val context = LocalContext.current
@@ -114,6 +148,9 @@ internal fun TeacherEntry(model: TeacherEntryModel = viewModel()) {
             busy = state.busy,
             error = state.message,
             onSignIn = model::signIn,
+            onBrowserSignIn = if (model.scoped) {
+                { model.beginOAuth { uri -> context.startActivity(Intent(Intent.ACTION_VIEW, uri)) } }
+            } else null,
             onRecover = {
                 val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://pablojuk.github.io/gestion_docente/"))
                 context.startActivity(web)
