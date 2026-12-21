@@ -3,7 +3,7 @@ import { after, test } from 'node:test'
 import { createServer } from 'vite'
 import { gradeCases, regular, specialCases } from './grade-cases.mjs'
 
-const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
 after(() => vite.close())
 const load = path => vite.ssrLoadModule('/src/' + path + '.ts')
 const notes = await load('lib/cuaderno-insumos')
@@ -33,6 +33,41 @@ for (const c of specialCases) {
     assert.equal(result.completo ? result.resultado : null, c.expected)
   })
 }
+
+test('Costa 2027 calcula formativa con cinco notas y conserva las ponderaciones configuradas', () => {
+  const insumos = [
+    { id: 'tarea', tipo: 'aporte', parcial: 1 },
+    { id: 'taller', tipo: 'aporte', parcial: 1 },
+    { id: 'leccion', tipo: 'aporte', parcial: 1 },
+    { id: 'trabajo', tipo: 'aporte', parcial: 2 },
+    { id: 'problemas', tipo: 'aporte', parcial: 2 },
+    { id: 'proyecto', tipo: 'proyecto' },
+    { id: 'evaluacion', tipo: 'evaluacion' },
+  ]
+  const fila = { tarea: 800, taller: 900, leccion: 700, trabajo: 1000, problemas: 900, proyecto: 800, evaluacion: 1000 }
+  assert.equal(notes.promedioDelParcial(insumos, fila, 1), 800)
+  assert.equal(notes.promedioDelParcial(insumos, fila, 2), 950)
+  assert.deepEqual(notes.resultadoDeFila('numerico', insumos, fila, 15), {
+    promAportes: 860, promSumativas: 900, ponderacion: { formativa: 602, sumativa: 270 }, resultado: 872, completo: true,
+  })
+  assert.equal(notes.resultadoDeFila('numerico', insumos, fila, 20).resultado, 862)
+})
+
+test('Costa 2027 usa notas mejoradas, omite vacíos y trunca la media de los parciales', () => {
+  const insumos = [
+    { id: 'a', tipo: 'aporte', parcial: 1 }, { id: 'b', tipo: 'aporte', parcial: 1 },
+    { id: 'c', tipo: 'aporte', parcial: 1 }, { id: 'd', tipo: 'aporte', parcial: 2 },
+  ]
+  const aplicadas = notes.notasAplicadas(insumos, { a: 602, b: 801 }, { a: 901 })
+  assert.equal(aplicadas.a, 751)
+  assert.equal(notes.promedioDelParcial(insumos, aplicadas, 1), 776)
+  assert.equal(notes.promedioDelParcial(insumos, aplicadas, 2), null)
+  assert.equal(notes.promedioDelParcial(insumos, { a: 790, b: 791, c: 791 }, 1), 790)
+  const elemental = notes.resultadoDeFila('elemental', insumos, { a: 700, b: 850, c: 800, d: 900 })
+  assert.equal(elemental.resultado, 812)
+  assert.equal(notes.aLetra(elemental.resultado), 'B+')
+  assert.equal(elemental.ponderacion, undefined)
+})
 
 test('CAL-20 interpretación de decimales, escala, cero y vacío', () => {
   for (const [text, expected] of [

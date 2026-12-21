@@ -13,7 +13,7 @@ import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosConCuadernoCompleto } from
 import './calificaciones.css'
 
 type Period = {
-  id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; porcentaje_proyecto: number | null
+  id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; porcentaje_proyecto: number | null; modelo_evaluacion: string
 }
 type Option = { id: string; name: string }
 type Assignment = {
@@ -139,6 +139,7 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
               contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId,
                 asignatura: perfil === 'comportamiento' ? CIVICA : subject.id }}
               perfil={perfil} estudiantes={rows} editable={editable} pesoProyecto={period.porcentaje_proyecto ?? null}
+              dosParciales={period.modelo_evaluacion === 'costa_2027' && (perfil === 'elemental' || perfil === 'numerico')}
               onDraftChange={onDraftChange} abrirCivica={abrirCivica} />
           ) : cuaderno && term ? (
             <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
@@ -348,7 +349,7 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
     if (!client) { setResult({ status: 'error' }); return }
     const request = new AbortController()
     setResult({ status: 'loading' })
-    void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto')
+    void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto,modelo_evaluacion')
       .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false })
       .abortSignal(request.signal).overrideTypes<Period[], { merge: false }>().then(({ data, error }) => {
         if (!request.signal.aborted) setResult(error ? { status: 'error' } : { status: 'ready', value: data ?? [] })

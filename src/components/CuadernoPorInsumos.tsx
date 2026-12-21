@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Download, Pencil, Plus, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '../lib/proyecto-interdisciplinar'
 import {
   aLetra, aplicarProyectoConsolidado, conNota, csvCelda, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental,
-  esSocioemocional, leerNota, notasAplicadas, notaVisible, pesoProyectoPredeterminado, pesoSumativa, proyectoConsolidado, promedio, reglaDeMejora, resultadoDeFila, tipos, usaProyectoInterdisciplinar,
-  type Hoja, type Insumo, type Perfil, type TipoInsumo,
+  esSocioemocional, leerNota, notasAplicadas, notaVisible, pesoProyectoPredeterminado, pesoSumativa, proyectoConsolidado, promedio, promedioDelParcial, reglaDeMejora, resultadoDeFila, tipos, usaProyectoInterdisciplinar,
+  type Hoja, type Insumo, type Parcial, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
 import {
   abreviaturaFrecuencia, cursosCuantitativosCompletos, frecuencias, gruposHabilidades, lecturaDelCurso, leerFrecuencia, nombreFrecuencia,
@@ -21,6 +21,8 @@ const sinHoja: Hoja = { insumos: [], notas: {}, mejoras: {}, revision: 0 }
 const proyectoIndividual: Insumo = { id: '@proyecto-individual', titulo: 'Proyecto interdisciplinar individual', tipo: 'proyecto' }
 const esColumnaProyecto = (id: string) => id === proyectoIndividual.id || id === proyectoConsolidado.id
 const comoInsumo = (item: { id: string; titulo: string }): Insumo => ({ id: item.id, titulo: item.titulo, tipo: 'aporte' })
+const parciales: Parcial[] = [1, 2]
+const encabezadosFormativos = ['Promedio Parcial 1', 'Promedio Parcial 2', 'Promedio formativo global']
 const encabezadosTrimestrales = ['Formativa 70 %', 'Sumativa 30 %', 'Promedio trimestral', 'Cualitativo', 'Equivalencia']
 
 function valoresTrimestrales({ ponderacion, resultado }: ReturnType<typeof resultadoDeFila>) {
@@ -38,11 +40,11 @@ function rubricaFija(perfil: Perfil, curso: string) {
   if (perfil === 'ovp') return orientacionDelCurso(curso)
 }
 
-function plantilla(perfil: Perfil, curso: string): Hoja {
+function plantilla(perfil: Perfil, curso: string, dosParciales: boolean): Hoja {
   const rubrica = rubricaFija(perfil, curso)
   if (rubrica) return { ...sinHoja, insumos: rubrica.flatMap(g => g.indicadores.map(comoInsumo)) }
   if (esSocioemocional(perfil)) return sinHoja
-  const insumos: Insumo[] = [{ id: 'aporte-1', titulo: 'Aporte 1', tipo: 'aporte' }]
+  const insumos: Insumo[] = [{ id: 'aporte-1', titulo: 'Aporte 1', tipo: 'aporte', ...(dosParciales && { parcial: 1 }) }]
   if (perfil === 'numerico') insumos.push(
     { id: 'proyecto-1', titulo: 'Proyecto 1', tipo: 'proyecto' },
     { id: 'evaluacion-1', titulo: 'Evaluación 1', tipo: 'evaluacion' },
@@ -54,9 +56,9 @@ const tono = (n: number | undefined, perfil: Perfil) => n === undefined ? ''
   : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 400 : perfil === 'numerico' ? n >= 900 : n >= 650) ? 'marca-alta'
     : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 300 : perfil === 'numerico' ? n >= 700 : n >= 450) ? 'marca-media' : 'marca-baja'
 
-export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto }: {
+export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto, dosParciales = false }: {
   contexto: Contexto; perfil: Perfil; estudiantes: EstudianteDelCuaderno[];
-  editable: boolean; pesoProyecto: number | null; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
+  editable: boolean; pesoProyecto: number | null; dosParciales?: boolean; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
 }) {
   const { periodo, trimestre, curso, paralelo, asignatura } = contexto
   const [base, setBase] = useState<Hoja>(sinHoja)
@@ -72,6 +74,9 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const [editorColumna, setEditorColumna] = useState<Insumo | null>(null)
   const [seleccion, setSeleccion] = useState<string[] | null>(null)
   const [editorMejora, setEditorMejora] = useState<{ estudiante: string; matricula: string; insumo: Insumo; nota: number } | null>(null)
+  const [parcialActivo, setParcialActivo] = useState<Parcial>(1)
+  const scroll = useRef<HTMLDivElement>(null)
+  const desplazamientos = useRef<Partial<Record<Parcial, { left: number; top: number }>>>({})
   const grid = useRef<HTMLTableElement>(null)
   const filas = estudiantes.flatMap(e => e.matriculas.slice(0, 1).map(m => ({ id: m.id_matricula, nombre: e.apellidos + ', ' + e.nombres, codigo: e.codigo })))
   const socioemocional = esSocioemocional(perfil)
@@ -91,7 +96,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     if (grupo.id === 'evaluacion') return `${grupo.nombre} · ${pesoSumativa - pesoVisible} %`
     return grupo.nombre
   }
-  const grupos = (socioemocional ? gruposHabilidades.map(g => ({
+  const todosLosGrupos = (socioemocional ? gruposHabilidades.map(g => ({
     id: g.id, nombre: g.nombre, columnas: g.habilidades
       .filter(h => (!comportamiento || perteneceAComportamiento(h.id)) && borrador.insumos.some(i => i.id === h.id))
       .map(comoInsumo),
@@ -101,7 +106,14 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         { ...tipo, columnas: [proyectoConsolidado] }]
       : [{ ...tipo, columnas: borrador.insumos.filter(i => i.tipo === tipo.id) }]))
     .filter(grupo => grupo.columnas.length > 0)
+  const grupos = dosParciales ? todosLosGrupos.flatMap(g => {
+    if (g.id !== 'aporte') return [g]
+    const columnas = g.columnas.filter(i => i.parcial === parcialActivo)
+    return columnas.length ? [{ ...g, nombre: `Aportes formativos · Parcial ${parcialActivo}`, columnas }] : []
+  }) : todosLosGrupos
   const columnas = grupos.flatMap(grupo => grupo.columnas)
+  const columnasExportables = todosLosGrupos.flatMap(g => dosParciales && g.id === 'aporte'
+    ? parciales.flatMap(parcial => g.columnas.filter(i => i.parcial === parcial)) : g.columnas)
   const invalidas = Object.values(edicion).some(valor => leerNota(valor) === undefined)
   const cambios = JSON.stringify(base) !== JSON.stringify(borrador)
   const dirty = cambios || invalidas || editorColumna !== null || seleccion !== null || editorMejora !== null
@@ -116,23 +128,49 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     return () => { onDraftChange(false) }
   }, [dirty, onDraftChange])
 
+  useLayoutEffect(() => {
+    const posicion = desplazamientos.current[parcialActivo]
+    if (dosParciales && posicion) scroll.current?.scrollTo(posicion)
+  }, [dosParciales, parcialActivo])
+
+  function cambiarParcial(parcial: Parcial) {
+    if (scroll.current) {
+      const { scrollLeft: left, scrollTop: top } = scroll.current
+      desplazamientos.current[parcialActivo] = { left, top }
+      desplazamientos.current[parcial] ??= { left: 0, top }
+    }
+    setParcialActivo(parcial)
+  }
+
   useEffect(() => {
     const client = supabase
     if (!client) { setCarga('error'); return }
     let vigente = true
     setCarga('cargando')
     const campos = 'insumos,notas,mejoras,revision' + (proyectoPorCurso ? ',proyecto_individual' : '')
+      + (dosParciales ? ',parciales_formativos' : '')
     void client.from('cuadernos_por_insumos').select(campos)
       .eq('periodo_id', periodo).eq('trimestre_id', trimestre).eq('curso_id', curso)
       .eq('paralelo_id', paralelo).eq('asignatura_id', asignatura).maybeSingle()
-      .overrideTypes<Hoja, { merge: false }>().then(({ data, error }) => {
+      .overrideTypes<Hoja & { parciales_formativos?: Record<string, Parcial> }, { merge: false }>().then(({ data, error }) => {
         if (!vigente) return
         if (error) { setCarga('error'); return }
-        const hoja = data ? { ...data, mejoras: data.mejoras ?? {} } : (editable || rubricaFija(perfil, curso) ? plantilla(perfil, curso) : sinHoja)
+        let hoja = editable || rubricaFija(perfil, curso) ? plantilla(perfil, curso, dosParciales) : sinHoja
+        if (data) {
+          const { parciales_formativos, ...guardada } = data
+          if (dosParciales && guardada.insumos.some(i => i.tipo === 'aporte'
+              && parciales_formativos?.[i.id] !== 1 && parciales_formativos?.[i.id] !== 2)) {
+            setCarga('error')
+            return
+          }
+          hoja = { ...guardada, mejoras: guardada.mejoras ?? {},
+            insumos: dosParciales ? guardada.insumos.map(i => i.tipo === 'aporte'
+              ? { ...i, parcial: parciales_formativos?.[i.id] } : i) : guardada.insumos }
+        }
         setBase(hoja); setBorrador(hoja); setCarga('lista')
       }, () => { if (vigente) setCarga('error') })
     return () => { vigente = false }
-  }, [periodo, trimestre, curso, paralelo, asignatura, perfil, editable, proyectoPorCurso, version])
+  }, [periodo, trimestre, curso, paralelo, asignatura, perfil, editable, proyectoPorCurso, dosParciales, version])
 
   const aplicadas = useMemo(() => Object.fromEntries(Object.entries(borrador.notas).map(([id, notas]) => [
     id, resumenCuantitativo ? notasAplicadas(borrador.insumos, notas, borrador.mejoras[id] ?? {}) : notas,
@@ -170,6 +208,10 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       proyecto?.estudiantes[fila.id]?.nota)
     return resultadoDeFila(perfil, efectiva.insumos, efectiva.notas, efectiva.peso)
   })
+  const resumenFormativo = dosParciales ? filas.map((fila, n) => [
+    ...parciales.map(p => promedioDelParcial(borrador.insumos, aplicadas[fila.id] ?? {}, p)),
+    resumen[n].promAportes,
+  ].map(nota => nota === null ? '' : notaVisible(nota))) : []
   const resultados = resumen.flatMap(r => r.completo && r.resultado !== null ? [r.resultado] : [])
   const promGrupo = promedio(resultados)
   const alcanzan = resultados.filter(nota => nota >= 700).length
@@ -229,6 +271,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         : 'Revisa que el bloque quepa en la tabla y contenga notas de 1,00 a 10,00 o celdas vacías.' })
       return
     }
+    if (dosParciales && columnas[columna]?.tipo === 'aporte'
+        && celdas.some(c => !columnas.some(i => i.id === c.columna && i.tipo === 'aporte'))) {
+      setAviso({ tipo: 'error', texto: 'El bloque debe caber en las actividades del parcial abierto.' })
+      return
+    }
     if (celdas.some(c => c.columna === proyectoConsolidado.id)) {
       setAviso({ tipo: 'error', texto: 'Pega el bloque en las columnas editables. El promedio del curso se calcula automáticamente.' })
       return
@@ -263,7 +310,9 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   function guardarColumna(event: FormEvent) {
     event.preventDefault()
     if (!editorColumna?.titulo.trim()) return
-    const insumo = { ...editorColumna, titulo: editorColumna.titulo.trim() }
+    const { parcial, ...columna } = editorColumna
+    const insumo = { ...columna, titulo: columna.titulo.trim(),
+      ...(dosParciales && columna.tipo === 'aporte' && { parcial: parcial ?? parcialActivo }) }
     setBorrador(prev => ({ ...prev, insumos: prev.insumos.some(i => i.id === insumo.id)
       ? prev.insumos.map(i => i.id === insumo.id ? insumo : i) : [...prev.insumos, insumo] }))
     setEditorColumna(null)
@@ -288,14 +337,17 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         p_periodo: periodo, p_trimestre: trimestre, p_curso: curso, p_paralelo: paralelo, p_asignatura: asignatura,
         p_revision: base.revision, p_insumos: borrador.insumos, p_notas: borrador.notas,
       }
-      const { data, error } = await (proyectoPorCurso
+      const { data, error } = await (dosParciales
+        ? supabase.rpc('guardar_cuaderno_costa_2027', {
+          ...argumentos, p_mejoras: borrador.mejoras, p_proyecto_individual: borrador.proyecto_individual ?? {},
+        }) : proyectoPorCurso
         ? supabase.rpc('guardar_cuaderno_con_proyecto', {
           ...argumentos, p_mejoras: borrador.mejoras, p_proyecto_individual: borrador.proyecto_individual ?? {},
         }) : resumenCuantitativo
           ? supabase.rpc('guardar_cuaderno_con_mejoras', { ...argumentos, p_mejoras: borrador.mejoras })
           : supabase.rpc('guardar_cuaderno_por_insumos', argumentos))
       if (error || data !== base.revision + 1) {
-        setAviso({ tipo: 'error', texto: error?.code === '40001'
+        setAviso({ tipo: 'error', texto: error?.code === '40001' || error?.code === 'PT409'
           ? 'Otro docente guardó cambios. Usa Descartar y recargar para ver la versión nueva.'
           : error?.code === 'P0001' ? error.message
             : 'No se pudo guardar. Revisa la conexión y confirma que las matrículas sigan activas.' })
@@ -313,20 +365,22 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   }
 
   function exportar() {
-    const columnasConMejora = columnas.filter(i => filas.some(fila => borrador.mejoras[fila.id]?.[i.id] !== undefined))
-    const lineas = [['Estudiante', 'Código', ...columnas.map(i => i.titulo),
-      ...columnasConMejora.flatMap(i => ['Nota adicional · ' + i.titulo, 'Nota aplicada · ' + i.titulo]),
+    const titulo = (i: Insumo) => i.parcial ? `Parcial ${i.parcial} · ${i.titulo}` : i.titulo
+    const columnasConMejora = columnasExportables.filter(i => filas.some(fila => borrador.mejoras[fila.id]?.[i.id] !== undefined))
+    const lineas = [['Estudiante', 'Código', ...columnasExportables.map(titulo),
+      ...columnasConMejora.flatMap(i => ['Nota adicional · ' + titulo(i), 'Nota aplicada · ' + titulo(i)]),
+      ...(dosParciales ? encabezadosFormativos : []),
       ...(resumenCuantitativo ? encabezadosTrimestrales : [nombreResultado])],
       ...filas.map((fila, pos) => {
         const valor = resumen[pos].resultado
-        return [fila.nombre, fila.codigo, ...columnas.map(i => {
+        return [fila.nombre, fila.codigo, ...columnasExportables.map(i => {
           const nota = i.id === proyectoIndividual.id ? borrador.proyecto_individual?.[fila.id]
             : i.id === proyectoConsolidado.id ? notaProyecto(fila.id) : borrador.notas[fila.id]?.[i.id]
           return nota === undefined ? '' : ovp ? nombreFrecuencia(nota) : socioemocional ? abreviaturaFrecuencia(nota) : notaVisible(nota)
         }), ...columnasConMejora.flatMap(i => {
           const adicional = borrador.mejoras[fila.id]?.[i.id]
           return adicional === undefined ? ['', ''] : [notaVisible(adicional), notaVisible(aplicadas[fila.id][i.id])]
-        }), ...(resumenCuantitativo ? valoresTrimestrales(resumen[pos]) : [valor === null ? '' : mostrarResultado(valor) ?? ''])]
+        }), ...(resumenFormativo[pos] ?? []), ...(resumenCuantitativo ? valoresTrimestrales(resumen[pos]) : [valor === null ? '' : mostrarResultado(valor) ?? ''])]
       })]
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob(['\uFEFF', lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
@@ -359,14 +413,15 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
             : 'Ingresa notas de 1 a 10. Usa Enter, flechas o pega un rango desde Excel.'}</p></div>
         <div className="cuaderno-acciones">
           {editable && editableInsumos && <button type="button" className="grades-secondary-button" disabled={guardando || borrador.insumos.length >= 40}
-            onClick={() => setEditorColumna({ id: crypto.randomUUID(), titulo: '', tipo: 'aporte' })}><Plus size={16} /> Nuevo insumo</button>}
+            onClick={() => setEditorColumna({ id: crypto.randomUUID(), titulo: '', tipo: 'aporte',
+              ...(dosParciales && { parcial: parcialActivo }) })}><Plus size={16} /> Nuevo insumo</button>}
           {editable && perfil === 'civica' && <button type="button" className="grades-secondary-button"
             disabled={guardando || seleccion !== null || invalidas} onClick={() => setSeleccion(gruposHabilidades
               .flatMap(g => g.habilidades).filter(h => h.obligatoria || borrador.insumos.some(i => i.id === h.id)).map(h => h.id))}>
             <Pencil size={15} /> Elegir habilidades</button>}
           {comportamiento && <button type="button" className="grades-secondary-button" disabled={dirty}
             onClick={abrirCivica}>Ir a la selección de Cívica</button>}
-          <button type="button" className="grades-secondary-button" disabled={invalidas || !columnas.length} onClick={exportar}>
+          <button type="button" className="grades-secondary-button" disabled={invalidas || !columnasExportables.length} onClick={exportar}>
             <Download size={15} /> Exportar CSV</button>
           {editable && dirty && <button type="button" className="grades-secondary-button" disabled={guardando} onClick={descartar}>Descartar y recargar</button>}
           {editable && <button type="button" className="grades-secondary-button grades-save"
@@ -453,15 +508,23 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         {equivalenciasAcademicas.map(e => <p key={e.codigo}><strong>{e.codigo}</strong> · {e.descripcion} ({e.rango})</p>)}
       </details>}
       {comportamiento && <p className="grades-message">Usa las tres habilidades sociales elegidas en Cívica y la emocional. Las observaciones que guardes aquí también aparecerán en Cívica.</p>}
-      {columnas.length === 0 ? <p className="grades-message">{comportamiento
+      {dosParciales && <div className="cuaderno-trimestres" role="group" aria-label="Parciales de aportes formativos">
+        {parciales.map(parcial => <button key={parcial} type="button" className="grades-secondary-button"
+          aria-pressed={parcialActivo === parcial} disabled={!!editorColumna || !!editorMejora}
+          onClick={() => cambiarParcial(parcial)}>Parcial {parcial}</button>)}
+      </div>}
+      {dosParciales && !columnas.some(i => i.tipo === 'aporte')
+        && <p className="grades-message">Este parcial aún no tiene aportes formativos.</p>}
+      {!dosParciales && columnas.length === 0 ? <p className="grades-message">{comportamiento
         ? 'Para comenzar, aplica y guarda las nueve habilidades en Cívica.'
         : 'Elige las nueve habilidades de este trimestre para abrir la cuadrícula.'}</p>
-        : <div className="cuaderno-scroll" tabIndex={0} role="region" aria-label="Cuadrícula del cuaderno">
+        : <div ref={scroll} className="cuaderno-scroll" tabIndex={0} role="region" aria-label="Cuadrícula del cuaderno">
         <table ref={grid} className="cuaderno-tabla cuaderno-numerado" aria-label="Insumos y calificaciones">
           <thead>
             <tr><th rowSpan={2} scope="col" className="cuaderno-numero">N.º</th>
               <th rowSpan={2} scope="col" className="cuaderno-fijo">Estudiante</th>
               {grupos.map(g => <th key={g.id} scope="colgroup" colSpan={g.columnas.length} className={'grupo-' + g.id}>{nombreDelGrupo(g)}</th>)}
+              {dosParciales && <th scope="colgroup" colSpan={encabezadosFormativos.length} className="grupo-aporte">Resumen formativo</th>}
               {resumenCuantitativo ? <th scope="colgroup" colSpan={encabezadosTrimestrales.length}>Resumen trimestral</th>
                 : <th rowSpan={2} scope="col" className={comportamiento ? 'cuaderno-descripcion' : undefined}>{nombreResultado}</th>}</tr>
             <tr>{columnas.map(insumo => <th key={insumo.id} scope="col">
@@ -472,7 +535,9 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
                   disabled={bloqueado || tieneNotas(insumo)} onClick={() =>
                     setBorrador(prev => ({ ...prev, insumos: prev.insumos.filter(i => i.id !== insumo.id) }))}><X size={14} /></button>}
               </div>}</div>
-            </th>)}{resumenCuantitativo && encabezadosTrimestrales.map(nombre => <th key={nombre} scope="col" className="cuaderno-resultado">{nombre}</th>)}</tr>
+            </th>)}{dosParciales && encabezadosFormativos.map(nombre =>
+              <th key={nombre} scope="col" className="cuaderno-resultado">{nombre}</th>)}
+              {resumenCuantitativo && encabezadosTrimestrales.map(nombre => <th key={nombre} scope="col" className="cuaderno-resultado">{nombre}</th>)}</tr>
           </thead>
           <tbody>{filas.map((fila, n) => {
             const resultado = resumen[n].resultado
@@ -519,6 +584,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
                     onClick={() => setEditorMejora({ estudiante: fila.nombre, matricula: fila.id, insumo, nota: guardado })}>{accion}</button>}
                 </td>
               })}
+              {resumenFormativo[n]?.map((valor, i) => <td key={encabezadosFormativos[i]}>{valor || '—'}</td>)}
               {resumenCuantitativo ? valoresTrimestrales(resumen[n]).map((valor, i) =>
                 <td key={encabezadosTrimestrales[i]} className={i === 2 ? tono(resultado ?? undefined, perfil) : undefined}>
                   {i === 2 ? <strong>{valor || 'Pendiente'}</strong> : valor || '—'}
@@ -536,7 +602,8 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
               return nota === undefined ? [] : [nota]
             }))
             return <td key={insumo.id}>{media === null ? '—' : notaVisible(media)}</td>
-          })}{resumenCuantitativo && <><td>—</td><td>—</td></>}
+          })}{dosParciales && encabezadosFormativos.map(nombre => <td key={nombre}>—</td>)}
+          {resumenCuantitativo && <><td>—</td><td>—</td></>}
           <td>{promGrupo === null || mostrarPromedio ? '—' : notaVisible(promGrupo)}</td>
           {resumenCuantitativo && <><td>—</td><td>—</td></>}</tr></tfoot>}
         </table>
