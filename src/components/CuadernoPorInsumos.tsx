@@ -5,7 +5,7 @@ import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '.
 import {
   aLetra, aplicarProyectoConsolidado, conNota, csvCelda, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental,
   esSocioemocional, leerNota, notasAplicadas, notaVisible, pesoProyectoPredeterminado, pesoSumativa, proyectoConsolidado, promedio, promedioDelParcial, reglaDeMejora, resultadoDeFila, tipos, usaProyectoInterdisciplinar,
-  type Hoja, type Insumo, type Parcial, type Perfil, type TipoInsumo,
+  type Hoja, type Insumo, type Notas, type Parcial, type Perfil, type TipoInsumo,
 } from '../lib/cuaderno-insumos'
 import {
   abreviaturaFrecuencia, cursosCuantitativosCompletos, frecuencias, gruposHabilidades, lecturaDelCurso, leerFrecuencia, nombreFrecuencia,
@@ -17,7 +17,8 @@ import { EditorMejora } from './EditorMejora'
 import './cuaderno-por-insumos.css'
 
 type Contexto = { periodo: string; trimestre: string; curso: string; paralelo: string; asignatura: string }
-const sinHoja: Hoja = { insumos: [], notas: {}, mejoras: {}, revision: 0 }
+type HojaEditable = Hoja & { observaciones_parciales?: Partial<Record<Parcial, Notas>> }
+const sinHoja: HojaEditable = { insumos: [], notas: {}, mejoras: {}, revision: 0 }
 const proyectoIndividual: Insumo = { id: '@proyecto-individual', titulo: 'Proyecto interdisciplinar individual', tipo: 'proyecto' }
 const esColumnaProyecto = (id: string) => id === proyectoIndividual.id || id === proyectoConsolidado.id
 const comoInsumo = (item: { id: string; titulo: string }): Insumo => ({ id: item.id, titulo: item.titulo, tipo: 'aporte' })
@@ -56,13 +57,14 @@ const tono = (n: number | undefined, perfil: Perfil) => n === undefined ? ''
   : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 400 : perfil === 'numerico' ? n >= 900 : n >= 650) ? 'marca-alta'
     : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 300 : perfil === 'numerico' ? n >= 700 : n >= 450) ? 'marca-media' : 'marca-baja'
 
-export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto, dosParciales = false }: {
+export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto, dosParciales = false, parcialesSocioemocionales }: {
   contexto: Contexto; perfil: Perfil; estudiantes: EstudianteDelCuaderno[];
+  parcialesSocioemocionales?: { activo: Parcial; seleccionar: (parcial: Parcial) => void };
   editable: boolean; pesoProyecto: number | null; dosParciales?: boolean; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
 }) {
   const { periodo, trimestre, curso, paralelo, asignatura } = contexto
-  const [base, setBase] = useState<Hoja>(sinHoja)
-  const [borrador, setBorrador] = useState<Hoja>(sinHoja)
+  const [base, setBase] = useState<HojaEditable>(sinHoja)
+  const [borrador, setBorrador] = useState<HojaEditable>(sinHoja)
   const [edicion, setEdicion] = useState<Record<string, string>>({})
   const [carga, setCarga] = useState<'cargando' | 'lista' | 'error'>('cargando')
   const [guardando, setGuardando] = useState(false)
@@ -75,6 +77,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const [seleccion, setSeleccion] = useState<string[] | null>(null)
   const [editorMejora, setEditorMejora] = useState<{ estudiante: string; matricula: string; insumo: Insumo; nota: number } | null>(null)
   const [parcialActivo, setParcialActivo] = useState<Parcial>(1)
+  const [trimestral, setTrimestral] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
   const desplazamientos = useRef<Partial<Record<Parcial, { left: number; top: number }>>>({})
   const grid = useRef<HTMLTableElement>(null)
@@ -84,6 +87,15 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   const porFrecuencia = socioemocional || ovp
   const rubrica = rubricaFija(perfil, curso)
   const comportamiento = perfil === 'comportamiento'
+  const parcialSocioemocional = parcialesSocioemocionales?.activo
+  const tieneParcialesSocioemocionales = parcialSocioemocional !== undefined
+  const vistaTrimestral = tieneParcialesSocioemocionales && comportamiento && trimestral
+  const notasDeVista = (hoja: HojaEditable) => parcialSocioemocional
+    ? hoja.observaciones_parciales?.[parcialSocioemocional] ?? {} : hoja.notas
+  const notasVisibles = notasDeVista(borrador)
+  const conNotasDeVista = (hoja: HojaEditable, notas: Notas) => parcialSocioemocional
+    ? { ...hoja, observaciones_parciales: { ...hoja.observaciones_parciales, [parcialSocioemocional]: notas } }
+    : { ...hoja, notas }
   const editableInsumos = perfil === 'elemental' || perfil === 'numerico'
   const mostrarPromedio = perfil === 'elemental' || perfil === 'lectura'
   const resumenCuantitativo = perfil === 'numerico' && cursosCuantitativosCompletos.has(curso)
@@ -112,8 +124,9 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     return columnas.length ? [{ ...g, nombre: `Aportes formativos · Parcial ${parcialActivo}`, columnas }] : []
   }) : todosLosGrupos
   const columnas = grupos.flatMap(grupo => grupo.columnas)
-  const columnasExportables = todosLosGrupos.flatMap(g => dosParciales && g.id === 'aporte'
-    ? parciales.flatMap(parcial => g.columnas.filter(i => i.parcial === parcial)) : g.columnas)
+  const columnasExportables = vistaTrimestral ? parciales.flatMap(parcial => columnas.map(i => ({ ...i, parcial })))
+    : todosLosGrupos.flatMap(g => dosParciales && g.id === 'aporte'
+      ? parciales.flatMap(parcial => g.columnas.filter(i => i.parcial === parcial)) : g.columnas)
   const invalidas = Object.values(edicion).some(valor => leerNota(valor) === undefined)
   const cambios = JSON.stringify(base) !== JSON.stringify(borrador)
   const dirty = cambios || invalidas || editorColumna !== null || seleccion !== null || editorMejora !== null
@@ -148,11 +161,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     let vigente = true
     setCarga('cargando')
     const campos = 'insumos,notas,mejoras,revision' + (proyectoPorCurso ? ',proyecto_individual' : '')
-      + (dosParciales ? ',parciales_formativos' : '')
+      + (dosParciales ? ',parciales_formativos' : '') + (tieneParcialesSocioemocionales ? ',observaciones_parciales' : '')
     void client.from('cuadernos_por_insumos').select(campos)
       .eq('periodo_id', periodo).eq('trimestre_id', trimestre).eq('curso_id', curso)
       .eq('paralelo_id', paralelo).eq('asignatura_id', asignatura).maybeSingle()
-      .overrideTypes<Hoja & { parciales_formativos?: Record<string, Parcial> }, { merge: false }>().then(({ data, error }) => {
+      .overrideTypes<HojaEditable & { parciales_formativos?: Record<string, Parcial> }, { merge: false }>().then(({ data, error }) => {
         if (!vigente) return
         if (error) { setCarga('error'); return }
         let hoja = editable || rubricaFija(perfil, curso) ? plantilla(perfil, curso, dosParciales) : sinHoja
@@ -170,11 +183,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         setBase(hoja); setBorrador(hoja); setCarga('lista')
       }, () => { if (vigente) setCarga('error') })
     return () => { vigente = false }
-  }, [periodo, trimestre, curso, paralelo, asignatura, perfil, editable, proyectoPorCurso, dosParciales, version])
+  }, [periodo, trimestre, curso, paralelo, asignatura, perfil, editable, proyectoPorCurso, dosParciales, tieneParcialesSocioemocionales, version])
 
-  const aplicadas = useMemo(() => Object.fromEntries(Object.entries(borrador.notas).map(([id, notas]) => [
+  const aplicadas = useMemo(() => Object.fromEntries(Object.entries(notasVisibles).map(([id, notas]) => [
     id, resumenCuantitativo ? notasAplicadas(borrador.insumos, notas, borrador.mejoras[id] ?? {}) : notas,
-  ])), [borrador, resumenCuantitativo])
+  ])), [borrador.insumos, borrador.mejoras, notasVisibles, resumenCuantitativo])
   function actualizarProyecto() {
     if (!proyectoPorCurso) return
     solicitudProyecto.current?.abort()
@@ -204,7 +217,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     }),
   ) ?? undefined
   const resumen = filas.map(fila => {
-    const efectiva = aplicarProyectoConsolidado(borrador.insumos, aplicadas[fila.id] ?? {}, pesoAplicado,
+    const efectiva = aplicarProyectoConsolidado(borrador.insumos, vistaTrimestral ? {} : aplicadas[fila.id] ?? {}, pesoAplicado,
       proyecto?.estudiantes[fila.id]?.nota)
     return resultadoDeFila(perfil, efectiva.insumos, efectiva.notas, efectiva.peso)
   })
@@ -224,7 +237,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
 
   function cambiarValor(id: string, columna: string, valor: number | null) {
     setBorrador(prev => {
-      if (columna !== proyectoIndividual.id) return { ...prev, notas: conNota(prev.notas, id, columna, valor) }
+      if (columna !== proyectoIndividual.id) return conNotasDeVista(prev, conNota(notasDeVista(prev), id, columna, valor))
       const notas = { ...prev.proyecto_individual }
       if (valor === null) delete notas[id]
       else notas[id] = valor
@@ -285,7 +298,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       return
     }
     setBorrador(prev => {
-      let notas = prev.notas
+      let notas = notasDeVista(prev)
       let individuales = prev.proyecto_individual
       for (const celda of celdas) {
         if (!celda.id || !celda.columna || celda.valor === undefined) continue
@@ -297,7 +310,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         if (individuales && celda.valor === null) delete individuales[celda.id]
         else if (individuales && celda.valor !== null) individuales[celda.id] = celda.valor
       }
-      return { ...prev, notas, proyecto_individual: individuales }
+      return { ...conNotasDeVista(prev, notas), proyecto_individual: individuales }
     })
     setEdicion(prev => {
       const copia = { ...prev }
@@ -320,7 +333,8 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
   }
 
   function tieneNotas(insumo: Insumo) {
-    return [base.notas, borrador.notas].some(notas => Object.values(notas).some(fila => fila[insumo.id] !== undefined))
+    return [base, borrador].some(hoja => [hoja.notas, ...Object.values(hoja.observaciones_parciales ?? {})]
+      .some(notas => Object.values(notas).some(fila => fila[insumo.id] !== undefined)))
       || Object.keys(edicion).some(clave => clave.endsWith(':' + insumo.id))
   }
 
@@ -337,7 +351,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         p_periodo: periodo, p_trimestre: trimestre, p_curso: curso, p_paralelo: paralelo, p_asignatura: asignatura,
         p_revision: base.revision, p_insumos: borrador.insumos, p_notas: borrador.notas,
       }
-      const { data, error } = await (dosParciales
+      const { data, error } = await (tieneParcialesSocioemocionales
+        ? supabase.rpc('guardar_cuaderno_socioemocional_costa', {
+          p_periodo: periodo, p_trimestre: trimestre, p_curso: curso, p_paralelo: paralelo,
+          p_revision: base.revision, p_insumos: borrador.insumos, p_observaciones: borrador.observaciones_parciales ?? {},
+        }) : dosParciales
         ? supabase.rpc('guardar_cuaderno_costa_2027', {
           ...argumentos, p_mejoras: borrador.mejoras, p_proyecto_individual: borrador.proyecto_individual ?? {},
         }) : proyectoPorCurso
@@ -375,16 +393,19 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         const valor = resumen[pos].resultado
         return [fila.nombre, fila.codigo, ...columnasExportables.map(i => {
           const nota = i.id === proyectoIndividual.id ? borrador.proyecto_individual?.[fila.id]
-            : i.id === proyectoConsolidado.id ? notaProyecto(fila.id) : borrador.notas[fila.id]?.[i.id]
+            : i.id === proyectoConsolidado.id ? notaProyecto(fila.id)
+              : vistaTrimestral && i.parcial ? borrador.observaciones_parciales?.[i.parcial]?.[fila.id]?.[i.id]
+                : notasVisibles[fila.id]?.[i.id]
           return nota === undefined ? '' : ovp ? nombreFrecuencia(nota) : socioemocional ? abreviaturaFrecuencia(nota) : notaVisible(nota)
         }), ...columnasConMejora.flatMap(i => {
           const adicional = borrador.mejoras[fila.id]?.[i.id]
           return adicional === undefined ? ['', ''] : [notaVisible(adicional), notaVisible(aplicadas[fila.id][i.id])]
-        }), ...(resumenFormativo[pos] ?? []), ...(resumenCuantitativo ? valoresTrimestrales(resumen[pos]) : [valor === null ? '' : mostrarResultado(valor) ?? ''])]
+        }), ...(resumenFormativo[pos] ?? []), ...(resumenCuantitativo ? valoresTrimestrales(resumen[pos]) : [vistaTrimestral ? 'Pendiente' : valor === null ? '' : mostrarResultado(valor) ?? ''])]
       })]
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob(['\uFEFF', lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
-    link.download = 'Calificaciones-' + curso + '-' + (comportamiento ? 'Comportamiento' : asignatura) + '-' + trimestre + '.csv'
+    const sufijo = vistaTrimestral ? '-Trimestral' : parcialSocioemocional ? '-Parcial-' + parcialSocioemocional : ''
+    link.download = 'Calificaciones-' + curso + '-' + (comportamiento ? 'Comportamiento' : asignatura) + '-' + trimestre + sufijo + '.csv'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
@@ -408,7 +429,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       <div className="cuaderno-barra">
         <div><strong>{comportamiento ? 'Evaluación del comportamiento' : perfil === 'civica' ? 'Observación de habilidades'
           : ovp ? 'Registro trimestral de OVP' : perfil === 'lectura' ? 'Registro por indicadores de lectura' : perfil === 'elemental' ? 'Registro por insumos' : 'Borrador trimestral'}</strong>
-          <p>{!editable ? 'Consulta las valoraciones guardadas.' : ovp ? 'Completa los cinco indicadores para obtener la valoración del trimestre.'
+          <p>{vistaTrimestral ? 'Consulta las observaciones de ambos parciales.' : !editable ? 'Consulta las valoraciones guardadas.' : ovp ? 'Completa los cinco indicadores para obtener la valoración del trimestre.'
             : socioemocional ? 'Elige una observación en cada casilla.'
             : 'Ingresa notas de 1 a 10. Usa Enter, flechas o pega un rango desde Excel.'}</p></div>
         <div className="cuaderno-acciones">
@@ -508,6 +529,14 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         {equivalenciasAcademicas.map(e => <p key={e.codigo}><strong>{e.codigo}</strong> · {e.descripcion} ({e.rango})</p>)}
       </details>}
       {comportamiento && <p className="grades-message">Usa las tres habilidades sociales elegidas en Cívica y la emocional. Las observaciones que guardes aquí también aparecerán en Cívica.</p>}
+      {parcialesSocioemocionales && <div className="cuaderno-trimestres" role="group" aria-label={comportamiento ? 'Parciales de Comportamiento' : 'Parciales de Cívica'}>
+        {parciales.map(parcial => <button key={parcial} type="button" className="grades-secondary-button"
+          aria-pressed={!vistaTrimestral && parcialSocioemocional === parcial} disabled={guardando || seleccion !== null}
+          onClick={() => { parcialesSocioemocionales.seleccionar(parcial); setTrimestral(false) }}>Parcial {parcial}</button>)}
+        {comportamiento && <button type="button" className="grades-secondary-button"
+          aria-pressed={vistaTrimestral} disabled={guardando} onClick={() => setTrimestral(true)}>Trimestral</button>}
+      </div>}
+      {vistaTrimestral && <p className="grades-message">La descripción trimestral queda pendiente de la regla institucional de consolidación.</p>}
       {dosParciales && <div className="cuaderno-trimestres" role="group" aria-label="Parciales de aportes formativos">
         {parciales.map(parcial => <button key={parcial} type="button" className="grades-secondary-button"
           aria-pressed={parcialActivo === parcial} disabled={!!editorColumna || !!editorMejora}
@@ -555,8 +584,14 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
                   </td>
                 }
                 const individual = insumo.id === proyectoIndividual.id
-                const guardado = individual ? borrador.proyecto_individual?.[fila.id] : borrador.notas[fila.id]?.[insumo.id]
+                const guardado = individual ? borrador.proyecto_individual?.[fila.id] : notasVisibles[fila.id]?.[insumo.id]
                 const etiqueta = `${insumo.titulo} de ${fila.nombre}`
+                if (vistaTrimestral) return <td key={insumo.id}>
+                  {parciales.map(parcial => {
+                    const valor = borrador.observaciones_parciales?.[parcial]?.[fila.id]?.[insumo.id]
+                    return <small key={parcial}>Parcial {parcial} · {valor === undefined ? '—' : nombreFrecuencia(valor)}</small>
+                  })}
+                </td>
                 if (porFrecuencia) return <td key={insumo.id} className={tono(guardado, perfil)}>{editable
                   ? <select className="cuaderno-frecuencia" aria-label={etiqueta} value={guardado ?? ''}
                     disabled={bloqueado || seleccion !== null} onPaste={socioemocional ? e => pegar(e, n, c) : undefined}

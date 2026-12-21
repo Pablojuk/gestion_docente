@@ -118,15 +118,16 @@ begin
     'autoconocimiento','pensamiento_critico','toma_decisiones','manejo_problemas','manejo_conflictos',
     'trabajo_equipo','conciencia_social','empatia','manejo_estres_tension'
   ]) id;
-  v_revision := public.guardar_cuaderno_por_insumos(
-    'costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-00A',0,v_columnas,
-    '{"costa-qa-m1":{"autoconocimiento":400}}'
+  v_revision := public.guardar_cuaderno_socioemocional_costa(
+    'costa-qa','costa-qa-t1','CUR-001','costa-qa-a',0,v_columnas,
+    '{"1":{"costa-qa-m1":{"autoconocimiento":400}}}'
   );
   if v_revision <> 1 or not exists (
     select 1 from public.cuadernos_por_insumos where periodo_id = 'costa-qa'
       and asignatura_id = 'ASIG-00A' and parciales_formativos = '{}' and revision = 1
-  ) then raise exception 'Cívica debe conservar su ruta anterior'; end if;
-  raise notice 'Cívica conserva el guardado y su estructura anterior en el período habilitado';
+      and observaciones_parciales #>> '{1,costa-qa-m1,autoconocimiento}' = '400'
+  ) then raise exception 'Cívica debe guardar sus observaciones en su propia ruta'; end if;
+  raise notice 'Cívica guarda por su ruta socioemocional sin crear aportes formativos';
 end
 $$;
 

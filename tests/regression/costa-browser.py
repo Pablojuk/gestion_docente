@@ -197,7 +197,8 @@ def probar_alcance(page):
     page.get_by_label("Curso", exact=True).select_option("CUR-001")
     page.get_by_label("Materia").select_option("ASIG-00A")
     expect(page.get_by_role("button", name="Elegir habilidades")).to_be_visible()
-    expect(page.get_by_role("button", name="Parcial 1", exact=True)).to_have_count(0)
+    expect(page.get_by_role("group", name="Parciales de Cívica").get_by_role(
+        "button", name="Parcial 1", exact=True)).to_be_visible()
     abrir(page, "CUR-001", periodo="costa-qa-anterior")
     expect(page.get_by_label("Actividad 2 de Demo, Andrea")).to_have_value("9,00")
     expect(page.get_by_role("button", name="Parcial 1", exact=True)).to_have_count(0)
