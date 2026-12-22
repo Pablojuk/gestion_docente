@@ -66,6 +66,8 @@ function grafico(reporte: ReporteAsignatura, notas: Record<string, number>, eval
 export function renderizarReporteAsignatura(reporte: ReporteAsignatura, logos: Logos) {
   const { notas, promedio, evaluados, completo, sugerencia } = resumirReporte(reporte)
   const textos = reporte.textos ?? sugerencia
+  const textoExtenso = textos.observacion.length + textos.recomendacion.length > 500
+    || (textos.observacion + textos.recomendacion).split('\n').length > 6
   const titulo = 'Reporte de notas · ' + reporte.asignatura
   const modelo = reporte.elemental ? 'Modelo A · Básica Elemental' : 'Modelo B · Básica Media, Superior y Bachillerato'
   const corte = `${escapar(reporte.trimestre)} · Parcial ${reporte.parcial}`
@@ -123,7 +125,7 @@ ${reporte.cualitativa ? '<p class="acotacion">La valoración se expresa en escal
 ${escala.map(([clave, descripcion]) => `<div><dt>${escapar(clave)}</dt><dd>${escapar(descripcion)}</dd></div>`).join('')}
 </dl></section>
 <section><h2>5. Observaciones pedagógicas y acompañamiento en casa</h2>
-<div class="pedagogia"><div><h3>Observaciones pedagógicas de la asignatura</h3><p>${escapar(textos.observacion || 'Sin observación registrada.')}</p></div>
+<div class="pedagogia${textoExtenso ? ' pedagogia-extensa' : ''}"><div><h3>Observaciones pedagógicas de la asignatura</h3><p>${escapar(textos.observacion || 'Sin observación registrada.')}</p></div>
 <div><h3>Recomendaciones para el acompañamiento en casa</h3><p>${escapar(textos.recomendacion || 'Sin recomendación registrada.')}</p></div></div></section>
 ${reporte.comportamiento ? `<section><h2>6. Comportamiento cualitativo observado en clase</h2><p class="texto">${escapar(reporte.comportamiento)}</p></section>` : ''}
 <footer><div class="firmas"><div><strong>${escapar(reporte.docentes ?? '')}</strong>Docente de la asignatura</div>
