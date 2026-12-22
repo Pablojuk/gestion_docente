@@ -117,6 +117,7 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     visitante.close()
     dialogo.get_by_role("button", name="Cerrar", exact=True).click()
     tutor.locator('[data-module="certificados"]').click()
+    expect(tutor.get_by_role("heading", name="Certificados", exact=True)).to_be_visible()
     elegir(tutor, "Período lectivo", "costa-qa")
     elegir(tutor, "Curso", "CUR-001")
     elegir(tutor, "Paralelo", "costa-qa-a")
