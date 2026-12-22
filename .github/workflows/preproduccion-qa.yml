@@ -1,0 +1,65 @@
+name: Publicar preproducción QA
+
+on:
+  push:
+    branches:
+      - feature/costa-2027-documentos
+      - feature/costa-2027-evaluacion-integral
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gestion-docente-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Compilar con Supabase QA y publicar los archivos
+        shell: bash
+        env:
+          VITE_SUPABASE_URL: https://fkogpzvwmvgaidgbwgwq.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_PA7VZBI6cVEkSPyosxXUiw_O8IED7aJ
+          VITE_PREPRODUCCION: 'true'
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF_NAME" in
+            feature/costa-2027-documentos) ruta=documentos ;;
+            feature/costa-2027-evaluacion-integral) ruta=evaluacion-integral ;;
+            *) exit 1 ;;
+          esac
+
+          npm run build -- --base "/$ruta/"
+          node --input-type=module <<'JS'
+          import { readdir, readFile, writeFile } from 'node:fs/promises'
+          const archivos = await readdir('dist/assets')
+          const js = await Promise.all(archivos.filter(a => a.endsWith('.js')).map(a => readFile('dist/assets/' + a, 'utf8')))
+          if (!js.some(a => a.includes(process.env.VITE_SUPABASE_URL))) throw Error('Falta la URL de Supabase QA en la compilación.')
+          await writeFile('dist/version.json', JSON.stringify({ ref: process.env.GITHUB_REF_NAME, sha: process.env.GITHUB_SHA }))
+          JS
+
+          rama="qa-public/$ruta"
+          exportacion="$(mktemp -d "$RUNNER_TEMP/gestion-docente-qa.XXXXXX")"
+          if git ls-remote --exit-code origin "refs/heads/$rama" >/dev/null; then
+            git fetch origin "refs/heads/$rama"
+            git worktree add --detach "$exportacion" FETCH_HEAD
+            git -C "$exportacion" rm -r --ignore-unmatch .
+          else
+            git worktree add --detach "$exportacion" HEAD
+            git -C "$exportacion" switch --orphan "publicar-qa-$ruta"
+          fi
+          cp -r dist/. "$exportacion/"
+          git -C "$exportacion" add -A
+          git -C "$exportacion" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "QA $GITHUB_REF_NAME ${GITHUB_SHA:0:12}"
+          git -C "$exportacion" push origin "HEAD:refs/heads/$rama"
