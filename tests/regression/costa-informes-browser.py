@@ -114,6 +114,14 @@ def main():
         expect(vista.locator(".tabla-calificaciones")).to_contain_text("Valoración cualitativa")
         mostrar_pdf(page, browser, evidencia / "modelo-a")
 
+        for curso, muestra in (("CUR-004", "superior"), ("CUR-007", "bachillerato")):
+            elegir(page, "Curso", curso)
+            elegir(page, "Paralelo", "costa-qa-a")
+            elegir(page, "Tipo de documento", "parcial")
+            expect(vista.locator(".tabla-calificaciones")).to_contain_text("Valoración del parcial")
+            expect(vista.locator("#doc-estudiante")).to_contain_text("Camila" if curso == "CUR-004" else "Elena")
+            mostrar_pdf(page, browser, evidencia / muestra)
+
         page.locator('[data-module="documentos"]').click()
         expect(page.get_by_text("Enlace revocado", exact=True)).to_be_visible()
         page.locator('[data-module="boletines"]').click()
@@ -123,9 +131,12 @@ def main():
         elegir(page, "Paralelo", "costa-qa-a")
         elegir(page, "Asignatura", "ASIG-001")
         expect(page.get_by_label("Informe correspondiente a")).to_have_count(0)
-        expect(vista.get_by_text("8,72", exact=True)).to_be_visible()
+        expect(vista.locator("#tbody-trimestral").get_by_text("8,72", exact=True)).to_be_visible()
+        mostrar_pdf(page, browser, evidencia / "boletin-grupal-trimestral")
         elegir(page, "Período del reporte", "anual")
+        expect(vista.locator("#tbody-anual")).to_be_attached()
         expect(vista.get_by_text("1.er Trim.", exact=True).first).to_be_attached()
+        mostrar_pdf(page, browser, evidencia / "boletin-grupal-anual")
         browser.close()
 
     print("Certificados, parciales, trimestre 8,72, anual, modo provisional, PDF, representantes, revocación, historial y boletines.")
