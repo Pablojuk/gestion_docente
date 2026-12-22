@@ -27,3 +27,34 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test --test-reporter=tap tests/regression/academics.test.mjs tests/regression/horario.test.mjs
+
+  postgres:
+    name: PostgreSQL aislado y permisos Costa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Aplicar migraciones y probar con datos sintéticos
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN
+          stack="$RUNNER_TEMP/costa-stack"
+          mkdir -p "$stack/supabase"
+          cp supabase/config.toml "$stack/supabase/"
+          cp -R supabase/migrations "$stack/supabase/"
+          legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+          { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$stack/transaction.sql"
+          mv "$stack/transaction.sql" "$legacy"
+          npx --yes supabase@3.5.0 --workdir "$stack" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy > "$stack/start.log" 2>&1 || { tail -n 30 "$stack/start.log"; exit 1; }
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < tests/regression/costa-fixture.sql
+          for prueba in costa-postgres costa-comportamiento costa-informes; do
+            docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+              < "tests/regression/$prueba.sql"
+          done

@@ -41,13 +41,13 @@ function filasDeTabla(tabla: HTMLTableElement): Row[] {
 function filasDeBoletin(raiz: Element): Row[] {
   const filas: Row[] = [[], []]
   for (const nodo of raiz.querySelectorAll<HTMLElement>(
-    '.inst-nombre, .encabezado strong, .meta-row, .ficha > div, h2, h3, h4, table, .observaciones li, .criterio, .sin-registros',
+    '.inst-nombre, .encabezado strong, .meta-row, .ficha > div, h2, h3, h4, table, .observaciones li, .criterio, .sin-registros, .ficha-celda, .texto-registro',
   )) {
     if (nodo instanceof HTMLTableElement) filas.push(...filasDeTabla(nodo), [])
     else if (nodo.closest('table')) continue
-    else if (nodo.matches('.meta-row, .ficha > div')) {
-      const etiqueta = nodo.querySelector('.meta-label, dt')
-      const dato = nodo.querySelector('.meta-valor, dd')
+    else if (nodo.matches('.meta-row, .ficha > div, .ficha-celda')) {
+      const etiqueta = nodo.querySelector('.meta-label, dt, .ficha-etiqueta')
+      const dato = nodo.querySelector('.meta-valor, dd, .ficha-valor')
       if (etiqueta && dato) filas.push([{ value: texto(etiqueta), type: String, fontWeight: 'bold' }, { value: texto(dato), type: String }])
     } else if (texto(nodo)) {
       const estilo = nodo.matches('h2, h3, h4') ? encabezado : {}

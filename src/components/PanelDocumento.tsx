@@ -8,7 +8,7 @@ export type DocumentoImprimible = { titulo: string; nombrePdf: string; html: str
 
 export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tipo = 'boletin', soloConsulta = false }: {
   titulo: string; detalle: string; estado: string
-  carga: Carga<DocumentoImprimible>; actualizar: () => void; tipo?: TipoDocumento; soloConsulta?: boolean
+  carga: Carga<DocumentoImprimible>; actualizar?: () => void; tipo?: TipoDocumento; soloConsulta?: boolean
 }) {
   const [listo, setListo] = useState(false)
   const [exportando, setExportando] = useState(false)
@@ -57,8 +57,8 @@ export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tip
     <header className="grades-directory-header boletines-cabecera">
       <div><h2>{titulo}</h2><p>{detalle}</p></div>
       <div className="boletines-acciones">
-        <button type="button" className="grades-secondary-button" disabled={carga.estado === 'cargando'}
-          onClick={() => { setListo(false); actualizar() }}><RefreshCw size={16} /> Actualizar</button>
+        <button type="button" className="grades-secondary-button" disabled={!actualizar || carga.estado === 'cargando'}
+          onClick={() => { setListo(false); actualizar?.() }}><RefreshCw size={16} /> Actualizar</button>
         {!soloConsulta && tipo === 'boletin' && <button type="button" className="grades-secondary-button"
           disabled={exportando || carga.estado !== 'lista'} onClick={() => void exportar()}>
           <FileSpreadsheet size={16} /> {exportando ? 'Preparando Excel…' : 'Descargar Excel'}

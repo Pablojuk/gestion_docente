@@ -22,5 +22,10 @@ export default function App() {
     <CertificadoCompartido key={token} token={token.slice(prefijoCertificado.length)} />
   </Suspense>
 
-  return <InstitutionalApp />
+  return <>
+    {import.meta.env.VITE_PREPRODUCCION === 'true' && <p className="entorno-preproduccion">
+      Preproducción Costa 2027–2028 · Datos sintéticos
+    </p>}
+    <InstitutionalApp />
+  </>
 }

@@ -10,9 +10,10 @@ import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, no
 import { generarBoletinDesarrollo } from '../features/boletines/desarrollo'
 import { generarConsolidadoDesarrollo } from '../features/boletines/consolidado-desarrollo'
 import { cargosDelBoletin, generarReporte } from '../features/boletines/reporte'
-import { perfilDelCuaderno } from '../lib/cuaderno-insumos'
+import { perfilDelCuaderno, type Parcial } from '../lib/cuaderno-insumos'
 import './calificaciones.css'
 import './boletines.css'
+import { VistaInformeParcial } from './VistaInformeParcial'
 import { PanelDocumento, type Carga } from './PanelDocumento'
 import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
 
@@ -71,20 +72,22 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   const [tipo, setTipo] = useState<TipoReporte>('notas')
   const [eleccion, setEleccion] = useState('')
   const [compacto, setCompacto] = useState(false)
+  const [informe, setInforme] = useState('trimestral')
   const periodoId = periodo.id_periodo
+  const costa = periodo.modelo_evaluacion === 'costa_2027'
   useEffect(() => {
     const request = new AbortController()
     setCarga({ estado: 'cargando' })
-    void cargarAsignaciones(periodoId, canManage, request.signal).then(datos => {
+    void cargarAsignaciones(periodoId, canManage, request.signal, false, costa).then(datos => {
       if (!request.signal.aborted) setCarga({ estado: 'lista', datos })
     }, error => {
       if (!request.signal.aborted) setCarga({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => request.abort()
-  }, [periodoId, canManage, version])
+  }, [periodoId, canManage, version, costa])
 
   const lista = carga.estado === 'lista' ? carga.datos.asignaciones : []
-  const asignaciones = tipo === 'asistencia' ? lista.filter(a => a.asignatura_id !== COMPORTAMIENTO && a.docente_id !== SIN_DOCENTE) : lista
+  const asignaciones = tipo === 'asistencia' ? lista.filter(a => !a.solo_tutoria && a.asignatura_id !== COMPORTAMIENTO && a.docente_id !== SIN_DOCENTE) : lista
   const docentes = opciones(asignaciones, a => ({ id: a.docente_id, nombre: nombreDocente(a) }))
   const docenteId = seleccionar(docentes, docente)
   const porDocente = asignaciones.filter(a => a.docente_id === docenteId)
@@ -109,7 +112,12 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   const terminoId = opcion.id
   const terminos = useMemo(() => anual ? trimestres : trimestres.filter(t => t.id_trimestre === terminoId), [anual, trimestres, terminoId])
   const formatoOpcional = Boolean(anual && tipo === 'notas' && asignacion && perfilDelCuaderno(asignacion.curso_id, asignacion.asignatura_id) === 'elemental')
-  const llaveReporte = JSON.stringify([docenteId, cursoId, paraleloId, materiaId, opcion.id, tipo])
+  const perfil = asignacion && perfilDelCuaderno(asignacion.curso_id, asignacion.asignatura_id)
+  const tutor = carga.estado === 'lista' && carga.datos.tutorias.some(t => t.curso_id === cursoId && t.paralelo_id === paraleloId)
+  const admiteParcial = costa && !anual && tipo === 'notas' && Boolean(terminos.length) && (canManage || tutor)
+    && (perfil === 'numerico' || perfil === 'elemental' || perfil === 'comportamiento' || perfil === 'civica')
+  const parcial: Parcial | null = admiteParcial && (informe === '1' || informe === '2') ? (informe === '1' ? 1 : 2) : null
+  const llaveReporte = JSON.stringify([docenteId, cursoId, paraleloId, materiaId, opcion.id, tipo, parcial])
 
   return <>
     <div className="grades-directory boletines-filtros">
@@ -132,11 +140,17 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
           <Selector etiqueta="Tipo de reporte" opciones={[{ id: 'notas', nombre: 'Calificaciones' }, { id: 'asistencia', nombre: 'Asistencia' }]}
             valor={tipo} cambiar={id => setTipo(id as TipoReporte)} />
           <Selector etiqueta="Período del reporte" opciones={partes} valor={opcion.id} cambiar={setEleccion} />
+          {admiteParcial && <Selector etiqueta="Informe correspondiente a" opciones={[
+            { id: '1', nombre: 'Parcial 1' }, { id: '2', nombre: 'Parcial 2' }, { id: 'trimestral', nombre: 'Trimestral' },
+          ]} valor={informe} cambiar={setInforme} />}
           {formatoOpcional && <Selector etiqueta="Formato anual" opciones={[
             { id: 'egb', nombre: 'Elemental' }, { id: 'compacto', nombre: 'Elemental con observaciones' },
           ]} valor={compacto ? 'compacto' : 'egb'} cambiar={id => setCompacto(id === 'compacto')} />}
         </div>
-        {ambitos.length > 0 && terminos.length > 0
+        {parcial && asignacion
+          ? <VistaInformeParcial key={llaveReporte} periodo={periodo} grupo={asignacion} trimestre={terminos[0]}
+            parcial={parcial} institucion={institucion} />
+          : ambitos.length > 0 && terminos.length > 0
           ? <VistaDesarrollo key={llaveReporte} periodo={periodo} asignaciones={ambitos} institucion={institucion}
             trimestres={terminos} anual={anual} todosLosAmbitos={materiaId === 'todos'} />
           : asignacion && terminos.length
@@ -167,16 +181,17 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   })
   const firmas = controlFirmas.firmas
   const periodoId = periodo.id_periodo
+  const costa = periodo.modelo_evaluacion === 'costa_2027'
   useEffect(() => {
     const request = new AbortController()
     setRegistros({ estado: 'cargando' })
-    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal).then(datos => {
+    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal, costa).then(datos => {
       if (!request.signal.aborted) setRegistros({ estado: 'lista', datos })
     }, error => {
       if (!request.signal.aborted) setRegistros({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => request.abort()
-  }, [periodoId, asignacion, trimestres, anual, tipo, version])
+  }, [periodoId, asignacion, trimestres, anual, tipo, version, costa])
 
   useEffect(() => {
     if (registros.estado !== 'lista') return
