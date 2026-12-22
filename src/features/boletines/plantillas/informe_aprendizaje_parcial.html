@@ -745,10 +745,20 @@
       }
     }
 
-    .texto-registro { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .texto-registro {
+      margin: 3px 0 0;
+      font-size: 8.7pt;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
     .firmas, .documento-pie { break-inside: avoid; }
     .ficha-valor, .firma-nombre, .tabla-calificaciones td { overflow-wrap: anywhere; }
-    @media print { .hoja-a4 { min-height: 0 !important; } }
+    @media print {
+      .hoja-a4 { display: block; min-height: 0 !important; }
+      .tabla-calificaciones tbody td { padding-block: 3px; }
+      .firmas { padding-top: 9mm; }
+    }
   </style>
 </head>
 <body>
