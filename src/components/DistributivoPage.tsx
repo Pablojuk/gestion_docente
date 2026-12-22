@@ -18,6 +18,7 @@ type Asignacion = {
   paralelo_id: string
   asignatura_id: string
   activo: boolean
+  horas_semanales: number | null
 }
 type Solicitud = {
   id_solicitud: string
@@ -49,8 +50,8 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
   const [paraleloId, setParaleloId] = useState('')
   const [materias, setMaterias] = useState<string[]>([])
   const [mostrarTodas, setMostrarTodas] = useState(false)
-  const [motivo, setMotivo] = useState('')
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([])
+  const [tutorias, setTutorias] = useState<{ curso_id: string; paralelo_id: string; docente_id: string }[]>([])
   const [solicitudes, setSolicitudes] = useState<Solicitud[]>([])
   const [docenteFiltro, setDocenteFiltro] = useState('')
   const [catalogoVersion, setCatalogoVersion] = useState(0)
@@ -105,23 +106,25 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
     const cargar = async () => {
       setCargandoRegistros(true)
       setErrorRegistros(false)
-      const [asignacionesResult, solicitudesResult] = await Promise.all([
+      const [asignacionesResult, solicitudesResult, tutoriasResult] = await Promise.all([
         client.from('asignaciones_docente')
-          .select('id_asignacion,docente_id,curso_id,paralelo_id,asignatura_id,activo')
+          .select('id_asignacion,docente_id,curso_id,paralelo_id,asignatura_id,activo,horas_semanales')
           .eq('periodo_id', periodoId).order('curso_id').order('paralelo_id').order('asignatura_id'),
-        client.from('solicitudes_distributivo')
+        canManage ? client.from('solicitudes_distributivo')
           .select('id_solicitud,docente_id,curso_id,paralelo_id,asignatura_id,estado,motivo,aplicacion_automatica')
-          .eq('periodo_id', periodoId).order('solicitada_en', { ascending: false }),
+          .eq('periodo_id', periodoId).order('solicitada_en', { ascending: false }) : Promise.resolve({ data: [], error: null }),
+        client.from('tutores_curso').select('curso_id,paralelo_id,docente_id').eq('periodo_id', periodoId),
       ])
       if (!vigente) return
       setAsignaciones(asignacionesResult.data ?? [])
       setSolicitudes(solicitudesResult.data ?? [])
-      setErrorRegistros(Boolean(asignacionesResult.error || solicitudesResult.error))
+      setTutorias(tutoriasResult.data ?? [])
+      setErrorRegistros(Boolean(asignacionesResult.error || solicitudesResult.error || tutoriasResult.error))
       setCargandoRegistros(false)
     }
     void cargar()
     return () => { vigente = false }
-  }, [periodoId, registrosVersion])
+  }, [periodoId, registrosVersion, canManage])
 
   const { periodos, cursos, paralelos, asignaturas, docentes, malla } = catalogos
   const periodo = periodos.find(p => p.id_periodo === periodoId)
@@ -215,39 +218,37 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
 
   async function guardarAsignacion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!supabase || !permiteEdicion || !cursoId || !paraleloId || !materias.length) return
+    if (!supabase || !canManage || !permiteEdicion || !cursoId || !paraleloId || !materias.length) return
     const cliente = supabase
     await mutar(async () => {
-      if (canManage) {
-        if (!docenteId) return
-        const seleccion = materias.map(asignatura_id => ({
-          docente_id: docenteId, curso_id: cursoId, paralelo_id: paraleloId,
-          asignatura_id, periodo_id: periodoId, activo: true,
-        }))
-        const { error } = await cliente.from('asignaciones_docente').upsert(seleccion, {
-          onConflict: 'docente_id,asignatura_id,curso_id,paralelo_id,periodo_id',
-        })
-        if (error) {
-          informar('No se pudo guardar el distributivo. Verifica los datos seleccionados.', true)
-          return
-        }
-        informar(seleccion.length === 1 ? 'Asignación guardada.' : 'Asignaciones guardadas.')
-      } else {
-        const { data, error } = await cliente.rpc('solicitar_asignacion_docente', {
-          p_periodo: periodoId, p_curso: cursoId, p_paralelo: paraleloId,
-          p_asignatura: materias[0], p_motivo: motivo.trim(),
-        })
-        if (error) {
-          informar(error.code === 'P0001' ? error.message : 'No se pudo solicitar la asignación.', true)
-          return
-        }
-        const texto = data === 'aprobada' ? 'La asignatura ya aparece en tus asignaciones.'
-          : data === 'existente' ? 'Esta asignatura ya está en tu distributivo.'
-            : 'La solicitud quedó pendiente de revisión por rectorado.'
-        informar(texto)
-        setMotivo('')
+      if (!docenteId) return
+      const seleccion = materias.map(asignatura_id => ({
+        docente_id: docenteId, curso_id: cursoId, paralelo_id: paraleloId,
+        asignatura_id, periodo_id: periodoId, activo: true,
+      }))
+      const { error } = await cliente.from('asignaciones_docente').upsert(seleccion, {
+        onConflict: 'docente_id,asignatura_id,curso_id,paralelo_id,periodo_id',
+      })
+      if (error) {
+        informar('No se pudo guardar el distributivo. Verifica los datos seleccionados.', true)
+        return
       }
+      informar(seleccion.length === 1 ? 'Asignación guardada.' : 'Asignaciones guardadas.')
       setMaterias([])
+      setRegistrosVersion(version => version + 1)
+    })
+  }
+
+  async function cambiarCarga(event: FormEvent<HTMLFormElement>, fila: Asignacion) {
+    event.preventDefault()
+    const cliente = supabase
+    if (!cliente || !canManage || !permiteEdicion) return
+    const horas = String(new FormData(event.currentTarget).get('horas') ?? '')
+    await mutar(async () => {
+      const { error } = await cliente.from('asignaciones_docente').update({ horas_semanales: horas ? Number(horas) : null })
+        .eq('id_asignacion', fila.id_asignacion).select('id_asignacion').single()
+      if (error) { informar('No se pudo actualizar la carga horaria.', true); return }
+      informar('Carga horaria actualizada.')
       setRegistrosVersion(version => version + 1)
     })
   }
@@ -260,7 +261,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
         .update({ activo: !asignacion.activo }).eq('id_asignacion', asignacion.id_asignacion)
         .select('id_asignacion').single()
       if (error) {
-        informar('No se pudo cambiar el estado de la asignación.', true)
+        informar(error.code === '23514' ? error.message : 'No se pudo cambiar el estado de la asignación.', true)
         return
       }
       informar(asignacion.activo ? 'Asignación desactivada.' : 'Asignación reactivada.')
@@ -308,7 +309,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
       <header className="page-heading">
         <div>
           <h1>{canManage ? 'Distributivo docente' : 'Mis asignaciones'}</h1>
-          <p>{canManage ? 'Asigna materias y tutores por período lectivo.' : 'Consulta tus materias y registra una corrección.'}</p>
+          <p>{canManage ? 'Asigna materias y tutores por período lectivo.' : 'Consulta tus materias y designaciones de tutoría.'}</p>
         </div>
         <button type="button" className="teachers-secondary-button" disabled={guardando || cargandoCatalogos || cargandoRegistros} onClick={actualizar}>
           <RotateCw size={15} /> Actualizar
@@ -355,9 +356,9 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
             )}
           </div>
 
-          {permiteEdicion && (canManage || docentes.some(docente => docente.activo)) && (
+          {permiteEdicion && canManage && (
             <form className="distributivo-panel" onSubmit={guardarAsignacion}>
-              <h2><BookOpenCheck size={19} /> {canManage ? 'Asignar materias' : 'Agregar una asignatura'}</h2>
+              <h2><BookOpenCheck size={19} /> Asignar materias</h2>
               <fieldset disabled={guardando} className="distributivo-fields">
                 {canManage && <label><span>Docente</span><select required value={docenteId} onChange={event => setDocenteId(event.target.value)}>
                   <option value="">Selecciona un docente</option>
@@ -374,14 +375,13 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
               </fieldset>
               {cursoId && (
                 <fieldset disabled={guardando} className="distributivo-materias">
-                  <legend>{canManage ? 'Materias' : 'Materia'}</legend>
+                  <legend>Materias</legend>
                   {materiasSugeridas.size > 0 && <label className="distributivo-check">
                     <input type="checkbox" checked={mostrarTodas} onChange={event => {
                       setMostrarTodas(event.target.checked)
                       if (!event.target.checked) setMaterias(actual => actual.filter(id => materiasSugeridas.has(id)))
                     }} /> Mostrar todo el catálogo
                   </label>}
-                  {canManage ? (
                     <div className="distributivo-materias-grid">
                       {materiasDisponibles.map(materia => <label key={materia.id_asignatura} className="distributivo-check">
                         <input type="checkbox" checked={materias.includes(materia.id_asignatura)}
@@ -389,20 +389,10 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                         {materia.nombre}
                       </label>)}
                     </div>
-                  ) : (
-                    <>
-                      <select aria-label="Asignatura" value={materias[0] ?? ''} required onChange={event => setMaterias(event.target.value ? [event.target.value] : [])}>
-                        <option value="">Selecciona una materia</option>
-                        {materiasDisponibles.map(materia => <option key={materia.id_asignatura} value={materia.id_asignatura}>{materia.nombre}</option>)}
-                      </select>
-                      <label><span>Motivo de la corrección</span><textarea required maxLength={500} value={motivo} onChange={event => setMotivo(event.target.value)} /></label>
-                      <p>Las materias disponibles en un grupo que ya tienes asignado pueden agregarse de inmediato. Los demás casos pasan a rectorado.</p>
-                    </>
-                  )}
                 </fieldset>
               )}
-              <button type="submit" className="teachers-primary-button" disabled={guardando || !materias.length || (!canManage && !motivo.trim())}>
-                {canManage ? 'Guardar asignaciones' : 'Agregar asignatura'}
+              <button type="submit" className="teachers-primary-button" disabled={guardando || !materias.length}>
+                Guardar asignaciones
               </button>
             </form>
           )}
@@ -427,11 +417,18 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                     {filas.length > 0 ? (
                       <div className="distributivo-tabla">
                         <table className={canManage ? 'distributivo-tabla-gestion' : undefined}>
-                          <thead><tr>{canManage && <th>Docente</th>}<th>Grupo</th><th>Asignatura</th>{canManage && <th>Estado</th>}</tr></thead>
+                          <thead><tr>{canManage && <th>Docente</th>}<th>Grupo</th><th>Asignatura</th><th>Horas semanales</th>{canManage ? <th>Estado</th> : <th>Tutoría</th>}</tr></thead>
                           <tbody>{filas.map(fila => <tr key={fila.id_asignacion}>
                             {canManage && <td>{docenteNombre(fila.docente_id)}</td>}
                             <td>{cursoNombre(fila.curso_id)} · {paraleloNombre(fila.paralelo_id)}</td>
                             <td>{materiaNombre(fila.asignatura_id)}</td>
+                            <td>{canManage && permiteEdicion ? <form onSubmit={event => void cambiarCarga(event, fila)}>
+                              <input name="horas" type="number" min={1} max={40} defaultValue={fila.horas_semanales ?? ''}
+                                aria-label={'Horas semanales de ' + materiaNombre(fila.asignatura_id) + ' · ' + docenteNombre(fila.docente_id)} />
+                              <button type="submit" className="teachers-secondary-button" disabled={guardando}>Guardar</button>
+                            </form> : fila.horas_semanales ?? '—'}</td>
+                            {!canManage && <td>{tutorias.some(t => t.docente_id === fila.docente_id && t.curso_id === fila.curso_id
+                              && t.paralelo_id === fila.paralelo_id) ? 'Tutor' : '—'}</td>}
                             {canManage && <td><div className="distributivo-estado">
                               <span>{fila.activo ? 'Activa' : 'Inactiva'}</span>
                               {permiteEdicion && <button type="button" className="teachers-secondary-button" disabled={guardando}
@@ -446,7 +443,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                       </div>
                     ) : <p>Sin asignaciones para esta selección.</p>}
                   </div>
-                  <div className="distributivo-panel">
+                  {canManage && <div className="distributivo-panel">
                     <h2>Solicitudes de corrección</h2>
                     {solicitudes.length ? (
                       <ul className="distributivo-solicitudes">
@@ -465,7 +462,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                         </li>)}
                       </ul>
                     ) : <p>Sin solicitudes en este período.</p>}
-                  </div>
+                  </div>}
                 </>
               )}
             </>

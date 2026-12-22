@@ -46,6 +46,7 @@ class BrowserQA(unittest.TestCase):
         self.page = self.context.new_page()
         self.html = ""
         self.rpc = None
+        self.auth_fixture = None
         self.temp = self.enterContext(TemporaryDirectory(prefix="gd-academic-browser-"))
 
     def route_request(self, route):
@@ -54,6 +55,13 @@ class BrowserQA(unittest.TestCase):
             return route.fulfill(content_type="text/html", body=self.html)
         if url.startswith(ORIGIN + "/"):
             return route.continue_()
+        if url.startswith(API + "auth/v1/") and self.auth_fixture:
+            if route.request.method == "OPTIONS":
+                return route.fulfill(status=204, headers=CORS)
+            if "/token?grant_type=password" in url:
+                return self.respond(route, self.auth_fixture)
+            if url.endswith("/user"):
+                return self.respond(route, self.auth_fixture["user"])
         if url.startswith(API + "rest/v1/"):
             if route.request.method == "OPTIONS":
                 return route.fulfill(status=204, headers=CORS)
@@ -65,6 +73,17 @@ class BrowserQA(unittest.TestCase):
     @staticmethod
     def respond(route, data, status=200):
         return route.fulfill(headers=CORS, status=status, json=data)
+
+    def iniciar_sesion_sintetica(self):
+        correo = "representante@example.test"
+        self.auth_fixture = {
+            "access_token": "sesion-sintetica", "refresh_token": "renovacion-sintetica",
+            "token_type": "bearer", "expires_in": 3600,
+            "user": {"id": "00000000-0000-4000-8000-000000000001", "email": correo, "aud": "authenticated"},
+        }
+        self.page.get_by_role("textbox", name="Correo electrónico").fill(correo)
+        self.page.get_by_label("Contraseña", exact=True).fill("fixture-local")
+        self.page.get_by_role("button", name="Ingresar").click()
 
     def load_harness(self):
         self.page.goto(HOST)
@@ -137,8 +156,75 @@ class BrowserQA(unittest.TestCase):
         expect(self.page.get_by_role("heading", name="Iniciar sesión")).to_be_visible()
         expect(self.page.get_by_role("button", name="Ingresar")).to_be_enabled()
         self.page.evaluate("() => { location.hash = 'notas=' + 'a'.repeat(64) }")
-        expect(self.page.get_by_role("heading", name="Detalle de notas")).to_be_visible()
+        expect(self.page.get_by_role("heading", name="Consulta de documentos")).to_be_visible()
         expect(self.page.get_by_role("heading", name="Iniciar sesión")).to_have_count(0)
+        self.iniciar_sesion_sintetica()
+        expect(self.page.get_by_role("heading", name="Detalle de notas")).to_be_visible()
+
+    def test_navigation_by_profile_and_individual_report(self):
+        perfil = {"rol": "docente", "tutor": False}
+        reporte = {
+            "clase": "asignatura", "alumno": "Estudiante Sintético", "curso": "Quinto EGB", "paralelo": "A",
+            "asignatura": "Matemática", "docentes": "Docente Sintético", "institucion": "Unidad Educativa Emiliano Hinostroza",
+            "anio_inicio": 2027, "anio_fin": 2028, "trimestre": "Trimestre 1", "parcial": 1, "elemental": False,
+            "cualitativa": False, "editable": True, "insumos": [{"id": "a", "titulo": "Actividad del primer parcial",
+                "tipo": "aporte", "parcial": 1}, {"id": "b", "titulo": "Actividad pendiente", "tipo": "aporte", "parcial": 1}],
+            "notas": {"a": 875}, "mejoras": {}, "textos": None,
+        }
+
+        def entregar(route):
+            recurso = route.request.url.split("?")[0].rsplit("/", 1)[-1]
+            if recurso == "roles_de_sesion":
+                return self.respond(route, [{"role": perfil["rol"]}])
+            if recurso == "tutores_curso":
+                return self.respond(route, [{"docente_id": "tutor-sintetico"}] if perfil["tutor"] else [])
+            if recurso == "periodos_lectivos":
+                return self.respond(route, [{"id_periodo": "costa-qa", "anio_inicio": 2027, "anio_fin": 2028, "estado": "activo"}])
+            if recurso == "trimestres":
+                return self.respond(route, [{"id_trimestre": "t1", "nombre": "Trimestre 1"}])
+            if recurso == "asignaciones_docente":
+                return self.respond(route, [{"curso": {"id": "CUR-001", "nombre": "Quinto EGB"},
+                    "paralelo": {"id": "PAR-001", "nombre": "A"}, "materia": {"id": "ASIG-001", "nombre": "Matemática"}}])
+            if recurso == "listar_nomina_asistencia":
+                return self.respond(route, [{"id": "qa-m1", "nombre": "Estudiante Sintético", "editable": True, "vigencias": []}])
+            if recurso == "gestionar_reporte_asignatura":
+                solicitud = route.request.post_data_json
+                if solicitud["p_accion"] == "vista":
+                    return self.respond(route, {"informe": reporte, "revision": "vista-sintetica"})
+                if solicitud["p_accion"] == "representantes":
+                    return self.respond(route, [])
+            return self.respond(route, None)
+
+        self.rpc = entregar
+        nav = self.page.get_by_role("navigation", name="Navegación principal")
+        carpeta = os.environ.get("GD_EVIDENCIA_PERFILES")
+        for etiqueta, rol, tutor in [("docente", "docente", False), ("tutor", "docente", True),
+                                    ("rectorado", "admin_general", False)]:
+            with self.subTest(perfil=etiqueta):
+                perfil.update(rol=rol, tutor=tutor)
+                self.page.goto(APP)
+                self.page.evaluate("localStorage.clear()")
+                self.page.reload()
+                self.iniciar_sesion_sintetica()
+                expect(nav.get_by_role("button", name="Reporte de notas")).to_be_visible()
+                expect(nav.get_by_role("button", name="Certificados")).to_have_count(int(tutor or rol == "admin_general"))
+                expect(nav.get_by_role("button", name="Estudiantes")).to_have_count(int(rol == "admin_general"))
+                if rol == "docente":
+                    expect(nav.get_by_role("button", name="Mis asignaciones")).to_be_visible()
+                if carpeta:
+                    self.page.screenshot(path=str(Path(carpeta) / f"perfil-{etiqueta}.png"))
+                if etiqueta == "docente":
+                    nav.get_by_role("button", name="Reporte de notas").click()
+                    self.page.get_by_label("Curso", exact=True).select_option("CUR-001")
+                    self.page.get_by_label("Paralelo", exact=True).select_option("PAR-001")
+                    self.page.get_by_label("Asignatura", exact=True).select_option("ASIG-001")
+                    self.page.get_by_label("Estudiante", exact=True).select_option("qa-m1")
+                    marco = self.page.frame_locator("iframe[title='Reporte de notas · Matemática']")
+                    expect(marco.get_by_role("heading", name="Reporte de notas por asignatura")).to_be_visible()
+                    expect(marco.get_by_role("row", name="Actividad del primer parcial 8,75")).to_be_visible()
+                    expect(marco.get_by_role("row", name="Actividad pendiente Pendiente")).to_be_visible()
+                    if carpeta:
+                        self.page.screenshot(path=str(Path(carpeta) / "reporte-notas.png"), full_page=True)
 
     def test_attendance_effective_dates_matrix_and_bulk_request(self):
         self.load_harness()
@@ -424,13 +510,14 @@ class BrowserQA(unittest.TestCase):
                                         "vence_en": end.isoformat()})
         self.rpc = deliver
         self.page.goto(APP + "#notas=" + "a" * 64)
+        self.iniciar_sesion_sintetica()
         expect(self.page.get_by_role("alert")).to_contain_text("No se pudo consultar")
         self.page.get_by_role("button", name="Reintentar").click()
         expect(self.page.get_by_role("heading", name=note["estudiante"])).to_be_visible()
         expect(self.page.locator(".detalle-notas-resultado")).to_contain_text("8,15 / 10")
         expect(self.page.locator(".detalle-notas-informe header")).to_contain_text("Paralelo A · 2024–2025")
         self.page.evaluate("hash => { location.hash = hash }", "notas=" + "b" * 64)
-        expect(self.page.get_by_text("El enlace ya no está disponible.", exact=False)).to_be_visible()
+        expect(self.page.get_by_text("El documento no está disponible para esta cuenta o el enlace ya venció.", exact=False)).to_be_visible()
         expect(self.page.locator(".detalle-notas-informe")).to_have_count(0)
 
     def test_cierre_context_change_and_duplicate_save(self):

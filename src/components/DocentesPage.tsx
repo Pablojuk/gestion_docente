@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { CuentaDocenteDialog } from './CuentaDocenteDialog'
+import ImportarDocentes from './ImportarDocentes'
 import { AccesoDocenteDialog } from './AccesoDocenteDialog'
 
 type Docente = {
@@ -16,6 +17,7 @@ type Docente = {
   activo: boolean
   user_id: string | null
   correo_contacto: string | null
+  updated_at: string
 }
 
 type DocenteForm = {
@@ -68,7 +70,7 @@ export function DocentesPage() {
     setLoadError('')
     const { data, error } = await supabase
       .from('docentes')
-      .select('id_docente,nombres,apellidos,identificacion,titulo,activo,user_id,correo_contacto')
+      .select('id_docente,nombres,apellidos,identificacion,titulo,activo,user_id,correo_contacto,updated_at')
       .order('apellidos', { ascending: true })
       .order('nombres', { ascending: true })
 
@@ -226,6 +228,8 @@ export function DocentesPage() {
         <article className="teachers-stat"><span>Cuentas vinculadas</span><strong>{linkedCount}</strong><small>Acceso asociado a Supabase Auth</small></article>
         <article className="teachers-stat"><span>Por vincular</span><strong>{pendingCount}</strong><small>Sin cuenta de acceso asociada</small></article>
       </div>
+
+      {!loading && !loadError && <ImportarDocentes docentes={docentes} alImportar={loadDocentes} />}
 
       <div className="teachers-directory">
         <div className="teachers-directory-header">

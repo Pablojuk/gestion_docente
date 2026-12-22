@@ -3,6 +3,7 @@ import { aLetra, equivalenciaAcademica, notasAplicadas, notaVisible, promedioDel
   type Insumo, type Parcial } from '../../lib/cuaderno-insumos'
 import type { Logos } from '../../lib/logos'
 import { supabase } from '../../lib/supabase'
+import { sugerirTextos } from '../informes/sugerencias'
 import { firmaRectorado, type Firmas } from '../documentos/firmas'
 import { nombreCurso, nombrePeriodo, nivelCurso, type Asignacion, type Institucion, type Periodo, type Trimestre } from './datos'
 import { categoriasAcademicas, categoriasElemental, celda, documento, escapar, fila, grupoElemental, nombreDePdf } from './plantilla'
@@ -42,7 +43,7 @@ function filasDeMaterias(datos: DatosParcial, elemental: boolean, parcial: Parci
     const requiereRefuerzo = n !== null && (elemental ? n < 650 : !cualitativa && n < 700)
     const alcance = cualitativa ? grupoElemental(letra)?.titulo : n === null ? undefined : equivalenciaAcademica(n)?.descripcion
     return {
-      nombre: materia.nombre, valoracion: n === null ? 'Pendiente' : cualitativa ? letra : notaVisible(n), alcance,
+      nombre: materia.nombre, nota: n, valoracion: n === null ? 'Pendiente' : cualitativa ? letra : notaVisible(n), alcance,
       pendientes: materia.insumos.length - Object.keys(notas).length,
       requiereRefuerzo,
     }
@@ -50,10 +51,17 @@ function filasDeMaterias(datos: DatosParcial, elemental: boolean, parcial: Parci
 }
 
 export function sugerenciaParcial(datos: DatosParcial, curso: string, parcial: Parcial) {
-  const materias = filasDeMaterias(datos, cursosElementales.has(curso), parcial)
-    .filter(m => m.requiereRefuerzo && m.pendientes === 0).map(m => m.nombre)
-  return materias.length ? 'Revisar con el equipo docente los resultados formativos y acordar actividades de refuerzo en '
-    + materias.join(', ') + '.' : ''
+  const elemental = cursosElementales.has(curso)
+  const materias = filasDeMaterias(datos, elemental, parcial)
+  const notas = materias.flatMap(m => m.nota === null ? [] : [m.nota])
+  const base = sugerirTextos(notas.length ? Math.min(...notas) : null,
+    materias.length > 0 && materias.every(m => m.nota !== null && m.pendientes === 0), elemental)
+  const refuerzo = materias.filter(m => m.requiereRefuerzo && m.pendientes === 0).map(m => m.nombre)
+  return {
+    observaciones: base.observacion,
+    recomendaciones: refuerzo.length
+      ? base.recomendacion + ' Priorizar: ' + refuerzo.join(', ') + '.' : base.recomendacion,
+  }
 }
 
 export async function generarInformeParcial(contexto: ContextoParcial, institucion: Institucion, datos: DatosParcial,
@@ -64,7 +72,7 @@ export async function generarInformeParcial(contexto: ContextoParcial, instituci
   const civica = datos.civica
   const puntajeCivica = civica ? resultadoDeFila('civica', civica.insumos, civica.notas).resultado : null
   if (civica) filas.push({
-    nombre: NOMBRE_CIVICA, valoracion: puntajeCivica === null ? 'Pendiente' : resultadoSocioemocional(puntajeCivica, false),
+    nombre: NOMBRE_CIVICA, nota: puntajeCivica, valoracion: puntajeCivica === null ? 'Pendiente' : resultadoSocioemocional(puntajeCivica, false),
     alcance: undefined, pendientes: 0, requiereRefuerzo: false,
   })
   const comportamiento = civica ? resultadoDeFila('comportamiento', civica.insumos, civica.notas).resultado : null
@@ -75,6 +83,7 @@ export async function generarInformeParcial(contexto: ContextoParcial, instituci
   const escala = elemental
     ? categoriasElemental.map(e => ({ clave: e.letras.join(', '), titulo: e.titulo, rango: '' }))
     : categoriasAcademicas
+  const sugerencia = sugerenciaParcial(datos, grupo.curso_id, parcial)
   const html = await documento('informe_aprendizaje_parcial', [{
     institucion_nombre: institucion.nombre, institucion_subtitulo: institucion.codigo_amie ? `AMIE ${institucion.codigo_amie}` : '',
     logo_inst_src: logos.institucional, logo_mineduc_src: logos.mineduc,
@@ -96,8 +105,8 @@ export async function generarInformeParcial(contexto: ContextoParcial, instituci
     doc_fuente_escala: elemental ? 'Art. 7 · Acuerdo 2026-00082-A' : 'Escala institucional · Art. 8 · Acuerdo 2026-00082-A',
     escala_html: `<div class="escala-grid cols-${escala.length}">${escala.map(e => `<div class="escala-item">
       <strong>${escapar(e.clave)}${e.rango ? ' · ' + escapar(e.rango) : ''}</strong>${escapar(e.titulo)}</div>`).join('')}</div>`,
-    observaciones: datos.texto.observaciones || 'Pendiente de revisión del tutor.',
-    recomendaciones: datos.texto.recomendaciones || 'Pendiente de revisión del tutor.',
+    observaciones: datos.texto.revision ? datos.texto.observaciones : sugerencia.observaciones,
+    recomendaciones: datos.texto.revision ? datos.texto.recomendaciones : sugerencia.recomendaciones,
     doc_firma_tutor: firmas.tutor || 'DOCENTE TUTOR/A', firma_rector: firmas.rector || firmaRectorado(institucion.rector) || 'RECTORADO',
     doc_footer_derecho: `Año lectivo ${anio} · Informe individual del parcial`,
   }], nombrePdf)

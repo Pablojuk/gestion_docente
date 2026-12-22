@@ -26,11 +26,14 @@ export default function InformeCompartidoPage({ token }: { token: string }) {
     }
   }
 
+  const titulo = carga.estado === 'lista' && carga.datos?.titulo.startsWith('Reporte de notas')
+    ? 'Reporte de notas' : 'Informe de aprendizaje'
+
   return <main className="certificado-publico">
-    <title>Informe de aprendizaje · U.E. Emiliano Hinostroza</title>
+    <title>{titulo + ' · U.E. Emiliano Hinostroza'}</title>
     <header>
       <p>U.E. Emiliano Hinostroza</p>
-      <h1>Informe de aprendizaje</h1>
+      <h1>{titulo}</h1>
     </header>
     {carga.estado === 'cargando' ? <p role="status">Cargando informe…</p>
       : carga.estado === 'error' ? <p role="alert">{carga.mensaje}{' '}

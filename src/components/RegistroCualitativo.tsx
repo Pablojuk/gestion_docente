@@ -1,3 +1,4 @@
+import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
 import { useEffect, useState } from 'react'
 import { ChevronDown, Save } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -21,7 +22,8 @@ const escala: { nombre: string; valores: Valoracion[] }[] = [
 
 const significado = new Map(escala.flatMap(grupo => grupo.valores.map(valor => [valor, grupo.nombre])))
 
-export function RegistroCualitativo({ cuadernoId, trimestreId, estudiantes, editable, desde, onDraftChange }: {
+export function RegistroCualitativo({ cuadernoId, trimestreId, estudiantes, editable, desde, onDraftChange, auditoriaAdministrativa = false }: {
+  auditoriaAdministrativa?: boolean
   cuadernoId: string
   trimestreId: string
   estudiantes: EstudianteDelCuaderno[]
@@ -84,12 +86,14 @@ export function RegistroCualitativo({ cuadernoId, trimestreId, estudiantes, edit
 
   async function guardar() {
     if (!supabase || guardando || cambios.length === 0) return
+    const motivo = solicitarMotivo(auditoriaAdministrativa && cambios.some(cambio => cambio.revision > 0))
+    if (motivo === null) return
     setGuardando(true)
     setAviso(null)
     try {
-      const { data, error } = await supabase.rpc('guardar_borrador_cualitativo', {
+      const { data, error } = await conMotivo(supabase.rpc('guardar_borrador_cualitativo', {
         p_cuaderno: cuadernoId, p_trimestre: trimestreId, p_cambios: cambios,
-      })
+      }), motivo)
       const actualizados: Registro[] = Array.isArray(data) ? data : []
       if (error || actualizados.length !== cambios.length || cambios.some(cambio =>
         !actualizados.some(registro => registro.matricula_id === cambio.matricula_id

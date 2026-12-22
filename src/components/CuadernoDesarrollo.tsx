@@ -1,3 +1,4 @@
+import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Download, Pencil, Plus, Save } from 'lucide-react'
 import { bandasDeDesarrollo, escalaDesarrollo, fuentesDesarrollo, type HojaDesarrollo as Hoja } from '../lib/cuaderno-desarrollo'
@@ -11,7 +12,8 @@ type Contexto = { periodo: string; trimestre: string; curso: string; paralelo: s
 const vacia: Hoja = { revision: 0, insumos: [], notas: {} }
 const opciones = escalaDesarrollo.flatMap(({ valores, nombre }) => valores.map(valor => [valor, nombre] as const))
 
-export function CuadernoDesarrollo({ contexto, estudiantes, editable, onDraftChange }: {
+export function CuadernoDesarrollo({ contexto, estudiantes, editable, onDraftChange, auditoriaAdministrativa = false }: {
+  auditoriaAdministrativa?: boolean
   contexto: Contexto; estudiantes: EstudianteDelCuaderno[]; editable: boolean; onDraftChange: (dirty: boolean) => void
 }) {
   const { periodo, trimestre, curso, paralelo, asignatura } = contexto
@@ -88,17 +90,19 @@ export function CuadernoDesarrollo({ contexto, estudiantes, editable, onDraftCha
 
   async function guardar() {
     if (!supabase || !cambios || nueva || guardando || !editable) return
+    const motivo = solicitarMotivo(auditoriaAdministrativa && base.revision > 0)
+    if (motivo === null) return
     setGuardando(true)
     setAviso(null)
     try {
-      const { data, error } = await supabase.rpc('guardar_cuaderno_desarrollo', {
+      const { data, error } = await conMotivo(supabase.rpc('guardar_cuaderno_desarrollo', {
         p_periodo: periodo, p_trimestre: trimestre, p_curso: curso, p_paralelo: paralelo, p_asignatura: asignatura,
         p_revision: base.revision, p_destrezas: hoja.insumos, p_valoraciones: hoja.notas,
-      })
+      }), motivo)
       if (error || data !== base.revision + 1) {
         setAviso({ tipo: 'error', texto: error?.code === '40001'
           ? 'Otra persona guardó una versión del cuaderno. Usa Descartar y recargar.'
-          : error?.code === 'P0001' ? error.message : 'No se pudo guardar. Revisa la conexión y los permisos.' })
+          : error && ['P0001', '22023'].includes(error.code) ? error.message : 'No se pudo guardar. Revisa la conexión y los permisos.' })
         return
       }
       const guardada = { ...hoja, revision: data }

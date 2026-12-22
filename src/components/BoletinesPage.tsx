@@ -28,7 +28,7 @@ function opciones(asignaciones: Asignacion[], convertir: (a: Asignacion) => Opti
 const seleccionar = (disponibles: Option[], id: string) => disponibles.some(o => o.id === id) ? id
   : disponibles.length === 1 ? disponibles[0].id : ''
 
-export default function BoletinesPage({ institucion, canManage }: { institucion: Institucion; canManage: boolean }) {
+export default function BoletinesPage({ institucion, canManage, canTutor = false }: { institucion: Institucion; canManage: boolean; canTutor?: boolean }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof cargarPeriodos>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
   const [id, setId] = useState('')
@@ -54,13 +54,13 @@ export default function BoletinesPage({ institucion, canManage }: { institucion:
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando períodos lectivos…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={() => setVersion(v => v + 1)} />
       : periodo ? <BoletinesPeriodo key={periodo.id_periodo} periodo={periodo} periodos={periodos}
-        cambiarPeriodo={setId} institucion={carga.datos.institucion} canManage={canManage} />
+        cambiarPeriodo={setId} institucion={carga.datos.institucion} canManage={canManage} canTutor={canTutor} />
       : <p className="grades-message">Crea un período lectivo desde Distributivo docente para consultar los boletines.</p>}
   </section>
 }
 
-function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canManage }: {
-  periodo: Periodo; periodos: Periodo[]; cambiarPeriodo: (id: string) => void; institucion: Institucion; canManage: boolean
+function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canManage, canTutor }: {
+  periodo: Periodo; periodos: Periodo[]; cambiarPeriodo: (id: string) => void; institucion: Institucion; canManage: boolean; canTutor: boolean
 }) {
   const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof cargarAsignaciones>>>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
@@ -104,8 +104,9 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
     a.curso_id === cursoId && a.paralelo_id === paraleloId && perfilDeDesarrollo(a.curso_id, a.asignatura_id))
     : desarrollo && asignacion ? [asignacion] : []
   const trimestres = carga.estado === 'lista' ? carga.datos.trimestres : sinTrimestres
-  const partes = [...trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre })), { id: 'anual', nombre: 'Anual' }]
-  const opcion = partes.find(o => o.id === eleccion) ?? partes[0]
+  const partes = trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))
+  if (canManage || canTutor) partes.push({ id: 'anual', nombre: 'Anual' })
+  const opcion = partes.find(o => o.id === eleccion) ?? partes[0] ?? { id: '', nombre: '' }
   const anual = opcion.id === 'anual'
   const terminoId = opcion.id
   const terminos = useMemo(() => anual ? trimestres : trimestres.filter(t => t.id_trimestre === terminoId), [anual, trimestres, terminoId])

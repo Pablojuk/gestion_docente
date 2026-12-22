@@ -1,0 +1,114 @@
+-- Ejecutar sobre el fixture sintético Costa, en una transacción independiente.
+\set ON_ERROR_STOP on
+begin;
+\ir costa-documentos-fixture.sql
+
+insert into auth.sessions(id,user_id)
+select id,id from auth.users where email like '%@example.test' on conflict do nothing;
+
+create function pg_temp.sesion(sufijo text) returns void language sql as $$
+  select set_config('request.jwt.claims',jsonb_build_object(
+    'sub','00000000-0000-4000-8000-00000000'||sufijo,'session_id','00000000-0000-4000-8000-00000000'||sufijo)::text,true)
+$$;
+create function pg_temp.comprobar(ok boolean,mensaje text) returns void language plpgsql as $$
+begin
+  if ok is distinct from true then raise exception '%',mensaje; end if;
+end $$;
+create function pg_temp.rechazo(esperado text,sentencia text) returns void language plpgsql as $$
+begin
+  execute sentencia;
+  raise exception 'Se esperaba SQLSTATE %',esperado;
+exception when others then
+  if sqlstate<>esperado then raise; end if;
+end $$;
+
+update public.periodos_lectivos set fecha_inicio=current_date-90,fecha_fin=current_date+90 where id_periodo='costa-qa';
+insert into private.vigencias_asistencia_matricula(matricula_id,curso_id,paralelo_id,desde,registrado_por)
+values ('costa-qa-m1','CUR-001','costa-qa-a',current_date-80,'00000000-0000-4000-8000-000000002710');
+select current_date - 15 - ((extract(isodow from current_date-15)::int+6)%7) as lunes \gset
+insert into public.jornadas_horario(id,periodo_id,nombre,desde,hasta,estado,configuracion,creado_por)
+values ('00000000-0000-4000-8000-000000009001','costa-qa','Básica Media',current_date-80,current_date+80,'publicada',
+   '{"dias":[1,2,3,4,5],"base":{"inicio":420,"cantidad":7,"minutos":40,"duraciones":{},"pausas":[{"tipo":"recreo","nombre":"Recreo Media","despues":3,"minutos":30}]},"especiales":{}}',
+   '00000000-0000-4000-8000-000000002710'),
+  ('00000000-0000-4000-8000-000000009002','costa-qa','Básica Superior',current_date-80,current_date+80,'publicada',
+   '{"dias":[1,2,3,4,5],"base":{"inicio":420,"cantidad":7,"minutos":40,"duraciones":{},"pausas":[{"tipo":"recreo","nombre":"Recreo Superior","despues":4,"minutos":30}]},"especiales":{}}',
+   '00000000-0000-4000-8000-000000002710');
+insert into public.horarios_docentes(jornada_id,asignacion_id,dia,ordinal,desde,hasta,creado_por)
+values ('00000000-0000-4000-8000-000000009001','costa-qa-media',1,1,current_date-75,current_date+75,'00000000-0000-4000-8000-000000002710'),
+  ('00000000-0000-4000-8000-000000009001','costa-qa-media-otro',1,2,current_date-75,current_date+75,'00000000-0000-4000-8000-000000002710'),
+  ('00000000-0000-4000-8000-000000009002','costa-qa-superior',1,3,current_date-75,current_date+75,'00000000-0000-4000-8000-000000002710');
+insert into public.sesiones_asistencia(id,periodo_id,trimestre_id,curso_id,paralelo_id,asignatura_id,fecha,hora,revision,actualizado_por)
+values ('00000000-0000-4000-8000-000000009101','costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-001',:'lunes',1,1,'00000000-0000-4000-8000-000000002701'),
+  ('00000000-0000-4000-8000-000000009102','costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002',:'lunes',2,1,'00000000-0000-4000-8000-000000002702'),
+  ('00000000-0000-4000-8000-000000009103','costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-001',:'lunes',7,1,'00000000-0000-4000-8000-000000002701');
+insert into public.marcas_asistencia(sesion_id,matricula_id,estado,observacion)
+values ('00000000-0000-4000-8000-000000009101','costa-qa-m1','P','Marca previa');
+
+set local role authenticated;
+select pg_temp.sesion('2710');
+select pg_temp.comprobar(public.importar_fichas_docentes(
+  '[{"fila":2,"identificacion":"0000000001","nombres":"Alex","apellidos":"Ejemplo","activo":false}]'
+)->>'creadas'='1','Alta Excel fallida');
+select pg_temp.comprobar(exists(select 1 from public.docentes where identificacion='0000000001' and not activo and user_id is null),
+  'El alta debe respetar estado explícito y carecer de cuenta');
+select pg_temp.rechazo('22023',$sql$select public.importar_fichas_docentes(
+  '[{"fila":2,"identificacion":"D","nombres":"A","apellidos":"B"},{"fila":3,"identificacion":"D","nombres":"C","apellidos":"D"}]')$sql$);
+select public.gestionar_representante_documental('costa-qa-m1','vincular','representante.costa@example.test');
+select pg_temp.comprobar((select count(distinct j->'pausas'->0->>'inicio') from public.consultar_horario('costa-qa',:'lunes',:'lunes') j)=2,
+  'Los dos grupos deben tener recreos distintos');
+
+select pg_temp.sesion('2702');
+select pg_temp.rechazo('42501',$sql$select public.nomina_informes('costa-qa','CUR-001','costa-qa-a')$sql$);
+select pg_temp.rechazo('42501',$sql$select public.importar_fichas_docentes('[]')$sql$);
+select pg_temp.rechazo('42501',$sql$select public.solicitar_asignacion_docente('costa-qa','CUR-001','costa-qa-a','ASIG-001','Prueba')$sql$);
+select pg_temp.comprobar(jsonb_array_length(public.ausencia_jornada('costa-qa-m1',:'lunes','prever')->'sesiones')=1,
+  'Docente no tutor debe ver solo sus sesiones');
+
+select pg_temp.sesion('2701');
+select pg_temp.rechazo('42501',$sql$select public.gestionar_reporte_asignatura(
+  'costa-qa-m1','ASIG-002','costa-qa-t1',1::smallint,'vista')$sql$);
+select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'vista') as reporte \gset
+select pg_temp.comprobar(jsonb_array_length((:'reporte'::jsonb)#>'{informe,insumos}')=3
+  and (:'reporte'::jsonb)#>'{informe,notas}'='{"a":800,"b":900,"c":700}','El reporte debe excluir sumativa y otros parciales');
+select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,
+  'crear','00000000-0000-4000-8000-000000002711',(:'reporte'::jsonb)->>'revision')->>'token' as enlace \gset
+select pg_temp.comprobar(jsonb_array_length(public.ausencia_jornada('costa-qa-m1',:'lunes','prever')->'sesiones')=2,
+  'Tutor ve las dos clases programadas con sesión');
+select public.ausencia_jornada('costa-qa-m1',:'lunes','prever')->>'revision' as huella \gset
+select pg_temp.rechazo('22023',format('select public.ausencia_jornada(%L,%L,%L,%L,%L,%L,false)',
+  'costa-qa-m1',:'lunes','registrar','FJ','Ausencia confirmada',:'huella'));
+select pg_temp.comprobar(public.ausencia_jornada('costa-qa-m1',:'lunes','registrar','FJ','Ausencia confirmada',:'huella',true)->>'cantidad'='2',
+  'El registro debe actualizar las dos clases');
+select public.ausencia_jornada('costa-qa-m1',:'lunes','prever')->>'revision' as huella_nueva \gset
+select pg_temp.comprobar(public.ausencia_jornada('costa-qa-m1',:'lunes','registrar','FJ','Ausencia confirmada',:'huella_nueva',false)->>'cantidad'='0',
+  'Repetir el registro no debe generar duplicados');
+select public.ausencia_jornada('costa-qa-m1',:'lunes','historial')->0->>'id' as evento \gset
+select pg_temp.comprobar(public.ausencia_jornada('costa-qa-m1',:'lunes','revertir',p_rectificacion=>:'evento'::uuid)->>'cantidad'='2',
+  'Reversión de ambas sesiones fallida');
+
+select pg_temp.sesion('2712');
+select pg_temp.comprobar(public.leer_informe_aprendizaje(:'enlace') is null,'El representante distinto no puede consultar el reporte');
+select pg_temp.sesion('2711');
+select pg_temp.comprobar(public.leer_informe_aprendizaje(:'enlace')#>>'{informe,clase}'='asignatura','Acceso del destinatario fallido');
+
+select pg_temp.sesion('2710');
+select pg_temp.rechazo('22023',format('select public.cambiar_asistencia(%L,%L,%L,%L,%L,%L,%L,3,%L,2,%L,%L)',
+  'costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002','00000000-0000-4000-8000-000000009102','marcar',:'lunes','','{"costa-qa-m1":{"estado":"AT","observacion":""}}'));
+select set_config('request.headers','{"x-gestion-motivo":"UmV2aXNpb24gaW5zdGl0dWNpb25hbA=="}',true);
+select public.cambiar_asistencia('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002',
+  '00000000-0000-4000-8000-000000009102','marcar',3,:'lunes',2,'','{"costa-qa-m1":{"estado":"AT","observacion":""}}');
+select pg_temp.sesion('2701');
+select pg_temp.comprobar(public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,
+  'revocar','00000000-0000-4000-8000-000000002711')='true','La revocación debe afectar al reporte emitido');
+select pg_temp.sesion('2711');
+select pg_temp.comprobar(public.leer_informe_aprendizaje(:'enlace') is null,'El enlace revocado debe dejar de funcionar');
+
+reset role;
+select pg_temp.comprobar((select count(*) from private.accesos_informe_compartido)=1,'Registra exactamente la lectura autorizada');
+select pg_temp.comprobar(exists(select 1 from private.historial_rectificaciones_academicas where ambito='asistencia' and motivo='Revision institucional'
+  and contexto->>'matricula'='costa-qa-m1' and nuevo->>'estado'='AT'),'Debe conservarse la rectificación administrativa');
+select pg_temp.comprobar(exists(select 1 from public.marcas_asistencia where sesion_id='00000000-0000-4000-8000-000000009101'
+  and estado='P' and observacion='Marca previa'),'La reversión debe recuperar el valor anterior');
+select pg_temp.comprobar(not exists(select 1 from public.marcas_asistencia where sesion_id='00000000-0000-4000-8000-000000009103'),
+  'Una sesión ajena al horario no debe modificarse');
+rollback;

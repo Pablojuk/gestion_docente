@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase'
+import { prepararInstantanea, type Instantanea } from '../features/certificados/instantanea'
 import { compararCursos } from '../lib/orden-cursos'
 import { useLogos } from './LogosProvider'
 import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
@@ -82,7 +84,7 @@ function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Per
     })
   }
   const malla = [...porMateria.values()]
-  const grupos = gruposDisponibles([...malla, ...catalogo.tutorias.map(t => ({
+  const grupos = gruposDisponibles([...(canManage ? malla : []), ...catalogo.tutorias.map(t => ({
     curso_id: t.curso_id, curso_nombre: t.curso.nombre, paralelo_id: t.paralelo_id, paralelo_nombre: t.paralelo.nombre,
   }))])
   const cursos = [...new Map(grupos.map(g => [g.curso_id, { id: g.curso_id, nombre: g.curso_nombre }])).values()]
@@ -99,7 +101,7 @@ function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Per
     </div>
     {grupo && catalogo.trimestres.length ? <CertificadosGrupo key={JSON.stringify([grupo.curso_id, grupo.paralelo_id])}
       grupo={grupo} catalogo={{ ...catalogo, plantillas: malla }} periodo={periodo} institucion={institucion} canManage={canManage} />
-      : <p className="grades-message">{!cursos.length ? (canManage ? 'No hay grupos con matrícula o asignaciones para este período.' : 'No tienes asignaturas asignadas para este período.')
+      : <p className="grades-message">{!cursos.length ? (canManage ? 'No hay grupos con matrícula o asignaciones para este período.' : 'No tienes grupos de tutoría asignados para este período.')
         : !catalogo.trimestres.length ? 'Configura los trimestres para generar certificados.'
         : 'Elige el curso y el paralelo para consultar la nómina.'}</p>}
   </>
@@ -128,7 +130,7 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
   const elegido = tipos.find(opcion => opcion.id === tipo)?.id ?? 'certificado'
   const informe = elegido === 'parcial' || elegido === 'trimestral' || elegido === 'anual'
   const [carga, actualizar] = useCargar(useCallback(async (signal): Promise<(Alumno & { codigo?: string })[]> => {
-    if (informe) return nominaInformes(periodo.id_periodo, grupo, signal)
+    if (informe || !canManage) return nominaInformes(periodo.id_periodo, grupo, signal)
     return cargarAlumnosCertificado(periodo.id_periodo, grupo, canManage, signal)
   }, [periodo.id_periodo, grupo, canManage, informe]))
   const tutor = useTutorSugerido(periodo.id_periodo, grupo, canManage)
@@ -172,6 +174,8 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
         alumno={{ ...alumno, codigo: alumno.codigo }} grupo={grupo} institucion={institucion} canManage={canManage} />
       : elegido === 'detalle' && alumno && materia ? <VistaDetalle key={JSON.stringify([llave, materia.id])}
         estudiante={alumno.id} trimestre={corte.id} materia={materia.id} />
+      : elegido === 'certificado' && alumno && !canManage ?
+        <CertificadoTutoria key={llave} matricula={alumno.id} corte={corte.id} nombre={alumno.nombre} />
       : elegido === 'certificado' && (alumno || (cursoCompleto && alumnos.length)) ?
         <VistaCertificado key={llave} grupo={grupo} periodo={periodo} alumnos={alumnos} alumno={alumno}
           institucion={institucion} catalogo={catalogo} corteId={corte.id} firmas={controlFirmas.firmas}
@@ -181,6 +185,20 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
           : elegido === 'certificado' && canManage ? 'Elige un estudiante o prepara los certificados de todo el curso.'
             : 'Elige un estudiante del grupo.') : 'No hay estudiantes matriculados en este grupo.'}</p>}
   </>
+}
+
+function CertificadoTutoria({ matricula, corte, nombre }: { matricula: string; corte: string; nombre: string }) {
+  const { logos } = useLogos()
+  const [carga, actualizar] = useCargar(useCallback(async (signal: AbortSignal) => {
+    if (!supabase) throw new Error('Conexión sin configurar.')
+    const { data, error } = await supabase.rpc('consultar_certificado_tutoria', {
+      p_matricula: matricula, p_corte: corte,
+    }).abortSignal(signal)
+    if (error || !data) throw new Error(error?.message ?? 'No se pudo preparar el certificado.')
+    return prepararInstantanea(data as Instantanea, logos)
+  }, [matricula, corte, logos]))
+  return <PanelDocumento tipo="certificado" titulo="Certificado individual" detalle={nombre}
+    estado="Calificaciones guardadas hasta el corte seleccionado." carga={carga} actualizar={actualizar} />
 }
 
 function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, firmas, elecciones, canManage }: {

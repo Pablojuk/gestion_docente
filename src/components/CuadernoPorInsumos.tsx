@@ -1,3 +1,4 @@
+import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Download, Pencil, Plus, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -58,7 +59,8 @@ const tono = (n: number | undefined, perfil: Perfil) => n === undefined ? ''
   : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 400 : perfil === 'numerico' ? n >= 900 : n >= 650) ? 'marca-alta'
     : ((esSocioemocional(perfil) || perfil === 'ovp') ? n >= 300 : perfil === 'numerico' ? n >= 700 : n >= 450) ? 'marca-media' : 'marca-baja'
 
-export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto, dosParciales = false, parcialesSocioemocionales }: {
+export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, onDraftChange, abrirCivica, pesoProyecto, dosParciales = false, parcialesSocioemocionales, auditoriaAdministrativa = false }: {
+  auditoriaAdministrativa?: boolean
   contexto: Contexto; perfil: Perfil; estudiantes: EstudianteDelCuaderno[];
   parcialesSocioemocionales?: { activo: Parcial; seleccionar: (parcial: Parcial) => void };
   editable: boolean; pesoProyecto: number | null; dosParciales?: boolean; onDraftChange: (dirty: boolean) => void; abrirCivica: () => void
@@ -346,6 +348,8 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
 
   async function guardar() {
     if (!supabase || !editable || guardando || invalidas || !cambios || editorColumna || seleccion || editorMejora) return
+    const motivo = solicitarMotivo(auditoriaAdministrativa && base.revision > 0)
+    if (motivo === null) return
     setGuardando(true)
     setAviso(null)
     try {
@@ -353,7 +357,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         p_periodo: periodo, p_trimestre: trimestre, p_curso: curso, p_paralelo: paralelo, p_asignatura: asignatura,
         p_revision: base.revision, p_insumos: borrador.insumos, p_notas: borrador.notas,
       }
-      const { data, error } = await (tieneParcialesSocioemocionales
+      const { data, error } = await conMotivo(tieneParcialesSocioemocionales
         ? supabase.rpc('guardar_cuaderno_socioemocional_costa', {
           p_periodo: periodo, p_trimestre: trimestre, p_curso: curso, p_paralelo: paralelo,
           p_revision: base.revision, p_insumos: borrador.insumos, p_observaciones: borrador.observaciones_parciales ?? {},
@@ -365,11 +369,11 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
           ...argumentos, p_mejoras: borrador.mejoras, p_proyecto_individual: borrador.proyecto_individual ?? {},
         }) : resumenCuantitativo
           ? supabase.rpc('guardar_cuaderno_con_mejoras', { ...argumentos, p_mejoras: borrador.mejoras })
-          : supabase.rpc('guardar_cuaderno_por_insumos', argumentos))
+          : supabase.rpc('guardar_cuaderno_por_insumos', argumentos), motivo)
       if (error || data !== base.revision + 1) {
         setAviso({ tipo: 'error', texto: error?.code === '40001' || error?.code === 'PT409'
           ? 'Otro docente guardó cambios. Usa Descartar y recargar para ver la versión nueva.'
-          : error?.code === 'P0001' ? error.message
+          : error && ['P0001', '22023'].includes(error.code) ? error.message
             : 'No se pudo guardar. Revisa la conexión y confirma que las matrículas sigan activas.' })
         return
       }

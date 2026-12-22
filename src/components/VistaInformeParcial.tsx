@@ -7,7 +7,9 @@ export function TextoInformeParcial({ informe, alumno, contexto, actualizado, bl
   informe: Extract<InformeAprendizaje, { clase: 'parcial' }>; alumno: AlumnoParcial; contexto: ContextoInforme
   actualizado: () => void; bloquear: (bloqueado: boolean) => void
 }) {
-  const guardado = informe.datos.texto
+  const persistido = informe.datos.texto
+  const sugerencia = sugerenciaParcial(informe.datos, informe.grupo.curso_id, informe.parcial)
+  const guardado = persistido.revision ? persistido : { ...sugerencia, revision: 0 }
   const [borrador, setBorrador] = useState(guardado)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
@@ -36,7 +38,6 @@ export function TextoInformeParcial({ informe, alumno, contexto, actualizado, bl
     }
   }
 
-  const sugerencia = sugerenciaParcial(informe.datos, informe.grupo.curso_id, informe.parcial)
   return <div className="grades-directory boletines-filtros">
     <label><span>Observaciones académicas</span><textarea className="grades-filter" rows={3} maxLength={1500}
       value={borrador.observaciones} disabled={guardando}
@@ -45,14 +46,16 @@ export function TextoInformeParcial({ informe, alumno, contexto, actualizado, bl
       value={borrador.recomendaciones} disabled={guardando}
       onChange={e => cambiar({ ...borrador, recomendaciones: e.target.value })} /></label>
     <div className="boletines-acciones">
-      {sugerencia && <button type="button" className="grades-secondary-button"
-        disabled={guardando || Boolean(borrador.recomendaciones.trim())}
-        onClick={() => cambiar({ ...borrador, recomendaciones: sugerencia })}>Usar sugerencia académica</button>}
+      <button type="button" className="grades-secondary-button" disabled={guardando}
+        onClick={() => cambiar({ ...sugerencia, revision: persistido.revision })}>Restablecer sugerencia académica</button>
       <button type="button" className="grades-secondary-button" disabled={guardando || !cambios}
         onClick={() => cambiar(guardado)}>Descartar edición</button>
       <button type="button" className="teachers-primary-button" disabled={guardando || !cambios}
         onClick={() => void guardar()}>Guardar observaciones y recomendaciones</button>
     </div>
+    {persistido.revision > 0 && <details><summary>Ver sugerencia según los resultados actuales</summary>
+      <p>{sugerencia.observaciones}</p><p>{sugerencia.recomendaciones}</p>
+    </details>}
     {error && <p role="alert">{error}</p>}
   </div>
 }

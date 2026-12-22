@@ -68,9 +68,10 @@ function SelectField({ label, options, value, onChange, placeholder, disabled = 
   )
 }
 
-function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil, draftDirty, onDraftChange, abrirCivica }: {
+function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil, draftDirty, onDraftChange, abrirCivica, canManage }: {
   period: Period; course: Option; parallel: Option; subject: Option; term?: Option; cuaderno?: Cuaderno; perfil?: PerfilDeRegistro
   abrirCivica: () => void
+  canManage: boolean
 } & DraftControls) {
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
@@ -138,11 +139,11 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
             {total} {total === 1 ? 'estudiante matriculado' : 'estudiantes matriculados'}
           </p>}
           {(rows.length > 0 || perfil === 'civica') && (perfil === 'desarrollo' && term ? (
-            <CuadernoDesarrollo key={JSON.stringify([subject.id, term.id, page, version])}
+            <CuadernoDesarrollo auditoriaAdministrativa={canManage} key={JSON.stringify([subject.id, term.id, page, version])}
               contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId, asignatura: subject.id }}
               estudiantes={rows} editable={editable} onDraftChange={onDraftChange} />
           ) : perfil && perfil !== 'desarrollo' && term && !(directa && cuaderno) ? (
-            <CuadernoPorInsumos key={JSON.stringify([subject.id, term.id, page, version])}
+            <CuadernoPorInsumos auditoriaAdministrativa={canManage} key={JSON.stringify([subject.id, term.id, page, version])}
               contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId,
                 asignatura: perfil === 'comportamiento' ? CIVICA : subject.id }}
               perfil={perfil} estudiantes={rows} editable={editable} pesoProyecto={period.porcentaje_proyecto ?? null}
@@ -151,7 +152,7 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
                 ? { activo: parcialSocioemocional, seleccionar: setParcialSocioemocional } : undefined}
               onDraftChange={onDraftChange} abrirCivica={abrirCivica} />
           ) : cuaderno && term ? (
-            <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
+            <RegistroCualitativo auditoriaAdministrativa={canManage} key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
               cuadernoId={cuaderno.id_cuaderno} trimestreId={term.id} estudiantes={rows}
               editable={editable} desde={page * pageSize} onDraftChange={onDraftChange} />
           ) : (
@@ -343,7 +344,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
       ) : (
         <GradeRoster key={JSON.stringify([course.id, parallel.id, Boolean(perfil && term)])} period={period}
           course={course} parallel={parallel} subject={subject} term={term} cuaderno={cuaderno} perfil={perfil}
-          draftDirty={draftDirty} onDraftChange={onDraftChange} abrirCivica={() => setSubjectId(CIVICA)} />
+          draftDirty={draftDirty} canManage={canManage} onDraftChange={onDraftChange} abrirCivica={() => setSubjectId(CIVICA)} />
       ))}
     </>
   )

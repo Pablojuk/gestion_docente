@@ -415,7 +415,7 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
           disabled={guardando} onClick={cerrarAsistencia}><X size={22} aria-hidden="true" /></button>
       </header>
       <div className="horario-asistencia-contenido">
-        <MatrizAsistencia key={clave(clase)} periodo={periodo} grupo={clase} onBusy={protegerAsistencia}
+        <MatrizAsistencia auditoriaAdministrativa={canManage} key={clave(clase)} periodo={periodo} grupo={clase} onBusy={protegerAsistencia}
           trimestre={{ id_trimestre: clase.trimestre_id, nombre: clase.trimestre_nombre ?? 'Trimestre',
             fecha_inicio: clase.trimestre_inicio, fecha_fin: clase.trimestre_fin }}
           clase={{ id: clase.bloque_id, fecha: clase.fecha, hora: clase.ordinal, habilitada: clase.habilitada,

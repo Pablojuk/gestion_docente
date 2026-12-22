@@ -1,3 +1,4 @@
+import { renderizarReporteAsignatura, type ReporteAsignatura } from './reporte-asignatura'
 import { supabase } from '../../lib/supabase'
 import { prefijoInformeAprendizaje } from '../../lib/rutas-compartidas'
 import { cargarLogos, type Logos } from '../../lib/logos'
@@ -84,9 +85,10 @@ export async function leerInforme(token: string, signal: AbortSignal) {
   const { data, error } = await cliente().rpc('leer_informe_aprendizaje', { p_token: token }).abortSignal(signal)
   if (error) throw new Error('No se pudo consultar el informe. Inicia sesión con la cuenta autorizada e inténtalo nuevamente.')
   if (!data) return null
-  const { informe, vence_en } = data as { informe: InformeAprendizaje; vence_en: string }
+  const { informe, vence_en } = data as { informe: InformeAprendizaje | ReporteAsignatura; vence_en: string }
   const logos = await cargarLogos(signal)
-  return { ...await renderizarInforme(informe, logos), vence_en }
+  const documento = informe.clase === 'asignatura' ? renderizarReporteAsignatura(informe, logos) : await renderizarInforme(informe, logos)
+  return { ...documento, vence_en }
 }
 
 export async function renderizarInforme(informe: InformeAprendizaje, logos: Logos) {

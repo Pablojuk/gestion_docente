@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabase'
 const ConfiguracionPage = lazy(() => import('./ConfiguracionPage').then(module => ({ default: module.ConfiguracionPage })))
 const CambioCorreoDocente = lazy(() => import('./CambioCorreoDocente').then(module => ({ default: module.CambioCorreoDocente })))
 const DocentesPage = lazy(() => import('./DocentesPage').then(module => ({ default: module.DocentesPage })))
+const ReporteNotasPage = lazy(() => import('./ReporteNotasPage'))
 const CertificadosPage = lazy(() => import('./CertificadosPage'))
 const HistorialDocumentalPage = lazy(() => import('./HistorialDocumentalPage'))
 const BoletinesPage = lazy(() => import('./BoletinesPage'))
@@ -22,7 +23,7 @@ const MatriculasPage = lazy(() => import('./MatriculasPage'))
 const DistributivoPage = lazy(() => import('./DistributivoPage').then(module => ({ default: module.DistributivoPage })))
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
-type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'horario' | 'asistencia' | 'boletines' | 'certificados' | 'documentos' | 'configuracion'
+type ModuleKey = 'inicio' | 'docentes' | 'estudiantes' | 'matriculas' | 'distributivo' | 'calificaciones' | 'horario' | 'asistencia' | 'boletines' | 'certificados' | 'reporte-notas' | 'documentos' | 'configuracion'
 
 type NavItem = { key: ModuleKey; label: string; icon: IconType; group: string; description: string }
 type InstitutionSummary = { nombre: string; codigo_amie: string }
@@ -38,6 +39,7 @@ const navigation: NavItem[] = [
   { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Documentos', description: 'Prepara boletines trimestrales y anuales.' },
   { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Documentos', description: 'Genera certificados según el nivel educativo.' },
+  { key: 'reporte-notas', label: 'Reporte de notas', icon: FileText, group: 'Documentos', description: 'Consulta resultados por asignatura y parcial.' },
   { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Documentos', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },
@@ -64,14 +66,18 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
   const isTeacher = roles.includes('docente')
   const canViewGrades = isAdmin || isTeacher
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
-  const canViewAcademicLists = canViewAllGroups || isTeacher
+  const canViewAcademicLists = isAdmin
+  const [tutorUser, setTutorUser] = useState<string | null>(null)
+  const canViewCertificates = isAdmin || (isTeacher && tutorUser === user.id)
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
-    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'documentos' || item.key === 'certificados' || item.key === 'horario') && !canViewGrades) return []
+    if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'documentos' || item.key === 'horario' || item.key === 'reporte-notas') && !canViewGrades) return []
+    if (item.key === 'certificados' && !canViewCertificates) return []
+    if (item.key === 'documentos' && !isAdmin) return []
     if ((item.key === 'estudiantes' || item.key === 'matriculas') && !canViewAcademicLists) return []
     if (item.key === 'distributivo' && !isAdmin) return isTeacher ? [{ ...item, label: 'Mis asignaciones' }] : []
     if ((item.key === 'configuracion' || item.key === 'docentes') && !isAdmin) return []
     return [item]
-  }), [isAdmin, isTeacher, canViewGrades, canViewAcademicLists])
+  }), [isAdmin, isTeacher, canViewGrades, canViewCertificates, canViewAcademicLists])
   const activeItem = visibleNavigation.find(item => item.key === selectedKey) ?? visibleNavigation[0]
   const activeKey = activeItem.key
   const grouped = useMemo(() => {
@@ -82,6 +88,16 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
     return [...groups.entries()]
   }, [visibleNavigation])
   const filtered = visibleNavigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
+
+  useEffect(() => {
+    if (!isTeacher || isAdmin || !supabase) return
+    const controller = new AbortController()
+    void supabase.from('tutores_curso').select('docente_id').limit(1).abortSignal(controller.signal)
+      .then(({ data, error }) => {
+        if (!controller.signal.aborted) setTutorUser(!error && data?.length ? user.id : null)
+      })
+    return () => controller.abort()
+  }, [isTeacher, isAdmin, user.id])
 
   useEffect(() => {
     const query = window.matchMedia('(max-width: 900px)')
@@ -249,11 +265,15 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
             </Suspense>
           ) : activeKey === 'boletines' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Boletines…</p>}>
-              <BoletinesPage canManage={isAdmin} institucion={institutionSummary} />
+              <BoletinesPage canManage={isAdmin} canTutor={canViewCertificates} institucion={institutionSummary} />
             </Suspense>
-          ) : activeKey === 'certificados' && canViewGrades ? (
+          ) : activeKey === 'certificados' && canViewCertificates ? (
             <Suspense fallback={<p role="status">Abriendo Certificados…</p>}>
               <CertificadosPage institucion={institutionSummary} canManage={isAdmin} />
+            </Suspense>
+          ) : activeKey === 'reporte-notas' && canViewGrades ? (
+            <Suspense fallback={<p role="status">Abriendo Reporte de notas…</p>}>
+              <ReporteNotasPage />
             </Suspense>
           ) : activeKey === 'documentos' && canViewGrades ? (
             <Suspense fallback={<p role="status">Abriendo Historial documental…</p>}>

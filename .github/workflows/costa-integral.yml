@@ -2,7 +2,10 @@ name: Costa 2027 · Validación de preproducción
 
 on:
   push:
-    branches: [feature/costa-2027-evaluacion-integral, feature/costa-2027-documentos]
+    branches:
+      - feature/costa-2027-evaluacion-integral
+      - feature/costa-2027-documentos
+      - feature/costa-2027-mejoras-funcionales-integrales
 
 permissions:
   contents: read
@@ -78,6 +81,8 @@ jobs:
           docker cp tests/regression/costa-documentos.sql supabase_db_gd-remediation-test:/tmp/costa-documentos.sql
           docker cp tests/regression/costa-documentos-fixture.sql supabase_db_gd-remediation-test:/tmp/costa-documentos-fixture.sql
           docker exec supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/costa-documentos.sql
+          docker cp tests/regression/costa-mejoras.sql supabase_db_gd-remediation-test:/tmp/costa-mejoras.sql
+          docker exec supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/costa-mejoras.sql
       - name: Validar navegador, PDF y acceso de representantes
         run: |
           set -euo pipefail
