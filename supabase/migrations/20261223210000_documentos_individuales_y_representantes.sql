@@ -99,6 +99,7 @@ as $$
 declare
   m public.matriculas%rowtype;
   v_usuario uuid;
+  v_cuentas uuid[];
 begin
   select * into m from public.matriculas where id_matricula=p_matricula and estado='activa' for update;
   if not found or not private.puede_gestionar_informe(m.periodo_id,m.curso_id,m.paralelo_id) then
@@ -109,13 +110,14 @@ begin
       raise exception 'Solo Rectorado puede verificar representantes.' using errcode='42501';
     end if;
     if p_accion='vincular' then
-      select u.id into v_usuario from auth.users u
+      select array_agg(u.id) into v_cuentas from auth.users u
       where lower(u.email)=lower(trim(p_correo)) and u.email_confirmed_at is not null and u.deleted_at is null
         and (u.banned_until is null or u.banned_until<=statement_timestamp())
         and not u.is_anonymous;
-      if not found then
-        raise exception 'La cuenta debe existir y tener el correo confirmado.' using errcode='22023';
+      if coalesce(cardinality(v_cuentas),0)<>1 then
+        raise exception 'El correo debe identificar una sola cuenta activa y confirmada.' using errcode='22023';
       end if;
+      v_usuario := v_cuentas[1];
       insert into private.representantes_documentales as r (matricula_id,estudiante_id,usuario_id,verificado_por)
       values (p_matricula,m.estudiante_id,v_usuario,auth.uid())
       on conflict (matricula_id,usuario_id) do update set estudiante_id=excluded.estudiante_id,
@@ -490,6 +492,9 @@ begin
 
   if p_accion<>'revocar' then
     s := private.instantanea_informe_aprendizaje(p_matricula,p_trimestre,p_parcial,p_tutor,p_rector);
+    if s->>'institucion' is null then
+      raise exception 'Configura los datos de la institución antes de emitir el informe.' using errcode='22023';
+    end if;
     v_revision := encode(sha256(convert_to(s::text,'UTF8')),'hex');
     if p_accion='vista' then return jsonb_build_object('informe',s,'revision',v_revision); end if;
     if s->>'definitivo' is distinct from 'true' then

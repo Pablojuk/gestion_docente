@@ -15,7 +15,7 @@ def ingresar(page, correo):
 
 
 def elegir(page, etiqueta, valor):
-    page.get_by_label(etiqueta, exact=True).select_option(valor)
+    page.get_by_label(etiqueta, exact=True).select_option(valor, timeout=10000)
 
 
 def mostrar_pdf(page, browser, destino, selector="iframe.boletines-vista"):
@@ -43,6 +43,7 @@ def main():
         expect(page.locator('[data-module="detalle-notas"]')).to_have_count(0)
         elegir(page, "Período lectivo", "costa-qa")
         elegir(page, "Curso", "CUR-001")
+        elegir(page, "Paralelo", "costa-qa-a")
         elegir(page, "Tipo de documento", "parcial")
         elegir(page, "Trimestre", "costa-qa-t1")
         elegir(page, "Estudiante", "costa-qa-m1")
@@ -108,6 +109,7 @@ def main():
         expect(page.get_by_role("heading", name="Certificado individual")).to_be_visible()
 
         elegir(page, "Curso", "CUR-000")
+        elegir(page, "Paralelo", "costa-qa-a")
         elegir(page, "Tipo de documento", "parcial")
         expect(vista.locator(".tabla-calificaciones")).to_contain_text("Valoración cualitativa")
         mostrar_pdf(page, browser, evidencia / "modelo-a")
@@ -118,6 +120,7 @@ def main():
         elegir(page, "Período lectivo", "costa-qa")
         page.get_by_label("Docente", exact=True).select_option(label="Costa QA, Docente")
         elegir(page, "Curso", "CUR-001")
+        elegir(page, "Paralelo", "costa-qa-a")
         elegir(page, "Asignatura", "ASIG-001")
         expect(page.get_by_label("Informe correspondiente a")).to_have_count(0)
         expect(vista.get_by_text("8,72", exact=True)).to_be_visible()
