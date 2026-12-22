@@ -154,13 +154,14 @@ function CuadriculaSemanal({ fechas, fecha, dias, guardando, canManage, elegirDi
   </div>
 }
 
-export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
-  periodo: Periodo; revision: number; canManage: boolean; onBusy: (valor: boolean) => void
+export function HorarioAgenda({ periodo, revision, canManage, docente, onBusy }: {
+  periodo: Periodo; revision: number; canManage: boolean; docente?: string; onBusy: (valor: boolean) => void
 }) {
   const [fecha, setFecha] = useState(hoyEcuador)
   const [mesAuxiliar, setMesAuxiliar] = useState(() => primerDiaMes(hoyEcuador()))
   const [vista, setVista] = useState<Vista>('dia')
-  const [clases, setClases] = useState<ClaseHorario[]>([])
+  const [resultado, setResultado] = useState<{ docente?: string; clases: ClaseHorario[] }>({ clases: [] })
+  const clases = resultado.docente === docente ? resultado.clases : []
   const [filtro, setFiltro] = useState('')
   const [clase, setClase] = useState<ClaseHorario | null>(null)
   const [detalle, setDetalle] = useState<ClaseHorario | null>(null)
@@ -190,13 +191,13 @@ export function HorarioAgenda({ periodo, revision, canManage, onBusy }: {
     if (!refrescoSilencioso.current) setCargando(true)
     refrescoSilencioso.current = false
     setError(false)
-    void consultarHorario(idPeriodo, desde, hasta, request.signal).then(datos => {
-      if (!request.signal.aborted) { setClases(datos); setCargando(false) }
+    void consultarHorario(idPeriodo, desde, hasta, request.signal, docente).then(datos => {
+      if (!request.signal.aborted) { setResultado({ docente, clases: datos }); setCargando(false) }
     }, () => {
-      if (!request.signal.aborted) { setClases([]); setError(true); setCargando(false) }
+      if (!request.signal.aborted) { setResultado({ docente, clases: [] }); setError(true); setCargando(false) }
     })
     return () => request.abort()
-  }, [idPeriodo, desde, hasta, revision, actualizacion])
+  }, [idPeriodo, desde, hasta, revision, actualizacion, docente])
   useEffect(() => {
     const intervalo = window.setInterval(() => setMomento(new Date()), 30_000)
     return () => window.clearInterval(intervalo)

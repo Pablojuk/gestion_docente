@@ -101,7 +101,8 @@ export function ConfiguracionPage({ onInstitutionUpdated }: { onInstitutionUpdat
 
     if (!institutionResult.data || !systemResult.data) {
       setLoadError(
-        'No hay una configuración institucional accesible para esta cuenta. Verifica el usuario y sus permisos en Supabase.',
+        institutionResult.data ? 'Faltan los parámetros iniciales del sistema para esta institución.'
+          : 'No hay una ficha institucional accesible para esta cuenta. Verifica el usuario y sus permisos en Supabase.',
       )
       setLoading(false)
       return

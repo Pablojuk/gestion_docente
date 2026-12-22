@@ -48,6 +48,17 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     tutor.goto(url)
     ingresar(tutor, "docente.costa@example.test")
     expect(tutor.locator('[data-module="certificados"]')).to_be_visible()
+    titulo_actividad = "Tarea de números enteros"
+    tutor.locator('[data-module="calificaciones"]').click()
+    elegir(tutor, "Período lectivo", "costa-qa")
+    elegir(tutor, "Curso", "CUR-001")
+    elegir(tutor, "Paralelo", "costa-qa-a")
+    elegir(tutor, "Materia", "ASIG-001")
+    tutor.get_by_role("button", name="Editar Tarea", exact=True).click()
+    tutor.get_by_label("Nombre del insumo").fill(titulo_actividad)
+    tutor.get_by_role("button", name="Aplicar", exact=True).click()
+    tutor.get_by_role("button", name="Guardar borrador", exact=True).click()
+    expect(tutor.get_by_text("Borrador guardado.", exact=True)).to_be_visible()
     tutor.locator('[data-module="reporte-notas"]').click()
     elegir(tutor, "Período lectivo", "costa-qa")
 
@@ -66,6 +77,8 @@ def revisar_reporte_asignatura(browser, url, evidencia):
         expect(vista.locator(".franja")).to_contain_text("Modelo " + modelo[0])
         expect(vista.locator("thead th")).to_have_count(7)
         expect(vista.get_by_role("columnheader", name="Fecha", exact=True)).to_have_count(0)
+        if modelo == "B":
+            expect(vista.get_by_role("rowheader", name=titulo_actividad, exact=True)).to_be_visible()
         if modelo in ("A", "B"):
             mostrar_pdf(tutor, browser, evidencia / f"reporte-individual-modelo-{modelo.lower()}")
 
@@ -90,6 +103,7 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     documento = visitante.frame_locator("iframe.certificado-publico-vista")
     expect(documento.locator(".ficha")).to_contain_text("Demo, Andrea")
     expect(documento.locator(".pedagogia")).to_contain_text(observacion.strip())
+    expect(documento.get_by_role("rowheader", name=titulo_actividad, exact=True)).to_be_visible()
     expect(visitante.get_by_role("button", name="Ingresar")).to_have_count(0)
     assert visitante.evaluate("document.documentElement.scrollWidth <= innerWidth")
     visitante.screenshot(path=evidencia / "reporte-compartido-movil.png", full_page=True)
@@ -100,7 +114,66 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     visitante.goto(enlace[:-1] + ("0" if enlace[-1] != "0" else "1"))
     expect(visitante.get_by_role("alert")).to_contain_text("inválido")
     visitante.close()
+    dialogo.get_by_role("button", name="Cerrar", exact=True).click()
+    tutor.locator('[data-module="certificados"]').click()
+    elegir(tutor, "Período lectivo", "costa-qa")
+    elegir(tutor, "Curso", "CUR-001")
+    elegir(tutor, "Paralelo", "costa-qa-a")
+    elegir(tutor, "Tipo de documento", "certificado")
+    elegir(tutor, "Corte del certificado", "costa-qa-t1")
+    elegir(tutor, "Estudiante", "costa-qa-m1")
+    expect(vista.get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
+    mostrar_pdf(tutor, browser, evidencia / "certificado-de-tutoria")
+    tutor.get_by_text("Compartir enlace del certificado", exact=True).click()
+    tutor.get_by_role("button", name="Generar enlace", exact=True).click()
+    enlace_cert = tutor.get_by_role("textbox", name="Enlace del certificado").input_value(timeout=15000)
+    assert "#certificado-publico=" in enlace_cert
+    anonimo = browser.new_page()
+    anonimo.goto(enlace_cert)
+    expect(anonimo.frame_locator("iframe").get_by_text("Demo, Andrea", exact=False).first).to_be_attached()
+    expect(anonimo.get_by_role("button", name="Ingresar")).to_have_count(0)
+    expect(anonimo.frame_locator("iframe").get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
+    tutor.get_by_role("button", name="Desactivar enlace", exact=True).click()
+    expect(tutor.get_by_text("Enlace desactivado.", exact=True)).to_be_visible()
+    anonimo.reload()
+    expect(anonimo.get_by_role("alert")).to_contain_text("revocado")
+    anonimo.close()
     tutor.close()
+
+
+def revisar_rectorado(page):
+    page.locator('[data-module="horario"]').click()
+    expect(page.get_by_text("Selecciona un docente para consultar su horario.")).to_be_visible()
+    elegir(page, "Docente", "costa-qa-doc")
+    expect(page.get_by_role("region", name="Consulta del horario")).to_be_visible()
+    elegir(page, "Docente", "costa-qa-otro")
+    expect(page.get_by_role("region", name="Consulta del horario")).to_be_visible()
+
+    page.locator('[data-module="calificaciones"]').click()
+    elegir(page, "Período lectivo", "costa-qa")
+    elegir(page, "Docente", "costa-qa-otro")
+    elegir(page, "Curso", "CUR-001")
+    elegir(page, "Paralelo", "costa-qa-a")
+    elegir(page, "Materia", "ASIG-002")
+    expect(page.get_by_label("Materia", exact=True).locator('option[value="ASIG-001"]')).to_have_count(0)
+    elegir(page, "Docente", "costa-qa-doc")
+    elegir(page, "Curso", "CUR-001")
+    elegir(page, "Paralelo", "costa-qa-a")
+    elegir(page, "Materia", "ASIG-001")
+    expect(page.get_by_label("Materia", exact=True).locator('option[value="ASIG-002"]')).to_have_count(0)
+
+    page.locator('[data-module="configuracion"]').click()
+    expect(page.get_by_role("heading", name="Parámetros generales del sistema")).to_be_visible()
+
+    page.locator('[data-module="docentes"]').click()
+    page.get_by_role("button", name="Registrar docente", exact=True).click()
+    ficha = page.get_by_role("dialog", name="Registrar docente")
+    ficha.get_by_label("Nombres").fill("Docente")
+    ficha.get_by_label("Apellidos").fill("Correo QA")
+    ficha.get_by_label("Identificación").fill("0000000035")
+    ficha.get_by_label("Correo electrónico").fill("CORREO-FICHA@EXAMPLE.TEST")
+    ficha.get_by_role("button", name="Registrar docente", exact=True).click()
+    expect(page.get_by_text("correo-ficha@example.test", exact=True)).to_be_visible()
 
 
 def main():
@@ -187,10 +260,8 @@ def main():
         expect(vista.locator('[data-academic-field="t3"]').first).to_be_visible()
         elegir(page, "Tipo de documento", "certificado")
         expect(page.get_by_role("heading", name="Certificado individual")).to_be_visible()
-        page.get_by_text("Observaciones y recomendaciones del documento", exact=True).click()
-        page.get_by_role("textbox", name="Recomendaciones de aprendizaje").fill("Recomendación sintética del certificado.")
-        page.get_by_role("button", name="Guardar observaciones y recomendaciones").click()
-        expect(vista.get_by_text("Recomendación sintética del certificado.", exact=False)).to_be_visible()
+        expect(page.get_by_text("Observaciones y recomendaciones del documento", exact=True)).to_have_count(0)
+        expect(vista.get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
 
 
         elegir(page, "Curso", "CUR-000")
@@ -222,6 +293,7 @@ def main():
         expect(vista.locator("#tbody-anual")).to_be_attached()
         expect(vista.get_by_text("1.er Trim.", exact=True).first).to_be_attached()
         mostrar_pdf(page, browser, evidencia / "boletin-grupal-anual")
+        revisar_rectorado(page)
         revisar_reporte_asignatura(browser, url, evidencia)
         browser.close()
 

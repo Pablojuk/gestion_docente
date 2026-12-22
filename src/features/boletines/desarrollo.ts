@@ -13,14 +13,14 @@ type Valoracion = DestrezaDesarrollo & { valores: (string | undefined)[] }
 
 function renderAmbito(
   alumno: Alumno, hojas: (DatosDesarrollo['cuadernos'][number] | undefined)[], columnas: number[],
-  grupo: string, nombre: string, destrezas: DestrezaDesarrollo[], mostrarNombre: boolean,
+  grupo: string, nombre: string, destrezas: DestrezaDesarrollo[], mostrarNombre: boolean, incluirObservaciones: boolean,
 ) {
   const filas = new Map<string, Valoracion[]>()
   const observaciones: string[] = []
   for (const [i, hoja] of hojas.entries()) {
     const notas = hoja?.notas[alumno.id]
     if (!notas) continue
-    const observacion = notas[grupo + ':observacion']?.trim()
+    const observacion = incluirObservaciones && notas[grupo + ':observacion']?.trim()
     if (observacion) observaciones.push(
       `<li><strong>Trimestre ${columnas[i]}</strong><div>${escapar(observacion)}</div></li>`,
     )
@@ -91,7 +91,7 @@ export async function generarBoletinDesarrollo(
     const materia = nombreMateria(a)
     const bandas = catalogo.map(banda => {
       const ambitos = banda.ambitos.map(ambito => renderAmbito(alumno, hojas, columnaNumero,
-        banda.id + '-' + ambito.id, ambito.nombre, ambito.destrezas, ambito.nombre !== materia)).join('')
+        banda.id + '-' + ambito.id, ambito.nombre, ambito.destrezas, ambito.nombre !== materia, !certificado)).join('')
       const edad = catalogo.length > 1 ? `<p class="edad">${escapar(banda.nombre)}</p>` : ''
       return ambitos && `<div class="banda">${edad}${ambitos}</div>`
     }).join('')
@@ -109,7 +109,8 @@ export async function generarBoletinDesarrollo(
     cargo_docente: certificado ? 'Tutoría del curso' : 'Docente',
     clase_firmas: certificado ? 'firmas-de-certificado' : modo === 'consulta' ? 'firmas-ocultas' : '',
     fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(fechaEmision),
-    ambitos_html: secciones || '<p class="sin-registros">Sin valoraciones ni observaciones guardadas para este período.</p>',
+    ambitos_html: secciones || (certificado ? '<p class="sin-registros">Sin valoraciones guardadas para este período.</p>'
+      : '<p class="sin-registros">Sin valoraciones ni observaciones guardadas para este período.</p>'),
   }
   const html = await documento('reporte_desarrollo', [campos], nombrePdf)
   return { html, titulo: `${titulo} · ${curso}`, nombrePdf }

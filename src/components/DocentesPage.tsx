@@ -25,6 +25,7 @@ type DocenteForm = {
   apellidos: string
   identificacion: string
   titulo: string
+  correo: string
   activo: boolean
 }
 
@@ -33,12 +34,16 @@ const emptyForm: DocenteForm = {
   apellidos: '',
   identificacion: '',
   titulo: '',
+  correo: '',
   activo: true,
 }
 
 function messageFrom(error: unknown) {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = String(error.message)
+    if (message.includes('docentes_correo_contacto_unico') || message.includes('teacher_email_requests_correo_unico')) {
+      return 'Ese correo ya está registrado en otra ficha docente.'
+    }
     if (message.toLowerCase().includes('duplicate') || message.includes('docentes_identificacion')) {
       return 'Ya existe un docente registrado con esa identificación.'
     }
@@ -115,6 +120,7 @@ export function DocentesPage() {
       apellidos: item.apellidos,
       identificacion: item.identificacion,
       titulo: item.titulo ?? '',
+      correo: item.correo_contacto ?? '',
       activo: item.activo,
     })
     setFeedback(null)
@@ -137,6 +143,7 @@ export function DocentesPage() {
       apellidos: form.apellidos.trim(),
       identificacion: form.identificacion.trim(),
       titulo: form.titulo.trim() || null,
+      ...(!editing?.user_id && { correo_contacto: form.correo.trim().toLowerCase() || null }),
       activo: form.activo,
       updated_at: new Date().toISOString(),
     }
@@ -146,6 +153,10 @@ export function DocentesPage() {
       return
     }
 
+    if (payload.correo_contacto && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.correo_contacto)) {
+      setFeedback({ type: 'error', text: 'Ingresa un correo electrónico válido.' })
+      return
+    }
     setSaving(true)
     setFeedback(null)
     try {
@@ -302,6 +313,11 @@ export function DocentesPage() {
               <label><span>Apellidos *</span><input value={form.apellidos} onChange={event => setForm(current => ({ ...current, apellidos: event.target.value }))} required autoComplete="family-name" /></label>
               <label><span>Identificación *</span><input value={form.identificacion} onChange={event => setForm(current => ({ ...current, identificacion: event.target.value.replace(/\s/g, '') }))} required inputMode="numeric" maxLength={20} /></label>
               <label><span>Título profesional</span><input value={form.titulo} onChange={event => setForm(current => ({ ...current, titulo: event.target.value }))} placeholder="Ej. Lic., MSc., Ing." /></label>
+              <label><span>Correo electrónico</span><input type="email" value={form.correo} autoComplete="email"
+                maxLength={254} readOnly={Boolean(editing?.user_id)}
+                onChange={event => setForm(current => ({ ...current, correo: event.target.value }))} /></label>
+              {editing?.user_id && <button type="button" className="teachers-secondary-button" disabled={saving}
+                onClick={() => { setCuenta(editing); closeModal() }}>Administrar correo de acceso</button>}
             </div>
             <label className="teachers-active-check"><input type="checkbox" checked={form.activo} onChange={event => setForm(current => ({ ...current, activo: event.target.checked }))} /><span><strong>Docente activo</strong><small>Los docentes inactivos no podrán recibir nuevas asignaciones.</small></span></label>
             {feedback && <div className={feedback.type === 'success' ? 'teachers-feedback success' : 'teachers-feedback error'}>{feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}{feedback.text}</div>}

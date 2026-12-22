@@ -27,6 +27,7 @@ dd{margin:0}
 .pedagogia p,.texto{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .pie{border-top:1px solid #96a8c1;padding-top:6px;color:#384d6b}
 .firmas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;text-align:center;margin:25px 0 10px}
+.firmas{padding-top:3lh}
 .firmas>div{border-top:1px solid #667891;padding-top:4px;font-size:.78rem;overflow-wrap:anywhere}
 .firmas strong{display:block}
 .acotacion,.sin-datos{font-size:.87rem;margin:5px 0 7px;color:#405674}
@@ -56,7 +57,7 @@ tbody tr:nth-child(even){background:#f3f7fb}
   .ficha,.indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pedagogia{grid-template-columns:1fr}
 }
-@page{size:A4;margin:12mm}
+@page{size:A4;margin:8mm 12mm}
 @media print{
   :root{background:white;font-size:9.5pt;line-height:1.3}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -80,7 +81,7 @@ tbody tr:nth-child(even){background:#f3f7fb}
   .pedagogia{break-inside:avoid}
   .pedagogia-extensa{display:block;break-inside:auto}
   .pedagogia-extensa>div+div{margin-top:6px}
-  .firmas{margin:16px 0 8px}
+  .firmas{margin:6px 0 8px}
   footer{break-inside:avoid}
   .pedagogia p{orphans:2;widows:2}
 }

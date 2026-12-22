@@ -77,13 +77,14 @@ export type ClaseHorario = {
   pausas: { tipo: string; nombre: string; inicio: number; fin: number }[]
 }
 
-export async function consultarHorario(periodo: string, desde: string, hasta: string, signal: AbortSignal) {
+export async function consultarHorario(periodo: string, desde: string, hasta: string, signal: AbortSignal, docente?: string) {
   const clases: ClaseHorario[] = []
   const limite = 500
   for (let pagina = 0; ; pagina += limite) {
-    const { data, error } = await cliente().rpc('consultar_horario', {
-      p_periodo: periodo, p_desde: desde, p_hasta: hasta,
-    }).range(pagina, pagina + limite - 1).abortSignal(signal)
+    const contexto = { p_periodo: periodo, p_desde: desde, p_hasta: hasta }
+    const { data, error } = await (docente
+      ? cliente().rpc('consultar_horario_docente', { ...contexto, p_docente: docente })
+      : cliente().rpc('consultar_horario', contexto)).range(pagina, pagina + limite - 1).abortSignal(signal)
     if (error || !Array.isArray(data)) throw error ?? new Error('Respuesta de horario inválida.')
     clases.push(...data as ClaseHorario[])
     if (data.length < limite) return clases

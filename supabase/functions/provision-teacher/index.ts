@@ -1,19 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0'
+import { origenCuentas } from '../_shared/origen-cuentas.ts'
 
-const appUrl = 'https://pablojuk.github.io/gestion_docente/?auth=reset-password'
-const headers = {
-  'Access-Control-Allow-Origin': new URL(appUrl).origin,
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Cache-Control': 'no-store',
-  'Content-Type': 'application/json; charset=utf-8',
-}
-const reply = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers })
 const validUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
 Deno.serve(async (request: Request) => {
-  const origin = request.headers.get('Origin')
-  if (origin && origin !== headers['Access-Control-Allow-Origin']) {
+  const { autorizado, headers, recuperacion } = origenCuentas(request)
+  const reply = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), { status, headers })
+  if (!autorizado) {
     return reply(403, { error: 'Origen no autorizado.' })
   }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
@@ -68,7 +61,7 @@ Deno.serve(async (request: Request) => {
     if (!linked.primer_ingreso) return reply(200, { estado: 'existente', correo: email })
 
     const { data: setup, error: setupError } = await admin.auth.admin.generateLink({
-      type: 'recovery', email, options: { redirectTo: appUrl },
+      type: 'recovery', email, options: { redirectTo: recuperacion },
     })
     if (setupError || !setup.properties?.action_link) return reply(200, { estado: 'sin_enlace', correo: email })
     return reply(200, { estado: 'enlace', correo: email, enlace: setup.properties.action_link })

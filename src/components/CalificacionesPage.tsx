@@ -17,6 +17,7 @@ type Period = {
 }
 type Option = { id: string; name: string }
 type Assignment = {
+  teacher?: { id_docente: string; nombres: string; apellidos: string }
   course: { id_curso: string; nombre: string }
   parallel: { id_paralelo: string; nombre: string }
   subject: { id_asignatura: string; nombre: string }
@@ -190,6 +191,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
 } & DraftControls) {
   const [result, setResult] = useState<Load<PeriodData>>({ status: 'loading' })
   const [version, setVersion] = useState(0)
+  const [teacherId, setTeacherId] = useState('')
   const [courseId, setCourseId] = useState('')
   const [parallelId, setParallelId] = useState('')
   const [subjectId, setSubjectId] = useState('')
@@ -205,13 +207,26 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
     if (!client) { setResult({ status: 'error' }); return }
     const request = new AbortController()
     setResult({ status: 'loading' })
-    // Los docentes acceden desde su distributivo. Rectoría también puede abrir las plantillas de grupos matriculados.
+    // Rectorado conserva las plantillas generales y puede acotar por asignaciones.
+    async function cargarAsignaciones() {
+      if (!client) return []
+      const rows: Assignment[] = []
+      const limite = 500
+      for (let inicio = 0; ; inicio += limite) {
+        const { data, error } = await client.from('asignaciones_docente').select(
+          'course:cursos!inner(id_curso,nombre),parallel:paralelos!inner(id_paralelo,nombre),' +
+          'subject:asignaturas!inner(id_asignatura,nombre),teacher:docentes!inner(activo' +
+          (canManage ? ',id_docente,nombres,apellidos)' : ')'),
+        ).eq('periodo_id', periodId).eq('activo', true).eq('teacher.activo', true)
+          .order('id_asignacion').range(inicio, inicio + limite - 1).abortSignal(request.signal)
+          .overrideTypes<Assignment[], { merge: false }>()
+        if (error) throw error
+        rows.push(...data)
+        if (data.length < limite) return rows
+      }
+    }
     void Promise.all([
-      client.from('asignaciones_docente').select(
-        'course:cursos!inner(id_curso,nombre),parallel:paralelos!inner(id_paralelo,nombre),' +
-        'subject:asignaturas!inner(id_asignatura,nombre),teacher:docentes!inner(activo)',
-      ).eq('periodo_id', periodId).eq('activo', true).eq('teacher.activo', true)
-        .abortSignal(request.signal).overrideTypes<Assignment[], { merge: false }>(),
+      cargarAsignaciones(),
       client.from('trimestres').select('id_trimestre,numero,nombre').eq('periodo_id', periodId)
         .order('numero').abortSignal(request.signal).overrideTypes<Term[], { merge: false }>(),
       client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
@@ -219,10 +234,10 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
       listarPlantillas ? client.rpc('listar_plantillas_calificaciones', { p_periodo: periodId }).abortSignal(request.signal) : { data: [], error: null },
     ]).then(([assignments, terms, cuadernos, plantillas]) => {
       if (request.signal.aborted) return
-      if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
+      if (terms.error) { setResult({ status: 'error' }); return }
       const malla = Array.isArray(plantillas.data) ? plantillas.data as PlantillaDelGrupo[] : []
       setResult({ status: 'ready', value: {
-        choices: [...(assignments.data ?? []), ...malla.map(p => ({
+        choices: [...assignments, ...malla.map(p => ({
           course: { id_curso: p.curso_id, nombre: p.curso_nombre },
           parallel: { id_paralelo: p.paralelo_id, nombre: p.paralelo_nombre },
           subject: { id_asignatura: p.asignatura_id, nombre: p.asignatura_nombre },
@@ -232,15 +247,18 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
       } })
     }, () => { if (!request.signal.aborted) setResult({ status: 'error' }) })
     return () => request.abort()
-  }, [periodId, version, listarPlantillas])
+  }, [periodId, version, listarPlantillas, canManage])
 
   const loaded = result.status === 'ready'
   const { choices, terms, cuadernos, errorCuadernos, errorPlantillas } = loaded ? result.value
     : { choices: [], terms: [], cuadernos: [], errorCuadernos: false, errorPlantillas: false }
-  const courses = sortOptions(choices.map(({ course }) => ({ id: course.id_curso, name: course.nombre })))
+  const teachers = canManage ? sortOptions(choices.flatMap(({ teacher }) => teacher
+    ? [{ id: teacher.id_docente, name: `${teacher.apellidos}, ${teacher.nombres}` }] : [])) : []
+  const scopedChoices = canManage && teacherId ? choices.filter(({ teacher }) => teacher?.id_docente === teacherId) : choices
+  const courses = sortOptions(scopedChoices.map(({ course }) => ({ id: course.id_curso, name: course.nombre })))
     .sort((a, b) => compararCursos(a.id, b.id))
   const course = optionValue(courses, courseId)
-  const forCourse = choices.filter(item => item.course.id_curso === course?.id)
+  const forCourse = scopedChoices.filter(item => item.course.id_curso === course?.id)
   const parallels = sortOptions(forCourse.map(({ parallel }) => ({ id: parallel.id_paralelo, name: parallel.nombre })))
   const parallel = optionValue(parallels, parallelId)
   const forGroup = forCourse.filter(item => item.parallel.id_paralelo === parallel?.id)
@@ -266,6 +284,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   function changePeriod(id: string) {
     if (id === periodId) return
     setResult({ status: 'loading' })
+    setTeacherId('')
     setCourseId('')
     setParallelId('')
     setSubjectId('')
@@ -291,6 +310,11 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         <div className="grades-filters">
           <SelectField label="Período lectivo" value={periodId} onChange={changePeriod} disabled={draftDirty}
             allowBlank={false} options={periodOptions} placeholder="Selecciona un período lectivo" />
+          {canManage && <SelectField label="Docente" value={teacherId} disabled={draftDirty}
+            onChange={id => {
+              setTeacherId(id); setCourseId(''); setParallelId(''); setSubjectId(''); setVistaAnual(false)
+            }}
+            options={[{ id: '', name: 'Todos los docentes' }, ...teachers]} allowBlank={false} placeholder="Todos los docentes" />}
           <SelectField label="Curso" options={courses} value={course?.id ?? ''} disabled={draftDirty}
             onChange={id => { setCourseId(id); setParallelId(''); setSubjectId(''); setVistaAnual(false) }} placeholder="Selecciona un curso" />
           <SelectField label="Paralelo" options={parallels} value={parallel?.id ?? ''} disabled={draftDirty}

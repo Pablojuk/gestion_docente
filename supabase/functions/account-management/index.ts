@@ -1,26 +1,17 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
+import { origenCuentas } from "../_shared/origen-cuentas.ts";
 
 const validUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "https://pablojuk.github.io",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Cache-Control": "no-store",
-  "Content-Type": "application/json; charset=utf-8",
-};
-
-function response(status: number, body: Record<string, unknown>) {
-  return new Response(JSON.stringify(body), { status, headers: corsHeaders });
-}
-
 Deno.serve(async (req: Request) => {
-  const origin = req.headers.get("Origin");
-  if (origin && origin !== corsHeaders["Access-Control-Allow-Origin"]) {
+  const { autorizado, headers, recuperacion } = origenCuentas(req);
+  const response = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), { status, headers });
+  if (!autorizado) {
     return response(403, { error: "Origen no autorizado." });
   }
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return response(405, { error: "Método no permitido." });
 
   try {
@@ -140,7 +131,8 @@ Deno.serve(async (req: Request) => {
         p_email: action === "request_email_change" ? String(payload.email ?? "").trim().toLowerCase() : null,
       });
       if (error) return response(error.code === "42501" ? 403 : 409, {
-        error: "La acción no es compatible con el estado de la cuenta. Comprueba su autorización y confirmación.",
+        error: error.code === "23505" ? "El correo ya está en uso en otra cuenta o ficha docente."
+          : "La acción no es compatible con el estado de la cuenta. Comprueba su autorización y confirmación.",
       });
       return response(200, data);
     }
@@ -180,7 +172,7 @@ Deno.serve(async (req: Request) => {
     const recoveryClient = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
     const { error: authError } = recovery && email
       ? await recoveryClient.auth.resetPasswordForEmail(email, {
-        redirectTo: Deno.env.get("APP_RECOVERY_URL") ?? "https://pablojuk.github.io/gestion_docente/?auth=reset-password",
+        redirectTo: recuperacion,
       })
       : await admin.auth.admin.updateUserById(targetId, { ban_duration: action === "suspend" ? "876000h" : "none" });
     const finish = { p_id: id, p_worker: worker, p_reason: reason };

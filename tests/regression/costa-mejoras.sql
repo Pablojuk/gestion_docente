@@ -212,4 +212,71 @@ set local role anon;
 select pg_temp.comprobar(public.leer_enlace_reporte(:'publico')->>'estado'='revocado','Revocación inmediata');
 select pg_temp.comprobar((select public.leer_enlace_reporte('alterado')->>'estado' from generate_series(1,65) offset 64)='limitado',
   'Los intentos excesivos deben quedar limitados');
+
+-- Tercera revisión QA: los filtros de Rectorado y el certificado por posesión.
+reset role;
+select set_config('request.jwt.claims','{}',true);
+select pg_temp.comprobar(exists(select from public.configuracion_sistema where id=1),
+  'La configuración institucional debe contar con parámetros iniciales');
+insert into private.periodos_certificado_publico_qa values ('costa-qa');
+
+set local role authenticated;
+select pg_temp.sesion('2710');
+select pg_temp.comprobar((select count(*)=1 and bool_and(h->>'asignatura_id'='ASIG-002')
+  from public.consultar_horario_docente('costa-qa',:'lunes',:'lunes','costa-qa-otro') h),
+  'Rectorado debe ver únicamente las clases de la ficha seleccionada');
+select pg_temp.comprobar((select count(*)=2 and bool_and(h->>'asignatura_id'<>'ASIG-002')
+  from public.consultar_horario_docente('costa-qa',:'lunes',:'lunes','costa-qa-doc') h),
+  'Cambiar de docente no debe combinar las agendas');
+insert into public.docentes(id_docente,nombres,apellidos,identificacion,correo_contacto)
+values ('qa-correo','Correo','Sintético','COSTA-QA-CORREO','  QA-CORREO@EXAMPLE.TEST  ');
+select pg_temp.comprobar((select correo_contacto='qa-correo@example.test' from public.docentes where id_docente='qa-correo'),
+  'Normaliza el correo de la ficha');
+select pg_temp.rechazo('23505',$sql$insert into public.docentes(id_docente,nombres,apellidos,identificacion,correo_contacto)
+  values ('qa-correo-duplicado','Otro','Sintético','COSTA-QA-CORREO-2','QA-CORREO@EXAMPLE.TEST')$sql$);
+select pg_temp.rechazo('23514',$sql$update public.docentes set correo_contacto='correo-invalido'
+  where id_docente='qa-correo'$sql$);
+select pg_temp.rechazo('23514',$sql$update public.docentes set correo_contacto='qa-falso@example.test'
+  where id_docente='costa-qa-doc'$sql$);
+select public.gestionar_certificado_publico('costa-qa-m1','costa-qa-t1','crear')->>'token' as cert_anterior \gset
+
+select pg_temp.sesion('2702');
+select pg_temp.rechazo('42501',format('select public.consultar_horario_docente(%L,%L,%L,%L)',
+  'costa-qa',:'lunes',:'lunes','costa-qa-doc'));
+select pg_temp.rechazo('42501',$sql$select public.gestionar_certificado_publico('costa-qa-m1','costa-qa-t1','crear')$sql$);
+select pg_temp.sesion('2701');
+select pg_temp.rechazo('42501',$sql$select public.gestionar_certificado_publico(
+  'costa-qa-m1','costa-qa-t1','crear','costa-qa-otro',null)$sql$);
+select public.gestionar_certificado_publico('costa-qa-m1','costa-qa-t1','crear')->>'token' as cert_publico \gset
+
+reset role;
+select set_config('request.jwt.claims','{}',true);
+select pg_temp.rechazo('P0001',$sql$select public.habilitar_acceso_docente(
+  '00000000-0000-4000-8000-000000002710','00000000-0000-4000-8000-000000002710',
+  'costa-qa-otro','qa-correo@example.test',false)$sql$);
+select pg_temp.rechazo('23505',$sql$select public.gestionar_cuenta_docente(
+  '00000000-0000-4000-8000-000000002710','00000000-0000-4000-8000-000000002710',
+  '00000000-0000-4000-8000-000000002701','solicitar_correo','qa-correo@example.test')$sql$);
+select pg_temp.comprobar((select vence_en-emitido_en=interval '168 hours' from private.certificados_publicos
+  where token_hash=sha256(convert_to(:'cert_publico','UTF8'))),'Token de siete días almacenado mediante su huella');
+set local role anon;
+select pg_temp.rechazo('42501',$sql$select * from private.certificados_publicos$sql$);
+select pg_temp.rechazo('42501',$sql$select public.gestionar_certificado_publico('costa-qa-m1','costa-qa-t1','crear')$sql$);
+select pg_temp.rechazo('42501',$sql$select public.consultar_certificado_compartido('invalido')$sql$);
+select pg_temp.comprobar(public.leer_certificado_publico(:'cert_anterior')->>'estado'='revocado','Un enlace nuevo reemplaza al anterior');
+select pg_temp.comprobar(public.leer_certificado_publico('invalido')->>'estado'='invalido','Se rechaza el token inválido');
+select public.leer_certificado_publico(:'cert_publico') as certificado \gset
+select pg_temp.comprobar((:'certificado'::jsonb)->>'estado'='vigente'
+  and (:'certificado'::jsonb)#>>'{instantanea,alumno,nombre}'='Demo, Andrea'
+  and (:'certificado'::jsonb)#>>'{instantanea,alumno,id}'='alumno'
+  and not ((:'certificado'::jsonb)->'instantanea' ? 'texto_general'),
+  'El enlace por posesión solo devuelve los datos autorizados del certificado');
+select pg_temp.comprobar(current_setting('response.headers')::jsonb @> '[{"Cache-Control":"private, no-store, max-age=0"}]',
+  'Un certificado compartido no es cacheable');
+set local role authenticated;
+select pg_temp.sesion('2701');
+select pg_temp.comprobar(public.gestionar_certificado_publico('costa-qa-m1','costa-qa-t1','revocar')='true','Revocación');
+select set_config('request.jwt.claims','{}',true);
+set local role anon;
+select pg_temp.comprobar(public.leer_certificado_publico(:'cert_publico')->>'estado'='revocado','Revocación inmediata');
 rollback;

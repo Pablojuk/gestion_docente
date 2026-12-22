@@ -59,7 +59,7 @@ Promise<{ html: string; nombrePdf: string; titulo: string; sugerencia?: Contenid
       !corte, { alumnos: [alumno], cuadernos: datos.insumosDesarrollo }, alumno, firmas, logos, informe ? 'boletin' : 'certificado',
       new Date(datos.fecha + 'T12:00:00-05:00'), !definitivo)
     const texto = datos.texto_general
-    return informe === 'anual' ? documento : {
+    return informe !== 'trimestral' ? documento : {
       ...agregarTextosAlDocumento(documento, texto && !texto.automatico ? texto : sugerenciaDesarrollo),
       sugerencia: sugerenciaDesarrollo,
     }
@@ -75,7 +75,7 @@ Promise<{ html: string; nombrePdf: string; titulo: string; sugerencia?: Contenid
     materiasGrupo, cierrePorMateria, librosPorMateria: new Map(), valoracionesPorMateria: new Map(), proyectos: undefined, vigenciasAsistencia: [], dias: new Map(), incluidos: trimestres,
   }, periodo, grupo, alumno, trimestres, corte, new Set(datos.asignaciones.map(a => a.asignatura_id)), datos)
   const documento = await generarCertificado(grupo, alumno, institucion, periodo, corte, notas, firmas, logos, false, informe, definitivo, datos.textos)
-  if (informe === 'anual') return documento
+  if (informe !== 'trimestral') return documento
   const sugerencia = sugerenciaGeneral(notas.materias, corte.numero)
   const texto = datos.texto_general
   return { ...agregarTextosAlDocumento(documento, texto && !texto.automatico ? texto : sugerencia), sugerencia }
