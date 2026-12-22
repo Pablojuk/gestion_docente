@@ -1,0 +1,1 @@
+function t(i){const e=i.trim().replace(/[^\p{L}\p{N}\s-]/gu," ").replace(/\s+/g," ").trim();return e?["codigo","apellidos","nombres","identificacion"].map(r=>r+".ilike.%"+e+"%").join(","):""}export{t as s};

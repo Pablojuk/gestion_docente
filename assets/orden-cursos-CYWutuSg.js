@@ -1,0 +1,1 @@
+const e=["CUR-INI1","CUR-INI2","CUR-PREP","CUR-000","CUR-00A","CUR-00B","CUR-001","CUR-002","CUR-003","CUR-004","CUR-005","CUR-006","CUR-007","CUR-008","CUR-009"],U=new Map(e.map((C,R)=>[C,R]));function n(C,R){return(U.get(C)??e.length)-(U.get(R)??e.length)||C.localeCompare(R,"es",{numeric:!0})}export{n as c};
