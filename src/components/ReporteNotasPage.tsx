@@ -133,7 +133,7 @@ function ReportePeriodo({ periodo }: { periodo: string }) {
       }} />
       <Selector titulo="Estudiante" valor={alumno} lista={alumnos} elegir={setAlumno} />
       <Selector titulo="Trimestre" valor={trimestre} lista={trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))} elegir={setTrimestre} />
-      <label>Parcial<select value={parcial} onChange={e => setParcial(e.target.value === '2' ? 2 : 1)}>
+      <label>Parcial<select aria-label="Parcial" value={parcial} onChange={e => setParcial(e.target.value === '2' ? 2 : 1)}>
         <option value="1">Parcial 1</option><option value="2">Parcial 2</option>
       </select></label>
     </div>

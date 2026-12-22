@@ -211,7 +211,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
     && ['activo', 'planificado'].includes(periodo.estado)
 
   const selectorTrimestre = trimestres.length > 0 && <label className="asistencia-mes">Trimestre
-    <select value={trimestre?.id_trimestre ?? ''} disabled={ocupado} onChange={e => setIdTrimestre(e.target.value)}>
+    <select aria-label="Trimestre" value={trimestre?.id_trimestre ?? ''} disabled={ocupado} onChange={e => setIdTrimestre(e.target.value)}>
       {trimestres.map(t => <option key={t.id_trimestre} value={t.id_trimestre}>{t.nombre}</option>)}
     </select>
   </label>
