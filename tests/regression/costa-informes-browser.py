@@ -1,5 +1,6 @@
 """Comprueba el recorrido de los docentes y representantes en el stack aislado."""
 import os
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -141,6 +142,49 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     tutor.close()
 
 
+def verificar_alta_auth(page):
+    origen = os.environ["VITE_SUPABASE_URL"]
+    assert urlparse(origen).hostname in ("127.0.0.1", "localhost")
+    clave = os.environ["VITE_SUPABASE_PUBLISHABLE_KEY"]
+    sesion = page.evaluate("""() => {
+        const clave = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))
+        return clave ? JSON.parse(localStorage[clave]).access_token : null
+    }""")
+    assert sesion, "Rectorado debe tener una sesión para activar la ficha sintética"
+    cabeceras = {"apikey": clave, "Authorization": f"Bearer {sesion}"}
+    correo = "correo-ficha@example.test"
+    fichas = page.request.get(origen + "/rest/v1/docentes", headers=cabeceras,
+                             params={"select": "id_docente", "correo_contacto": f"eq.{correo}"})
+    assert fichas.ok and len(fichas.json()) == 1
+    id_docente = fichas.json()[0]["id_docente"]
+    alta = page.request.post(origen + "/functions/v1/provision-teacher", headers=cabeceras,
+                            data={"docente": id_docente, "correo": correo})
+    assert alta.ok, f"El alta sintética de Supabase devolvió HTTP {alta.status}"
+    datos = alta.json()
+    assert datos["estado"] == "enlace" and datos["correo"] == correo
+    enlace = urlparse(datos["enlace"])
+    assert enlace.hostname in ("localhost", "127.0.0.1", "kong")
+    codigo = parse_qs(enlace.query)["token"][0]
+    verificacion = page.request.post(origen + "/auth/v1/verify", headers={"apikey": clave},
+                                    data={"token_hash": codigo, "type": "recovery"})
+    assert verificacion.ok, f"El primer ingreso sintético devolvió HTTP {verificacion.status}"
+    sesion_docente = verificacion.json()["access_token"]
+    cambio_clave = page.request.put(origen + "/auth/v1/user", headers={
+        "apikey": clave, "Authorization": f"Bearer {sesion_docente}",
+    }, data={"password": os.environ["COSTA_QA_PASSWORD"]})
+    assert cambio_clave.ok and cambio_clave.json().get("email") == correo
+
+    solicitud = page.request.post(origen + "/functions/v1/account-management", headers=cabeceras, data={
+        "user_id": verificacion.json()["user"]["id"], "action": "request_email_change",
+        "email": "correo-ficha-nuevo@example.test",
+    })
+    assert solicitud.ok, f"La solicitud de cambio de correo devolvió HTTP {solicitud.status}"
+    estado = page.request.get(origen + "/auth/v1/user", headers={
+        "apikey": clave, "Authorization": f"Bearer {sesion_docente}",
+    })
+    assert estado.ok and estado.json()["email"] == correo
+
+
 def revisar_rectorado(page):
     page.locator('[data-module="horario"]').click()
     expect(page.get_by_text("Selecciona un docente para consultar su horario.")).to_be_visible()
@@ -174,6 +218,7 @@ def revisar_rectorado(page):
     ficha.get_by_label("Correo electrónico").fill("CORREO-FICHA@EXAMPLE.TEST")
     ficha.get_by_role("button", name="Registrar docente", exact=True).click()
     expect(page.get_by_text("correo-ficha@example.test", exact=True)).to_be_visible()
+    verificar_alta_auth(page)
 
 
 def main():

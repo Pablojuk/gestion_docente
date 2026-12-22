@@ -81,7 +81,7 @@ tbody tr:nth-child(even){background:#f3f7fb}
   .pedagogia{break-inside:avoid}
   .pedagogia-extensa{display:block;break-inside:auto}
   .pedagogia-extensa>div+div{margin-top:6px}
-  .firmas{margin:6px 0 8px}
+  .firmas{margin:0 0 4px;padding-top:2.75lh}
   footer{break-inside:avoid}
   .pedagogia p{orphans:2;widows:2}
 }
