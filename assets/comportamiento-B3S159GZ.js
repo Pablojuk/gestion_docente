@@ -1,1 +1,0 @@
-import{r as u}from"./cuaderno-insumos-BLJU-pL-.js";function a(o,t,r){const l=u("comportamiento",o,t?.[1]?.[r]??{}).resultado,e=u("comportamiento",o,t?.[2]?.[r]??{}).resultado,n=l===null||e===null?null:(l+e)/2;return{promAportes:null,resultado:n,completo:n!==null}}export{a as r};
