@@ -229,7 +229,7 @@ export function DocentesPage() {
         <article className="teachers-stat"><span>Por vincular</span><strong>{pendingCount}</strong><small>Sin cuenta de acceso asociada</small></article>
       </div>
 
-      {!loading && !loadError && <ImportarDocentes docentes={docentes} alImportar={loadDocentes} />}
+      <ImportarDocentes docentes={docentes} disponible={!loading && !loadError} alImportar={loadDocentes} />
 
       <div className="teachers-directory">
         <div className="teachers-directory-header">

@@ -21,7 +21,9 @@ function texto(celda: unknown) {
   return typeof celda === 'number' || typeof celda === 'string' ? String(celda).trim() : ''
 }
 
-export default function ImportarDocentes({ docentes, alImportar }: { docentes: Ficha[]; alImportar: () => Promise<void> }) {
+export default function ImportarDocentes({ docentes, disponible, alImportar }: {
+  docentes: Ficha[]; disponible: boolean; alImportar: () => Promise<void>
+}) {
   const [filas, setFilas] = useState<Fila[]>([])
   const [mensaje, setMensaje] = useState<{ texto: string; error: boolean } | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -48,7 +50,7 @@ export default function ImportarDocentes({ docentes, alImportar }: { docentes: F
   }
 
   async function cargar(archivo: File) {
-    if (pendiente.current) return
+    if (!disponible || pendiente.current) return
     pendiente.current = true
     setOcupado(true)
     setMensaje(null)
@@ -92,7 +94,7 @@ export default function ImportarDocentes({ docentes, alImportar }: { docentes: F
   }
 
   async function importar() {
-    if (!supabase || pendiente.current || !filas.length || invalidas) return
+    if (!supabase || !disponible || pendiente.current || !filas.length || invalidas) return
     pendiente.current = true
     setOcupado(true)
     setMensaje(null)
@@ -127,7 +129,7 @@ export default function ImportarDocentes({ docentes, alImportar }: { docentes: F
     <summary>Importar docentes desde Excel</summary>
     <p>Revisa las altas, los cambios y el estado de cada ficha antes de confirmar.</p>
     <button type="button" className="teachers-secondary-button" disabled={ocupado} onClick={() => void plantilla()}>Descargar plantilla Excel</button>
-    <label>Archivo de docentes <input type="file" accept=".xlsx" disabled={ocupado} onChange={event => {
+    <label>Archivo de docentes <input type="file" accept=".xlsx" disabled={ocupado || !disponible} onChange={event => {
       const archivo = event.target.files?.[0]
       event.target.value = ''
       if (archivo) void cargar(archivo)
@@ -145,7 +147,7 @@ export default function ImportarDocentes({ docentes, alImportar }: { docentes: F
           <td>{fila.errores.join(' ') || 'Lista'}</td>
         </tr>)}</tbody>
       </table></div>
-      <button type="button" className="teachers-primary-button" disabled={ocupado || invalidas > 0} onClick={() => void importar()}>
+      <button type="button" className="teachers-primary-button" disabled={ocupado || !disponible || invalidas > 0} onClick={() => void importar()}>
         Confirmar importación
       </button>
     </>}

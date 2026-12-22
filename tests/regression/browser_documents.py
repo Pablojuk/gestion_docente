@@ -226,6 +226,50 @@ class BrowserQA(unittest.TestCase):
                     if carpeta:
                         self.page.screenshot(path=str(Path(carpeta) / "reporte-notas.png"), full_page=True)
 
+    def test_alta_docente_por_excel(self):
+        enviados = []
+
+        def entregar(route):
+            recurso = route.request.url.split("?")[0].rsplit("/", 1)[-1]
+            if recurso == "roles_de_sesion":
+                return self.respond(route, [{"role": "admin_general"}])
+            if recurso == "docentes":
+                return self.respond(route, [])
+            if recurso == "importar_fichas_docentes":
+                enviados.extend(route.request.post_data_json["p_filas"])
+                return self.respond(route, {"creadas": 1, "actualizadas": 0})
+            return self.respond(route, None)
+
+        self.rpc = entregar
+        self.page.goto(APP)
+        self.iniciar_sesion_sintetica()
+        self.page.get_by_role("navigation").get_by_role("button", name="Docentes", exact=True).click()
+        self.page.get_by_text("Importar docentes desde Excel", exact=True).click()
+        carpeta = os.environ.get("GD_EVIDENCIA_PERFILES", self.temp)
+        destino = Path(carpeta) / "plantilla-docentes.xlsx"
+        with self.page.expect_download() as descargado:
+            self.page.get_by_role("button", name="Descargar plantilla Excel").click()
+        descargado.value.save_as(destino)
+        libro = load_workbook(destino)
+        self.assertEqual(libro.sheetnames, ["Docentes", "Instrucciones"])
+        self.assertEqual(libro["Docentes"]["A2"].value, "0000000001")
+        self.assertEqual(libro["Docentes"]["A2"].data_type, "s")
+        libro["Docentes"].append([celda.value for celda in libro["Docentes"][2]])
+        invalido = self.temp + "/duplicados.xlsx"
+        libro.save(invalido)
+        libro.close()
+        archivo = self.page.get_by_label("Archivo de docentes", exact=True)
+        archivo.set_input_files(invalido)
+        expect(self.page.get_by_text("Identificación duplicada en el Excel.", exact=True)).to_have_count(2)
+        expect(self.page.get_by_role("button", name="Confirmar importación")).to_be_disabled()
+        archivo.set_input_files(destino)
+        expect(self.page.get_by_text("Altas: 1. Actualizaciones: 0. Filas con errores: 0.")).to_be_visible()
+        self.page.get_by_role("button", name="Confirmar importación").click()
+        expect(self.page.get_by_text("Fichas creadas: 1. Actualizadas: 0.")).to_be_visible()
+        self.assertEqual(len(enviados), 1)
+        self.assertEqual(enviados[0]["identificacion"], "0000000001")
+
+
     def test_attendance_effective_dates_matrix_and_bulk_request(self):
         self.load_harness()
         submitted = []
