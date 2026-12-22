@@ -211,3 +211,34 @@ test('DOC-01 documento numérico distingue cero de ausencia y firma con formato 
   assert.equal(firmaDocente({ titulo: 'Economista', nombres: 'Ada', apellidos: 'Prueba' }), 'ECON. ADA PRUEBA')
   assert.equal(firmaRectorado('Economista Ada Prueba - Rectora'), 'ECON. ADA PRUEBA')
 })
+
+const { resultadoComportamientoTrimestral } = await load('lib/comportamiento')
+const { resultadoSocioemocional } = await load('lib/cuaderno-elemental')
+const habilidadesComportamiento = [
+  'trabajo_equipo', 'empatia', 'relaciones_interpersonales', 'manejo_estres_tension', 'manejo_conflictos',
+].map(id => ({ id, tipo: 'aporte' }))
+const observacionesDe = valor => ({
+  alumno: Object.fromEntries(habilidadesComportamiento.map(h => [h.id, h.id === 'manejo_conflictos' ? 100 : valor])),
+})
+
+test('Costa consolida las ocho frecuencias originales con los umbrales cualitativos vigentes', () => {
+  const resultado = resultadoComportamientoTrimestral(habilidadesComportamiento,
+    { 1: observacionesDe(400), 2: observacionesDe(300) }, 'alumno')
+  assert.equal(resultado.resultado, 14)
+  assert.equal(resultadoSocioemocional(resultado.resultado, true),
+    'Se involucra y participa en iniciativas que favorecen la convivencia pacífica.')
+  const segundaCaptura = observacionesDe(300)
+  segundaCaptura.alumno.empatia = 200
+  const actualizado = resultadoComportamientoTrimestral(habilidadesComportamiento,
+    { 1: observacionesDe(400), 2: segundaCaptura }, 'alumno')
+  assert.equal(actualizado.resultado, 13.5)
+  assert.match(resultadoSocioemocional(actualizado.resultado, true), /^Demuestra habilidades/)
+})
+
+test('Costa conserva pendiente el cierre sin las cuatro observaciones de los dos parciales', () => {
+  assert.equal(resultadoComportamientoTrimestral(habilidadesComportamiento, { 1: observacionesDe(400) }, 'alumno').resultado, null)
+  const incompletas = observacionesDe(300)
+  delete incompletas.alumno.empatia
+  assert.equal(resultadoComportamientoTrimestral(habilidadesComportamiento,
+    { 1: observacionesDe(400), 2: incompletas }, 'alumno').completo, false)
+})

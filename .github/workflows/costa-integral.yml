@@ -1,0 +1,29 @@
+name: Costa 2027 · Validación de preproducción
+
+on:
+  push:
+    branches: [feature/costa-2027-evaluacion-integral]
+
+permissions:
+  contents: read
+
+env:
+  VITE_SUPABASE_URL: http://127.0.0.1:54321
+  VITE_SUPABASE_PUBLISHABLE_KEY: fixture
+
+jobs:
+  web:
+    name: Compilación y regresión web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test --test-reporter=tap tests/regression/academics.test.mjs tests/regression/horario.test.mjs

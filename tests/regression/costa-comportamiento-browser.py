@@ -75,7 +75,8 @@ def main():
             page.locator(".cuaderno").screenshot(path=evidencia / f"{nombre}.png")
         expect(row.get_by_role("combobox")).to_have_count(0)
         expect(row).to_contain_text("Parcial 1 · Siempre")
-        expect(row).to_contain_text("Pendiente")
+        expect(row).to_contain_text("Muestra limitaciones para llegar a acuerdos")
+        expect(grid.get_by_role("row", name="Demo, Bruno", exact=False)).to_contain_text("Pendiente")
 
         parcial2.click()
         with page.expect_download() as download:

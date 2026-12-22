@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Download, Pencil, Plus, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { resultadoComportamientoTrimestral, type ObservacionesParciales } from '../lib/comportamiento'
 import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '../lib/proyecto-interdisciplinar'
 import {
   aLetra, aplicarProyectoConsolidado, conNota, csvCelda, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental,
@@ -17,7 +18,7 @@ import { EditorMejora } from './EditorMejora'
 import './cuaderno-por-insumos.css'
 
 type Contexto = { periodo: string; trimestre: string; curso: string; paralelo: string; asignatura: string }
-type HojaEditable = Hoja & { observaciones_parciales?: Partial<Record<Parcial, Notas>> }
+type HojaEditable = Hoja & { observaciones_parciales?: ObservacionesParciales }
 const sinHoja: HojaEditable = { insumos: [], notas: {}, mejoras: {}, revision: 0 }
 const proyectoIndividual: Insumo = { id: '@proyecto-individual', titulo: 'Proyecto interdisciplinar individual', tipo: 'proyecto' }
 const esColumnaProyecto = (id: string) => id === proyectoIndividual.id || id === proyectoConsolidado.id
@@ -217,7 +218,8 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     }),
   ) ?? undefined
   const resumen = filas.map(fila => {
-    const efectiva = aplicarProyectoConsolidado(borrador.insumos, vistaTrimestral ? {} : aplicadas[fila.id] ?? {}, pesoAplicado,
+    if (vistaTrimestral) return resultadoComportamientoTrimestral(base.insumos, base.observaciones_parciales, fila.id)
+    const efectiva = aplicarProyectoConsolidado(borrador.insumos, aplicadas[fila.id] ?? {}, pesoAplicado,
       proyecto?.estudiantes[fila.id]?.nota)
     return resultadoDeFila(perfil, efectiva.insumos, efectiva.notas, efectiva.peso)
   })
@@ -394,13 +396,13 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         return [fila.nombre, fila.codigo, ...columnasExportables.map(i => {
           const nota = i.id === proyectoIndividual.id ? borrador.proyecto_individual?.[fila.id]
             : i.id === proyectoConsolidado.id ? notaProyecto(fila.id)
-              : vistaTrimestral && i.parcial ? borrador.observaciones_parciales?.[i.parcial]?.[fila.id]?.[i.id]
+              : vistaTrimestral && i.parcial ? base.observaciones_parciales?.[i.parcial]?.[fila.id]?.[i.id]
                 : notasVisibles[fila.id]?.[i.id]
           return nota === undefined ? '' : ovp ? nombreFrecuencia(nota) : socioemocional ? abreviaturaFrecuencia(nota) : notaVisible(nota)
         }), ...columnasConMejora.flatMap(i => {
           const adicional = borrador.mejoras[fila.id]?.[i.id]
           return adicional === undefined ? ['', ''] : [notaVisible(adicional), notaVisible(aplicadas[fila.id][i.id])]
-        }), ...(resumenFormativo[pos] ?? []), ...(resumenCuantitativo ? valoresTrimestrales(resumen[pos]) : [vistaTrimestral ? 'Pendiente' : valor === null ? '' : mostrarResultado(valor) ?? ''])]
+        }), ...(resumenFormativo[pos] ?? []), ...(resumenCuantitativo ? valoresTrimestrales(resumen[pos]) : [valor === null ? (vistaTrimestral ? 'Pendiente' : '') : mostrarResultado(valor) ?? ''])]
       })]
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob(['\uFEFF', lineas.map(l => l.map(csvCelda).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
@@ -429,7 +431,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
       <div className="cuaderno-barra">
         <div><strong>{comportamiento ? 'Evaluación del comportamiento' : perfil === 'civica' ? 'Observación de habilidades'
           : ovp ? 'Registro trimestral de OVP' : perfil === 'lectura' ? 'Registro por indicadores de lectura' : perfil === 'elemental' ? 'Registro por insumos' : 'Borrador trimestral'}</strong>
-          <p>{vistaTrimestral ? 'Consulta las observaciones de ambos parciales.' : !editable ? 'Consulta las valoraciones guardadas.' : ovp ? 'Completa los cinco indicadores para obtener la valoración del trimestre.'
+          <p>{vistaTrimestral ? 'La descripción se calcula con las observaciones guardadas de ambos parciales.' : !editable ? 'Consulta las valoraciones guardadas.' : ovp ? 'Completa los cinco indicadores para obtener la valoración del trimestre.'
             : socioemocional ? 'Elige una observación en cada casilla.'
             : 'Ingresa notas de 1 a 10. Usa Enter, flechas o pega un rango desde Excel.'}</p></div>
         <div className="cuaderno-acciones">
@@ -536,7 +538,6 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
         {comportamiento && <button type="button" className="grades-secondary-button"
           aria-pressed={vistaTrimestral} disabled={guardando} onClick={() => setTrimestral(true)}>Trimestral</button>}
       </div>}
-      {vistaTrimestral && <p className="grades-message">La descripción trimestral queda pendiente de la regla institucional de consolidación.</p>}
       {dosParciales && <div className="cuaderno-trimestres" role="group" aria-label="Parciales de aportes formativos">
         {parciales.map(parcial => <button key={parcial} type="button" className="grades-secondary-button"
           aria-pressed={parcialActivo === parcial} disabled={!!editorColumna || !!editorMejora}
@@ -588,7 +589,7 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
                 const etiqueta = `${insumo.titulo} de ${fila.nombre}`
                 if (vistaTrimestral) return <td key={insumo.id}>
                   {parciales.map(parcial => {
-                    const valor = borrador.observaciones_parciales?.[parcial]?.[fila.id]?.[insumo.id]
+                    const valor = base.observaciones_parciales?.[parcial]?.[fila.id]?.[insumo.id]
                     return <small key={parcial}>Parcial {parcial} · {valor === undefined ? '—' : nombreFrecuencia(valor)}</small>
                   })}
                 </td>
