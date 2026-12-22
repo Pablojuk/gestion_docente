@@ -22,3 +22,5 @@ from public.asignaturas
 where id_asignatura in ('ASIG-001','ASIG-002','ASIG-005','ASIG-006','ASIG-007','ASIG-008',
   'ASIG-009','ASIG-010','ASIG-011','ASIG-012','ASIG-013','ASIG-EPC')
 on conflict do nothing;
+
+insert into private.periodos_enlace_reporte_qa (periodo_id) values ('costa-qa') on conflict do nothing;

@@ -116,3 +116,16 @@
   .asistencia-tabla td:hover .asistencia-abrir-detalle,
   .asistencia-tabla td:focus-within .asistencia-abrir-detalle { opacity: 1; }
 }
+
+.asistencia-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+  width: 100%;
+}
+.asistencia-barra > button { min-height: 44px; }
+.asistencia-barra > label { flex: 1 1 10rem; }
+@media (max-width: 600px) {
+  .asistencia-barra > button { flex: 1 1 15rem; }
+}

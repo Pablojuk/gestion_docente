@@ -29,6 +29,80 @@ def mostrar_pdf(page, browser, destino, selector="iframe.boletines-vista"):
     muestra.close()
 
 
+def revisar_reporte_asignatura(browser, url, evidencia):
+    docente = browser.new_page(viewport={"width": 1440, "height": 1050})
+    docente.goto(url)
+    ingresar(docente, "docente.otro@example.test")
+    expect(docente.locator('[data-module="certificados"]')).to_have_count(0)
+    docente.locator('[data-module="asistencia"]').click()
+    elegir(docente, "Curso", "CUR-001")
+    expect(docente.get_by_label("Mes de asistencia")).to_be_visible()
+    expect(docente.get_by_role("button", name="Preparar días de clase")).to_have_count(0)
+    expect(docente.get_by_role("button", name="Nueva sesión / fecha")).to_have_count(0)
+    expect(docente.get_by_role("button", name="Ver trimestre completo")).to_be_enabled()
+    if docente.get_by_role("button", name="Registrar ausencia de jornada completa").count():
+        expect(docente.get_by_role("button", name="Registrar ausencia de jornada completa")).to_be_enabled()
+    docente.close()
+
+    tutor = browser.new_page(viewport={"width": 1440, "height": 1050})
+    tutor.goto(url)
+    ingresar(tutor, "docente.costa@example.test")
+    expect(tutor.locator('[data-module="certificados"]')).to_be_visible()
+    tutor.locator('[data-module="reporte-notas"]').click()
+    elegir(tutor, "Período lectivo", "costa-qa")
+
+    vista = tutor.frame_locator("iframe.boletines-vista")
+    for curso, materia, estudiante, modelo in (
+        ("CUR-000", "ASIG-001", "costa-qa-m4", "A"),
+        ("CUR-004", "ASIG-001", "costa-qa-m3", "B superior"),
+        ("CUR-007", "ASIG-CYT", "costa-qa-m5", "B bachillerato"),
+        ("CUR-001", "ASIG-001", "costa-qa-m1", "B"),
+    ):
+        elegir(tutor, "Curso", curso)
+        elegir(tutor, "Paralelo", "costa-qa-a")
+        elegir(tutor, "Asignatura", materia)
+        elegir(tutor, "Estudiante", estudiante)
+        expect(vista.locator("h1")).to_have_text("Reporte individual de notas por asignatura")
+        expect(vista.locator(".franja")).to_contain_text("Modelo " + modelo[0])
+        expect(vista.locator("thead th")).to_have_count(7)
+        expect(vista.get_by_role("columnheader", name="Fecha", exact=True)).to_have_count(0)
+        if modelo in ("A", "B"):
+            mostrar_pdf(tutor, browser, evidencia / f"reporte-individual-modelo-{modelo.lower()}")
+
+    elegir(tutor, "Parcial", "2")
+    expect(vista.locator(".membrete")).to_contain_text("Parcial 2")
+    elegir(tutor, "Parcial", "1")
+    observacion = "Observación sintética de Matemática. " * 32
+    tutor.get_by_label("Observaciones pedagógicas de la asignatura").fill(observacion)
+    expect(tutor.get_by_role("button", name="Compartir reporte")).to_be_disabled()
+    tutor.get_by_role("button", name="Guardar cambios").click()
+    expect(vista.locator(".pedagogia")).to_contain_text(observacion.strip())
+    tutor.get_by_role("button", name="Compartir reporte").click()
+    dialogo = tutor.get_by_role("dialog", name="Compartir reporte")
+    expect(dialogo).to_contain_text("Cualquier persona que reciba este enlace")
+    dialogo.get_by_role("button", name="Generar enlace").click()
+    campo = dialogo.get_by_role("textbox", name="Enlace temporal")
+    expect(campo).to_be_visible()
+    enlace = campo.input_value()
+
+    visitante = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    visitante.goto(enlace)
+    documento = visitante.frame_locator("iframe.certificado-publico-vista")
+    expect(documento.locator(".ficha")).to_contain_text("Demo, Andrea")
+    expect(documento.locator(".pedagogia")).to_contain_text(observacion.strip())
+    expect(visitante.get_by_role("button", name="Ingresar")).to_have_count(0)
+    assert visitante.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    visitante.screenshot(path=evidencia / "reporte-compartido-movil.png", full_page=True)
+    dialogo.get_by_role("button", name="Revocar enlace").click()
+    expect(dialogo.get_by_role("status")).to_have_text("Enlace revocado.")
+    visitante.reload()
+    expect(visitante.get_by_role("alert")).to_contain_text("revocado")
+    visitante.goto(enlace[:-1] + ("0" if enlace[-1] != "0" else "1"))
+    expect(visitante.get_by_role("alert")).to_contain_text("inválido")
+    visitante.close()
+    tutor.close()
+
+
 def main():
     evidencia = Path(os.environ["COSTA_QA_EVIDENCIA"])
     evidencia.mkdir(parents=True, exist_ok=True)
@@ -148,6 +222,7 @@ def main():
         expect(vista.locator("#tbody-anual")).to_be_attached()
         expect(vista.get_by_text("1.er Trim.", exact=True).first).to_be_attached()
         mostrar_pdf(page, browser, evidencia / "boletin-grupal-anual")
+        revisar_reporte_asignatura(browser, url, evidencia)
         browser.close()
 
     print("Certificados, parciales, trimestre 8,72, anual, modo provisional, PDF, representantes, revocación, historial y boletines.")

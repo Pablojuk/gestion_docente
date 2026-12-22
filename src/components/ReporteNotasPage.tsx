@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { perfilDelCuaderno, type Parcial } from '../lib/cuaderno-insumos'
-import { prefijoInformeAprendizaje } from '../lib/rutas-compartidas'
+import { Share2 } from 'lucide-react'
+import { CompartirReporteAsignatura } from './CompartirReporteAsignatura'
 import { cargarNominaAsistencia, type AlumnoAsistencia } from '../features/asistencia/repository'
 import { renderizarReporteAsignatura, resumirReporte, type ReporteAsignatura } from '../features/informes/reporte-asignatura'
-import type { Representante } from '../features/informes/documentos'
 import { PanelDocumento, type Carga } from './PanelDocumento'
 import { useLogos } from './LogosProvider'
 import './calificaciones.css'
 import './asistencia.css'
+import './reporte-notas.css'
 
 type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
 type Trimestre = { id_trimestre: string; nombre: string }
@@ -158,9 +159,7 @@ function VistaReporte({ matricula, asignatura, trimestre, parcial }: Contexto) {
   const [carga, setCarga] = useState<Carga<Vista>>({ estado: 'cargando' })
   const [textos, setTextos] = useState({ observacion: '', recomendacion: '' })
   const [version, setVersion] = useState(0)
-  const [destinatarios, setDestinatarios] = useState<Representante[]>([])
-  const [persona, setPersona] = useState('')
-  const [enlace, setEnlace] = useState('')
+  const [compartir, setCompartir] = useState(false)
   const [aviso, setAviso] = useState('')
   const [ocupado, setOcupado] = useState(false)
   useEffect(() => {
@@ -174,37 +173,26 @@ function VistaReporte({ matricula, asignatura, trimestre, parcial }: Contexto) {
       setTextos(vista.informe.textos ?? resumirReporte(vista.informe).sugerencia)
       setCarga({ estado: 'lista', datos: vista })
     })
-    void operar(contexto, 'representantes').abortSignal(controller.signal).then(({ data, error }) => {
-      if (controller.signal.aborted) return
-      if (error) setAviso('No se pudieron consultar los representantes verificados.')
-      else setDestinatarios(data ?? [])
-    })
     return () => controller.abort()
   }, [matricula, asignatura, trimestre, parcial, version])
   const informe = carga.estado === 'lista' ? carga.datos.informe : null
   const revision = carga.estado === 'lista' ? carga.datos.revision : null
   const resumen = informe && resumirReporte(informe)
-  const documento = informe ? renderizarReporteAsignatura(informe, logos) : null
+  const fechaVista = useMemo(() => new Date().toISOString(), [informe])
+  const documento = informe ? renderizarReporteAsignatura({ ...informe, emitido_en: fechaVista }, logos) : null
+  const originales = informe?.textos ?? resumen?.sugerencia
+  const pendiente = Boolean(originales && (textos.observacion !== originales.observacion || textos.recomendacion !== originales.recomendacion))
+  const qa = import.meta.env.VITE_PREPRODUCCION === 'true'
 
   async function ejecutar(accion: string, argumentos: Record<string, string>) {
     if (ocupado) return
     setOcupado(true)
     setAviso('')
     try {
-      const { data, error } = await operar({ matricula, asignatura, trimestre, parcial }, accion, argumentos)
+      const { error } = await operar({ matricula, asignatura, trimestre, parcial }, accion, argumentos)
       if (error) throw new Error(error.message)
-      if (accion === 'crear') {
-        const url = new URL(window.location.pathname, window.location.origin)
-        url.hash = prefijoInformeAprendizaje + data.token
-        setEnlace(url.href)
-        setAviso('Enlace emitido. Caduca en siete días.')
-      } else if (accion === 'revocar') {
-        setEnlace('')
-        setAviso(data ? 'Enlace revocado.' : 'No hay un enlace vigente para este representante.')
-      } else {
-        setVersion(v => v + 1)
-        setAviso(accion === 'guardar_textos' ? 'Textos guardados.' : 'Sugerencias automáticas restablecidas.')
-      }
+      setVersion(v => v + 1)
+      setAviso(accion === 'guardar_textos' ? 'Cambios guardados.' : 'Sugerencia automática restablecida.')
     } catch (error) {
       setAviso(error instanceof Error ? error.message : 'No se pudo completar la operación.')
     } finally {
@@ -212,54 +200,45 @@ function VistaReporte({ matricula, asignatura, trimestre, parcial }: Contexto) {
     }
   }
 
-  async function copiar(texto: string) {
-    try {
-      await navigator.clipboard.writeText(texto)
-      setAviso('Copiado al portapapeles.')
-    } catch { setAviso('No se pudo copiar automáticamente. Puedes seleccionar el enlace y copiarlo.') }
-  }
 
   return <>
-    {informe && <details className="grades-directory asistencia-filtros">
-      <summary>Observaciones, recomendaciones y enlace para el representante</summary>
-      <fieldset disabled={ocupado || !informe.editable}>
-        <legend>Textos pedagógicos</legend>
-        <label>Observación<textarea maxLength={1500} value={textos.observacion}
-          onChange={e => setTextos(t => ({ ...t, observacion: e.target.value }))} /></label>
-        <label>Recomendación<textarea maxLength={1500} value={textos.recomendacion}
-          onChange={e => setTextos(t => ({ ...t, recomendacion: e.target.value }))} /></label>
-        <button className="grades-secondary-button" type="button" onClick={() => void ejecutar('guardar_textos', {
-          p_revision: String(informe.textos?.revision ?? 0), p_observacion: textos.observacion, p_recomendacion: textos.recomendacion,
-        })}>Guardar textos</button>
-        {informe.textos && <button className="grades-secondary-button" type="button"
-          onClick={() => void ejecutar('restablecer_textos', { p_revision: String(informe.textos?.revision) })}>Restablecer sugerencia</button>}
+    {informe && <section className="grades-directory reporte-textos" aria-labelledby="reporte-textos-titulo">
+      <header className="grades-directory-header">
+        <div><h2 id="reporte-textos-titulo">Observaciones y recomendaciones</h2>
+        <p>{informe.textos ? 'Texto personalizado guardado' : 'Sugerencias automáticas del parcial'}</p></div>
+      </header>
+      <fieldset disabled={ocupado || !informe.editable} aria-labelledby="reporte-textos-titulo">
+        <div className="reporte-textos-campos">
+          <label>Observaciones pedagógicas de la asignatura<textarea rows={5} maxLength={1500} value={textos.observacion}
+            onChange={e => setTextos(t => ({ ...t, observacion: e.target.value }))} /></label>
+          <label>Recomendaciones para el acompañamiento en casa<textarea rows={5} maxLength={1500} value={textos.recomendacion}
+            onChange={e => setTextos(t => ({ ...t, recomendacion: e.target.value }))} /></label>
+        </div>
+        <div className="reporte-acciones">
+          <button className="teachers-primary-button" type="button" disabled={!pendiente} onClick={() => void ejecutar('guardar_textos', {
+            p_revision: String(informe.textos?.revision ?? 0), p_observacion: textos.observacion, p_recomendacion: textos.recomendacion,
+          })}>Guardar cambios</button>
+          <button className="grades-secondary-button" type="button" disabled={!informe.textos && !pendiente}
+            onClick={() => {
+              if (informe.textos) void ejecutar('restablecer_textos', { p_revision: String(informe.textos.revision) })
+              else if (resumen) { setTextos(resumen.sugerencia); setAviso('Sugerencia automática restablecida.') }
+            }}>Restablecer sugerencia automática</button>
+        </div>
       </fieldset>
-      {informe.textos && resumen && <details><summary>Ver sugerencia según los resultados actuales</summary>
+      {informe.textos && resumen && <details><summary>Consultar la sugerencia actual</summary>
         <p>{resumen.sugerencia.observacion}</p><p>{resumen.sugerencia.recomendacion}</p>
       </details>}
-      <fieldset disabled={ocupado}>
-        <legend>Compartición protegida</legend>
-        {destinatarios.length ? <>
-          <Selector titulo="Representante verificado" valor={persona}
-            lista={destinatarios.map(r => ({ id: r.id, nombre: r.correo }))} elegir={valor => { setPersona(valor); setEnlace('') }} />
-          <button type="button" className="grades-secondary-button" disabled={!persona || !revision}
-            onClick={() => void ejecutar('crear', { p_representante: persona, p_revision: revision ?? '' })}>Generar enlace</button>
-          <button type="button" className="grades-secondary-button" disabled={!persona}
-            onClick={() => void ejecutar('revocar', { p_representante: persona })}>Revocar enlace</button>
-        </> : <p>Rectorado debe vincular un representante verificado a esta matrícula.</p>}
-        {enlace && <>
-          <label>Enlace protegido<input readOnly value={enlace} /></label>
-          <button type="button" className="grades-secondary-button" onClick={() => void copiar(enlace)}>Copiar enlace</button>
-          <button type="button" className="grades-secondary-button" onClick={() => void copiar(
-            `Estimado representante, consulte el reporte de notas con su cuenta autorizada. El enlace vence en siete días: ${enlace}`,
-          )}>Copiar mensaje para WhatsApp</button>
-        </>}
-      </fieldset>
-      {aviso && <p role="status">{aviso}</p>}
-    </details>}
+    </section>}
+    {(aviso || pendiente || ocupado) && <p className="grades-message" role="status">
+      {ocupado ? 'Guardando…' : pendiente ? [aviso, 'Hay cambios sin guardar. El documento muestra los textos guardados.'].filter(Boolean).join(' ') : aviso}
+    </p>}
     <PanelDocumento titulo="Vista previa" detalle="Reporte individual por asignatura" tipo="informe"
       estado={resumen?.completo ? 'Registro completo' : 'Registro pendiente de completar'} actualizar={() => setVersion(v => v + 1)}
+      acciones={qa && <button type="button" className="teachers-primary-button" disabled={!revision || ocupado || pendiente}
+        onClick={() => setCompartir(true)}><Share2 size={16} /> Compartir reporte</button>}
       carga={documento ? { estado: 'lista', datos: { ...documento, nombrePdf: documento.archivo } }
         : carga.estado === 'error' ? carga : { estado: 'cargando' }} />
+    {compartir && revision && <CompartirReporteAsignatura contexto={{ matricula, asignatura, trimestre, parcial }}
+      revision={revision} cerrar={() => setCompartir(false)} />}
   </>
 }

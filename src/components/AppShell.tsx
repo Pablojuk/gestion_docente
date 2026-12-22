@@ -68,6 +68,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
   const canViewAllGroups = isAdmin || roles.includes('personal') || roles.includes('consulta')
   const canViewAcademicLists = isAdmin
   const [tutorUser, setTutorUser] = useState<string | null>(null)
+  const comprobarTutoria = useRef<(() => Promise<boolean>) | null>(null)
   const canViewCertificates = isAdmin || (isTeacher && tutorUser === user.id)
   const visibleNavigation = useMemo(() => navigation.flatMap(item => {
     if ((item.key === 'calificaciones' || item.key === 'asistencia' || item.key === 'boletines' || item.key === 'documentos' || item.key === 'horario' || item.key === 'reporte-notas') && !canViewGrades) return []
@@ -90,13 +91,33 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
   const filtered = visibleNavigation.filter(item => item.label.toLowerCase().includes(search.toLowerCase()))
 
   useEffect(() => {
-    if (!isTeacher || isAdmin || !supabase) return
-    const controller = new AbortController()
-    void supabase.from('tutores_curso').select('docente_id').limit(1).abortSignal(controller.signal)
-      .then(({ data, error }) => {
-        if (!controller.signal.aborted) setTutorUser(!error && data?.length ? user.id : null)
-      })
-    return () => controller.abort()
+    const client = supabase
+    if (!isTeacher || isAdmin || !client) return
+    let consulta: AbortController | undefined
+    const verificar = async () => {
+      consulta?.abort()
+      const actual = new AbortController()
+      consulta = actual
+      const { data, error } = await client.from('tutores_curso').select('docente_id').limit(1).abortSignal(actual.signal)
+      if (actual.signal.aborted) return false
+      const vigente = !error && Boolean(data?.length)
+      setTutorUser(vigente ? user.id : null)
+      if (!vigente) setSelectedKey(key => key === 'certificados' ? 'inicio' : key)
+      return vigente
+    }
+    comprobarTutoria.current = verificar
+    const alVolver = () => { if (!document.hidden) void verificar() }
+    alVolver()
+    const reloj = window.setInterval(alVolver, 15_000)
+    window.addEventListener('focus', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      comprobarTutoria.current = null
+      consulta?.abort()
+      window.clearInterval(reloj)
+      window.removeEventListener('focus', alVolver)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [isTeacher, isAdmin, user.id])
 
   useEffect(() => {
@@ -155,9 +176,10 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
     }
   }
 
-  function goTo(key: ModuleKey) {
+  async function goTo(key: ModuleKey) {
     if (!visibleNavigation.some(item => item.key === key)) return
     if (unsavedGrades && key !== activeKey && !window.confirm('Hay valoraciones sin guardar. ¿Quieres salir del cuaderno?')) return
+    if (key === 'certificados' && !isAdmin && !await comprobarTutoria.current?.()) return
     setSelectedKey(key)
     setSidebarOpen(false)
   }

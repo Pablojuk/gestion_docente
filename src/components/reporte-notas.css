@@ -1,0 +1,17 @@
+.reporte-textos { border: 1px solid var(--border, #d1deec); }
+.reporte-textos fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+.reporte-textos-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.reporte-textos-campos label { display: grid; gap: .55rem; font-weight: 700; align-content: start; }
+.reporte-textos-campos textarea, .reporte-enlace input {
+  width: 100%; padding: .7rem .8rem; border: 1px solid #8ca3be; border-radius: .6rem; font: inherit;
+  font-weight: 400; line-height: 1.5; background: var(--surface, #fff); color: inherit;
+}
+.reporte-textos-campos textarea { min-height: 9rem; resize: vertical; }
+.reporte-acciones { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: .95rem; }
+.reporte-acciones button { min-height: 44px; }
+.reporte-textos details { margin-top: .8rem; }
+.reporte-textos summary { cursor: pointer; }
+.reporte-enlace { display: grid; gap: .45rem; margin-top: .8rem; }
+.reporte-compartir { width: min(94vw, 36rem); }
+.reporte-advertencia { padding: .75rem; border-inline-start: 4px solid #987014; background: #fff6dc; color: #392900; }
+@media (max-width: 650px) { .reporte-textos-campos { grid-template-columns: 1fr; } }

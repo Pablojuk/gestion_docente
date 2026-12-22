@@ -210,6 +210,12 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
     && (canManage || tutorias.some(t => t.curso_id === curso && t.paralelo_id === paralelo))
     && ['activo', 'planificado'].includes(periodo.estado)
 
+  const selectorTrimestre = trimestres.length > 0 && <label className="asistencia-mes">Trimestre
+    <select value={trimestre?.id_trimestre ?? ''} disabled={ocupado} onChange={e => setIdTrimestre(e.target.value)}>
+      {trimestres.map(t => <option key={t.id_trimestre} value={t.id_trimestre}>{t.nombre}</option>)}
+    </select>
+  </label>
+
   return <>
     <section className="grades-directory asistencia-filtros">
       <label>Período lectivo<select value={pid} onChange={e => cambiarPeriodo(e.target.value)} disabled={ocupado}>
@@ -230,11 +236,8 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
         {asignaturas.length !== 1 && <option value="">{paralelo ? 'Selecciona una asignatura' : 'Selecciona el curso y su paralelo'}</option>}
         {asignaturas.map(g => <option key={g.asignatura_id} value={g.asignatura_id}>{g.asignatura_nombre}</option>)}
       </select></label>
-      {trimestres.length > 0 && <div className="asistencia-trimestres" role="group" aria-label="Trimestre">
-        {trimestres.map(t => <button key={t.id_trimestre} type="button" className="grades-secondary-button"
-          disabled={ocupado} aria-pressed={t.id_trimestre === trimestre?.id_trimestre} onClick={() => setIdTrimestre(t.id_trimestre)}>{t.nombre}</button>)}
-      </div>}
     </section>
+    {!grupo && selectorTrimestre}
     {jornadaGrupo && rangoJornada && rangoJornada.inicio <= hoy && <>
       <button type="button" className="grades-secondary-button" onClick={() => setJornada(true)}>
         Registrar ausencia de jornada completa
@@ -255,7 +258,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
       No se pudieron cargar los grupos y trimestres. <button className="grades-secondary-button" type="button"
         onClick={reintentar}>Reintentar</button>
     </div> : grupo && trimestre ? <MatrizAsistencia key={grupoKey(grupo) + trimestre.id_trimestre}
-      periodo={periodo} grupo={grupo} trimestre={trimestre} auditoriaAdministrativa={canManage} onBusy={setOcupado} />
+      periodo={periodo} grupo={grupo} trimestre={trimestre} auditoriaAdministrativa={canManage} selectorTrimestre={selectorTrimestre} onBusy={setOcupado} />
       : <p className="grades-directory grades-message" role="status">{datos.estado === 'cargando' ? 'Cargando grupos y trimestres…'
         : !grupos.length ? 'Todavía no hay grupos disponibles para tu cuenta en este período.'
           : !trimestres.length ? 'Este período aún no tiene trimestres configurados.' : !curso ? 'Selecciona un curso.' : !paralelo ? 'Selecciona un paralelo.' : 'Selecciona una asignatura.'}</p>}
@@ -284,8 +287,9 @@ function AusenciaSinAsignatura({ periodo, curso, paralelo, desde, hasta, cerrar 
   </Dialogo>
 }
 
-export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, auditoriaAdministrativa = false }: {
+export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, selectorTrimestre, auditoriaAdministrativa = false }: {
   auditoriaAdministrativa?: boolean
+  selectorTrimestre?: ReactNode
   clase?: { id: string; fecha: string; hora: number; habilitada: boolean; onRefresh: () => void }
   periodo: Periodo; grupo: Grupo; trimestre: Trimestre; onBusy: (busy: boolean) => void
 }) {
@@ -348,7 +352,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
 
   function guardar(accion: 'crear' | 'marcar' | 'eliminar',
     sesion: Omit<Sesion, 'marcas_asistencia'> & Partial<Pick<Sesion, 'marcas_asistencia'>>, marcas: Record<string, Marca> = {}) {
-    if (clase && accion === 'eliminar') return
+    if ((accion !== 'marcar' && !auditoriaAdministrativa) || (clase && accion === 'eliminar')) return
     const modificaOtroRegistro = accion !== 'crear' && (sesion.revision > 0 || Boolean(sesion.marcas_asistencia?.length))
     const motivo = solicitarMotivo(auditoriaAdministrativa && modificaOtroRegistro)
     if (motivo === null) return
@@ -443,6 +447,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
   const periodoEditable = ['planificado', 'activo'].includes(periodo.estado)
   const bloqueoClase = clase ? (
     !clase.habilitada ? 'La clase está disponible solo para consulta.' :
+    !auditoriaAdministrativa && !sesiones.length ? 'Rectorado debe preparar la sesión antes de que puedas registrar asistencia.' :
     !periodoEditable ? 'El período lectivo está cerrado para edición.' :
     !rango || clase.fecha < rango.inicio || clase.fecha > rango.fin ? 'La fecha de la clase está fuera del calendario del trimestre.' :
     !cuentaPresentePorDefecto(clase.fecha, hoy) ? 'El registro de asistencia estará disponible desde la fecha de la clase.' : null
@@ -487,7 +492,8 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
       tema: String(f.get('tema')).trim(), revision: 0 })
   }
   const filaDetalle = modal?.tipo === 'detalle' ? filas.find(f => f.id === modal.id) : undefined
-  const editarDetalle = modal?.tipo === 'detalle' && filaDetalle && editable && puedeMarcar(filaDetalle, modal.sesion)
+  const editarDetalle = modal?.tipo === 'detalle' && filaDetalle && editable
+    && (!modal.sesion.provisional || auditoriaAdministrativa) && puedeMarcar(filaDetalle, modal.sesion)
   const detalle = modal?.tipo === 'detalle' ? mapas.get(modal.sesion.id)?.get(modal.id)
     ?? (editarDetalle && (!modal.sesion.provisional || clase) && cuentaPresentePorDefecto(modal.sesion.fecha, hoy)
       ? presentePorDefecto : undefined)
@@ -500,14 +506,15 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
     <section className="grades-directory asistencia-herramientas">
       <div className="asistencia-contexto"><strong>{grupoNombre(grupo)}</strong><span>{trimestre.nombre}</span></div>
       {!clase && <>
-        <div className="asistencia-acciones asistencia-acciones-registro">
-        {editable && !clase && <>
+        {editable && auditoriaAdministrativa && <div className="asistencia-acciones asistencia-acciones-registro">
           {!verTrimestre && <button className="grades-secondary-button grades-save" type="button"
             disabled={guardando || !activas.length || inicioRango > finRango}
             onClick={() => { setMensaje(null); setModal({ tipo: 'mes' }) }}><CalendarPlus size={16} />Preparar días de clase</button>}
           <button className="grades-secondary-button" type="button" disabled={guardando || !activas.length}
             onClick={() => { setMensaje(null); setModal({ tipo: 'nueva' }) }}><CalendarPlus size={16} />Nueva sesión / fecha</button>
-        </>}
+        </div>}
+        <div className="asistencia-barra">
+        {selectorTrimestre}
         <label className="asistencia-mes">Mes
           <select aria-label="Mes de asistencia" value={meses.length ? mes : ''} disabled={guardando || verTrimestre || !meses.length}
             onChange={event => { setMesElegido(event.target.value); setMensaje(null) }}>
@@ -517,9 +524,9 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
         </label>
         <button type="button" className="grades-secondary-button" aria-pressed={verTrimestre} disabled={guardando}
           onClick={() => { setVerTrimestre(v => !v); setMensaje(null) }}>Ver trimestre completo</button>
-        </div>
         {editable && activas.length > 0 && desde && hasta && desde <= hoy && <button className="grades-secondary-button" type="button" disabled={guardando}
           onClick={() => { setMensaje(null); setModal({ tipo: 'jornada' }) }}>Registrar ausencia de jornada completa</button>}
+        </div>
         <button className="grades-secondary-button" type="button" onClick={exportar} disabled={!sesiones.length}><Download size={16} />Exportar Excel (CSV)</button>
       </>}
     </section>
@@ -531,7 +538,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
     </section>
     <div className="asistencia-leyenda">{estados.map(({ id, nombre, icono: Icono }) =>
       <span key={id}><i className={'asistencia-' + id}><Icono size={14} /></i>{nombre} ({id})</span>)}</div>
-    {editable && !clase && !verTrimestre && <p className="asistencia-ayuda">Confirma los días de clase con «Preparar días de clase». Las fechas sin sesión quedan fuera de los totales.</p>}
+    {editable && auditoriaAdministrativa && !clase && !verTrimestre && <p className="asistencia-ayuda">Confirma los días de clase con «Preparar días de clase». Las fechas sin sesión quedan fuera de los totales.</p>}
     {sesionesEnRango.length < sesionesTrimestre.length && <p className="asistencia-ayuda" role="status">
       Hay sesiones guardadas fuera del calendario actual. Quedaron fuera de esta vista y de los informes.
     </p>}
@@ -545,7 +552,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
     <section className="grades-directory">
       {!sesiones.length && <p className="grades-message">{activas.length
         ? clase ? (editable && activas.some(f => aplicabilidadAsistencia(f.vigencias, clase.fecha) === 'vigente')
-          ? 'P indica presente sugerido. Toca una celda habilitada para elegir el estado y guardar la primera marca.'
+          ? auditoriaAdministrativa ? 'P indica presente sugerido. Toca una celda habilitada para guardar la primera marca.' : 'Consulta la sesión cuando Rectorado la haya preparado.'
           : 'Aún no hay una sesión guardada para esta clase.')
           : verTrimestre ? 'Aún no hay sesiones en este trimestre.' : 'Aún no hay sesiones en este mes.'
         : 'El grupo no tiene matrículas activas.'}</p>}
@@ -555,14 +562,14 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
             <strong>{fechaCorta(s.fecha)}</strong><small>{s.provisional ? clase ? s.hora + '.ª hora · Sin sesión' : esDiaLaborable(s.fecha) ? 'Sin sesión' : 'Fin de semana' : s.hora + '.ª hora'}</small>{s.tema && <small>{s.tema}</small>}
             {editable && !s.provisional && <div className="asistencia-col-acciones"><button type="button" disabled={guardando || !activas.some(f => puedeMarcar(f, s))}
               onClick={() => void guardar('marcar', s, todos(s))} aria-label={'Marcar todos presentes · ' + s.fecha + ' · ' + s.hora}>
-              <Check size={12} /> Todos</button>{!clase && <button type="button" disabled={guardando} onClick={() => { setMensaje(null); setModal({ tipo: 'borrar', sesion: s }) }}
+              <Check size={12} /> Todos</button>{!clase && auditoriaAdministrativa && <button type="button" disabled={guardando} onClick={() => { setMensaje(null); setModal({ tipo: 'borrar', sesion: s }) }}
                 aria-label={'Eliminar sesión · ' + s.fecha + ' · ' + s.hora}><Trash2 size={13} /></button>}</div>}
           </th>)}{[...estados.map(e => e.id), '% asistencia'].map(n => <th key={n} scope="col" className="asistencia-total">{n}</th>)}</tr></thead>
           <tbody>{filas.map((f, i) => <tr key={f.id}><th scope="row" className="asistencia-fijo">{f.nombre}{!f.editable && <small>Historial del grupo</small>}</th>
             {columnas.map(s => {
               const guardada = mapas.get(s.id)?.get(f.id)
               const aplicabilidad = aplicabilidadAsistencia(f.vigencias, s.fecha)
-              const sugerida = Boolean(clase && s.provisional && editable && puedeMarcar(f, s))
+              const sugerida = Boolean(clase && auditoriaAdministrativa && s.provisional && editable && puedeMarcar(f, s))
               const marca = guardada ?? (sugerida ? presentePorDefecto : marcasInforme.get(s.id)?.get(f.id))
               const estado = estados.find(e => e.id === marca?.estado)
               const nombreEstado = aplicabilidad === 'fuera' ? (guardada ? 'No aplica · marca histórica conservada' : 'No aplica')
@@ -571,13 +578,13 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
                 : marca === presentePorDefecto ? 'Presente por defecto' : estado?.nombre ?? 'Sin registro'
               const abrir = () => { setMensaje(null); setModal({ tipo: 'detalle', sesion: s, id: f.id, nombre: f.nombre }) }
               const detalleDisponible = !guardando && Boolean(guardada || aplicabilidad === 'vigente')
-                && (!s.provisional || (editable && puedeMarcar(f, s) && (clase || esDiaLaborable(s.fecha))))
+                && (!s.provisional || (auditoriaAdministrativa && editable && puedeMarcar(f, s) && (clase || esDiaLaborable(s.fecha))))
               return <td key={s.id} className={estado ? 'asistencia-' + estado.id : ''} data-sugerida={sugerida || undefined}>
                 <button className="asistencia-celda" type="button" disabled={guardando || (!guardada && !puedeMarcar(f, s) && aplicabilidad !== 'vigente')
-                    || Boolean(s.provisional && (!editable || !puedeMarcar(f, s) || (!clase && !esDiaLaborable(s.fecha))))}
+                    || Boolean(s.provisional && (!auditoriaAdministrativa || !editable || !puedeMarcar(f, s) || (!clase && !esDiaLaborable(s.fecha))))}
                   aria-label={`${f.nombre} · ${s.fecha} · hora ${s.hora} · ${nombreEstado}`}
                   title={marca?.observacion || nombreEstado}
-                  onContextMenu={event => { event.preventDefault(); if (!guardando) abrir() }}
+                  onContextMenu={event => { event.preventDefault(); if (!guardando && (!s.provisional || auditoriaAdministrativa)) abrir() }}
                   onClick={() => {
                     if (s.provisional || !editable || !puedeMarcar(f, s)) { abrir(); return }
                     const indice = estados.findIndex(e => e.id === marca?.estado)
@@ -602,9 +609,9 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
       <AusenciaJornada alumnos={activas} desde={desde} hasta={hasta < hoy ? hasta : hoy}
         alCambiar={() => setVersion(v => v + 1)} />
     </Dialogo>}
-    {modal?.tipo === 'mes' && <PrepararMes desde={inicioRango} hasta={finRango} guardando={guardando} cerrar={cerrar}
+    {auditoriaAdministrativa && modal?.tipo === 'mes' && <PrepararMes desde={inicioRango} hasta={finRango} guardando={guardando} cerrar={cerrar}
       guardar={generarFechas} alerta={alerta} />}
-    {modal?.tipo === 'nueva' && <Dialogo titulo="Registrar nueva sesión" cerrar={cerrar}>
+    {auditoriaAdministrativa && modal?.tipo === 'nueva' && <Dialogo titulo="Registrar nueva sesión" cerrar={cerrar}>
       <form onSubmit={crear}>
         <div className="asistencia-campos">
           <label>Fecha de clase<input type="date" name="fecha" required min={desde} max={hasta}
@@ -647,7 +654,7 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
           {editarDetalle && <button className="grades-secondary-button grades-save" type="submit" disabled={guardando}>Guardar detalle</button>}</div>
       </form>
     </Dialogo>}
-    {modal?.tipo === 'borrar' && <Dialogo titulo="Eliminar sesión" cerrar={cerrar}>
+    {auditoriaAdministrativa && modal?.tipo === 'borrar' && <Dialogo titulo="Eliminar sesión" cerrar={cerrar}>
       <p>Se eliminará la sesión del {fechaCorta(modal.sesion.fecha)} y sus registros de asistencia.</p>{alerta}
       <div className="asistencia-acciones"><button className="grades-secondary-button" type="button" disabled={guardando} onClick={cerrar}>Cancelar</button>
         <button className="grades-secondary-button asistencia-eliminar" type="button" disabled={guardando}

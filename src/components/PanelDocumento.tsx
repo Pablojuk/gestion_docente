@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { FileSpreadsheet, Printer, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Download, FileSpreadsheet, Printer, RefreshCw } from 'lucide-react'
 import { registrarDocumento, type TipoDocumento } from '../features/documentos/historial'
 import './boletines.css'
 
 export type Carga<T> = { estado: 'cargando' } | { estado: 'error'; mensaje: string } | { estado: 'lista'; datos: T }
 export type DocumentoImprimible = { titulo: string; nombrePdf: string; html: string }
 
-export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tipo = 'boletin', soloConsulta = false }: {
+export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tipo = 'boletin', soloConsulta = false, acciones }: {
   titulo: string; detalle: string; estado: string
-  carga: Carga<DocumentoImprimible>; actualizar?: () => void; tipo?: TipoDocumento; soloConsulta?: boolean
+  carga: Carga<DocumentoImprimible>; actualizar?: () => void; tipo?: TipoDocumento; soloConsulta?: boolean; acciones?: ReactNode
 }) {
   const [listo, setListo] = useState(false)
   const [exportando, setExportando] = useState(false)
@@ -63,8 +63,11 @@ export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tip
           disabled={exportando || carga.estado !== 'lista'} onClick={() => void exportar()}>
           <FileSpreadsheet size={16} /> {exportando ? 'Preparando Excel…' : 'Descargar Excel'}
         </button>}
-        {!soloConsulta && <button type="button" className="teachers-primary-button" disabled={!listo || carga.estado !== 'lista'}
-          onClick={imprimir}><Printer size={16} /> Imprimir / Guardar PDF</button>}
+        {acciones && <button type="button" className="grades-secondary-button" disabled={!listo || carga.estado !== 'lista'}
+          title="Elige Guardar como PDF en el diálogo del navegador" onClick={imprimir}><Download size={16} /> Descargar PDF</button>}
+        {!soloConsulta && <button type="button" className={acciones ? "grades-secondary-button" : "teachers-primary-button"} disabled={!listo || carga.estado !== 'lista'}
+          onClick={imprimir}><Printer size={16} /> {acciones ? 'Imprimir' : 'Imprimir / Guardar PDF'}</button>}
+        {acciones}
       </div>
     </header>
     {aviso && <p className="grades-message" role="status">{aviso}</p>}

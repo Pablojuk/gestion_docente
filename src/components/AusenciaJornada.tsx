@@ -80,7 +80,9 @@ export function AusenciaJornada({ alumnos, desde, hasta, alCambiar }: {
         onChange={event => { setObservacion(event.target.value); setConfirmar(false) }} /></label>
       <button type="submit" className="grades-secondary-button">Ver sesiones afectadas</button>
       {vista && <section aria-label="Sesiones de la jornada">
-        <p>${''}{vista.alcance === 'Docente' ? 'Sesiones de tus asignaturas' : 'Sesiones del grupo'}: {vista.sesiones.length}.</p>
+        <p>{vista.alcance === 'Docente'
+          ? 'El registro afecta únicamente a las sesiones de tus propias asignaciones.'
+          : 'El registro afecta a las sesiones del grupo.'} Sesiones incluidas: {vista.sesiones.length}.</p>
         {vista.sesiones.length ? <ul>{vista.sesiones.map(sesion => <li key={sesion.sesion}>
           {sesion.hora}.ª hora · {sesion.asignatura} · {sesion.anterior
             ? [estados[sesion.anterior.estado], sesion.anterior.observacion].filter(Boolean).join(' · ') : 'Sin marca registrada'}

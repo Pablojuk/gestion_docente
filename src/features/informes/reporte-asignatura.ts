@@ -1,7 +1,8 @@
-import { aLetra, equivalenciaAcademica, notasAplicadas, promedioDelParcial, type Insumo, type Parcial } from '../../lib/cuaderno-insumos'
+import { aLetra, equivalenciaAcademica, equivalenciasAcademicas, notasAplicadas, promedioDelParcial, type Insumo, type Parcial } from '../../lib/cuaderno-insumos'
 import type { Logos } from '../../lib/logos'
-import { escapar, grupoElemental } from '../boletines/plantilla'
+import { categoriasElemental, escapar, grupoElemental } from '../boletines/plantilla'
 import { sugerirTextos } from './sugerencias'
+import estilos from './reporte-asignatura.css?inline'
 
 export type ReporteAsignatura = {
   clase: 'asignatura'
@@ -18,6 +19,8 @@ export type ReporteAsignatura = {
   elemental: boolean
   cualitativa: boolean
   editable: boolean
+  emitido_en?: string
+  comportamiento?: string | null
   insumos: Insumo[]
   notas: Record<string, number>
   mejoras: Record<string, number>
@@ -35,48 +38,97 @@ export function resumirReporte(reporte: ReporteAsignatura) {
 const mostrarNota = (nota: number | null | undefined, elemental: boolean) => nota == null ? 'Pendiente'
   : elemental ? aLetra(nota) ?? 'Pendiente' : (nota / 100).toFixed(2).replace('.', ',')
 
+
+function equivalencia(nota: number | undefined, cualitativa: boolean) {
+  if (nota == null) return null
+  return cualitativa ? grupoElemental(aLetra(nota))?.titulo : equivalenciaAcademica(nota)?.descripcion
+}
+
+function grafico(reporte: ReporteAsignatura, notas: Record<string, number>, evaluados: number) {
+  if (!evaluados) return '<p class="sin-datos">Aún no hay insumos evaluados para este parcial.</p>'
+  if (reporte.cualitativa) {
+    return categoriasElemental.map(categoria => {
+      const cantidad = reporte.insumos.filter(i => grupoElemental(aLetra(notas[i.id]))?.clave === categoria.clave).length
+      return `<div class="barra-fila"><span>${categoria.corto}</span><div class="pista" aria-hidden="true">
+        <span class="barra ${categoria.clave}" style="width:${100 * cantidad / evaluados}%"></span></div>
+        <strong>${cantidad} de ${evaluados}</strong></div>`
+    }).join('')
+  }
+  return `<p class="acotacion"><span class="marca">┊</span> Referencia de desempeño: 7,00 sobre 10</p>` +
+    reporte.insumos.map((insumo, indice) => {
+      const nota = notas[insumo.id]
+      return `<div class="barra-fila"><span>${indice + 1}. ${escapar(insumo.titulo)}</span><div class="pista numerica" aria-hidden="true">
+        <span class="barra ${nota < 700 ? 'inicio' : 'alcanzado'}" style="width:${nota == null ? 0 : Math.max(0, Math.min(100, nota / 10))}%"></span></div>
+        <strong>${mostrarNota(nota, false)}</strong></div>`
+    }).join('')
+}
+
 export function renderizarReporteAsignatura(reporte: ReporteAsignatura, logos: Logos) {
   const { notas, promedio, evaluados, completo, sugerencia } = resumirReporte(reporte)
   const textos = reporte.textos ?? sugerencia
   const titulo = 'Reporte de notas · ' + reporte.asignatura
-  const rendimiento = promedio === null ? '' : reporte.cualitativa
-    ? grupoElemental(aLetra(promedio))?.titulo : equivalenciaAcademica(promedio)?.descripcion
-  const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>${escapar(titulo)}</title><style>
-  @page{size:A4;margin:15mm}*{box-sizing:border-box}
-  body{font:14px/1.5 system-ui,sans-serif;color:#172744;background:white;margin:0}
-  main{max-width:210mm;margin:auto;padding:24px}
-  header{display:flex;gap:20px;align-items:center;border-bottom:3px solid #102d63;padding:0 0 16px}
-  header img{height:68px;width:68px;object-fit:contain} header p,header h1{margin:0}
-  h1{font-size:24px} h2{font-size:16px;margin:20px 0 8px;color:#102d63}
-  dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:10px 14px;background:#f1f5fb}
-  dt{font-weight:700} dd{margin:0;overflow-wrap:anywhere}
-  table{width:100%;border-collapse:collapse} th,td{border:1px solid #dbe4f2;text-align:left;padding:7px}
-  th{background:#edf2fa} td:last-child{width:8em}
-  .texto{white-space:pre-wrap;overflow-wrap:anywhere}
-  @media print{main{padding:0}thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}
-</style><main>
-<header><img src="${escapar(logos.institucional)}" alt="Escudo institucional"><div>
-<p>${escapar(reporte.institucion ?? 'Unidad Educativa Emiliano Hinostroza')}</p>
-<h1>Reporte de notas por asignatura</h1></div></header>
-<dl>
+  const modelo = reporte.elemental ? 'Modelo A · Básica Elemental' : 'Modelo B · Básica Media, Superior y Bachillerato'
+  const corte = `${escapar(reporte.trimestre)} · Parcial ${reporte.parcial}`
+  const anios = `${reporte.anio_inicio}–${reporte.anio_fin}`
+  const fecha = reporte.emitido_en ? new Intl.DateTimeFormat('es-EC', { dateStyle: 'long', timeZone: 'America/Guayaquil' })
+    .format(new Date(reporte.emitido_en)) : null
+  const resultado = equivalencia(promedio ?? undefined, reporte.cualitativa)
+  const valores = reporte.insumos.map(i => notas[i.id]).filter(n => n != null)
+  const desglose = reporte.cualitativa ? categoriasElemental.map(c => `${c.corto}: ${valores.filter(n => grupoElemental(aLetra(n))?.clave === c.clave).length}`).join(' · ')
+    : valores.length ? `${mostrarNota(Math.max(...valores), false)} / ${mostrarNota(Math.min(...valores), false)}` : 'Pendiente'
+  const escala = reporte.cualitativa ? categoriasElemental.map(c => [c.letras.join(', '), c.titulo])
+    : equivalenciasAcademicas.map(e => [e.codigo + ' · ' + e.rango, e.descripcion])
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<title>${escapar(titulo)}</title><style>${estilos}</style></head><body><main class="hoja">
+<header class="membrete">
+  <img src="${escapar(logos.institucional)}" alt="Escudo institucional">
+  <div><p class="institucion">${escapar(reporte.institucion ?? 'Unidad Educativa Emiliano Hinostroza')}</p>
+  <h1>Reporte individual de notas por asignatura</h1><p>Período lectivo ${anios} · ${corte}</p></div>
+  <img src="${escapar(logos.mineduc)}" alt="Ministerio de Educación">
+</header>
+<div class="franja"><strong>${modelo}</strong><span>Documento individual confidencial</span></div>
+<div class="contenido">
+<section><h2>1. Datos informativos</h2><dl class="ficha">
 <div><dt>Estudiante</dt><dd>${escapar(reporte.alumno)}</dd></div>
 <div><dt>Curso y paralelo</dt><dd>${escapar(reporte.curso)} · ${escapar(reporte.paralelo)}</dd></div>
 <div><dt>Asignatura</dt><dd>${escapar(reporte.asignatura)}</dd></div>
-<div><dt>Docente</dt><dd>${escapar(reporte.docentes ?? 'Pendiente')}</dd></div>
-<div><dt>Período lectivo</dt><dd>${reporte.anio_inicio}–${reporte.anio_fin}</dd></div>
-<div><dt>Corte</dt><dd>${escapar(reporte.trimestre)} · Parcial ${reporte.parcial}</dd></div>
+<div><dt>Docente de la asignatura</dt><dd>${escapar(reporte.docentes ?? 'No registrado')}</dd></div>
+<div><dt>Período lectivo</dt><dd>${anios}</dd></div><div><dt>Corte</dt><dd>${corte}</dd></div>
+${fecha ? `<div><dt>Emisión</dt><dd>${escapar(fecha)}</dd></div>` : ''}
+</dl></section>
+<dl class="indicadores">
+<div><dt>${reporte.cualitativa ? 'Valoración formativa' : 'Promedio formativo'}</dt><dd>${mostrarNota(promedio, reporte.cualitativa)}</dd>${resultado ? `<small>${escapar(resultado)}</small>` : ''}</div>
+<div><dt>Insumos evaluados</dt><dd>${evaluados} de ${reporte.insumos.length}</dd></div>
+<div><dt>${reporte.cualitativa ? 'Distribución por nivel' : 'Mayor / menor calificación'}</dt><dd>${desglose}</dd></div>
+<div><dt>Estado del parcial</dt><dd>${completo ? 'Completo' : 'Pendiente'}</dd></div>
 </dl>
-<h2>Actividades formativas</h2>
-${reporte.insumos.length ? `<table><thead><tr><th>Actividad</th><th>Resultado</th></tr></thead><tbody>
-${reporte.insumos.map(insumo => `<tr><td>${escapar(insumo.titulo)}</td><td>${mostrarNota(notas[insumo.id], reporte.cualitativa)}</td></tr>`).join('')}
-</tbody></table>` : '<p>Las actividades del parcial están pendientes de registro.</p>'}
-<p><strong>${reporte.cualitativa ? 'Valoración formativa' : 'Promedio formativo'}:</strong> ${mostrarNota(promedio, reporte.cualitativa)}
-${rendimiento ? ' · ' + escapar(rendimiento) : ''}</p>
-<p>Actividades valoradas: ${evaluados} de ${reporte.insumos.length}.${completo ? '' : ' Registro pendiente de completar.'}</p>
-<h2>Observaciones pedagógicas</h2><p class="texto">${escapar(textos.observacion || 'Sin observación registrada.')}</p>
-<h2>Recomendaciones para el acompañamiento</h2><p class="texto">${escapar(textos.recomendacion || 'Sin recomendación registrada.')}</p>
-<p><strong>Responsable académico:</strong> ${escapar(reporte.docentes ?? 'Pendiente')}</p>
-</main></html>`
+<section><h2>2. Desglose de insumos formativos</h2>
+<p class="acotacion">Aportes formativos de ${escapar(reporte.asignatura)} · ${corte}</p>
+${reporte.insumos.length ? `<div class="tabla-scroll" tabindex="0" role="region" aria-label="Desglose de insumos formativos"><table>
+<colgroup><col style="width:5%"><col style="width:10%"><col style="width:23%"><col style="width:12%"><col style="width:11%"><col style="width:17%"><col style="width:22%"></colgroup>
+<thead><tr><th scope="col">N.º</th><th scope="col">Tipo</th><th scope="col">Actividad o tema evaluado</th><th scope="col">Modalidad</th><th scope="col">Calificación</th><th scope="col">Equivalencia</th><th scope="col">Observación del docente</th></tr></thead><tbody>
+${reporte.insumos.map((i, indice) => {
+  const nota = notas[i.id]
+  const nivel = nota == null ? 'pendiente' : reporte.cualitativa ? grupoElemental(aLetra(nota))?.clave : equivalenciaAcademica(nota)?.codigo
+  return `<tr><td>${indice + 1}</td><td>Formativo</td><th scope="row">${escapar(i.titulo)}</th><td>No registrada</td>
+    <td><strong class="nota ${nivel ?? ''}">${mostrarNota(nota, reporte.cualitativa)}</strong></td>
+    <td>${escapar(equivalencia(nota, reporte.cualitativa) ?? 'Pendiente')}</td><td>No registrada</td></tr>`
+}).join('')}
+</tbody></table></div>` : '<p class="sin-datos">Las actividades del parcial están pendientes de registro.</p>'}
+${reporte.cualitativa ? '<p class="acotacion">La valoración se expresa en escala cualitativa.</p>' : '<p class="acotacion">El promedio usa los insumos evaluados y se expresa con dos decimales truncados.</p>'}
+</section>
+<section><h2>3. Desempeño individual por insumo</h2><div class="grafico">${grafico(reporte, notas, evaluados)}</div></section>
+<section><h2>4. Escala ${reporte.cualitativa ? 'cualitativa' : 'cuantitativa'} de referencia</h2><dl class="escala">
+${escala.map(([clave, descripcion]) => `<div><dt>${escapar(clave)}</dt><dd>${escapar(descripcion)}</dd></div>`).join('')}
+</dl></section>
+<section><h2>5. Observaciones pedagógicas y acompañamiento en casa</h2>
+<div class="pedagogia"><div><h3>Observaciones pedagógicas de la asignatura</h3><p>${escapar(textos.observacion || 'Sin observación registrada.')}</p></div>
+<div><h3>Recomendaciones para el acompañamiento en casa</h3><p>${escapar(textos.recomendacion || 'Sin recomendación registrada.')}</p></div></div></section>
+${reporte.comportamiento ? `<section><h2>6. Comportamiento cualitativo observado en clase</h2><p class="texto">${escapar(reporte.comportamiento)}</p></section>` : ''}
+<footer><div class="firmas"><div><strong>${escapar(reporte.docentes ?? '')}</strong>Docente de la asignatura</div>
+<div>Rectorado</div><div>Representante legal · Recibí conforme</div></div>
+<div class="pie"><span>UEEH · Documento individual confidencial</span><span>${anios} · ${corte}</span></div></footer>
+</div></main></body></html>`
   return { html, titulo, archivo: 'reporte-de-notas' }
 }

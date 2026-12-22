@@ -135,4 +135,81 @@ select pg_temp.comprobar(exists(select 1 from public.marcas_asistencia where ses
   and estado='P' and observacion='Marca previa'),'La reversión debe recuperar el valor anterior');
 select pg_temp.comprobar(not exists(select 1 from public.marcas_asistencia where sesion_id='00000000-0000-4000-8000-000000009103'),
   'Una sesión ajena al horario no debe modificarse');
+
+-- Segunda revisión QA: preparación administrativa y enlace por posesión.
+set local role authenticated;
+select pg_temp.sesion('2702');
+select pg_temp.rechazo('42501',format('select public.cambiar_asistencia(%L,%L,%L,%L,%L,%L,%L,0,%L,3,%L,%L)',
+  'costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002',gen_random_uuid(),'crear',:'lunes','','{}'));
+select pg_temp.rechazo('42501',format('select public.gestionar_mes_asistencia(%L,%L,%L,%L,%L,%L,%L,array[%L::date],3)',
+  'costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002','generar',date_trunc('month',:'lunes'::date)::date,:'lunes'));
+select pg_temp.rechazo('42501',format('select public.guardar_asistencia_horario(%L,%L,%L,%L,0,%L)',
+  (select bloque_id from public.consultar_horario('costa-qa',(:'lunes'::date+7),(:'lunes'::date+7)) h
+    cross join lateral (select (h->>'bloque_id')::uuid bloque_id) contexto limit 1),
+  :'lunes'::date+7,gen_random_uuid(),'crear','{"costa-qa-m1":{"estado":"AT","observacion":""}}'));
+select public.cambiar_asistencia('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002',
+  '00000000-0000-4000-8000-000000009102','marcar',4,:'lunes',2,'','{"costa-qa-m1":{"estado":"FJ","observacion":"Prueba docente"}}');
+select pg_temp.rechazo('42501',$sql$select public.gestionar_enlace_reporte(
+  'costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'estado')$sql$);
+
+select pg_temp.sesion('2701');
+select pg_temp.rechazo('42501',format('select public.cambiar_asistencia(%L,%L,%L,%L,%L,%L,%L,0,%L,3,%L,%L)',
+  'costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-001',gen_random_uuid(),'crear',:'lunes','','{}'));
+select pg_temp.rechazo('42501',$sql$select public.gestionar_enlace_reporte(
+  'costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'estado')$sql$);
+reset role;
+select set_config('request.jwt.claims','{}',true);
+insert into private.periodos_enlace_reporte_qa values ('costa-qa');
+
+set local role authenticated;
+select pg_temp.sesion('2710');
+select public.cambiar_asistencia('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002',
+  '00000000-0000-4000-8000-000000009106','crear',0,:'lunes',3,'','{}');
+
+select pg_temp.sesion('2701');
+select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,
+  'guardar_textos',p_revision=>'0',p_observacion=>'Texto original',p_recomendacion=>'Recomendación original');
+select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'vista')->>'revision' as revision \gset
+select pg_temp.rechazo('PT409',$sql$select public.gestionar_enlace_reporte(
+  'costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'crear','revision-obsoleta')$sql$);
+select public.gestionar_enlace_reporte('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'crear',:'revision')->>'token' as publico \gset
+select pg_temp.comprobar(length(:'publico')=64,'El token debe tener 32 bytes codificados en hex');
+select pg_temp.rechazo('PT409', format('select public.gestionar_enlace_reporte(%L,%L,%L,1::smallint,%L,%L)',
+  'costa-qa-m1','ASIG-001','costa-qa-t1','crear',:'revision'));
+select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,
+  'guardar_textos',p_revision=>'1',p_observacion=>'Texto posterior',p_recomendacion=>'Recomendación posterior');
+select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',2::smallint,'vista')->>'revision' as revision2 \gset
+select public.gestionar_enlace_reporte('costa-qa-m1','ASIG-001','costa-qa-t1',2::smallint,'crear',:'revision2')->>'token' as publico2 \gset
+
+reset role;
+select set_config('request.jwt.claims','{}',true);
+select pg_temp.comprobar((select vence_en-emitido_en=interval '168 hours' from private.enlaces_reporte_asignatura
+  where token_hash=sha256(convert_to(:'publico','UTF8'))),'Vigencia exacta de siete días y almacenamiento por huella');
+update private.enlaces_reporte_asignatura set emitido_en=statement_timestamp()-interval '169 hours',
+  vence_en=statement_timestamp()-interval '1 hour' where token_hash=sha256(convert_to(:'publico2','UTF8'));
+set local role anon;
+select pg_temp.rechazo('42501','select * from public.estudiantes');
+select pg_temp.rechazo('42501','select * from private.enlaces_reporte_asignatura');
+select pg_temp.rechazo('42501',$sql$select public.gestionar_enlace_reporte(
+  'costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'estado')$sql$);
+select pg_temp.comprobar(public.leer_enlace_reporte('alterado')->>'estado'='invalido','Token inválido');
+select pg_temp.comprobar(public.leer_enlace_reporte(:'publico2')->>'estado'='vencido','Límite temporal comprobado por el servidor');
+select public.leer_enlace_reporte(:'publico') as instantanea \gset
+select pg_temp.comprobar((:'instantanea'::jsonb)->>'estado'='vigente'
+  and (:'instantanea'::jsonb)#>>'{informe,textos,observacion}'='Texto original'
+  and (:'instantanea'::jsonb)#>'{informe,notas}'='{"a":800,"b":900,"c":700}'
+  and not ((:'instantanea'::jsonb)->'informe' ?| array['cedula','correo','representante','matricula_id','direccion','telefono']),
+  'Solo el documento emitido y sus textos originales deben estar disponibles');
+select pg_temp.comprobar(current_setting('response.headers')::jsonb @> '[{"Cache-Control":"private, no-store, max-age=0"}]',
+  'La respuesta pública exige no-store');
+
+set local role authenticated;
+select pg_temp.sesion('2701');
+select pg_temp.comprobar(public.gestionar_enlace_reporte(
+  'costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'revocar')='true','Revocación del enlace temporal');
+select set_config('request.jwt.claims','{}',true);
+set local role anon;
+select pg_temp.comprobar(public.leer_enlace_reporte(:'publico')->>'estado'='revocado','Revocación inmediata');
+select pg_temp.comprobar((select public.leer_enlace_reporte('alterado')->>'estado' from generate_series(1,65) offset 64)='limitado',
+  'Los intentos excesivos deben quedar limitados');
 rollback;
