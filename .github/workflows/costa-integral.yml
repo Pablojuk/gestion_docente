@@ -47,7 +47,7 @@ jobs:
           stack="$RUNNER_TEMP/costa-stack"
           mkdir -p "$stack/supabase"
           cp supabase/config.toml "$stack/supabase/"
-          cp -R supabase/migrations "$stack/supabase/"
+          cp -R supabase/migrations supabase/functions "$stack/supabase/"
           legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
           { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$stack/transaction.sql"
           mv "$stack/transaction.sql" "$legacy"
