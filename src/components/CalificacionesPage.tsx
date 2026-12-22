@@ -8,12 +8,12 @@ import { CuadernoDesarrollo } from './CuadernoDesarrollo'
 import { perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { CuadernoPorInsumos } from './CuadernoPorInsumos'
 import { CierreAnualPage } from './CierreAnualPage'
-import { perfilDelCuaderno, type Perfil } from '../lib/cuaderno-insumos'
+import { perfilDelCuaderno, type Parcial, type Perfil } from '../lib/cuaderno-insumos'
 import { CIVICA, COMPORTAMIENTO, NOMBRE_CIVICA, cursosConCuadernoCompleto } from '../lib/cuaderno-elemental'
 import './calificaciones.css'
 
 type Period = {
-  id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; porcentaje_proyecto: number | null
+  id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; porcentaje_proyecto: number | null; modelo_evaluacion: string
 }
 type Option = { id: string; name: string }
 type Assignment = {
@@ -75,12 +75,15 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
   const [page, setPage] = useState(0)
   const [version, setVersion] = useState(0)
   const [materiaDirecta, setMateriaDirecta] = useState('')
+  const [parcialSocioemocional, setParcialSocioemocional] = useState<Parcial>(1)
   const directa = materiaDirecta === subject.id
   useEffect(() => { setMateriaDirecta('') }, [subject.id])
   const [result, setResult] = useState<Load<{ rows: EstudianteDelCuaderno[]; total: number }>>({ status: 'loading' })
   const periodId = period.id_periodo
   const courseId = course.id
   const parallelId = parallel.id
+  const socioemocionalCosta = period.modelo_evaluacion === 'costa_2027'
+    && (perfil === 'civica' || perfil === 'comportamiento')
   const porInsumos = Boolean(perfil && term)
   const pageSize = porInsumos ? 1000 : PAGE_SIZE
 
@@ -89,17 +92,21 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
     if (!client) { setResult({ status: 'error' }); return }
     const request = new AbortController()
     setResult({ status: 'loading' })
-    void client.from('estudiantes')
-      .select('id_estudiante,codigo,apellidos,nombres,matriculas!inner(id_matricula)', { count: 'exact' })
-      .eq('activo', true).eq('matriculas.estado', 'activa')
-      .eq('matriculas.periodo_id', periodId).eq('matriculas.curso_id', courseId).eq('matriculas.paralelo_id', parallelId)
-      .order('apellidos').order('nombres').order('id_estudiante')
+    const nomina = socioemocionalCosta
+      ? client.rpc('nomina_civica_costa', { p_periodo: periodId, p_curso: courseId, p_paralelo: parallelId }, { count: 'exact' })
+      : client.from('estudiantes')
+        .select('id_estudiante,codigo,apellidos,nombres,matriculas!inner(id_matricula)', { count: 'exact' })
+        .eq('activo', true).eq('matriculas.estado', 'activa')
+        .eq('matriculas.periodo_id', periodId).eq('matriculas.curso_id', courseId).eq('matriculas.paralelo_id', parallelId)
+    void nomina.order('apellidos').order('nombres').order('id_estudiante')
       .range(page * pageSize, (page + 1) * pageSize - 1)
-      .abortSignal(request.signal).overrideTypes<EstudianteDelCuaderno[], { merge: false }>().then(({ data, count, error }) => {
-        if (!request.signal.aborted) setResult(error ? { status: 'error' } : { status: 'ready', value: { rows: data ?? [], total: count ?? 0 } })
+      .abortSignal(request.signal).then(({ data, count, error }) => {
+        if (request.signal.aborted) return
+        setResult(error || !Array.isArray(data) ? { status: 'error' }
+          : { status: 'ready', value: { rows: data as EstudianteDelCuaderno[], total: count ?? 0 } })
       }, () => { if (!request.signal.aborted) setResult({ status: 'error' }) })
     return () => request.abort()
-  }, [periodId, courseId, parallelId, page, pageSize, version])
+  }, [periodId, courseId, parallelId, page, pageSize, version, socioemocionalCosta])
 
   const { rows, total } = result.status === 'ready' ? result.value : { rows: [], total: 0 }
   const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1)
@@ -139,6 +146,9 @@ function GradeRoster({ period, course, parallel, subject, term, cuaderno, perfil
               contexto={{ periodo: periodId, trimestre: term.id, curso: courseId, paralelo: parallelId,
                 asignatura: perfil === 'comportamiento' ? CIVICA : subject.id }}
               perfil={perfil} estudiantes={rows} editable={editable} pesoProyecto={period.porcentaje_proyecto ?? null}
+              dosParciales={period.modelo_evaluacion === 'costa_2027' && (perfil === 'elemental' || perfil === 'numerico')}
+              parcialesSocioemocionales={socioemocionalCosta
+                ? { activo: parcialSocioemocional, seleccionar: setParcialSocioemocional } : undefined}
               onDraftChange={onDraftChange} abrirCivica={abrirCivica} />
           ) : cuaderno && term ? (
             <RegistroCualitativo key={JSON.stringify([cuaderno.id_cuaderno, term.id, page, version])}
@@ -187,6 +197,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
   const [editorPonderacion, setEditorPonderacion] = useState(false)
   const [ponderacionGuardada, setPonderacionGuardada] = useState(false)
   const periodId = period.id_periodo
+  const listarPlantillas = canManage || period.modelo_evaluacion === 'costa_2027'
 
   useEffect(() => {
     const client = supabase
@@ -204,7 +215,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
         .order('numero').abortSignal(request.signal).overrideTypes<Term[], { merge: false }>(),
       client.from('cuadernos_cualitativos').select('id_cuaderno,curso_id,paralelo_id,asignatura_id').eq('periodo_id', periodId)
         .abortSignal(request.signal).overrideTypes<Cuaderno[], { merge: false }>(),
-      canManage ? client.rpc('listar_plantillas_calificaciones', { p_periodo: periodId }).abortSignal(request.signal) : { data: [], error: null },
+      listarPlantillas ? client.rpc('listar_plantillas_calificaciones', { p_periodo: periodId }).abortSignal(request.signal) : { data: [], error: null },
     ]).then(([assignments, terms, cuadernos, plantillas]) => {
       if (request.signal.aborted) return
       if (assignments.error || terms.error) { setResult({ status: 'error' }); return }
@@ -220,7 +231,7 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
       } })
     }, () => { if (!request.signal.aborted) setResult({ status: 'error' }) })
     return () => request.abort()
-  }, [periodId, version, canManage])
+  }, [periodId, version, listarPlantillas])
 
   const loaded = result.status === 'ready'
   const { choices, terms, cuadernos, errorCuadernos, errorPlantillas } = loaded ? result.value
@@ -348,7 +359,7 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
     if (!client) { setResult({ status: 'error' }); return }
     const request = new AbortController()
     setResult({ status: 'loading' })
-    void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto')
+    void client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,porcentaje_proyecto,modelo_evaluacion')
       .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false })
       .abortSignal(request.signal).overrideTypes<Period[], { merge: false }>().then(({ data, error }) => {
         if (!request.signal.aborted) setResult(error ? { status: 'error' } : { status: 'ready', value: data ?? [] })

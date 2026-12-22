@@ -1,21 +1,14 @@
-import { compararCursos } from '../lib/orden-cursos'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, Copy, RefreshCw } from 'lucide-react'
-import { cargarPeriodos, nombrePeriodo, type Institucion } from '../features/boletines/datos'
-import { NOMBRE_CIVICA, CIVICA } from '../lib/cuaderno-elemental'
 import {
-  cargarCatalogoNotas, cargarNominaNotas, cargarDetalleNotas, generarEnlaceNotas, revocarEnlaceNotas,
+  cargarDetalleNotas, generarEnlaceNotas, revocarEnlaceNotas,
 } from '../features/detalle-notas/datos'
-import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
+import { ErrorDeCarga } from './FiltrosDocumento'
 import { fechaEnlaceNotas, InformeDetalleNotas } from './InformeDetalleNotas'
 import type { Carga } from './PanelDocumento'
 import './calificaciones.css'
 import './boletines.css'
 
-type Opcion = { id: string; nombre: string }
-const opcionesUnicas = (opciones: Opcion[]) => [...new Map(opciones.map(o => [o.id, o])).values()]
-  .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
-const elegido = (opciones: Opcion[], id: string) => opciones.find(o => o.id === id)?.id ?? (opciones.length === 1 ? opciones[0].id : '')
 const mensaje = (error: unknown) => error instanceof Error ? error.message : 'Intenta nuevamente.'
 
 function useConsulta<T>(consultar: (signal: AbortSignal) => Promise<T>) {
@@ -36,86 +29,7 @@ function useConsulta<T>(consultar: (signal: AbortSignal) => Promise<T>) {
   }] as const
 }
 
-export default function DetalleNotasPage({ institucion }: { institucion: Institucion }) {
-  const [id, setId] = useState('')
-  const [carga, reintentar] = useConsulta(useCallback(signal => cargarPeriodos(institucion, signal), [institucion]))
-  const periodos = carga.estado === 'lista' ? carga.datos.periodos : []
-  const periodo = periodos.find(p => p.id_periodo === id) ?? periodos.find(p => p.estado === 'activo') ?? periodos[0]
-  return <section className="documentos-page detalle-notas-page">
-    <div className="page-heading"><div><h1>Detalle de notas</h1><p>Consulta y comparte las notas del trimestre por estudiante y asignatura.</p></div></div>
-    {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando períodos…</p>
-      : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={reintentar} />
-        : periodo ? <>
-          <div className="grades-directory boletines-filtros">
-            <Selector etiqueta="Período lectivo" opciones={periodos.map(p => ({ id: p.id_periodo, nombre: nombrePeriodo(p) }))}
-              valor={periodo.id_periodo} cambiar={setId} />
-          </div>
-          <DetalleDelPeriodo key={periodo.id_periodo} periodo={periodo.id_periodo} />
-        </> : <p className="grades-message">No hay períodos lectivos disponibles.</p>}
-  </section>
-}
-
-function DetalleDelPeriodo({ periodo }: { periodo: string }) {
-  const [curso, setCurso] = useState('')
-  const [paralelo, setParalelo] = useState('')
-  const [materia, setMateria] = useState('')
-  const [trimestre, setTrimestre] = useState('')
-  const [carga, reintentar] = useConsulta(useCallback(signal => cargarCatalogoNotas(periodo, signal), [periodo]))
-  if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando asignaturas…</p>
-  if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={reintentar} />
-  const { opciones, trimestres } = carga.datos
-  if (!opciones.length) return <p className="grades-message">No hay asignaturas disponibles para este período lectivo.</p>
-  if (!trimestres.length) return <p className="grades-message">Este período todavía no tiene trimestres configurados.</p>
-
-  const cursos = opcionesUnicas(opciones.map(a => ({
-    id: a.curso_id, nombre: a.curso_id === 'CUR-PREP' ? 'Preparatoria (1.º de EGB)' : a.curso.nombre,
-  }))).sort((a, b) => compararCursos(a.id, b.id))
-  const cursoId = elegido(cursos, curso)
-  const porCurso = opciones.filter(a => a.curso_id === cursoId)
-  const paralelos = opcionesUnicas(porCurso.map(a => ({ id: a.paralelo_id, nombre: a.paralelo.nombre })))
-  const paraleloId = elegido(paralelos, paralelo)
-  const materias = opcionesUnicas(porCurso.filter(a => a.paralelo_id === paraleloId).map(a => ({
-    id: a.asignatura_id, nombre: a.asignatura_id === CIVICA ? NOMBRE_CIVICA : a.asignatura.nombre,
-  })))
-  const materiaId = elegido(materias, materia)
-  const trimestreId = trimestre || trimestres[0].id_trimestre
-
-  return <>
-    <div className="grades-directory boletines-filtros">
-      <Selector etiqueta="Curso" opciones={cursos} valor={cursoId} cambiar={id => { setCurso(id); setParalelo(''); setMateria('') }} />
-      <Selector etiqueta="Paralelo" opciones={paralelos} valor={paraleloId} cambiar={id => { setParalelo(id); setMateria('') }} />
-      <Selector etiqueta="Asignatura" opciones={materias} valor={materiaId} cambiar={setMateria} />
-      <Selector etiqueta="Trimestre" opciones={trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))}
-        valor={trimestreId} cambiar={setTrimestre} />
-    </div>
-    {cursoId && paraleloId && materiaId
-      ? <DetalleDelGrupo key={JSON.stringify([cursoId, paraleloId])} periodo={periodo} curso={cursoId} paralelo={paraleloId}
-          materia={materiaId} trimestre={trimestreId} />
-      : <p className="grades-message">Selecciona el curso, el paralelo y la asignatura para consultar las notas.</p>}
-  </>
-}
-
-function DetalleDelGrupo({ periodo, curso, paralelo, materia, trimestre }: {
-  periodo: string; curso: string; paralelo: string; materia: string; trimestre: string
-}) {
-  const [estudiante, setEstudiante] = useState('')
-  const [carga, reintentar] = useConsulta(useCallback(signal => cargarNominaNotas(periodo, {
-    curso_id: curso, paralelo_id: paralelo,
-  }, signal), [periodo, curso, paralelo]))
-  if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando estudiantes…</p>
-  if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={reintentar} />
-  const alumnos = carga.datos
-  if (!alumnos.length) return <p className="grades-message">Este grupo no tiene estudiantes matriculados.</p>
-
-  return <>
-    <div className="grades-directory boletines-filtros">
-      <Selector etiqueta="Estudiante" opciones={alumnos} valor={estudiante} cambiar={setEstudiante} />
-    </div>
-    {estudiante && <VistaDetalle key={JSON.stringify([estudiante, trimestre, materia])} estudiante={estudiante} trimestre={trimestre} materia={materia} />}
-  </>
-}
-
-function VistaDetalle({ estudiante, trimestre, materia }: { estudiante: string; trimestre: string; materia: string }) {
+export default function VistaDetalle({ estudiante, trimestre, materia }: { estudiante: string; trimestre: string; materia: string }) {
   const [carga, actualizar] = useConsulta(useCallback(signal => cargarDetalleNotas({
     p_matricula: estudiante, p_trimestre: trimestre, p_asignatura: materia,
   }, signal), [estudiante, trimestre, materia]))
@@ -174,7 +88,7 @@ function CompartirDetalleNotas({ vista, seleccion, actualizar }: {
 
   return <section className="grades-directory detalle-notas-compartir">
     <header className="grades-directory-header boletines-cabecera">
-      <div><h2>Compartir con el representante</h2><p>El enlace muestra una copia de estas notas y vence en siete días.</p></div>
+      <div><h2>Compartir con el representante</h2><p>El representante vinculado debe ingresar con su cuenta verificada. El enlace vence en siete días.</p></div>
       <button type="button" className="grades-secondary-button" disabled={ocupado} onClick={actualizar}><RefreshCw size={16} /> Actualizar notas</button>
     </header>
     <div className="detalle-notas-acciones">

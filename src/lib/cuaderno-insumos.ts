@@ -6,7 +6,8 @@ import { puntajeOvp } from './cuaderno-ovp'
 
 export type Perfil = 'elemental' | 'numerico' | 'lectura' | 'civica' | 'comportamiento' | 'ovp'
 export type TipoInsumo = 'aporte' | 'proyecto' | 'evaluacion'
-export type Insumo = { id: string; titulo: string; tipo: TipoInsumo }
+export type Parcial = 1 | 2
+export type Insumo = { id: string; titulo: string; tipo: TipoInsumo; parcial?: Parcial }
 export type Notas = Record<string, Record<string, number>>
 export type Hoja = { insumos: Insumo[]; notas: Notas; mejoras: Notas; revision: number; proyecto_individual?: Record<string, number> }
 
@@ -88,6 +89,11 @@ export function conNota(notas: Notas, matricula: string, columna: string, valor:
 
 export function promedio(notas: number[]): number | null {
   return notas.length ? Math.floor(notas.reduce((sum, nota) => sum + nota, 0) / notas.length) : null
+}
+
+export function promedioDelParcial(insumos: Insumo[], fila: Record<string, number>, parcial: Parcial) {
+  return promedio(insumos.flatMap(i => i.tipo === 'aporte' && i.parcial === parcial && fila[i.id] !== undefined
+    ? [fila[i.id]] : []))
 }
 
 export const pesoFormativa = 70

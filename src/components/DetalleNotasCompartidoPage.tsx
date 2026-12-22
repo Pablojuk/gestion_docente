@@ -22,6 +22,6 @@ export default function DetalleNotasCompartidoPage({ token }: { token: string })
         : carga.datos ? <>
           <p>Copia del {fechaEnlaceNotas(carga.datos.creado_en)} (hora de Ecuador continental).</p>
           <InformeDetalleNotas informe={carga.datos.informe} />
-        </> : <p role="status">El enlace ya no está disponible. Solicita un enlace vigente al docente.</p>}
+        </> : <p role="status">El documento no está disponible para esta cuenta o el enlace ya venció. Consulta con Rectorado.</p>}
   </main>
 }

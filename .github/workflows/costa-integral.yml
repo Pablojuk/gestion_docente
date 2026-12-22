@@ -1,0 +1,122 @@
+name: Costa 2027 · Validación de preproducción
+
+on:
+  push:
+    branches: [feature/costa-2027-evaluacion-integral, feature/costa-2027-documentos]
+
+permissions:
+  contents: read
+
+env:
+  VITE_SUPABASE_URL: http://127.0.0.1:54321
+  VITE_SUPABASE_PUBLISHABLE_KEY: fixture
+
+jobs:
+  web:
+    name: Compilación y regresión web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test --test-reporter=tap tests/regression/academics.test.mjs tests/regression/horario.test.mjs
+
+  postgres:
+    name: PostgreSQL aislado y permisos Costa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Preparar Chromium de pruebas
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Aplicar migraciones y probar con datos sintéticos
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN
+          stack="$RUNNER_TEMP/costa-stack"
+          mkdir -p "$stack/supabase"
+          cp supabase/config.toml "$stack/supabase/"
+          cp -R supabase/migrations supabase/functions "$stack/supabase/"
+          legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+          { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$stack/transaction.sql"
+          mv "$stack/transaction.sql" "$legacy"
+          npx --yes supabase@3.5.0 --workdir "$stack" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy > "$stack/start.log" 2>&1 || { tail -n 30 "$stack/start.log"; exit 1; }
+          clave="$(openssl rand -hex 20)"
+          printf '::add-mask::%s\n' "$clave"
+          printf 'COSTA_QA_PASSWORD=%s\n' "$clave" >> "$GITHUB_ENV"
+          export COSTA_QA_PASSWORD="$clave"
+          cfg="$(npx --yes supabase@3.5.0 --workdir "$stack" status -o json)"
+          export COSTA_QA_SERVICE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$cfg")"
+          printf '::add-mask::%s\n' "$COSTA_QA_SERVICE_KEY"
+          python tests/regression/costa-auth-fixture.py
+          unset COSTA_QA_SERVICE_KEY cfg clave
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < tests/regression/costa-fixture.sql
+          for prueba in costa-postgres costa-comportamiento costa-informes; do
+            docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+              < "tests/regression/$prueba.sql"
+          done
+          docker cp tests/regression/costa-documentos.sql supabase_db_gd-remediation-test:/tmp/costa-documentos.sql
+          docker cp tests/regression/costa-documentos-fixture.sql supabase_db_gd-remediation-test:/tmp/costa-documentos-fixture.sql
+          docker exec supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/costa-documentos.sql
+      - name: Validar navegador, PDF y acceso de representantes
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN
+          stack="$RUNNER_TEMP/costa-stack"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$(npx --yes supabase@3.5.0 --workdir "$stack" status -o json | jq -er '.PUBLISHABLE_KEY // .ANON_KEY')"
+          printf '::add-mask::%s\n' "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          export VITE_PREPRODUCCION=true COSTA_QA_EVIDENCIA="$RUNNER_TEMP/costa-evidencia"
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < tests/regression/costa-documentos-fixture.sql
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < tests/regression/costa-informes-fixture.sql
+          npm run dev -- --host 127.0.0.1 --port 8765 --strictPort > "$RUNNER_TEMP/costa-vite.log" 2>&1 &
+          for intento in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8765/gestion_docente/ >/dev/null && break
+            sleep 1
+          done
+          python tests/regression/costa-informes-browser.py
+      - name: Verificar contención y trazabilidad
+        if: always()
+        run: |
+          if ! docker ps --format '{{.Names}}' | grep -Fxq supabase_db_gd-remediation-test; then exit 1; fi
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < supabase/rollback/documentos_individuales.sql
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          do $$
+          begin
+            if has_function_privilege('authenticated',
+              'public.gestionar_informe_aprendizaje(text,text,text,smallint,text,uuid,text,text,text)','EXECUTE')
+              or not has_function_privilege('authenticated','public.leer_detalle_notas(text)','EXECUTE')
+              or has_function_privilege('anon','public.leer_detalle_notas(text)','EXECUTE')
+            then raise exception 'La reversión no conservó los permisos esperados'; end if;
+          end
+          $$;
+          SQL
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: costa-documentos-sinteticos
+          path: ${{ runner.temp }}/costa-evidencia/
+          if-no-files-found: ignore
+          retention-days: 7

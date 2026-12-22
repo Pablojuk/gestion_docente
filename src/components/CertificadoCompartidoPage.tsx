@@ -19,6 +19,6 @@ export default function CertificadoCompartidoPage({ token }: { token: string }) 
           onClick={reintentar}>Reintentar</button></p>
         : carga.datos ? <iframe title="Certificado del estudiante" className="certificado-publico-vista"
             sandbox="" referrerPolicy="no-referrer" srcDoc={carga.datos.html} />
-          : <p role="status">El enlace ya no está disponible. Solicita un enlace vigente a la institución.</p>}
+          : <p role="status">El documento no está disponible para esta cuenta o el enlace ya venció. Consulta con Rectorado.</p>}
   </main>
 }

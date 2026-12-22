@@ -130,7 +130,7 @@ function aplicarInsignias(doc: Document, archivo: string, comportamiento?: boole
 }
 
 const camposHtml = new Set(['rows_html', 'logros_rows_html', 'estadistica_rows_html', 'stats_rows_html',
-  'estudiantes_rows_html', 'ambitos_html', 'chart_svg', 'logo_inst_html', 'logo_mineduc_html'])
+  'estudiantes_rows_html', 'ambitos_html', 'chart_svg', 'logo_inst_html', 'logo_mineduc_html', 'escala_html'])
 
 type Campos = Record<string, Celda>
 export async function documento(archivo: string, hojas: Campos[], titulo: string, opcion?: { comportamiento?: boolean; provisional?: boolean }) {

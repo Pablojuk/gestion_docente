@@ -431,3 +431,13 @@
     border-color: var(--gd-primario);
   }
 }
+
+.entorno-preproduccion {
+  margin: 0;
+  padding: 0.45rem 1rem;
+  background: #fef6e4;
+  color: #62410e;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+}

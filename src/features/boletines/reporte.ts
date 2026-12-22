@@ -2,6 +2,7 @@ import type { Logos } from '../../lib/logos'
 import { cargosDocenteRector, firmaDocente, firmaRectorado, type Cargo, type Firmas } from '../documentos/firmas'
 import { sesionesDentroDelCalendario } from '../documentos/asistencia'
 import { aplicabilidadAsistencia, cuentaPresentePorDefecto, fechaLocal, type EstadoAsistencia } from '../../lib/asistencia'
+import { resultadoComportamientoTrimestral } from '../../lib/comportamiento'
 import { resultadoSocioemocional } from '../../lib/cuaderno-elemental'
 import { datosTrimestrales, valoracionEspecial } from './calculo'
 import { notaVisible, perfilDelCuaderno, promedio, type Perfil } from '../../lib/cuaderno-insumos'
@@ -145,8 +146,12 @@ function reporteEspecial(config: Config, perfil: Perfil) {
 
   return { archivo, hojas: terminos.map((t, pos) => {
     const valores: (string | null | undefined)[] = []
+    const cuaderno = comportamiento && periodo.modelo_evaluacion === 'costa_2027'
+      ? datos.cuadernos.find(h => h.trimestre_id === t?.id_trimestre) : undefined
     const filas = datos.alumnos.map((alumno, i) => {
-      const { n } = datosTrimestrales(datos, perfil, alumno, t, periodo.porcentaje_proyecto)
+      const n = comportamiento && periodo.modelo_evaluacion === 'costa_2027'
+        ? cuaderno ? resultadoComportamientoTrimestral(cuaderno.insumos, cuaderno.observaciones_parciales, alumno.id).resultado : null
+        : datosTrimestrales(datos, perfil, alumno, t, periodo.porcentaje_proyecto).n
       if (lectura) {
         const cual = letra(n)
         const escala = cual?.slice(0, 1)

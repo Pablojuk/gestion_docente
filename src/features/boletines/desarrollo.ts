@@ -59,7 +59,7 @@ function renderAmbito(
 
 export async function generarBoletinDesarrollo(
   asignaciones: Asignacion[], institucion: Institucion, periodo: Periodo, trimestres: Trimestre[],
-  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, modo: 'boletin' | 'certificado' | 'consulta' = 'boletin', fechaEmision = new Date(),
+  anual: boolean, datos: DatosDesarrollo, alumno: Alumno, firmas: Firmas, logos: Logos, modo: 'boletin' | 'certificado' | 'consulta' = 'boletin', fechaEmision = new Date(), provisional = false,
 ) {
   const grupo = asignaciones[0]
   const certificado = modo === 'certificado'
@@ -76,7 +76,8 @@ export async function generarBoletinDesarrollo(
   const profesores = nombres.length === 0 ? 'Sin docente asignado'
     : nombres.length === 1 && asignaciones.every(a => a.docente_id !== SIN_DOCENTE) ? nombres[0]
     : 'Equipo docente'
-  const titulo = anual ? 'Informe anual de desarrollo y aprendizaje' : 'Informe de progreso de desarrollo y aprendizaje'
+  const titulo = (provisional ? 'Provisional · ' : '') + (anual
+    ? 'Informe anual de desarrollo y aprendizaje' : 'Informe de progreso de desarrollo y aprendizaje')
   const lapso = anual ? 'Anual' : trimestres[0]?.nombre
   const asignatura = materias.size === 1 ? nombreMateria(grupo) : 'Todos los ámbitos'
   const nombrePdf = nombreDePdf(asignatura, curso.replace(' · ', ' '), profesores, lapso ?? '', alumno.nombre)

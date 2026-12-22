@@ -3,10 +3,12 @@ import { after, test } from 'node:test'
 import { createServer } from 'vite'
 import { gradeCases, regular, specialCases } from './grade-cases.mjs'
 
-const vite = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
 after(() => vite.close())
 const load = path => vite.ssrLoadModule('/src/' + path + '.ts')
 const notes = await load('lib/cuaderno-insumos')
+const { resultadoComportamientoTrimestral } = await load('lib/comportamiento')
+const { resultadoSocioemocional } = await load('lib/cuaderno-elemental')
 const { datosTrimestrales } = await load('features/boletines/calculo')
 const { perfilDeDesarrollo, escalaDesarrollo } = await load('lib/cuaderno-desarrollo')
 const { resumirCursoDesarrollo } = await load('features/boletines/consolidado-desarrollo')
@@ -33,6 +35,41 @@ for (const c of specialCases) {
     assert.equal(result.completo ? result.resultado : null, c.expected)
   })
 }
+
+test('Costa 2027 calcula formativa con cinco notas y conserva las ponderaciones configuradas', () => {
+  const insumos = [
+    { id: 'tarea', tipo: 'aporte', parcial: 1 },
+    { id: 'taller', tipo: 'aporte', parcial: 1 },
+    { id: 'leccion', tipo: 'aporte', parcial: 1 },
+    { id: 'trabajo', tipo: 'aporte', parcial: 2 },
+    { id: 'problemas', tipo: 'aporte', parcial: 2 },
+    { id: 'proyecto', tipo: 'proyecto' },
+    { id: 'evaluacion', tipo: 'evaluacion' },
+  ]
+  const fila = { tarea: 800, taller: 900, leccion: 700, trabajo: 1000, problemas: 900, proyecto: 800, evaluacion: 1000 }
+  assert.equal(notes.promedioDelParcial(insumos, fila, 1), 800)
+  assert.equal(notes.promedioDelParcial(insumos, fila, 2), 950)
+  assert.deepEqual(notes.resultadoDeFila('numerico', insumos, fila, 15), {
+    promAportes: 860, promSumativas: 900, ponderacion: { formativa: 602, sumativa: 270 }, resultado: 872, completo: true,
+  })
+  assert.equal(notes.resultadoDeFila('numerico', insumos, fila, 20).resultado, 862)
+})
+
+test('Costa 2027 usa notas mejoradas, omite vacíos y trunca la media de los parciales', () => {
+  const insumos = [
+    { id: 'a', tipo: 'aporte', parcial: 1 }, { id: 'b', tipo: 'aporte', parcial: 1 },
+    { id: 'c', tipo: 'aporte', parcial: 1 }, { id: 'd', tipo: 'aporte', parcial: 2 },
+  ]
+  const aplicadas = notes.notasAplicadas(insumos, { a: 602, b: 801 }, { a: 901 })
+  assert.equal(aplicadas.a, 751)
+  assert.equal(notes.promedioDelParcial(insumos, aplicadas, 1), 776)
+  assert.equal(notes.promedioDelParcial(insumos, aplicadas, 2), null)
+  assert.equal(notes.promedioDelParcial(insumos, { a: 790, b: 791, c: 791 }, 1), 790)
+  const elemental = notes.resultadoDeFila('elemental', insumos, { a: 700, b: 850, c: 800, d: 900 })
+  assert.equal(elemental.resultado, 812)
+  assert.equal(notes.aLetra(elemental.resultado), 'B+')
+  assert.equal(elemental.ponderacion, undefined)
+})
 
 test('CAL-20 interpretación de decimales, escala, cero y vacío', () => {
   for (const [text, expected] of [
@@ -175,4 +212,33 @@ test('DOC-01 documento numérico distingue cero de ausencia y firma con formato 
   assert.equal(nota(null), '<td class="sin-datos">—</td>')
   assert.equal(firmaDocente({ titulo: 'Economista', nombres: 'Ada', apellidos: 'Prueba' }), 'ECON. ADA PRUEBA')
   assert.equal(firmaRectorado('Economista Ada Prueba - Rectora'), 'ECON. ADA PRUEBA')
+})
+
+const habilidadesComportamiento = [
+  'trabajo_equipo', 'empatia', 'relaciones_interpersonales', 'manejo_estres_tension', 'manejo_conflictos',
+].map(id => ({ id, tipo: 'aporte' }))
+const observacionesDe = valor => ({
+  alumno: Object.fromEntries(habilidadesComportamiento.map(h => [h.id, h.id === 'manejo_conflictos' ? 100 : valor])),
+})
+
+test('Costa consolida las ocho frecuencias originales con los umbrales cualitativos vigentes', () => {
+  const resultado = resultadoComportamientoTrimestral(habilidadesComportamiento,
+    { 1: observacionesDe(400), 2: observacionesDe(300) }, 'alumno')
+  assert.equal(resultado.resultado, 14)
+  assert.equal(resultadoSocioemocional(resultado.resultado, true),
+    'Se involucra y participa en iniciativas que favorecen la convivencia pacífica.')
+  const segundaCaptura = observacionesDe(300)
+  segundaCaptura.alumno.empatia = 200
+  const actualizado = resultadoComportamientoTrimestral(habilidadesComportamiento,
+    { 1: observacionesDe(400), 2: segundaCaptura }, 'alumno')
+  assert.equal(actualizado.resultado, 13.5)
+  assert.match(resultadoSocioemocional(actualizado.resultado, true), /^Demuestra habilidades/)
+})
+
+test('Costa conserva pendiente el cierre sin las cuatro observaciones de los dos parciales', () => {
+  assert.equal(resultadoComportamientoTrimestral(habilidadesComportamiento, { 1: observacionesDe(400) }, 'alumno').resultado, null)
+  const incompletas = observacionesDe(300)
+  delete incompletas.alumno.empatia
+  assert.equal(resultadoComportamientoTrimestral(habilidadesComportamiento,
+    { 1: observacionesDe(400), 2: incompletas }, 'alumno').completo, false)
 })

@@ -72,19 +72,20 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   const [eleccion, setEleccion] = useState('')
   const [compacto, setCompacto] = useState(false)
   const periodoId = periodo.id_periodo
+  const costa = periodo.modelo_evaluacion === 'costa_2027'
   useEffect(() => {
     const request = new AbortController()
     setCarga({ estado: 'cargando' })
-    void cargarAsignaciones(periodoId, canManage, request.signal).then(datos => {
+    void cargarAsignaciones(periodoId, canManage, request.signal, false, costa).then(datos => {
       if (!request.signal.aborted) setCarga({ estado: 'lista', datos })
     }, error => {
       if (!request.signal.aborted) setCarga({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => request.abort()
-  }, [periodoId, canManage, version])
+  }, [periodoId, canManage, version, costa])
 
   const lista = carga.estado === 'lista' ? carga.datos.asignaciones : []
-  const asignaciones = tipo === 'asistencia' ? lista.filter(a => a.asignatura_id !== COMPORTAMIENTO && a.docente_id !== SIN_DOCENTE) : lista
+  const asignaciones = tipo === 'asistencia' ? lista.filter(a => !a.solo_tutoria && a.asignatura_id !== COMPORTAMIENTO && a.docente_id !== SIN_DOCENTE) : lista
   const docentes = opciones(asignaciones, a => ({ id: a.docente_id, nombre: nombreDocente(a) }))
   const docenteId = seleccionar(docentes, docente)
   const porDocente = asignaciones.filter(a => a.docente_id === docenteId)
@@ -167,16 +168,17 @@ function VistaBoletin({ periodo, asignacion, institucion, trimestres, anual, com
   })
   const firmas = controlFirmas.firmas
   const periodoId = periodo.id_periodo
+  const costa = periodo.modelo_evaluacion === 'costa_2027'
   useEffect(() => {
     const request = new AbortController()
     setRegistros({ estado: 'cargando' })
-    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal).then(datos => {
+    void cargarReporte(periodoId, asignacion, tipo, anual, trimestres, request.signal, costa).then(datos => {
       if (!request.signal.aborted) setRegistros({ estado: 'lista', datos })
     }, error => {
       if (!request.signal.aborted) setRegistros({ estado: 'error', mensaje: mensajeError(error) })
     })
     return () => request.abort()
-  }, [periodoId, asignacion, trimestres, anual, tipo, version])
+  }, [periodoId, asignacion, trimestres, anual, tipo, version, costa])
 
   useEffect(() => {
     if (registros.estado !== 'lista') return

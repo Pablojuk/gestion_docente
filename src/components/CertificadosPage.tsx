@@ -5,7 +5,7 @@ import { cargosCertificado, firmaRectorado, type Firmas } from '../features/docu
 import { useCallback, useEffect, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, nombrePeriodo,
-  type Alumno, type Institucion, type Periodo, type Plantilla } from '../features/boletines/datos'
+  nombreMateria, type Alumno, type Institucion, type Periodo, type Plantilla } from '../features/boletines/datos'
 import { generarBoletinDesarrollo } from '../features/boletines/desarrollo'
 import { cargarAlumnosCertificado, cargarNotasCertificados, gruposDisponibles, notasDelCertificado,
   type GrupoCertificado } from '../features/certificados/datos'
@@ -13,6 +13,9 @@ import { unirCertificados } from '../features/certificados/lote'
 import { nombreDePdf } from '../features/boletines/plantilla'
 import { CompartirCertificado } from './CompartirCertificado'
 import type { SeleccionFirmas } from '../features/certificados/enlaces'
+import { nominaInformes } from '../features/informes/documentos'
+import { VistaInformeAprendizaje } from './VistaInformeAprendizaje'
+import VistaDetalle from './DetalleNotasPage'
 import { generarCertificado } from '../features/certificados/documento'
 import { ErrorDeCarga, SelectorDocumento } from './FiltrosDocumento'
 import { PanelDocumento, type Carga, type DocumentoImprimible } from './PanelDocumento'
@@ -61,7 +64,7 @@ type Catalogo = Awaited<ReturnType<typeof cargarAsignaciones>>
 
 function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Periodo; institucion: Institucion; canManage: boolean }) {
   const periodoId = periodo.id_periodo
-  const [carga, actualizar] = useCargar(useCallback(signal => cargarAsignaciones(periodoId, canManage, signal, !canManage), [periodoId, canManage]))
+  const [carga, actualizar] = useCargar(useCallback(signal => cargarAsignaciones(periodoId, canManage, signal, false, true), [periodoId, canManage]))
   const [cursoId, setCursoId] = useState('')
   const [paraleloId, setParaleloId] = useState('')
   if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando grupos y trimestres…</p>
@@ -70,7 +73,7 @@ function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Per
   const catalogo = carga.datos
   const porMateria = new Map<string, Plantilla>()
   for (const p of catalogo.plantillas) porMateria.set(JSON.stringify([p.curso_id, p.paralelo_id, p.asignatura_id]), p)
-  for (const a of catalogo.asignaciones) {
+  for (const a of catalogo.asignaciones.filter(a => !a.solo_tutoria)) {
     const clave = JSON.stringify([a.curso_id, a.paralelo_id, a.asignatura_id])
     if (porMateria.has(clave)) continue
     porMateria.set(clave, {
@@ -79,7 +82,9 @@ function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Per
     })
   }
   const malla = [...porMateria.values()]
-  const grupos = gruposDisponibles(malla)
+  const grupos = gruposDisponibles([...malla, ...catalogo.tutorias.map(t => ({
+    curso_id: t.curso_id, curso_nombre: t.curso.nombre, paralelo_id: t.paralelo_id, paralelo_nombre: t.paralelo.nombre,
+  }))])
   const cursos = [...new Map(grupos.map(g => [g.curso_id, { id: g.curso_id, nombre: g.curso_nombre }])).values()]
     .sort((a, b) => compararCursos(a.id, b.id))
   const curso = cursos.some(c => c.id === cursoId) ? cursoId : (cursos.length === 1 ? cursos[0].id : '')
@@ -103,37 +108,78 @@ function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Per
 function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }: {
   grupo: GrupoCertificado; catalogo: Catalogo; periodo: Periodo; institucion: Institucion; canManage: boolean
 }) {
-  const [carga, actualizar] = useCargar(useCallback(signal =>
-    cargarAlumnosCertificado(periodo.id_periodo, grupo, canManage, signal), [periodo.id_periodo, grupo, canManage]))
   const [alumnoId, setAlumnoId] = useState('')
   const [cursoCompleto, setCursoCompleto] = useState(false)
   const [corteId, setCorteId] = useState('')
+  const [tipo, setTipo] = useState('')
+  const [materiaId, setMateriaId] = useState('')
+  const [parcial, setParcial] = useState<1 | 2>(1)
   const desarrollo = esCursoDeDesarrollo(grupo.curso_id)
+  const tutorDelGrupo = catalogo.tutorias.some(t => t.curso_id === grupo.curso_id && t.paralelo_id === grupo.paralelo_id)
+  const puedeInformar = canManage || tutorDelGrupo
+  const tipos = [{ id: 'certificado', nombre: 'Certificado de calificaciones' }]
+  if (puedeInformar) {
+    tipos.unshift({ id: 'trimestral', nombre: 'Informe individual trimestral' }, { id: 'anual', nombre: 'Informe individual anual' })
+    if (!desarrollo && periodo.modelo_evaluacion === 'costa_2027') {
+      tipos.unshift({ id: 'parcial', nombre: 'Informe individual por parcial' })
+    }
+  }
+  tipos.push({ id: 'detalle', nombre: 'Detalle de notas por asignatura' })
+  const elegido = tipos.find(opcion => opcion.id === tipo)?.id ?? 'certificado'
+  const informe = elegido === 'parcial' || elegido === 'trimestral' || elegido === 'anual'
+  const [carga, actualizar] = useCargar(useCallback(async (signal): Promise<(Alumno & { codigo?: string })[]> => {
+    if (informe) return nominaInformes(periodo.id_periodo, grupo, signal)
+    return cargarAlumnosCertificado(periodo.id_periodo, grupo, canManage, signal)
+  }, [periodo.id_periodo, grupo, canManage, informe]))
   const tutor = useTutorSugerido(periodo.id_periodo, grupo, canManage)
-  const controlFirmas = useFirmas({ tutor, rector: firmaRectorado(institucion.rector) }, canManage)
+  const controlFirmas = useFirmas({ tutor, rector: firmaRectorado(institucion.rector) }, canManage && elegido === 'certificado')
   const cortes = catalogo.trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))
-  if (desarrollo) cortes.push({ id: 'anual', nombre: 'Anual' })
-  const corte = cortes.find(t => t.id === corteId) ?? (desarrollo ? cortes[0] : cortes.at(-1)!)
+  if (desarrollo && elegido === 'certificado') cortes.push({ id: 'anual', nombre: 'Anual' })
+  const corte = cortes.find(t => t.id === corteId) ?? (elegido === 'certificado' && !desarrollo ? cortes.at(-1)! : cortes[0])
   const alumnos = carga.estado === 'lista' ? carga.datos : []
-  const alumno = alumnos.find(a => a.id === alumnoId)
+  const alumno = alumnos.find(a => a.id === alumnoId) ?? (informe && alumnos.length === 1 ? alumnos[0] : undefined)
+  const materias = [...new Map(catalogo.asignaciones.filter(a => a.curso_id === grupo.curso_id && a.paralelo_id === grupo.paralelo_id && !a.solo_tutoria)
+    .map(a => [a.asignatura_id, { id: a.asignatura_id, nombre: nombreMateria(a) }])).values()]
+  const materia = materias.find(a => a.id === materiaId) ?? (materias.length === 1 ? materias[0] : undefined)
+  const contexto = { matricula: alumno?.id ?? '', periodo: periodo.id_periodo,
+    trimestre: elegido === 'anual' ? null : corte.id, parcial: elegido === 'parcial' ? parcial : 0 } as const
+  const llave = JSON.stringify(contexto)
+
   return <>
     <div className="grades-directory boletines-filtros">
-      <SelectorDocumento etiqueta="Corte del certificado" opciones={cortes} valor={corte.id} cambiar={setCorteId} />
+      <SelectorDocumento etiqueta="Tipo de documento" opciones={tipos} valor={elegido} cambiar={id => {
+        setTipo(id)
+        setCursoCompleto(false)
+      }} />
+      {elegido !== 'anual' && <SelectorDocumento etiqueta={elegido === 'certificado' ? 'Corte del certificado' : 'Trimestre'}
+        opciones={cortes} valor={corte.id} cambiar={setCorteId} />}
+      {elegido === 'parcial' && <SelectorDocumento etiqueta="Parcial"
+        opciones={[{ id: '1', nombre: 'Parcial 1' }, { id: '2', nombre: 'Parcial 2' }]}
+        valor={String(parcial)} cambiar={id => setParcial(id === '2' ? 2 : 1)} />}
+      {elegido === 'detalle' && <SelectorDocumento etiqueta="Asignatura" opciones={materias}
+        valor={materia?.id ?? ''} cambiar={setMateriaId} />}
       <div className="certificado-modos">
         <SelectorDocumento etiqueta="Estudiante" opciones={alumnos} valor={alumno?.id ?? ''}
           cambiar={id => { setAlumnoId(id); setCursoCompleto(false) }} />
-        {canManage && alumnos.length > 0 && <button type="button" className="grades-secondary-button" aria-pressed={cursoCompleto}
-          onClick={() => { setAlumnoId(''); setCursoCompleto(true) }}>Certificados del curso</button>}
+        {elegido === 'certificado' && canManage && alumnos.length > 0 && <button type="button" className="grades-secondary-button"
+          aria-pressed={cursoCompleto} onClick={() => { setAlumnoId(''); setCursoCompleto(true) }}>Certificados del curso</button>}
       </div>
     </div>
-    {canManage && <FirmasDocumento cargos={cargosCertificado} control={controlFirmas} />}
+    {elegido === 'certificado' && canManage && <FirmasDocumento cargos={cargosCertificado} control={controlFirmas} />}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando estudiantes…</p>
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
-      : alumno || (cursoCompleto && alumnos.length) ? <VistaCertificado key={JSON.stringify([alumno?.id, corte.id])}
-        grupo={grupo} periodo={periodo} alumnos={alumnos} alumno={alumno}
-        institucion={institucion} catalogo={catalogo} corteId={corte.id} firmas={controlFirmas.firmas} elecciones={controlFirmas.elecciones} canManage={canManage} />
+      : informe && alumno && alumno.codigo !== undefined ? <VistaInformeAprendizaje key={llave} contexto={contexto}
+        alumno={{ ...alumno, codigo: alumno.codigo }} grupo={grupo} institucion={institucion} canManage={canManage} />
+      : elegido === 'detalle' && alumno && materia ? <VistaDetalle key={JSON.stringify([llave, materia.id])}
+        estudiante={alumno.id} trimestre={corte.id} materia={materia.id} />
+      : elegido === 'certificado' && (alumno || (cursoCompleto && alumnos.length)) ?
+        <VistaCertificado key={llave} grupo={grupo} periodo={periodo} alumnos={alumnos} alumno={alumno}
+          institucion={institucion} catalogo={catalogo} corteId={corte.id} firmas={controlFirmas.firmas}
+          elecciones={controlFirmas.elecciones} canManage={canManage} />
       : <p className="grades-message">{alumnos.length
-        ? (canManage ? 'Elige un estudiante o prepara los certificados de todo el curso.' : 'Elige un estudiante para consultar sus notas.') : 'No hay estudiantes matriculados en este grupo.'}</p>}
+        ? (elegido === 'detalle' ? 'Elige un estudiante y una asignatura del grupo.'
+          : elegido === 'certificado' && canManage ? 'Elige un estudiante o prepara los certificados de todo el curso.'
+            : 'Elige un estudiante del grupo.') : 'No hay estudiantes matriculados en este grupo.'}</p>}
   </>
 }
 

@@ -10,7 +10,7 @@ import type { TotalesAsistencia } from '../documentos/asistencia'
 import { notasDelCertificado, type GrupoCertificado, type PuntajePublicado } from './datos'
 import { generarCertificado } from './documento'
 
-type Instantanea = {
+export type Instantanea = {
   esquema: 1
   fecha: string
   alumno: Alumno
@@ -27,9 +27,14 @@ type Instantanea = {
   puntajes: PuntajePublicado[]
   cierres: Record<string, Omit<Cierre['filas'][number], 'id' | 'nombre'>>
   asistencia: Record<string, TotalesAsistencia>
+  textos?: { parcial: number; observaciones: string; recomendaciones: string }[]
 }
 
 export async function renderizarInstantanea(datos: Instantanea, logos: Logos) {
+  return (await prepararInstantanea(datos, logos)).html
+}
+
+export async function prepararInstantanea(datos: Instantanea, logos: Logos, informe?: 'trimestral' | 'anual', definitivo = true) {
   const { alumno, grupo, periodo, institucion, trimestres } = datos
   const corte = trimestres.find(t => t.id_trimestre === datos.corte)
   const firmas = {
@@ -47,8 +52,9 @@ export async function renderizarInstantanea(datos: Instantanea, logos: Logos) {
         paralelo: { nombre: grupo.paralelo_nombre }, docente_id: SIN_DOCENTE, docente: { nombres: '', apellidos: '' } })
     }
     if (!asignaciones.length) throw new Error('El certificado no tiene asignaturas disponibles.')
-    return (await generarBoletinDesarrollo(asignaciones, institucion, periodo, corte ? [corte] : trimestres,
-      !corte, { alumnos: [alumno], cuadernos: datos.insumosDesarrollo }, alumno, firmas, logos, 'certificado', new Date(datos.fecha + 'T12:00:00-05:00'))).html
+    return generarBoletinDesarrollo(asignaciones, institucion, periodo, corte ? [corte] : trimestres,
+      !corte, { alumnos: [alumno], cuadernos: datos.insumosDesarrollo }, alumno, firmas, logos, informe ? 'boletin' : 'certificado',
+      new Date(datos.fecha + 'T12:00:00-05:00'), !definitivo)
   }
 
   if (!corte) throw new Error('El certificado no tiene corte configurado.')
@@ -60,5 +66,5 @@ export async function renderizarInstantanea(datos: Instantanea, logos: Logos) {
   const notas = notasDelCertificado({
     materiasGrupo, cierrePorMateria, librosPorMateria: new Map(), valoracionesPorMateria: new Map(), proyectos: undefined, vigenciasAsistencia: [], dias: new Map(), incluidos: trimestres,
   }, periodo, grupo, alumno, trimestres, corte, new Set(datos.asignaciones.map(a => a.asignatura_id)), datos)
-  return (await generarCertificado(grupo, alumno, institucion, periodo, corte, notas, firmas, logos)).html
+  return generarCertificado(grupo, alumno, institucion, periodo, corte, notas, firmas, logos, false, informe, definitivo, datos.textos)
 }
