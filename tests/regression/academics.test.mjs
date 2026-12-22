@@ -7,6 +7,8 @@ const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery
 after(() => vite.close())
 const load = path => vite.ssrLoadModule('/src/' + path + '.ts')
 const notes = await load('lib/cuaderno-insumos')
+const { resultadoComportamientoTrimestral } = await load('lib/comportamiento')
+const { resultadoSocioemocional } = await load('lib/cuaderno-elemental')
 const { datosTrimestrales } = await load('features/boletines/calculo')
 const { perfilDeDesarrollo, escalaDesarrollo } = await load('lib/cuaderno-desarrollo')
 const { resumirCursoDesarrollo } = await load('features/boletines/consolidado-desarrollo')
@@ -212,8 +214,6 @@ test('DOC-01 documento numérico distingue cero de ausencia y firma con formato 
   assert.equal(firmaRectorado('Economista Ada Prueba - Rectora'), 'ECON. ADA PRUEBA')
 })
 
-const { resultadoComportamientoTrimestral } = await load('lib/comportamiento')
-const { resultadoSocioemocional } = await load('lib/cuaderno-elemental')
 const habilidadesComportamiento = [
   'trabajo_equipo', 'empatia', 'relaciones_interpersonales', 'manejo_estres_tension', 'manejo_conflictos',
 ].map(id => ({ id, tipo: 'aporte' }))
