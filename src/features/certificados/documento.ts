@@ -45,6 +45,8 @@ function agregarEncabezadoTrimestral(tabla: HTMLTableElement | null, etiqueta: s
 export async function generarCertificado(
   grupo: GrupoCertificado, alumno: Alumno, institucion: Institucion, periodo: Periodo, corte: Trimestre,
   datos: ReturnType<typeof notasDelCertificado>, firmas: Firmas, logos: Logos, consulta = false,
+  informe?: 'trimestral' | 'anual', definitivo = true,
+  textos: { parcial: number; observaciones: string; recomendaciones: string }[] = [],
 ) {
   const elemental = cursosElementales.has(grupo.curso_id)
   const formato = elemental || cursosMedia.has(grupo.curso_id) ? 'media' : cursosSuperior.has(grupo.curso_id) ? 'superior'
@@ -53,9 +55,12 @@ export async function generarCertificado(
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('script, .no-print, meta[http-equiv="Content-Security-Policy"], style, input').forEach(el => el.remove())
   const nombreCurso = `${grupo.curso_nombre} · ${grupo.paralelo_nombre}`
-  const encabezado = consulta ? 'Consulta de calificaciones de tus asignaturas' : 'Certificado de calificaciones'
-  const titulo = `${encabezado} · ${nombreCurso} · ${corte.nombre}`
-  const nombrePdf = nombreDePdf('Certificado', alumno.nombre, nombreCurso.replace(' · ', ' '), corte.nombre, nombrePeriodo(periodo))
+  const encabezado = informe ? 'Informe individual de aprendizaje'
+    : consulta ? 'Consulta de calificaciones de tus asignaturas' : 'Certificado de calificaciones'
+  const periodoDocumento = informe === 'anual' ? 'Anual' : corte.nombre
+  const titulo = `${encabezado} · ${nombreCurso} · ${periodoDocumento}`
+  const nombrePdf = nombreDePdf(informe ? 'Informe de aprendizaje' : 'Certificado',
+    alumno.nombre, nombreCurso.replace(' · ', ' '), periodoDocumento, nombrePeriodo(periodo))
   doc.title = nombrePdf
 
   const csp = doc.createElement('meta')
@@ -91,12 +96,13 @@ export async function generarCertificado(
   }
   const cabecera = doc.createElement('p')
   cabecera.className = 'corte-certificado'
-  cabecera.textContent = `${encabezado} · ${corte.nombre}`
+  cabecera.textContent = `${encabezado} · ${periodoDocumento}`
   secciones[0].before(cabecera)
 
   const estado = doc.createElement('p')
   estado.className = 'estado-certificado'
-  estado.textContent = datos.pendientes > 0 ? 'Hay calificaciones pendientes de registro.' : ''
+  estado.textContent = !definitivo ? 'Informe provisional · Registros o cierre pendientes.'
+    : !informe && datos.pendientes > 0 ? 'Hay calificaciones pendientes de registro.' : ''
   if (estado.textContent) cabecera.after(estado)
 
   doc.querySelectorAll('[data-academic-value]').forEach(el => { el.textContent = '' })
@@ -155,6 +161,44 @@ export async function generarCertificado(
       ? 'Días con registro de sesiones del curso. Los atrasos cuentan como asistencia y las faltas se desglosan por justificación.'
       : 'Sin días de asistencia registrados en este corte.'
     asistencia.after(aviso)
+  }
+  if (informe === 'trimestral') {
+    const clave = 't' + corte.numero
+    // El informe trimestral solo contiene las valoraciones del corte elegido.
+    for (const tabla of doc.querySelectorAll<HTMLTableElement>('table')) {
+      const celdas = tabla.querySelectorAll<HTMLElement>('[data-academic-field]')
+      if (!Array.from(celdas).some(celda => celda.dataset.academicField === clave)) continue
+      for (const celda of celdas) {
+        if (celda.dataset.academicField === 'promedio-general') celda.closest('tr')?.remove()
+        else if (celda.dataset.academicField !== clave) celda.remove()
+      }
+      tabla.tHead?.remove()
+      const fila = tabla.createTHead().insertRow()
+      for (const etiqueta of [tabla.contains(filaComportamiento) ? 'Comportamiento' : 'Asignatura', corte.nombre]) {
+        const celda = doc.createElement('th')
+        celda.scope = 'col'
+        celda.textContent = etiqueta
+        fila.append(celda)
+      }
+    }
+    for (const celda of celdasAsistencia) {
+      if (celda.dataset.asistenciaPeriodo !== 'T' + corte.numero) celda.closest('tr')?.remove()
+    }
+    if (textos.length) {
+      const seccion = doc.createElement('section')
+      const titulo = doc.createElement('h2')
+      titulo.textContent = 'Observaciones y recomendaciones de aprendizaje'
+      seccion.append(titulo)
+      for (const texto of textos) {
+        for (const [nombre, valor] of [['Observaciones', texto.observaciones], ['Recomendaciones', texto.recomendaciones]]) {
+          if (!valor) continue
+          const parrafo = doc.createElement('p')
+          parrafo.textContent = `Parcial ${texto.parcial} · ${nombre}. ${valor}`
+          seccion.append(parrafo)
+        }
+      }
+      secciones.at(-1)?.before(seccion)
+    }
   }
   return { titulo, nombrePdf, html: '<!doctype html>' + doc.documentElement.outerHTML }
 }

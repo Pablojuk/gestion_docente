@@ -12,31 +12,14 @@ type Marcas = { insumos: Insumo[]; notas: Record<string, number> }
 type MateriaParcial = Marcas & { id: string; nombre: string; mejoras: Record<string, number> }
 export type TextoParcial = { observaciones: string; recomendaciones: string; revision: number }
 export type DatosParcial = { materias: MateriaParcial[]; civica: Marcas | null; texto: TextoParcial }
-type ContextoParcial = { periodo: Periodo; trimestre: Trimestre; grupo: Asignacion; alumno: AlumnoParcial; parcial: Parcial }
+type ContextoParcial = { periodo: Periodo; trimestre: Trimestre; grupo: Pick<Asignacion, 'curso_id' | 'paralelo_id' | 'curso' | 'paralelo'>; alumno: AlumnoParcial; parcial: Parcial }
 
 const optativas = new Set(['ASIG-CYT', 'ASIG-RC', 'ASIG-PSI', 'ASIG-QUIS', 'ASIG-MATS'])
-
-export async function cargarNominaParcial(periodo: string, grupo: Asignacion, signal: AbortSignal) {
-  if (!supabase) throw new Error('Conexión sin configurar.')
-  const { data, error } = await supabase.rpc('nomina_civica_costa', {
-    p_periodo: periodo, p_curso: grupo.curso_id, p_paralelo: grupo.paralelo_id,
-  }).order('apellidos').order('nombres').order('id_estudiante').abortSignal(signal)
-  if (error || !Array.isArray(data)) throw new Error('No se pudo consultar la nómina del grupo.')
-  const filas: { apellidos: string; nombres: string; codigo: string; matriculas: { id_matricula: string }[] }[] = data
-  return filas.flatMap(a => a.matriculas.map(m => ({ id: m.id_matricula, nombre: `${a.apellidos}, ${a.nombres}`, codigo: a.codigo })))
-}
 
 const argumentos = ({ periodo, trimestre, grupo, alumno, parcial }: ContextoParcial) => ({
   p_periodo: periodo.id_periodo, p_trimestre: trimestre.id_trimestre, p_curso: grupo.curso_id,
   p_paralelo: grupo.paralelo_id, p_matricula: alumno.id, p_parcial: parcial,
 })
-
-export async function cargarDatosParcial(contexto: ContextoParcial, signal: AbortSignal): Promise<DatosParcial> {
-  if (!supabase) throw new Error('Conexión sin configurar.')
-  const { data, error } = await supabase.rpc('consultar_informe_parcial_costa', argumentos(contexto)).abortSignal(signal)
-  if (error || !data) throw new Error(error?.message ?? 'No se pudo consultar el parcial.')
-  return data as DatosParcial
-}
 
 export async function guardarTextoParcial(contexto: ContextoParcial, texto: TextoParcial) {
   if (!supabase) throw new Error('Conexión sin configurar.')
@@ -74,7 +57,7 @@ export function sugerenciaParcial(datos: DatosParcial, curso: string, parcial: P
 }
 
 export async function generarInformeParcial(contexto: ContextoParcial, institucion: Institucion, datos: DatosParcial,
-  firmas: Firmas, logos: Logos) {
+  firmas: Firmas, logos: Logos, provisional = false, fechaEmision = new Date()) {
   const { alumno, grupo, periodo, trimestre, parcial } = contexto
   const elemental = cursosElementales.has(grupo.curso_id)
   const filas = filasDeMaterias(datos, elemental, parcial)
@@ -95,11 +78,11 @@ export async function generarInformeParcial(contexto: ContextoParcial, instituci
   const html = await documento('informe_aprendizaje_parcial', [{
     institucion_nombre: institucion.nombre, institucion_subtitulo: institucion.codigo_amie ? `AMIE ${institucion.codigo_amie}` : '',
     logo_inst_src: logos.institucional, logo_mineduc_src: logos.mineduc,
-    doc_badge_periodo: `${nombreParcial} · ${trimestre.nombre} · Año lectivo ${anio}`,
+    doc_badge_periodo: `${provisional ? 'Provisional · ' : ''}${nombreParcial} · ${trimestre.nombre} · Año lectivo ${anio}`,
     doc_estudiante: alumno.nombre, doc_codigo: alumno.codigo, doc_curso: nombreCurso(grupo),
     doc_paralelo_jornada: [grupo.paralelo.nombre, institucion.jornada].filter(Boolean).join(' · '),
     doc_anio: anio, doc_trimestre: trimestre.nombre, doc_parcial: nombreParcial,
-    doc_fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(new Date()),
+    doc_fecha: new Intl.DateTimeFormat('es-EC', { dateStyle: 'short', timeZone: 'America/Guayaquil' }).format(fechaEmision),
     doc_titulo_tabla: '2. Resultados de aprendizaje del parcial',
     doc_subtitulo_tabla: nivelCurso(grupo.curso_id),
     doc_aviso_alcance: 'Resultados de las actividades formativas registradas para el parcial. Las valoraciones pueden estar pendientes o incompletas.',

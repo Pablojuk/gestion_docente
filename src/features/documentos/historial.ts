@@ -1,7 +1,7 @@
 import { supabase } from '../../lib/supabase'
 
-export type TipoDocumento = 'boletin' | 'certificado'
-type AccionDocumento = 'pdf' | 'excel'
+export type TipoDocumento = 'boletin' | 'certificado' | 'informe'
+type AccionDocumento = 'pdf' | 'excel' | 'compartir' | 'revocar'
 export type EventoDocumento = {
   id: string; creado_en: string; tipo: TipoDocumento; accion: AccionDocumento; documento: string
 }

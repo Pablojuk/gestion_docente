@@ -62,7 +62,7 @@ export type TipoReporte = 'notas' | 'asistencia'
 export const SIN_DOCENTE = 'sin-docente'
 export const nombreDocente = (a: Asignacion) => [a.docente.apellidos, a.docente.nombres].filter(Boolean).join(', ')
 export const nombreCompletoDocente = (a: Asignacion) => [a.docente.nombres, a.docente.apellidos].filter(Boolean).join(' ')
-export const nombreCurso = (a: Asignacion) => a.curso_id === 'CUR-PREP' ? 'Preparatoria (1.º de EGB)' : a.curso.nombre
+export const nombreCurso = (a: Pick<Asignacion, 'curso_id' | 'curso'>) => a.curso_id === 'CUR-PREP' ? 'Preparatoria (1.º de EGB)' : a.curso.nombre
 export const nombreMateria = (a: Asignacion) => a.asignatura_id === CIVICA ? NOMBRE_CIVICA : a.asignatura.nombre
 export const nombrePeriodo = (p: Periodo) => `${p.anio_inicio}–${p.anio_fin}`
 export const nivelCurso = (curso: string) => cursosElementales.has(curso) ? 'EGB Elemental'
@@ -117,8 +117,8 @@ export async function cargarAsignaciones(periodo: string, canManage: boolean, si
     }
   }
   const claveDocente = (a: Pick<Asignacion, 'docente_id' | 'curso_id' | 'paralelo_id'>) => JSON.stringify([a.docente_id, a.curso_id, a.paralelo_id])
-  const tutorias = (tutores?.data ?? []).filter(t => perfilDelCuaderno(t.curso_id, CIVICA))
-  for (const t of tutorias) {
+  const tutorias = tutores?.data ?? []
+  for (const t of tutorias.filter(t => perfilDelCuaderno(t.curso_id, CIVICA))) {
     if (!disponibles.some(a => claveDocente(a) === claveDocente(t) && a.asignatura_id === CIVICA)) {
       disponibles.push({ ...t, asignatura_id: CIVICA, asignatura: { nombre: NOMBRE_CIVICA }, solo_tutoria: true })
     }

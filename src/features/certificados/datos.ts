@@ -27,7 +27,7 @@ const admiteSupletorio = (materia: string) => /^ASIG-(00[1-9]|01[0-3]|EPC)$/.tes
 const notaFormateada = (n: number | null) => n === null ? null : notaVisible(n)
 const claveGrupo = (g: GrupoCertificado) => JSON.stringify([g.curso_id, g.paralelo_id])
 
-export function gruposDisponibles(plantillas: Plantilla[]) {
+export function gruposDisponibles(plantillas: GrupoCertificado[]) {
   return [...new Map(plantillas.filter(p => esCursoCertificado(p.curso_id)).map(p => [claveGrupo(p), {
     curso_id: p.curso_id, curso_nombre: p.curso_id === 'CUR-PREP' ? 'Preparatoria (1.º de EGB)' : p.curso_nombre,
     paralelo_id: p.paralelo_id, paralelo_nombre: p.paralelo_nombre,

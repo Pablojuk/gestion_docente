@@ -2,7 +2,7 @@ name: Costa 2027 · Validación de preproducción
 
 on:
   push:
-    branches: [feature/costa-2027-evaluacion-integral]
+    branches: [feature/costa-2027-evaluacion-integral, feature/costa-2027-documentos]
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
   postgres:
     name: PostgreSQL aislado y permisos Costa
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +39,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Preparar Chromium de pruebas
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
       - name: Aplicar migraciones y probar con datos sintéticos
         shell: bash
         run: |
@@ -58,3 +66,56 @@ jobs:
             docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
               < "tests/regression/$prueba.sql"
           done
+          docker cp tests/regression/costa-documentos.sql supabase_db_gd-remediation-test:/tmp/costa-documentos.sql
+          docker cp tests/regression/costa-documentos-fixture.sql supabase_db_gd-remediation-test:/tmp/costa-documentos-fixture.sql
+          docker exec supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -f /tmp/costa-documentos.sql
+      - name: Validar navegador, PDF y acceso de representantes
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN
+          stack="$RUNNER_TEMP/costa-stack"
+          clave="$(openssl rand -hex 20)"
+          printf '::add-mask::%s\n' "$clave"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$(npx --yes supabase@3.5.0 --workdir "$stack" status -o json | jq -er '.PUBLISHABLE_KEY // .ANON_KEY')"
+          printf '::add-mask::%s\n' "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          export VITE_PREPRODUCCION=true COSTA_QA_PASSWORD="$clave" COSTA_QA_EVIDENCIA="$RUNNER_TEMP/costa-evidencia"
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < tests/regression/costa-documentos-fixture.sql
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < tests/regression/costa-informes-fixture.sql
+          docker exec -i supabase_db_gd-remediation-test psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            -v clave="$clave" <<'SQL'
+          update auth.users set encrypted_password=extensions.crypt(:'clave',extensions.gen_salt('bf')),
+            confirmation_token='', recovery_token='', email_change='', email_change_token_new='', email_change_token_current=''
+          where email like '%@example.test';
+          SQL
+          npm run dev -- --host 127.0.0.1 --port 8765 --strictPort > "$RUNNER_TEMP/costa-vite.log" 2>&1 &
+          for intento in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8765/gestion_docente/ >/dev/null && break
+            sleep 1
+          done
+          python tests/regression/costa-informes-browser.py
+      - name: Verificar contención y trazabilidad
+        if: always()
+        run: |
+          if ! docker ps --format '{{.Names}}' | rg -Fxq supabase_db_gd-remediation-test; then exit 1; fi
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+            < supabase/rollback/documentos_individuales.sql
+          docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+          do $$
+          begin
+            if has_function_privilege('authenticated',
+              'public.gestionar_informe_aprendizaje(text,text,text,smallint,text,uuid,text,text,text)','EXECUTE')
+              or not has_function_privilege('authenticated','public.leer_detalle_notas(text)','EXECUTE')
+              or has_function_privilege('anon','public.leer_detalle_notas(text)','EXECUTE')
+            then raise exception 'La reversión no conservó los permisos esperados'; end if;
+          end
+          $$;
+          SQL
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: costa-documentos-sinteticos
+          path: ${{ runner.temp }}/costa-evidencia/
+          if-no-files-found: ignore
+          retention-days: 7

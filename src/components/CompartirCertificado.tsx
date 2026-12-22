@@ -48,7 +48,7 @@ export function CompartirCertificado({ matricula, corte, firmas }: { matricula: 
   return <details className="grades-directory certificado-compartir">
     <summary>Compartir enlace del certificado</summary>
     <div className="certificado-compartir-cuerpo">
-      <p>La familia puede abrir el enlace sin cuenta. El enlace dura 7 días y muestra las notas guardadas al generar el enlace.
+      <p>El representante debe ingresar con su cuenta verificada y vinculada a la matrícula. El enlace dura siete días.
         Cada enlace nuevo reemplaza el anterior para este estudiante y corte.</p>
       <div className="boletines-acciones">
         <button type="button" className="teachers-primary-button" disabled={ocupado} onClick={() => void gestionar('crear')}>

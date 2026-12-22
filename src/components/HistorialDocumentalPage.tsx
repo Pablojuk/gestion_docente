@@ -5,6 +5,10 @@ import type { Carga } from './PanelDocumento'
 import './calificaciones.css'
 import './boletines.css'
 
+const tipos = { boletin: 'Boletín', certificado: 'Certificado', informe: 'Informe de aprendizaje' }
+const acciones = { pdf: 'Impresión / PDF solicitado', excel: 'Descarga de Excel iniciada',
+  compartir: 'Enlace generado', revocar: 'Enlace revocado' }
+
 const fecha = new Intl.DateTimeFormat('es-EC', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Guayaquil',
 })
@@ -31,7 +35,7 @@ export default function HistorialDocumentalPage({ canManage }: { canManage: bool
 
   return <section className="documentos-page">
     <header className="page-heading"><div><h1>Historial documental</h1>
-      <p>{canManage ? 'Consulta la actividad documental de la institución.' : 'Consulta tu actividad documental.'} El historial registra la solicitud de impresión y el inicio de la descarga.</p>
+      <p>{canManage ? 'Consulta la actividad documental de la institución.' : 'Consulta tu actividad documental.'} El historial registra la solicitud de impresión y el inicio de la descarga y la gestión de enlaces de informes.</p>
     </div></header>
     {canManage && <div className="grades-directory boletines-filtros">
       <label><span>Tipo de documento</span><select className="grades-filter" value={tipo} onChange={e => {
@@ -39,6 +43,7 @@ export default function HistorialDocumentalPage({ canManage }: { canManage: bool
         cambiarPagina(0)
       }}>
         <option value="">Todos los documentos</option><option value="boletin">Boletines</option><option value="certificado">Certificados</option>
+        <option value="informe">Informes de aprendizaje</option>
       </select></label>
     </div>}
     <section className="grades-directory" aria-label="Actividad documental">
@@ -52,8 +57,8 @@ export default function HistorialDocumentalPage({ canManage }: { canManage: bool
             : <div className="grades-table-wrap"><table className="grades-table">
               <thead><tr><th scope="col">Fecha y hora (Ecuador)</th><th scope="col">Tipo</th><th scope="col">Documento</th><th scope="col">Acción</th></tr></thead>
               <tbody>{carga.datos.filas.map(fila => <tr key={fila.id}>
-                <td>{fecha.format(new Date(fila.creado_en))}</td><td>{fila.tipo === 'boletin' ? 'Boletín' : 'Certificado'}</td>
-                <td>{fila.documento}</td><td>{fila.accion === 'excel' ? 'Descarga de Excel iniciada' : 'Impresión / PDF solicitado'}</td>
+                <td>{fecha.format(new Date(fila.creado_en))}</td><td>{tipos[fila.tipo]}</td>
+                <td>{fila.documento}</td><td>{acciones[fila.accion]}</td>
               </tr>)}</tbody>
             </table></div>}
           {(pagina > 0 || carga.datos.siguiente) && <div className="grades-pagination">

@@ -1,0 +1,47 @@
+import { useRef, useState } from 'react'
+import { Printer } from 'lucide-react'
+import { leerInforme } from '../features/informes/documentos'
+import { useDocumentoCompartido } from './useDocumentoCompartido'
+import './certificados.css'
+
+const vencimiento = (datos: { vence_en: string }) => datos.vence_en
+
+export default function InformeCompartidoPage({ token }: { token: string }) {
+  const { carga, reintentar } = useDocumentoCompartido(token, leerInforme, vencimiento)
+  const marco = useRef<HTMLIFrameElement>(null)
+  const [verificando, setVerificando] = useState(false)
+  const [aviso, setAviso] = useState('')
+
+  async function imprimir() {
+    setVerificando(true)
+    setAviso('')
+    try {
+      const actual = await leerInforme(token, AbortSignal.timeout(15000))
+      if (actual && Date.parse(actual.vence_en) > Date.now()) marco.current?.contentWindow?.print()
+      else reintentar()
+    } catch {
+      setAviso('No se pudo verificar el acceso para imprimir. Intenta nuevamente.')
+    } finally {
+      setVerificando(false)
+    }
+  }
+
+  return <main className="certificado-publico">
+    <title>Informe de aprendizaje · U.E. Emiliano Hinostroza</title>
+    <header>
+      <p>U.E. Emiliano Hinostroza</p>
+      <h1>Informe de aprendizaje</h1>
+    </header>
+    {carga.estado === 'cargando' ? <p role="status">Cargando informe…</p>
+      : carga.estado === 'error' ? <p role="alert">{carga.mensaje}{' '}
+        <button type="button" className="grades-secondary-button" onClick={reintentar}>Reintentar</button></p>
+      : carga.datos ? <>
+        <button type="button" className="teachers-primary-button" disabled={verificando} onClick={() => void imprimir()}>
+          <Printer size={16} /> Imprimir / Guardar PDF
+        </button>
+        {aviso && <p role="alert">{aviso}</p>}
+        <iframe ref={marco} title="Informe del estudiante" className="certificado-publico-vista"
+          sandbox="allow-same-origin allow-modals" referrerPolicy="no-referrer" srcDoc={carga.datos.html} />
+      </> : <p role="status">El informe no está disponible para esta cuenta o el enlace ya venció. Consulta con Rectorado.</p>}
+  </main>
+}
