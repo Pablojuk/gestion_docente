@@ -8,6 +8,7 @@ import { generarBoletinDesarrollo } from '../boletines/desarrollo'
 import { firmaDocente, firmaRectorado, type DocenteFirmante } from '../documentos/firmas'
 import type { TotalesAsistencia } from '../documentos/asistencia'
 import { notasDelCertificado, type GrupoCertificado, type PuntajePublicado } from './datos'
+import { agregarTextosAlDocumento, sugerenciaDesarrollo, sugerenciaGeneral, type ContenidoTexto, type TextoGeneral } from '../informes/textos-generales'
 import { generarCertificado } from './documento'
 
 export type Instantanea = {
@@ -27,6 +28,7 @@ export type Instantanea = {
   puntajes: PuntajePublicado[]
   cierres: Record<string, Omit<Cierre['filas'][number], 'id' | 'nombre'>>
   asistencia: Record<string, TotalesAsistencia>
+  texto_general?: TextoGeneral | null
   textos?: { parcial: number; observaciones: string; recomendaciones: string }[]
 }
 
@@ -34,7 +36,8 @@ export async function renderizarInstantanea(datos: Instantanea, logos: Logos) {
   return (await prepararInstantanea(datos, logos)).html
 }
 
-export async function prepararInstantanea(datos: Instantanea, logos: Logos, informe?: 'trimestral' | 'anual', definitivo = true) {
+export async function prepararInstantanea(datos: Instantanea, logos: Logos, informe?: 'trimestral' | 'anual', definitivo = true):
+Promise<{ html: string; nombrePdf: string; titulo: string; sugerencia?: ContenidoTexto }> {
   const { alumno, grupo, periodo, institucion, trimestres } = datos
   const corte = trimestres.find(t => t.id_trimestre === datos.corte)
   const firmas = {
@@ -52,9 +55,14 @@ export async function prepararInstantanea(datos: Instantanea, logos: Logos, info
         paralelo: { nombre: grupo.paralelo_nombre }, docente_id: SIN_DOCENTE, docente: { nombres: '', apellidos: '' } })
     }
     if (!asignaciones.length) throw new Error('El certificado no tiene asignaturas disponibles.')
-    return generarBoletinDesarrollo(asignaciones, institucion, periodo, corte ? [corte] : trimestres,
+    const documento = await generarBoletinDesarrollo(asignaciones, institucion, periodo, corte ? [corte] : trimestres,
       !corte, { alumnos: [alumno], cuadernos: datos.insumosDesarrollo }, alumno, firmas, logos, informe ? 'boletin' : 'certificado',
       new Date(datos.fecha + 'T12:00:00-05:00'), !definitivo)
+    const texto = datos.texto_general
+    return informe === 'anual' ? documento : {
+      ...agregarTextosAlDocumento(documento, texto && !texto.automatico ? texto : sugerenciaDesarrollo),
+      sugerencia: sugerenciaDesarrollo,
+    }
   }
 
   if (!corte) throw new Error('El certificado no tiene corte configurado.')
@@ -66,5 +74,9 @@ export async function prepararInstantanea(datos: Instantanea, logos: Logos, info
   const notas = notasDelCertificado({
     materiasGrupo, cierrePorMateria, librosPorMateria: new Map(), valoracionesPorMateria: new Map(), proyectos: undefined, vigenciasAsistencia: [], dias: new Map(), incluidos: trimestres,
   }, periodo, grupo, alumno, trimestres, corte, new Set(datos.asignaciones.map(a => a.asignatura_id)), datos)
-  return generarCertificado(grupo, alumno, institucion, periodo, corte, notas, firmas, logos, false, informe, definitivo, datos.textos)
+  const documento = await generarCertificado(grupo, alumno, institucion, periodo, corte, notas, firmas, logos, false, informe, definitivo, datos.textos)
+  if (informe === 'anual') return documento
+  const sugerencia = sugerenciaGeneral(notas.materias, corte.numero)
+  const texto = datos.texto_general
+  return { ...agregarTextosAlDocumento(documento, texto && !texto.automatico ? texto : sugerencia), sugerencia }
 }

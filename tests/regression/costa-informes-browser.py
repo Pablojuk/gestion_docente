@@ -96,6 +96,12 @@ def main():
         expect(vista.get_by_text("8,72", exact=True).first).to_be_visible()
         expect(vista.get_by_text(recomendacion, exact=False)).to_be_visible()
         expect(vista.locator('[data-academic-field="t2"]')).to_have_count(0)
+        page.get_by_text("Observaciones y recomendaciones del documento", exact=True).click()
+        page.get_by_role("textbox", name="Observaciones académicas").fill("Observación trimestral sintética.")
+        expect(page.get_by_role("button", name="Imprimir / Guardar PDF")).to_have_count(0)
+        page.get_by_role("button", name="Guardar observaciones y recomendaciones").click()
+        expect(vista.get_by_text("Observación trimestral sintética.", exact=False)).to_be_visible()
+
         elegir(page, "Estudiante", "costa-qa-m2")
         expect(page.get_by_text("Vista provisional", exact=False)).to_be_visible()
         expect(page.get_by_role("button", name="Imprimir / Guardar PDF")).to_have_count(0)
@@ -107,6 +113,11 @@ def main():
         expect(vista.locator('[data-academic-field="t3"]').first).to_be_visible()
         elegir(page, "Tipo de documento", "certificado")
         expect(page.get_by_role("heading", name="Certificado individual")).to_be_visible()
+        page.get_by_text("Observaciones y recomendaciones del documento", exact=True).click()
+        page.get_by_role("textbox", name="Recomendaciones de aprendizaje").fill("Recomendación sintética del certificado.")
+        page.get_by_role("button", name="Guardar observaciones y recomendaciones").click()
+        expect(vista.get_by_text("Recomendación sintética del certificado.", exact=False)).to_be_visible()
+
 
         elegir(page, "Curso", "CUR-000")
         elegir(page, "Paralelo", "costa-qa-a")

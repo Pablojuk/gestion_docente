@@ -1,4 +1,7 @@
 import { supabase } from '../lib/supabase'
+import { agregarTextosAlDocumento, sugerenciaDesarrollo, sugerenciaGeneral, textoDocumentoGeneral,
+  type ContenidoTexto, type TextoGeneral } from '../features/informes/textos-generales'
+import { TextoDocumentoGeneral } from './TextoDocumentoGeneral'
 import { prepararInstantanea, type Instantanea } from '../features/certificados/instantanea'
 import { compararCursos } from '../lib/orden-cursos'
 import { useLogos } from './LogosProvider'
@@ -189,16 +192,28 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
 
 function CertificadoTutoria({ matricula, corte, nombre }: { matricula: string; corte: string; nombre: string }) {
   const { logos } = useLogos()
-  const [carga, actualizar] = useCargar(useCallback(async (signal: AbortSignal) => {
+  const [bloqueado, setBloqueado] = useState(false)
+  const [carga, recargar] = useCargar(useCallback(async (signal: AbortSignal) => {
     if (!supabase) throw new Error('Conexión sin configurar.')
     const { data, error } = await supabase.rpc('consultar_certificado_tutoria', {
       p_matricula: matricula, p_corte: corte,
     }).abortSignal(signal)
     if (error || !data) throw new Error(error?.message ?? 'No se pudo preparar el certificado.')
-    return prepararInstantanea(data as Instantanea, logos)
+    const instantanea = data as Instantanea
+    return { documento: await prepararInstantanea(instantanea, logos), instantanea }
   }, [matricula, corte, logos]))
-  return <PanelDocumento tipo="certificado" titulo="Certificado individual" detalle={nombre}
-    estado="Calificaciones guardadas hasta el corte seleccionado." carga={carga} actualizar={actualizar} />
+  function actualizar() { setBloqueado(false); recargar() }
+  const vista = carga.estado === 'lista' ? carga.datos : null
+  return <>
+    {vista && vista.instantanea.periodo.estado !== 'cerrado' && 'sugerencia' in vista.documento && vista.documento.sugerencia
+      && <TextoDocumentoGeneral matricula={matricula} corte={corte} tipo="certificado"
+        texto={vista.instantanea.texto_general ?? null} sugerencia={vista.documento.sugerencia}
+        actualizar={actualizar} bloquear={setBloqueado} />}
+    <PanelDocumento tipo="certificado" titulo="Certificado individual" detalle={nombre}
+      estado={bloqueado ? 'Guarda o descarta la edición antes de imprimir.' : 'Calificaciones guardadas hasta el corte seleccionado.'}
+      carga={carga.estado === 'lista' ? { estado: 'lista', datos: carga.datos.documento } : carga}
+      soloConsulta={bloqueado} actualizar={bloqueado ? undefined : actualizar} />
+  </>
 }
 
 function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, firmas, elecciones, canManage }: {
@@ -222,37 +237,59 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
     const datos = await cargarNotasCertificados(periodo, grupo, catalogo.trimestres, corte, catalogo.plantillas, alumno, canManage, signal)
     return { tipo: 'notas' as const, datos, ofrecidas, corte }
   }, [grupo, periodo, catalogo, corte, esDesarrollo, alumno, canManage]))
+  const [editor, setEditor] = useState<{ texto: TextoGeneral | null; sugerencia: ContenidoTexto } | null>(null)
+  const [bloqueado, setBloqueado] = useState(false)
+  const [versionTexto, setVersionTexto] = useState(0)
   const [documento, setDocumento] = useState<Carga<DocumentoImprimible>>({ estado: 'cargando' })
   useEffect(() => {
     if (registros.estado !== 'lista') return
-    let vigente = true
+    const controller = new AbortController()
+    setEditor(null)
     setDocumento({ estado: 'cargando' })
     const registro = registros.datos
     const seleccion = alumno ? [alumno] : alumnos
     const preparar = async () => {
-      const documentos = await Promise.all(seleccion.map(persona => registro.tipo === 'desarrollo'
-        ? generarBoletinDesarrollo(registro.disponibles, institucion, periodo, registro.trimestres, !corte, registro.datos, persona, firmas, logos, canManage ? 'certificado' : 'consulta')
-        : generarCertificado(grupo, persona, institucion, periodo, registro.corte,
-          notasDelCertificado(registro.datos, periodo, grupo, persona, catalogo.trimestres, registro.corte, registro.ofrecidas), firmas, logos, !canManage)))
+      let textoIndividual: { texto: TextoGeneral | null; sugerencia: ContenidoTexto } | null = null
+      const documentos = await Promise.all(seleccion.map(async persona => {
+        const texto = await textoDocumentoGeneral(persona.id, corteId, 'certificado', controller.signal)
+        const generar = async () => {
+          if (registro.tipo === 'desarrollo') return {
+            documento: await generarBoletinDesarrollo(registro.disponibles, institucion, periodo, registro.trimestres,
+              !corte, registro.datos, persona, firmas, logos, 'certificado'),
+            sugerencia: sugerenciaDesarrollo,
+          }
+          const notas = notasDelCertificado(registro.datos, periodo, grupo, persona, catalogo.trimestres, registro.corte, registro.ofrecidas)
+          return {
+            documento: await generarCertificado(grupo, persona, institucion, periodo, registro.corte, notas, firmas, logos),
+            sugerencia: sugerenciaGeneral(notas.materias, registro.corte.numero),
+          }
+        }
+        const { documento, sugerencia } = await generar()
+        if (alumno) textoIndividual = { texto, sugerencia }
+        return agregarTextosAlDocumento(documento, texto && !texto.automatico ? texto : sugerencia)
+      }))
       const nombre = nombreDePdf('Certificados', grupo.curso_nombre + ' ' + grupo.paralelo_nombre,
         corte?.nombre ?? 'Anual', nombrePeriodo(periodo))
-      return alumno ? documentos[0] : unirCertificados(documentos, nombre)
+      return { documento: alumno ? documentos[0] : await unirCertificados(documentos, nombre), textoIndividual }
     }
-    void preparar().then(datos => {
-      if (vigente) setDocumento({ estado: 'lista', datos })
+    void preparar().then(({ documento: datos, textoIndividual }) => {
+      if (!controller.signal.aborted) { setDocumento({ estado: 'lista', datos }); setEditor(textoIndividual) }
     }, error => {
-      if (vigente) setDocumento({ estado: 'error', mensaje: error instanceof Error ? error.message : 'Intenta nuevamente.' })
+      if (!controller.signal.aborted) setDocumento({ estado: 'error', mensaje: error instanceof Error ? error.message : 'Intenta nuevamente.' })
     })
-    return () => { vigente = false }
-  }, [grupo, periodo, alumno, alumnos, institucion, catalogo, corte, registros, firmas, logos, canManage])
+    return () => controller.abort()
+  }, [grupo, periodo, alumno, alumnos, institucion, catalogo, corte, corteId, registros, firmas, logos, versionTexto])
   const carga = registros.estado === 'lista' ? documento : registros
 
   return <>
-    {canManage && alumno && carga.estado === 'lista' && <CompartirCertificado matricula={alumno.id} corte={corteId} firmas={elecciones} />}
+    {alumno && editor && periodo.estado !== 'cerrado' && <TextoDocumentoGeneral matricula={alumno.id} corte={corteId}
+      tipo="certificado" texto={editor.texto} sugerencia={editor.sugerencia} bloquear={setBloqueado}
+      actualizar={() => { setBloqueado(false); setVersionTexto(v => v + 1) }} />}
+    {canManage && alumno && !bloqueado && carga.estado === 'lista' && <CompartirCertificado matricula={alumno.id} corte={corteId} firmas={elecciones} />}
     <PanelDocumento tipo="certificado" titulo={!canManage ? 'Consulta de calificaciones' : alumno ? 'Certificado individual' : 'Certificados del curso'}
       detalle={alumno?.nombre ?? (alumnos.length + (alumnos.length === 1 ? ' estudiante' : ' estudiantes'))}
       estado={!alumno ? 'Cada certificado empieza en una página nueva del PDF.'
         : esDesarrollo ? 'Informe cualitativo de desarrollo y aprendizaje.' : 'Calificaciones guardadas hasta el corte seleccionado.'}
-      carga={carga} actualizar={actualizar} soloConsulta={!canManage} />
+      carga={carga} actualizar={bloqueado ? undefined : actualizar} soloConsulta={!canManage || bloqueado} />
   </>
 }

@@ -346,9 +346,11 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, aud
     }
   }
 
-  function guardar(accion: 'crear' | 'marcar' | 'eliminar', sesion: Omit<Sesion, 'marcas_asistencia'>, marcas: Record<string, Marca> = {}) {
+  function guardar(accion: 'crear' | 'marcar' | 'eliminar',
+    sesion: Omit<Sesion, 'marcas_asistencia'> & Partial<Pick<Sesion, 'marcas_asistencia'>>, marcas: Record<string, Marca> = {}) {
     if (clase && accion === 'eliminar') return
-    const motivo = solicitarMotivo(auditoriaAdministrativa && accion !== 'crear' && sesion.revision > 0)
+    const modificaOtroRegistro = accion !== 'crear' && (sesion.revision > 0 || Boolean(sesion.marcas_asistencia?.length))
+    const motivo = solicitarMotivo(auditoriaAdministrativa && modificaOtroRegistro)
     if (motivo === null) return
     void aplicarCambio(() => conMotivo(clase && accion !== 'eliminar'
       ? guardarAsistenciaHorario(clase.id, clase.fecha, accion, sesion, marcas)

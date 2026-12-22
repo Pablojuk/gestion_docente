@@ -57,6 +57,14 @@ select public.gestionar_representante_documental('costa-qa-m1','vincular','repre
 select pg_temp.comprobar((select count(distinct j->'pausas'->0->>'inicio') from public.consultar_horario('costa-qa',:'lunes',:'lunes') j)=2,
   'Los dos grupos deben tener recreos distintos');
 
+select pg_temp.comprobar(public.gestionar_texto_documento_general('costa-qa-m1','costa-qa-t1','certificado','guardar',0,
+  'Observación institucional de prueba','Recomendación institucional de prueba')->>'revision'='1',
+  'Deben guardarse textos del certificado');
+select pg_temp.comprobar(public.consultar_certificado_tutoria('costa-qa-m1','costa-qa-t1')#>>'{texto_general,observaciones}'
+  ='Observación institucional de prueba','La instantánea del certificado debe conservar sus textos');
+select pg_temp.rechazo('40001',$sql$select public.gestionar_texto_documento_general(
+  'costa-qa-m1','costa-qa-t1','certificado','guardar',0,'Anterior','Anterior')$sql$);
+
 select pg_temp.sesion('2702');
 select pg_temp.rechazo('42501',$sql$select public.nomina_informes('costa-qa','CUR-001','costa-qa-a')$sql$);
 select pg_temp.rechazo('42501',$sql$select public.importar_fichas_docentes('[]')$sql$);
@@ -64,7 +72,23 @@ select pg_temp.rechazo('42501',$sql$select public.solicitar_asignacion_docente('
 select pg_temp.comprobar(jsonb_array_length(public.ausencia_jornada('costa-qa-m1',:'lunes','prever')->'sesiones')=1,
   'Docente no tutor debe ver solo sus sesiones');
 
+select pg_temp.rechazo('42501',$sql$select public.gestionar_texto_documento_general(
+  'costa-qa-m1','costa-qa-t1','trimestral','consultar')$sql$);
+select pg_temp.rechazo('42501',$sql$select public.consultar_certificado_tutoria(
+  'costa-qa-m1','costa-qa-t1')$sql$);
+
 select pg_temp.sesion('2701');
+select pg_temp.comprobar(public.gestionar_texto_documento_general('costa-qa-m1','costa-qa-t1','trimestral','guardar',0,
+  'Texto trimestral personalizado','Seguimiento pedagógico')->>'revision'='1','Tutoría puede personalizar el trimestral');
+select pg_temp.comprobar(public.gestionar_informe_aprendizaje('costa-qa-m1','costa-qa','costa-qa-t1',0::smallint,
+  'vista')#>>'{informe,texto_general,observaciones}'='Texto trimestral personalizado','La instantánea trimestral conserva el texto');
+select pg_temp.comprobar(public.gestionar_texto_documento_general('costa-qa-m1','costa-qa-t1','trimestral','restablecer',1)
+  ->>'automatico'='true','La restauración debe devolver el documento a la sugerencia automática');
+select public.guardar_recomendaciones_parcial_costa('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','costa-qa-m1',1::smallint,
+  0,'Observación parcial','Recomendación parcial');
+select public.restablecer_recomendaciones_parcial_costa('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','costa-qa-m1',1::smallint,1);
+select pg_temp.comprobar(public.consultar_informe_parcial_costa('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','costa-qa-m1',1::smallint)
+  #>>'{texto,automatico}'='true','El parcial debe poder restaurarse a la sugerencia automática');
 select pg_temp.rechazo('42501',$sql$select public.gestionar_reporte_asignatura(
   'costa-qa-m1','ASIG-002','costa-qa-t1',1::smallint,'vista')$sql$);
 select public.gestionar_reporte_asignatura('costa-qa-m1','ASIG-001','costa-qa-t1',1::smallint,'vista') as reporte \gset

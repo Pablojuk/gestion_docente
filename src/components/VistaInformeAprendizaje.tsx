@@ -7,6 +7,7 @@ import { consultarInforme, renderizarInforme, type ContextoInforme } from '../fe
 import { useLogos } from './LogosProvider'
 import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { PanelDocumento, type Carga } from './PanelDocumento'
+import { TextoDocumentoGeneral } from './TextoDocumentoGeneral'
 import { TextoInformeParcial } from './VistaInformeParcial'
 import { CompartirInforme } from './CompartirInforme'
 
@@ -52,6 +53,10 @@ export function VistaInformeAprendizaje({ contexto, alumno, grupo, institucion, 
     <FirmasDocumento cargos={cargosCertificado} control={{ ...firmas, cargando: firmas.cargando || bloqueado }} />
     {vista?.informe.clase === 'parcial' && <TextoInformeParcial informe={vista.informe} alumno={alumno}
       contexto={contexto} actualizado={actualizar} bloquear={setBloqueado} />}
+    {vista?.informe.clase === 'trimestral' && trimestre && vista.informe.periodo.estado !== 'cerrado'
+      && vista.documento.sugerencia && <TextoDocumentoGeneral
+        matricula={matricula} corte={trimestre} tipo="trimestral" texto={vista.informe.texto_general ?? null}
+        sugerencia={vista.documento.sugerencia} actualizar={actualizar} bloquear={setBloqueado} />}
     <PanelDocumento titulo="Informe individual de aprendizaje" detalle={alumno.nombre}
       carga={carga.estado === 'lista' ? { estado: 'lista', datos: carga.datos.documento } : carga}
       actualizar={bloqueado ? undefined : actualizar} tipo="informe" soloConsulta={!definitivo || bloqueado}

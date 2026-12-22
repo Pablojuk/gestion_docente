@@ -1,3 +1,4 @@
+import type { ContenidoTexto } from './textos-generales'
 import { renderizarReporteAsignatura, type ReporteAsignatura } from './reporte-asignatura'
 import { supabase } from '../../lib/supabase'
 import { prefijoInformeAprendizaje } from '../../lib/rutas-compartidas'
@@ -91,7 +92,8 @@ export async function leerInforme(token: string, signal: AbortSignal) {
   return { ...documento, vence_en }
 }
 
-export async function renderizarInforme(informe: InformeAprendizaje, logos: Logos) {
+export async function renderizarInforme(informe: InformeAprendizaje, logos: Logos):
+Promise<{ html: string; nombrePdf: string; titulo: string; sugerencia?: ContenidoTexto }> {
   if (informe.clase !== 'parcial') return prepararInstantanea(informe, logos, informe.clase, informe.definitivo)
   const { alumno, periodo, trimestre, parcial, institucion, grupo, datos } = informe
   return generarInformeParcial({

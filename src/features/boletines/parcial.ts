@@ -11,7 +11,7 @@ import { categoriasAcademicas, categoriasElemental, celda, documento, escapar, f
 export type AlumnoParcial = { id: string; nombre: string; codigo: string }
 type Marcas = { insumos: Insumo[]; notas: Record<string, number> }
 type MateriaParcial = Marcas & { id: string; nombre: string; mejoras: Record<string, number> }
-export type TextoParcial = { observaciones: string; recomendaciones: string; revision: number }
+export type TextoParcial = { observaciones: string; recomendaciones: string; revision: number; automatico?: boolean }
 export type DatosParcial = { materias: MateriaParcial[]; civica: Marcas | null; texto: TextoParcial }
 type ContextoParcial = { periodo: Periodo; trimestre: Trimestre; grupo: Pick<Asignacion, 'curso_id' | 'paralelo_id' | 'curso' | 'paralelo'>; alumno: AlumnoParcial; parcial: Parcial }
 
@@ -21,6 +21,14 @@ const argumentos = ({ periodo, trimestre, grupo, alumno, parcial }: ContextoParc
   p_periodo: periodo.id_periodo, p_trimestre: trimestre.id_trimestre, p_curso: grupo.curso_id,
   p_paralelo: grupo.paralelo_id, p_matricula: alumno.id, p_parcial: parcial,
 })
+
+export async function restablecerTextoParcial(contexto: ContextoParcial, revision: number) {
+  if (!supabase) throw new Error('Conexión sin configurar.')
+  const { error } = await supabase.rpc('restablecer_recomendaciones_parcial_costa', {
+    ...argumentos(contexto), p_revision: revision,
+  })
+  if (error) throw new Error(error.message)
+}
 
 export async function guardarTextoParcial(contexto: ContextoParcial, texto: TextoParcial) {
   if (!supabase) throw new Error('Conexión sin configurar.')
@@ -105,8 +113,8 @@ export async function generarInformeParcial(contexto: ContextoParcial, instituci
     doc_fuente_escala: elemental ? 'Art. 7 · Acuerdo 2026-00082-A' : 'Escala institucional · Art. 8 · Acuerdo 2026-00082-A',
     escala_html: `<div class="escala-grid cols-${escala.length}">${escala.map(e => `<div class="escala-item">
       <strong>${escapar(e.clave)}${e.rango ? ' · ' + escapar(e.rango) : ''}</strong>${escapar(e.titulo)}</div>`).join('')}</div>`,
-    observaciones: datos.texto.revision ? datos.texto.observaciones : sugerencia.observaciones,
-    recomendaciones: datos.texto.revision ? datos.texto.recomendaciones : sugerencia.recomendaciones,
+    observaciones: datos.texto.revision && !datos.texto.automatico ? datos.texto.observaciones : sugerencia.observaciones,
+    recomendaciones: datos.texto.revision && !datos.texto.automatico ? datos.texto.recomendaciones : sugerencia.recomendaciones,
     doc_firma_tutor: firmas.tutor || 'DOCENTE TUTOR/A', firma_rector: firmas.rector || firmaRectorado(institucion.rector) || 'RECTORADO',
     doc_footer_derecho: `Año lectivo ${anio} · Informe individual del parcial`,
   }], nombrePdf)

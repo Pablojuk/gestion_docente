@@ -4,7 +4,7 @@
 
 La web QA servía la revisión `17b080303e63184393bcaa983542a7e297605df3` de `feature/costa-2027-documentos`. El manifiesto HTTPS, el HTML y el activo JavaScript coincidían con la exportación `0639eea3cb63fdecdd9f6c8ea1b88817ca5ea24f` de `qa-public/documentos`. La versión de Sites `dcf618aa44f97455c4e4d69a38615a08fe04746b` corresponde al alojamiento de QA. [Manifiesto de QA](https://gestion-docente-qa.pinkredwood32.chatgpt.site/documentos/version.json)
 
-La rama `feature/costa-2027-mejoras-funcionales-integrales` se deriva de ese código. La única migración nueva es `20261223220000_mejoras_funcionales_integrales.sql`. La base de QA tiene un historial agregado de migraciones. Aplica únicamente el SQL nuevo una vez verificados sus prerrequisitos. El historial agregado impide usar un `db push` general como sustituto de esa verificación.
+La rama `feature/costa-2027-mejoras-funcionales-integrales` se deriva de ese código. Las migraciones nuevas son `20261223220000_mejoras_funcionales_integrales.sql` y `20261223221000_textos_documentos_generales.sql`. La base de QA tiene un historial agregado de migraciones. Aplica únicamente los dos scripts nuevos, en orden, una vez verificados sus prerrequisitos. El historial agregado impide usar un `db push` general como sustituto de esa verificación.
 
 El recuento inicial en QA fue 62 estudiantes, 176 matrículas, 469 cuadernos, 15.764 sesiones, cinco cuentas, 525 bloques y 21 tutorías. Verifica los recuentos tras la migración con las mismas tablas y conserva las cuentas sintéticas para las pruebas. El uso ordinario posterior puede incrementar estos valores.
 
@@ -24,7 +24,7 @@ El recuento inicial en QA fue 62 estudiantes, 176 matrículas, 469 cuadernos, 15
 
 El sitio oficial publica el Acuerdo MINEDEC-MINEDEC-2026-00082-A, expedido el 4 de octubre de 2026. El artículo 7 establece la escala cualitativa de Elemental. El artículo 8 establece la valoración final cuantitativa de 1,00 a 10,00 para Media, Superior y Bachillerato y el truncamiento a dos decimales. El artículo 9 prevé valoración cualitativa para asignaturas optativas y adicionales. Los artículos 10, 30, 37 y 39 tratan la detección temprana, el comportamiento, los aportes e informes. La transitoria octava mantiene el Acuerdo 2024-00031-A para Costa–Galápagos 2026–2027. La segunda dispone actualizar el instructivo de evaluación. Antes de la activación institucional de Costa–Galápagos 2027–2028, corresponde conciliar el instructivo actualizado y el calendario oficial aplicable. [PDF oficial del Ministerio](https://educacion.gob.ec/wp-content/uploads/downloads/2026/10/MINEDEC-MINEDEC-2026-00082-A.pdf)
 
-Los textos sugeridos son propuestas institucionales. La aplicación usa los resultados de los cálculos existentes, mantiene la redacción personalizada cuando las notas cambian y ofrece consultar o recuperar la sugerencia actual. Los datos y las fórmulas de demostración del HTML adjunto se excluyen de la aplicación.
+Los textos sugeridos son propuestas institucionales. La aplicación usa los resultados de los cálculos existentes, mantiene la redacción personalizada cuando las notas cambian y ofrece consultar o recuperar la sugerencia actual. El certificado, el trimestral, el parcial y el reporte por asignatura conservan sus propios textos personalizados y permiten recuperar la sugerencia vigente. Los datos y las fórmulas de demostración del HTML adjunto se excluyen de la aplicación.
 
 ## Aceptación consolidada
 
