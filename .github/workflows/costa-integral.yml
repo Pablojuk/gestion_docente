@@ -60,6 +60,15 @@ jobs:
           { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$stack/transaction.sql"
           mv "$stack/transaction.sql" "$legacy"
           npx --yes supabase@3.5.0 --workdir "$stack" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy > "$stack/start.log" 2>&1 || { tail -n 30 "$stack/start.log"; exit 1; }
+          clave="$(openssl rand -hex 20)"
+          printf '::add-mask::%s\n' "$clave"
+          printf 'COSTA_QA_PASSWORD=%s\n' "$clave" >> "$GITHUB_ENV"
+          export COSTA_QA_PASSWORD="$clave"
+          cfg="$(npx --yes supabase@3.5.0 --workdir "$stack" status -o json)"
+          export COSTA_QA_SERVICE_KEY="$(jq -er '.SERVICE_ROLE_KEY' <<< "$cfg")"
+          printf '::add-mask::%s\n' "$COSTA_QA_SERVICE_KEY"
+          python tests/regression/costa-auth-fixture.py
+          unset COSTA_QA_SERVICE_KEY cfg clave
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
             < tests/regression/costa-fixture.sql
           for prueba in costa-postgres costa-comportamiento costa-informes; do
@@ -74,21 +83,13 @@ jobs:
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN
           stack="$RUNNER_TEMP/costa-stack"
-          clave="$(openssl rand -hex 20)"
-          printf '::add-mask::%s\n' "$clave"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$(npx --yes supabase@3.5.0 --workdir "$stack" status -o json | jq -er '.PUBLISHABLE_KEY // .ANON_KEY')"
           printf '::add-mask::%s\n' "$VITE_SUPABASE_PUBLISHABLE_KEY"
-          export VITE_PREPRODUCCION=true COSTA_QA_PASSWORD="$clave" COSTA_QA_EVIDENCIA="$RUNNER_TEMP/costa-evidencia"
+          export VITE_PREPRODUCCION=true COSTA_QA_EVIDENCIA="$RUNNER_TEMP/costa-evidencia"
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
             < tests/regression/costa-documentos-fixture.sql
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
             < tests/regression/costa-informes-fixture.sql
-          docker exec -i supabase_db_gd-remediation-test psql -Xq -v ON_ERROR_STOP=1 -U postgres -d postgres \
-            -v clave="$clave" <<'SQL'
-          update auth.users set encrypted_password=extensions.crypt(:'clave',extensions.gen_salt('bf')),
-            confirmation_token='', recovery_token='', email_change='', email_change_token_new='', email_change_token_current=''
-          where email like '%@example.test';
-          SQL
           npm run dev -- --host 127.0.0.1 --port 8765 --strictPort > "$RUNNER_TEMP/costa-vite.log" 2>&1 &
           for intento in $(seq 1 20); do
             curl -fsS http://127.0.0.1:8765/gestion_docente/ >/dev/null && break
@@ -98,7 +99,7 @@ jobs:
       - name: Verificar contención y trazabilidad
         if: always()
         run: |
-          if ! docker ps --format '{{.Names}}' | rg -Fxq supabase_db_gd-remediation-test; then exit 1; fi
+          if ! docker ps --format '{{.Names}}' | grep -Fxq supabase_db_gd-remediation-test; then exit 1; fi
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
             < supabase/rollback/documentos_individuales.sql
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'

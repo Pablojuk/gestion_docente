@@ -8,7 +8,10 @@ from playwright.sync_api import expect, sync_playwright
 def ingresar(page, correo):
     page.get_by_label("Correo electrónico").fill(correo)
     page.get_by_label("Contraseña", exact=True).fill(os.environ["COSTA_QA_PASSWORD"])
-    page.get_by_role("button", name="Ingresar", exact=True).click()
+    with page.expect_response(lambda r: "/auth/v1/token?grant_type=password" in r.url) as acceso:
+        page.get_by_role("button", name="Ingresar", exact=True).click()
+    assert acceso.value.ok, f"Auth rechazó el acceso sintético con HTTP {acceso.value.status}"
+
 
 
 def elegir(page, etiqueta, valor):
@@ -77,7 +80,11 @@ def main():
         ingresar(tercero, "representante.costa@example.test")
         expect(tercero.frame_locator("iframe").locator("#doc-estudiante")).to_contain_text("Demo, Andrea")
         expect(tercero.frame_locator("iframe").locator("#doc-parcial")).to_have_text("Parcial 2")
-        expect(tercero.get_by_role("button", name="Imprimir / Guardar PDF")).to_be_visible()
+        tercero.locator("iframe").evaluate(
+            "(frame) => { frame.contentWindow.print = () => { frame.dataset.impreso = 'si' } }"
+        )
+        tercero.get_by_role("button", name="Imprimir / Guardar PDF").click()
+        expect(tercero.locator("iframe")).to_have_attribute("data-impreso", "si")
         mostrar_pdf(tercero, browser, evidencia / "representante", "iframe.certificado-publico-vista")
         page.get_by_role("button", name="Revocar enlace", exact=True).click()
         expect(page.get_by_text("Enlace revocado.", exact=True)).to_be_visible()

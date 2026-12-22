@@ -1,7 +1,8 @@
 -- Cargar exclusivamente en una base de pruebas desechable con las migraciones aplicadas.
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at, aud, role)
 values ('00000000-0000-4000-8000-000000002701','docente.costa@example.test','{"full_name":"Docente Costa QA"}',now(),'authenticated','authenticated'),
-       ('00000000-0000-4000-8000-000000002702','docente.otro@example.test','{"full_name":"Otro Docente QA"}',now(),'authenticated','authenticated');
+       ('00000000-0000-4000-8000-000000002702','docente.otro@example.test','{"full_name":"Otro Docente QA"}',now(),'authenticated','authenticated')
+on conflict (id) do nothing;
 
 insert into private.user_roles (user_id, role)
 values ('00000000-0000-4000-8000-000000002701','docente'),

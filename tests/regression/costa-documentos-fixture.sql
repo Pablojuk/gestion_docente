@@ -3,7 +3,8 @@ insert into auth.users (id,email,raw_user_meta_data,email_confirmed_at,aud,role)
 values
   ('00000000-0000-4000-8000-000000002710','rectorado.costa@example.test','{}',now(),'authenticated','authenticated'),
   ('00000000-0000-4000-8000-000000002711','representante.costa@example.test','{}',now(),'authenticated','authenticated'),
-  ('00000000-0000-4000-8000-000000002712','otro.representante@example.test','{}',now(),'authenticated','authenticated');
+  ('00000000-0000-4000-8000-000000002712','otro.representante@example.test','{}',now(),'authenticated','authenticated')
+on conflict (id) do nothing;
 insert into private.user_roles (user_id, role) values ('00000000-0000-4000-8000-000000002710','admin_general');
 insert into public.tutores_curso (periodo_id,curso_id,paralelo_id,docente_id) values
   ('costa-qa','CUR-001','costa-qa-a','costa-qa-doc'),
