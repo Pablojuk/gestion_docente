@@ -31,9 +31,8 @@ export const estilosTablasDocumentoMovil = `
     .documento-tabla { display: block; max-width: 100%; overflow-x: auto; }
     .documento-tabla:focus-visible { outline: 2px solid #19549d; outline-offset: -2px; }
     .documento-tabla > table { min-width: var(--ancho-tabla-movil); }
-    .documento-tabla > table :is(th, td) {
-      overflow-wrap: normal; word-break: normal; font-size: 12px;
-    }
+    table :is(th, td) { font-size: 12px !important; }
+    .documento-tabla > table :is(th, td) { overflow-wrap: normal; word-break: normal; }
   }
   @media print { .documento-tabla-nueva { display: contents; } }
 `

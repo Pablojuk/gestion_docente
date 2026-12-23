@@ -1,5 +1,6 @@
 """Comprueba el recorrido de los docentes y representantes en el stack aislado."""
 import os
+from zipfile import ZipFile
 from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
@@ -42,6 +43,22 @@ def revisar_cuaderno_movil(page, evidencia):
     page.set_viewport_size({"width": 1440, "height": 1050})
 
 
+def pegar_notas_movil(page):
+    page.set_viewport_size({"width": 355, "height": 767})
+    nota = page.locator('input[data-fila="1"][data-columna="0"]')
+    expect(nota).to_be_editable()
+    nota.evaluate("""e => {
+        const portapapeles = new DataTransfer();
+        portapapeles.setData('text/plain', '9,50\\t8,25');
+        e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: portapapeles, bubbles: true, cancelable: true}));
+    }""")
+    expect(nota).to_have_value("9,50")
+    expect(page.locator('input[data-fila="1"][data-columna="1"]')).to_have_value("8,25")
+    page.get_by_role("button", name="Guardar borrador", exact=True).click()
+    expect(page.get_by_text("Borrador guardado.", exact=True)).to_be_visible()
+    page.set_viewport_size({"width": 1440, "height": 1050})
+
+
 def revisar_foco_dialogo(page, nombre):
     abrir = page.get_by_role("button", name=nombre, exact=True)
     abrir.click()
@@ -65,6 +82,19 @@ def mostrar_pdf(page, browser, destino, selector="iframe.boletines-vista"):
     pdf = muestra.pdf(path=destino.with_suffix(".pdf"), prefer_css_page_size=True, print_background=True)
     assert pdf.startswith(b"%PDF-") and len(pdf) > 5000
     muestra.close()
+
+
+def revisar_documento_movil(page, browser, destino):
+    marcado = page.locator("iframe.boletines-vista").get_attribute("srcdoc")
+    for ancho in (355, 390):
+        muestra = browser.new_page(viewport={"width": ancho, "height": 844})
+        muestra.set_content(marcado, wait_until="load")
+        regiones = muestra.locator(".documento-tabla")
+        expect(regiones.first).to_be_visible()
+        assert regiones.first.evaluate("e => e.scrollWidth > e.clientWidth")
+        assert regiones.first.locator("th, td").first.evaluate("e => parseFloat(getComputedStyle(e).fontSize) >= 12")
+        muestra.screenshot(path=destino.with_name(f"{destino.name}-{ancho}.png"), full_page=True)
+        muestra.close()
 
 
 def revisar_reporte_asignatura(browser, url, evidencia):
@@ -99,6 +129,7 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     tutor.get_by_role("button", name="Aplicar", exact=True).click()
     tutor.get_by_role("button", name="Guardar borrador", exact=True).click()
     expect(tutor.get_by_text("Borrador guardado.", exact=True)).to_be_visible()
+    pegar_notas_movil(tutor)
     tutor.locator('[data-module="reporte-notas"]').click()
     elegir(tutor, "Período lectivo", "costa-qa")
 
@@ -287,6 +318,7 @@ def main():
         expect(vista.locator(".tabla-calificaciones")).to_contain_text("8,00")
         expect(vista.locator(".caja-comportamiento")).to_contain_text("Transforma los desacuerdos")
         mostrar_pdf(page, browser, evidencia / "modelo-b")
+        revisar_documento_movil(page, browser, evidencia / "certificado-movil")
         elegir(page, "Parcial", "2")
         expect(vista.locator(".tabla-calificaciones")).to_contain_text("9,50")
         recomendacion = "Completar y revisar las actividades formativas."
@@ -377,6 +409,13 @@ def main():
         expect(page.get_by_label("Informe correspondiente a")).to_have_count(0)
         expect(vista.locator("#tbody-trimestral").get_by_text("8,72", exact=True)).to_be_visible()
         mostrar_pdf(page, browser, evidencia / "boletin-grupal-trimestral")
+        revisar_documento_movil(page, browser, evidencia / "boletin-movil")
+        with page.expect_download() as descarga:
+            page.get_by_role("button", name="Descargar Excel").click()
+        archivo = evidencia / "boletin-grupal-trimestral.xlsx"
+        descarga.value.save_as(archivo)
+        with ZipFile(archivo) as libro:
+            assert "xl/workbook.xml" in libro.namelist()
         elegir(page, "Período del reporte", "anual")
         expect(vista.locator("#tbody-anual")).to_be_attached()
         expect(vista.get_by_text("1.er Trim.", exact=True).first).to_be_attached()
