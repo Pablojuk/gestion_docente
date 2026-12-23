@@ -1,4 +1,5 @@
 import { compararCursos } from '../lib/orden-cursos'
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -35,7 +36,6 @@ type DraftControls = { draftDirty: boolean; onDraftChange: (dirty: boolean) => v
 
 const PAGE_SIZE = 20
 const periodLabel = (item: Period) => `${item.anio_inicio}–${item.anio_fin}`
-const periodStatuses: Record<string, string> = { activo: 'Activo', planificado: 'Planificado', cerrado: 'Cerrado' }
 
 function sortOptions(items: Option[]) {
   return [...new Map(items.map(item => [item.id, item])).values()].sort((a, b) =>
@@ -409,7 +409,7 @@ export default function CalificacionesPage({ canManage, draftDirty, onDraftChang
           status: 'ready', value: prev.value.map(item => item.id_periodo === id ? { ...item, porcentaje_proyecto: valor } : item),
         } : prev)}
         periodOptions={periods.map(item => ({
-          id: item.id_periodo, name: periodLabel(item) + ' · ' + (periodStatuses[item.estado] ?? item.estado),
+          id: item.id_periodo, name: etiquetaPeriodo(item),
         }))}
         draftDirty={draftDirty} onDraftChange={onDraftChange} />
         : <section className="grades-directory" aria-label="Período lectivo del cuaderno">

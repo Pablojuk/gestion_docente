@@ -1,5 +1,6 @@
 import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
 import { compararCursos } from '../lib/orden-cursos'
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, Check, Clock, Download, FileText, StickyNote, Trash2, X } from 'lucide-react'
 import { csvCelda } from '../lib/cuaderno-insumos'
@@ -15,7 +16,7 @@ import { CalendarioTrimestre } from './CalendarioTrimestre'
 import './calificaciones.css'
 import './asistencia.css'
 
-type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; fecha_inicio: string | null; fecha_fin: string | null }
+type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null; fecha_inicio: string | null; fecha_fin: string | null }
 type Trimestre = { id_trimestre: string; nombre: string; fecha_inicio: string | null; fecha_fin: string | null }
 type Grupo = { curso_id: string; curso_nombre: string; paralelo_id: string; paralelo_nombre: string; asignatura_id: string; asignatura_nombre: string }
 const estados = [
@@ -122,7 +123,7 @@ export default function AsistenciaPage({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     if (!supabase) { setPeriodos({ estado: 'error' }); return }
     let activo = true
-    void supabase.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,fecha_inicio,fecha_fin')
+    void supabase.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion,fecha_inicio,fecha_fin')
       .order('anio_inicio', { ascending: false }).overrideTypes<Periodo[], { merge: false }>()
       .then(({ data, error }) => { if (activo) setPeriodos(error ? { estado: 'error' } : { estado: 'ok', valor: data ?? [] }) },
         () => { if (activo) setPeriodos({ estado: 'error' }) })
@@ -219,7 +220,7 @@ function AsistenciaPeriodo({ periodo, periodos, cambiarPeriodo, canManage }: {
   return <>
     <section className="grades-directory asistencia-filtros">
       <label>Período lectivo<select value={pid} onChange={e => cambiarPeriodo(e.target.value)} disabled={ocupado}>
-        {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin}</option>)}
+        {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{etiquetaPeriodo(p)}</option>)}
       </select></label>
       <label>Curso<select aria-label="Curso" value={curso} onChange={e => { setIdCurso(e.target.value); setIdParalelo(''); setIdAsignatura('') }}
         disabled={ocupado || !cursos.length}>

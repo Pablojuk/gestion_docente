@@ -16,8 +16,8 @@ export function AccessDeniedPage({ message, onSignOut, onRetryRoles }: AccessDen
     setError('')
     try {
       await onSignOut()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo cerrar la sesión.')
+    } catch {
+      setError('No se pudo cerrar la sesión. Verifica tu conexión e inténtalo nuevamente.')
       setBusy(false)
     }
   }
@@ -29,7 +29,7 @@ export function AccessDeniedPage({ message, onSignOut, onRetryRoles }: AccessDen
         <span className="eyebrow">GESTIÓN DOCENTE · UEEH</span>
         <h1>Acceso no habilitado</h1>
         <p>{message}</p>
-        {error && <div className="form-alert error">{error}</div>}
+        <div role="alert" aria-atomic="true">{error && <div className="form-alert error">{error}</div>}</div>
         {onRetryRoles && <button className="retry-button" type="button" onClick={onRetryRoles}><RefreshCw size={15} /> Reintentar verificación</button>}
         <button className="primary-button" type="button" onClick={() => void handleSignOut()} disabled={busy}>
           <LogOut size={16} /> {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}

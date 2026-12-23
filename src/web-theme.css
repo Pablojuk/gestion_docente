@@ -393,6 +393,12 @@
     background: var(--gd-velo);
   }
 
+  .app-shell .modal-administrativo {
+    max-width: calc(100% - 36px);
+    margin: auto;
+    border: 1px solid var(--gd-borde);
+  }
+
   .login-screen { background: radial-gradient(ellipse at 14% 16%, var(--gd-azul-pastel), transparent 53%), var(--gd-fondo); }
   .login-layout { border-radius: 24px; border-color: var(--gd-borde); box-shadow: var(--gd-sombra-dialogo); }
   .login-layout .login-story {
@@ -415,6 +421,40 @@
   .login-layout .text-button { color: var(--gd-primario); }
   .login-layout .text-button:hover { color: var(--gd-primario-hover); }
   .login-layout .eyebrow { color: var(--gd-institucional); }
+  .loading-screen { color: var(--gd-secundario); background: var(--gd-fondo); }
+  .app-shell :is(.teachers-empty, .students-empty)[role="status"] p,
+  .app-shell .settings-loading[role="status"] p { color: var(--gd-secundario); }
+
+  @media (max-width: 760px) {
+    .login-layout .login-story {
+      min-height: auto;
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 14px 10px;
+      align-items: center;
+    }
+    .login-layout .login-brand { min-width: 0; gap: 8px; }
+    .login-layout .login-brand .brand-crest { width: 42px; height: 48px; object-fit: contain; }
+    .login-layout .login-brand strong { font-size: 14px; }
+    .login-layout .login-brand span { font-size: 8px; letter-spacing: .08em; }
+    .login-layout .login-ministry-logo {
+      grid-column: 2;
+      grid-row: 1;
+      width: min(92px, 24vw);
+      margin: 0;
+    }
+    .login-layout .story-copy { grid-column: 1 / -1; }
+    .login-layout .story-copy h1 { font-size: 21px; letter-spacing: -.45px; margin: 5px 0 0; }
+    .login-layout .story-copy p { margin: 6px 0 0; font-size: 11px; line-height: 1.5; }
+    .login-layout .story-foot { grid-column: 1 / -1; margin: 0; font-size: 11px; }
+    .login-layout .login-panel-wrap { padding: 22px 20px; }
+    .login-layout .login-panel-icon { display: none; }
+    .login-layout .login-security { margin-top: 17px; }
+    .login-layout .input-wrap input { font-size: 16px; }
+    .login-layout .field-label, .login-layout .login-submit, .login-layout .text-button { font-size: 12px; }
+    .login-layout .login-submit { min-height: 44px; }
+  }
   :is(.setup-screen, .auth-status-screen) :is(.setup-card, .auth-status-card) {
     border-color: var(--gd-borde);
     border-radius: var(--gd-radio);

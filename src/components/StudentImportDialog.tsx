@@ -9,7 +9,9 @@ import {
 import './studentImport.css'
 
 type Workbook = ReturnType<typeof parseStudentWorkbook>
-type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+
+type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null }
 type ImportResult = {
   errores: { fila: number; mensaje: string }[]
   resumen: {
@@ -64,7 +66,7 @@ export function StudentImportDialog({
     setCatalogLoading(true)
     setCatalogError(false)
     void Promise.all([
-      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
+      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion')
         .in('estado', ['activo', 'planificado']).order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
       client.from('cursos').select('id_curso,nombre').eq('activo', true),
       client.from('paralelos').select('id_paralelo,nombre').eq('activo', true).order('nombre'),
@@ -215,7 +217,7 @@ export function StudentImportDialog({
             <span>Período lectivo</span>
             <select value={periodo} disabled={Boolean(busy)} onChange={event => { setPeriodo(event.target.value); setFechaEfectiva(''); clearReview() }}>
               <option value="">Selecciona el período</option>
-              {periodos.map(year => <option key={year.id_periodo} value={year.id_periodo}>{periodLabel(year)} · {year.estado}</option>)}
+              {periodos.map(year => <option key={year.id_periodo} value={year.id_periodo}>{etiquetaPeriodo(year)}</option>)}
             </select>
           </label>
           <label>

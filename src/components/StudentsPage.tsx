@@ -1,5 +1,6 @@
 import { compararCursos } from '../lib/orden-cursos'
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { studentSearchFilter } from '../lib/student-search'
+import { ModalAdministrativo } from './ModalAdministrativo'
 import './students.css'
 
 const StudentImportDialog = lazy(() => import('./StudentImportDialog').then(module => ({ default: module.StudentImportDialog })))
@@ -28,7 +30,7 @@ const StudentListDeleteDialog = lazy(() => import('./StudentListDeleteDialog'))
 type Enrollment = { curso_id: string; paralelo_id: string; estado: 'activa' | 'retirada' | 'trasladada' | 'finalizada' }
 type Course = { id_curso: string; nombre: string; activo: boolean }
 type Parallel = { id_paralelo: string; nombre: string; activo: boolean }
-type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null }
 
 type Student = {
   id_estudiante: string
@@ -85,6 +87,7 @@ function errorMessage(error: unknown) {
 }
 
 export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: boolean; onConfigurePeriod: () => void }) {
+  const registrarRef = useRef<HTMLButtonElement>(null)
   const [students, setStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -131,7 +134,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
     setCatalogLoading(true)
     setCatalogError(false)
     void Promise.all([
-      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
+      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion')
         .order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
       client.from('cursos').select('id_curso,nombre,activo'),
       client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
@@ -396,7 +399,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               <button className="students-secondary-button" type="button" onClick={() => setImportOpen(true)}>
                 <FileSpreadsheet size={17} /> Importar Excel
               </button>
-              <button className="students-primary-button" type="button" onClick={openNew}>
+              <button ref={registrarRef} className="students-primary-button" type="button" onClick={openNew}>
                 <Plus size={17} /> Registrar estudiante
               </button>
             </>
@@ -465,7 +468,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
             <select className="students-filter" value={periodId} disabled={!periods.length || catalogLoading}
               onChange={event => { setPeriodId(event.target.value); setPage(1) }} aria-label="Período lectivo del directorio">
               {!periods.length && <option value="">Por configurar</option>}
-              {periods.map(item => <option key={item.id_periodo} value={item.id_periodo}>{periodLabel(item)} · {item.estado}</option>)}
+              {periods.map(item => <option key={item.id_periodo} value={item.id_periodo}>{etiquetaPeriodo(item)}</option>)}
             </select>
           </label>
           <label>
@@ -493,7 +496,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
         )}
 
         {loading ? (
-          <div className="students-empty"><span className="students-spinner" /><p>Cargando padrón de estudiantes…</p></div>
+          <div className="students-empty" role="status"><span className="students-spinner" aria-hidden="true" /><p>Cargando padrón de estudiantes…</p></div>
         ) : loadError ? (
           <div className="students-empty error">
             <AlertCircle size={25} />
@@ -617,8 +620,8 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
       )}
 
       {modalOpen && (
-        <div className="students-modal-backdrop" role="presentation">
-          <form className="students-modal" role="dialog" aria-modal="true" aria-labelledby="students-modal-title" onSubmit={saveStudent}>
+        <ModalAdministrativo className="students-modal" tituloId="students-modal-title" ocupado={saving} cerrar={closeModal} retorno={registrarRef}>
+          <form onSubmit={saveStudent}>
             <div className="students-modal-heading">
               <div>
                 <span className="eyebrow">PADRÓN INSTITUCIONAL</span>
@@ -676,12 +679,11 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
               </button>
             </div>
           </form>
-        </div>
+        </ModalAdministrativo>
       )}
 
       {pendingStatus && (
-        <div className="students-modal-backdrop" role="presentation">
-          <div className="students-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="students-confirm-title">
+        <ModalAdministrativo className="students-confirm-modal" tituloId="students-confirm-title" ocupado={statusSaving} cerrar={() => setPendingStatus(null)} retorno={registrarRef}>
             <div className="students-modal-heading">
               <div>
                 <span className="eyebrow">GESTIÓN SEGURA DEL PADRÓN</span>
@@ -702,8 +704,7 @@ export function StudentsPage({ canManage, onConfigurePeriod }: { canManage: bool
                 {statusSaving ? 'Procesando…' : 'Confirmar operación'}
               </button>
             </div>
-          </div>
-        </div>
+        </ModalAdministrativo>
       )}
     </section>
   )

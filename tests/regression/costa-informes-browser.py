@@ -19,6 +19,43 @@ def elegir(page, etiqueta, valor):
     page.get_by_label(etiqueta, exact=True).select_option(valor, timeout=10000)
 
 
+def revisar_cuaderno_movil(page, evidencia):
+    tabla = page.get_by_role("table", name="Insumos y calificaciones")
+    expect(tabla).to_be_visible()
+    for ancho in (355, 390):
+        page.set_viewport_size({"width": ancho, "height": 844})
+        scroll = page.locator(".cuaderno-scroll")
+        scroll.scroll_into_view_if_needed()
+        medidas = scroll.evaluate("""e => {
+            const nombre = e.querySelector('tbody .cuaderno-fijo');
+            const nota = e.querySelector('tbody input');
+            const antes = nombre.getBoundingClientRect().left;
+            e.scrollLeft = 500;
+            return { antes, despues: nombre.getBoundingClientRect().left,
+                nota: nota.getBoundingClientRect().height, ancho: e.clientWidth,
+                nombre: nombre.getBoundingClientRect().width };
+        }""")
+        assert abs(medidas["antes"] - medidas["despues"]) <= 2, medidas
+        assert medidas["nota"] >= 40 and medidas["ancho"] - medidas["nombre"] >= 130, medidas
+        page.screenshot(path=evidencia / f"cuaderno-{ancho}.png")
+        scroll.evaluate("e => e.scrollLeft = 0")
+    page.set_viewport_size({"width": 1440, "height": 1050})
+
+
+def revisar_foco_dialogo(page, nombre):
+    abrir = page.get_by_role("button", name=nombre, exact=True)
+    abrir.click()
+    dialogo = page.get_by_role("dialog", name=nombre)
+    expect(dialogo).to_be_visible()
+    assert dialogo.evaluate("e => e.contains(document.activeElement)")
+    for _ in range(10):
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.closest('dialog[open]') !== null || document.activeElement === document.body")
+    page.keyboard.press("Escape")
+    expect(dialogo).to_have_count(0)
+    expect(abrir).to_be_focused()
+
+
 def mostrar_pdf(page, browser, destino, selector="iframe.boletines-vista"):
     marcado = page.locator(selector).get_attribute("srcdoc")
     assert marcado
@@ -55,6 +92,8 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     elegir(tutor, "Curso", "CUR-001")
     elegir(tutor, "Paralelo", "costa-qa-a")
     elegir(tutor, "Materia", "ASIG-001")
+    expect(tutor.get_by_label("Período lectivo", exact=True).locator("option:checked")).to_have_text("2027–2028 · Modelo Costa 2027 · Activo")
+    revisar_cuaderno_movil(tutor, evidencia)
     tutor.get_by_role("button", name="Editar Tarea", exact=True).click()
     tutor.get_by_label("Nombre del insumo").fill(titulo_actividad)
     tutor.get_by_role("button", name="Aplicar", exact=True).click()
@@ -211,6 +250,7 @@ def revisar_rectorado(page):
     expect(page.get_by_role("heading", name="Parámetros generales del sistema")).to_be_visible()
 
     page.locator('[data-module="docentes"]').click()
+    revisar_foco_dialogo(page, "Registrar docente")
     page.get_by_role("button", name="Registrar docente", exact=True).click()
     ficha = page.get_by_role("dialog", name="Registrar docente")
     ficha.get_by_label("Nombres").fill("Docente")
@@ -220,6 +260,8 @@ def revisar_rectorado(page):
     ficha.get_by_role("button", name="Registrar docente", exact=True).click()
     expect(page.get_by_text("correo-ficha@example.test", exact=True)).to_be_visible()
     verificar_alta_auth(page)
+    page.locator('[data-module="estudiantes"]').click()
+    revisar_foco_dialogo(page, "Registrar estudiante")
 
 
 def main():

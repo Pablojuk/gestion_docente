@@ -6,6 +6,7 @@ import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { cargosCertificado, firmaRectorado, type Firmas } from '../features/documentos/firmas'
 import { useCallback, useEffect, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
 import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, nombrePeriodo,
   nombreMateria, type Alumno, type Institucion, type Periodo, type Plantilla } from '../features/boletines/datos'
 import { generarBoletinDesarrollo } from '../features/boletines/desarrollo'
@@ -54,7 +55,7 @@ export default function CertificadosPage({ institucion, canManage }: { instituci
       : carga.estado === 'error' ? <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
       : periodo ? <>
         <div className="grades-directory boletines-filtros">
-          <SelectorDocumento etiqueta="Período lectivo" opciones={periodos.map(p => ({ id: p.id_periodo, nombre: nombrePeriodo(p) }))}
+          <SelectorDocumento etiqueta="Período lectivo" opciones={periodos.map(p => ({ id: p.id_periodo, nombre: etiquetaPeriodo(p) }))}
             valor={periodo.id_periodo} cambiar={setPeriodoId} />
         </div>
         <CertificadosPeriodo key={periodo.id_periodo} periodo={periodo} institucion={carga.datos.institucion} canManage={canManage} />

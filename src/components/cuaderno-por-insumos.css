@@ -199,3 +199,17 @@
 }
 .cuaderno-numerado tbody .cuaderno-numero { background: #f9fbfe; color: #435a76; }
 .cuaderno-numerado .cuaderno-fijo { left: 44px; }
+
+@media screen and (max-width: 600px) {
+  .cuaderno-numerado .cuaderno-numero { display: none; }
+  .cuaderno-numerado .cuaderno-fijo {
+    left: 0;
+    min-width: 110px;
+    width: 110px;
+    max-width: 110px;
+    overflow-wrap: anywhere;
+  }
+  .cuaderno-numerado td input { min-height: 40px; font-size: 16px; }
+  .cuaderno-numerado .cuaderno-frecuencia { min-height: 40px; }
+  .cuaderno-numerado .cuaderno-columna button { min-width: 30px; min-height: 30px; }
+}

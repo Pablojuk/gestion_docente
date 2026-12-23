@@ -7,7 +7,9 @@ import { fechaLocal } from '../lib/asistencia'
 import './students.css'
 import './matriculas.css'
 
-type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+
+type Period = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null }
 type Course = { id_curso: string; nombre: string; activo: boolean }
 type Parallel = { id_paralelo: string; nombre: string; activo: boolean }
 type Group = { curso_id: string; paralelo_id: string }
@@ -387,7 +389,7 @@ export default function MatriculasPage({ canManage, viewAll, onConfigurePeriod }
     let current = true
     setCatalogError(false)
     void Promise.all([
-      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado').order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
+      client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion').order('anio_inicio', { ascending: false }).order('anio_fin', { ascending: false }),
       client.from('cursos').select('id_curso,nombre,activo'),
       client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
     ]).then(([periods, courses, parallels]) => {
@@ -439,7 +441,7 @@ export default function MatriculasPage({ canManage, viewAll, onConfigurePeriod }
               <div className="students-academic-controls matriculas-filters">
                 <label><span>Período lectivo</span><select className="students-filter" value={periodId} onChange={event => {
                   setPeriodId(event.target.value); setCourseId(''); setParallelId(''); setAccess(null)
-                }}>{catalog.periods.map(item => <option key={item.id_periodo} value={item.id_periodo}>{periodLabel(item)} · {item.estado}</option>)}</select></label>
+                }}>{catalog.periods.map(item => <option key={item.id_periodo} value={item.id_periodo}>{etiquetaPeriodo(item)}</option>)}</select></label>
                 <label><span>Curso</span><select className="students-filter" value={courseId} disabled={!courses.length}
                   onChange={event => { setCourseId(event.target.value); setParallelId('') }}>
                   <option value="">Selecciona un curso</option>

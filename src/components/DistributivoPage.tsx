@@ -5,7 +5,9 @@ import { supabase } from '../lib/supabase'
 import { TutoresCurso } from './TutoresCurso'
 import './distributivo.css'
 
-type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+
+type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null }
 type Curso = { id_curso: string; nombre: string; activo: boolean }
 type Paralelo = { id_paralelo: string; nombre: string; activo: boolean }
 type Asignatura = { id_asignatura: string; nombre: string; activo: boolean }
@@ -73,7 +75,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
       setCargandoCatalogos(true)
       setErrorCatalogos(false)
       const [periodos, cursos, paralelos, asignaturas, docentes, malla] = await Promise.all([
-        client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado').order('anio_inicio', { ascending: false }),
+        client.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion').order('anio_inicio', { ascending: false }),
         client.from('cursos').select('id_curso,nombre,activo'),
         client.from('paralelos').select('id_paralelo,nombre,activo').order('nombre'),
         client.from('asignaturas').select('id_asignatura,nombre,activo').order('nombre'),
@@ -334,7 +336,7 @@ export function DistributivoPage({ canManage }: { canManage: boolean }) {
                     setSolicitudes([])
                     setPeriodoId(event.target.value)
                   }}>
-                    {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin} · {p.estado}</option>)}
+                    {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{etiquetaPeriodo(p)}</option>)}
                   </select>
                 </label>
                 {canManage && periodo?.estado === 'planificado' && (

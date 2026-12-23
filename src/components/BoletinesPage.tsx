@@ -5,7 +5,8 @@ import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { useEffect, useMemo, useState } from 'react'
 import { esCursoDeDesarrollo, perfilDeDesarrollo } from '../lib/cuaderno-desarrollo'
 import { COMPORTAMIENTO } from '../lib/cuaderno-elemental'
-import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, nombreCurso, nombreDocente, nombreMateria, nombrePeriodo, SIN_DOCENTE,
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+import { cargarAsignaciones, cargarDesarrollo, cargarPeriodos, cargarReporte, nombreCurso, nombreDocente, nombreMateria, SIN_DOCENTE,
   type Alumno, type Asignacion, type DatosDesarrollo, type Institucion, type Periodo, type TipoReporte, type Trimestre } from '../features/boletines/datos'
 import { generarBoletinDesarrollo } from '../features/boletines/desarrollo'
 import { generarConsolidadoDesarrollo } from '../features/boletines/consolidado-desarrollo'
@@ -19,7 +20,6 @@ import { ErrorDeCarga, SelectorDocumento as Selector } from './FiltrosDocumento'
 type Option = { id: string; nombre: string }
 const mensajeError = (error: unknown) => error instanceof Error ? error.message : 'Intenta nuevamente.'
 const sinTrimestres: Trimestre[] = []
-const estadosPeriodo: Record<string, string> = { activo: 'Activo', planificado: 'Planificado', cerrado: 'Cerrado' }
 
 function opciones(asignaciones: Asignacion[], convertir: (a: Asignacion) => Option) {
   return [...new Map(asignaciones.map(a => { const o = convertir(a); return [o.id, o] })).values()]
@@ -116,7 +116,7 @@ function BoletinesPeriodo({ periodo, periodos, cambiarPeriodo, institucion, canM
   return <>
     <div className="grades-directory boletines-filtros">
       <Selector etiqueta="Período lectivo" opciones={periodos.map(p => ({
-        id: p.id_periodo, nombre: `${nombrePeriodo(p)} · ${estadosPeriodo[p.estado] ?? p.estado}`,
+        id: p.id_periodo, nombre: etiquetaPeriodo(p),
       }))} valor={periodoId} cambiar={cambiarPeriodo} />
       {canManage && <Selector etiqueta="Docente" opciones={docentes} valor={docenteId}
         cambiar={id => { setDocente(id); setCurso(''); setParalelo(''); setMateria('') }} />}

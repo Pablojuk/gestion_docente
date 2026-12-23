@@ -11,7 +11,9 @@ import './calificaciones.css'
 import './asistencia.css'
 import './reporte-notas.css'
 
-type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string }
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+
+type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null }
 type Trimestre = { id_trimestre: string; nombre: string }
 type Opcion = { id: string; nombre: string }
 type Asignacion = { curso: Opcion; paralelo: Opcion; materia: Opcion }
@@ -33,7 +35,7 @@ export default function ReporteNotasPage() {
   const [estado, setEstado] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    void supabase?.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado')
+    void supabase?.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion')
       .eq('modelo_evaluacion', 'costa_2027').order('anio_inicio', { ascending: false }).abortSignal(controller.signal)
       .then(({ data, error }) => {
         if (controller.signal.aborted) return
@@ -48,7 +50,7 @@ export default function ReporteNotasPage() {
     <header className="grades-heading"><div><h1>Reporte de notas</h1><p>Consulta los aportes formativos de un estudiante por asignatura y parcial.</p></div></header>
     <div className="grades-directory asistencia-filtros">
       <Selector titulo="Período lectivo" valor={periodo} elegir={setPeriodo} lista={periodos.map(p => ({
-        id: p.id_periodo, nombre: `${p.anio_inicio}–${p.anio_fin} · ${p.estado}`,
+        id: p.id_periodo, nombre: etiquetaPeriodo(p),
       }))} />
     </div>
     {estado && <p role="status">{estado}</p>}

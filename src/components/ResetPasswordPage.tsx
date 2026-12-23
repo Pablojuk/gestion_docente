@@ -2,6 +2,7 @@ import { useLogos } from './LogosProvider'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { mensajeCambioContrasena } from '../auth/mensajes'
 
 type ResetPasswordPageProps = {
   onBackToLogin: () => Promise<void>
@@ -39,7 +40,7 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
     try {
       await updatePassword(password)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la contraseña.')
+      setError(mensajeCambioContrasena(cause))
     } finally {
       setBusy(false)
     }
@@ -50,8 +51,8 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
     setActionError('')
     try {
       await onBackToLogin()
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'No se pudo regresar al inicio de sesión.')
+    } catch {
+      setActionError('No se pudo regresar al inicio de sesión. Inténtalo nuevamente.')
     } finally {
       setBusy(false)
     }
@@ -62,8 +63,8 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
     setActionError('')
     try {
       await onFinish()
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'La contraseña se actualizó, pero no se pudo cerrar la sesión actual.')
+    } catch {
+      setActionError('La contraseña se actualizó. No se pudo cerrar la sesión actual; inténtalo nuevamente.')
     } finally {
       setBusy(false)
     }
@@ -93,15 +94,15 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
             <section className="login-panel">
               <div className="login-panel-icon password-success-icon"><CheckCircle2 size={22} /></div>
               <span className="eyebrow">PROCESO COMPLETADO</span>
-              <h2>Contraseña actualizada</h2>
+              <div role="status"><h2>Contraseña actualizada</h2></div>
               <p>Tu nueva contraseña quedó registrada. Cierra esta sesión y vuelve a ingresar con tus credenciales nuevas.</p>
-              {actionError && <div className="form-alert error">{actionError}</div>}
+              <div role="alert" aria-atomic="true">{actionError && <div className="form-alert error">{actionError}</div>}</div>
               <button className="primary-button login-submit" type="button" onClick={() => void handleFinish()} disabled={busy}>
                 {busy ? 'Procesando…' : 'Ir al inicio de sesión'} <ArrowRight size={16} />
               </button>
             </section>
           ) : canSetPassword ? (
-            <form className="login-panel" onSubmit={handleSubmit}>
+            <form className="login-panel" onSubmit={handleSubmit} aria-busy={busy}>
               <div className="login-panel-icon"><KeyRound size={21} /></div>
               <span className="eyebrow">PRIMER ACCESO</span>
               <h2>Crear contraseña</h2>
@@ -120,7 +121,7 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
                 <input id="confirm-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Repite la contraseña" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required minLength={10} />
               </div>
 
-              {error && <div className="form-alert error">{error}</div>}
+              <div role="alert" aria-atomic="true">{error && <div className="form-alert error">{error}</div>}</div>
               <button className="primary-button login-submit" type="submit" disabled={busy}>
                 {busy ? 'Guardando contraseña…' : 'Guardar contraseña'} {!busy && <ArrowRight size={16} />}
               </button>
@@ -132,7 +133,7 @@ export function ResetPasswordPage({ onBackToLogin, onFinish }: ResetPasswordPage
               <span className="eyebrow">ENLACE DE SEGURIDAD</span>
               <h2>Enlace no válido o vencido</h2>
               <p>{errorCode === 'otp_expired' ? 'El enlace ya expiró o fue utilizado. Solicita uno nuevo desde la pantalla de inicio de sesión.' : 'No se detectó una sesión válida de recuperación. Solicita un nuevo enlace desde la pantalla de inicio de sesión.'}</p>
-              {actionError && <div className="form-alert error">{actionError}</div>}
+              <div role="alert" aria-atomic="true">{actionError && <div className="form-alert error">{actionError}</div>}</div>
               <button className="primary-button login-submit" type="button" onClick={() => void handleBack()} disabled={busy}>
                 {busy ? 'Regresando…' : 'Volver al inicio de sesión'} <ArrowRight size={16} />
               </button>

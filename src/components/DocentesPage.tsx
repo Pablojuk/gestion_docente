@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle, CheckCircle2, Edit3, Plus, Search, ShieldCheck,
   UserRound, UserRoundCheck, UserRoundX, X,
@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabase'
 import { CuentaDocenteDialog } from './CuentaDocenteDialog'
 import ImportarDocentes from './ImportarDocentes'
 import { AccesoDocenteDialog } from './AccesoDocenteDialog'
+import { ModalAdministrativo } from './ModalAdministrativo'
 
 type Docente = {
   id_docente: string
@@ -53,6 +54,7 @@ function messageFrom(error: unknown) {
 }
 
 export function DocentesPage() {
+  const registrarRef = useRef<HTMLButtonElement>(null)
   const [docentes, setDocentes] = useState<Docente[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -223,7 +225,7 @@ export function DocentesPage() {
           <h1>Gestión de docentes</h1>
           <p>Administra el directorio institucional y habilita el acceso individual de los docentes.</p>
         </div>
-        <button className="teachers-primary-button" type="button" onClick={openNew}>
+        <button ref={registrarRef} className="teachers-primary-button" type="button" onClick={openNew}>
           <Plus size={17} /> Registrar docente
         </button>
       </div>
@@ -251,7 +253,7 @@ export function DocentesPage() {
         {feedback && !modalOpen && <div className={feedback.type === 'success' ? 'teachers-feedback success' : 'teachers-feedback error'}>{feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}{feedback.text}</div>}
 
         {loading ? (
-          <div className="teachers-empty"><span className="loading-mark" /><p>Cargando directorio de docentes…</p></div>
+          <div className="teachers-empty" role="status"><span className="loading-mark" aria-hidden="true" /><p>Cargando directorio de docentes…</p></div>
         ) : loadError ? (
           <div className="teachers-empty error"><AlertCircle size={22} /><strong>No se pudo cargar el directorio</strong><p>{loadError}</p><button type="button" onClick={() => void loadDocentes()}>Reintentar</button></div>
         ) : filtered.length === 0 ? (
@@ -302,8 +304,8 @@ export function DocentesPage() {
         cerrar={() => setAcceso(null)} onHabilitado={() => { void loadDocentes() }} />}
 
       {modalOpen && (
-        <div className="teachers-modal-backdrop" role="presentation">
-          <form className="teachers-modal" role="dialog" aria-modal="true" aria-labelledby="teachers-modal-title" onSubmit={saveDocente}>
+        <ModalAdministrativo className="teachers-modal" tituloId="teachers-modal-title" ocupado={saving} cerrar={closeModal} retorno={registrarRef}>
+          <form onSubmit={saveDocente}>
             <div className="teachers-modal-heading">
               <div><span className="eyebrow">DIRECTORIO INSTITUCIONAL</span><h2 id="teachers-modal-title">{editing ? 'Editar docente' : 'Registrar docente'}</h2><p>Completa los datos que formarán parte del expediente institucional.</p></div>
               <button type="button" onClick={closeModal} disabled={saving} aria-label="Cerrar formulario"><X size={19} /></button>
@@ -323,7 +325,7 @@ export function DocentesPage() {
             {feedback && <div className={feedback.type === 'success' ? 'teachers-feedback success' : 'teachers-feedback error'}>{feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}{feedback.text}</div>}
             <div className="teachers-modal-footer"><button className="teachers-secondary-button" type="button" onClick={closeModal} disabled={saving}>Cancelar</button><button className="teachers-primary-button" type="submit" disabled={saving}>{saving ? 'Guardando…' : <><CheckCircle2 size={16} /> {editing ? 'Guardar cambios' : 'Registrar docente'}</>}</button></div>
           </form>
-        </div>
+        </ModalAdministrativo>
       )}
     </section>
   )

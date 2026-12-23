@@ -6,7 +6,9 @@ import { JornadasPanel } from './JornadasPanel'
 import './calificaciones.css'
 import './horario.css'
 
-type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; fecha_inicio: string | null; fecha_fin: string | null }
+import { etiquetaPeriodo } from '../lib/periodo-lectivo'
+
+type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; estado: string; modelo_evaluacion?: string | null; fecha_inicio: string | null; fecha_fin: string | null }
 
 export default function HorarioPage({ canManage }: { canManage: boolean }) {
   const [periodos, setPeriodos] = useState<Periodo[]>([])
@@ -21,7 +23,7 @@ export default function HorarioPage({ canManage }: { canManage: boolean }) {
   const [intentoDocentes, setIntentoDocentes] = useState(0)
   useEffect(() => {
     let vigente = true
-    void supabase?.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,fecha_inicio,fecha_fin')
+    void supabase?.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion,fecha_inicio,fecha_fin')
       .order('anio_inicio', { ascending: false }).then(({ data, error: fallo }) => {
         if (!vigente) return
         if (fallo) { setError('No se pudieron consultar los períodos lectivos.'); return }
@@ -59,7 +61,7 @@ export default function HorarioPage({ canManage }: { canManage: boolean }) {
     <div className="horario-contexto-page">
       <label>Período lectivo <select value={periodo} disabled={guardando} onChange={e => setPeriodo(e.target.value)}>
         {!periodos.length && <option value="">Sin período seleccionado</option>}
-        {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{p.anio_inicio}–{p.anio_fin} · {p.estado}</option>)}
+        {periodos.map(p => <option key={p.id_periodo} value={p.id_periodo}>{etiquetaPeriodo(p)}</option>)}
       </select></label>
       {canManage && !administrar && <label>Docente
         <select aria-label="Docente" value={docente} disabled={guardando || !docentes.length}
@@ -78,7 +80,7 @@ export default function HorarioPage({ canManage }: { canManage: boolean }) {
       : <HorarioAgenda key={periodo} periodo={elegido} revision={revision}
         docente={canManage ? docente : undefined} canManage={canManage} onBusy={setGuardando} />)}
     {periodo && canManage && administrar && <><JornadasPanel key={'jornadas:' + periodo} periodo={periodo} periodos={periodos.map(p => ({
-      id: p.id_periodo, nombre: `${p.anio_inicio}–${p.anio_fin}`,
+      id: p.id_periodo, nombre: etiquetaPeriodo(p),
     }))} alCambiar={() => setRevision(r => r + 1)} /><HorariosAdminPanel key={'bloques:' + periodo} periodo={periodo} revision={revision} /></>}
   </section>
 }

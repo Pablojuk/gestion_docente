@@ -28,7 +28,7 @@ function AppContent() {
   if (!isSupabaseConfigured) return <Suspense fallback={espera}><SetupPage /></Suspense>
 
   if (loading) {
-    return <main className="loading-screen"><div className="loading-mark"><span /></div><p>Preparando tu espacio académico…</p></main>
+    return <main className="loading-screen"><div className="loading-mark" aria-hidden="true"><span /></div><p role="status">Preparando tu espacio académico…</p></main>
   }
 
   const isPasswordRoute = new URLSearchParams(window.location.search).get('auth') === 'reset-password'
@@ -41,7 +41,7 @@ function AppContent() {
   if (!user) return <LoginPage />
 
   if (rolesLoading) {
-    return <main className="loading-screen"><div className="loading-mark"><span /></div><p>Verificando tus permisos institucionales…</p></main>
+    return <main className="loading-screen"><div className="loading-mark" aria-hidden="true"><span /></div><p role="status">Verificando tus permisos institucionales…</p></main>
   }
 
   if (rolesError || roles.length === 0) {

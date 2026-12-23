@@ -2,6 +2,7 @@ import { useLogos } from './LogosProvider'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { mensajeInicioSesion, mensajeRecuperacion } from '../auth/mensajes'
 
 export function LoginPage() {
   const { logos } = useLogos()
@@ -23,12 +24,15 @@ export function LoginPage() {
     try {
       if (recoverMode) {
         await sendPasswordReset(email.trim())
-        setSuccess('Si el correo está registrado, recibirás instrucciones para recuperar tu acceso.')
+        setSuccess(mensajeRecuperacion)
       } else {
         await signIn(email.trim(), password)
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo completar la operación.')
+      // La respuesta de recuperación no debe distinguir cuentas existentes,
+      // no confirmadas ni direcciones para las que el envío haya fallado.
+      if (recoverMode) setSuccess(mensajeRecuperacion)
+      else setError(mensajeInicioSesion(cause))
     } finally {
       setBusy(false)
     }
@@ -53,7 +57,7 @@ export function LoginPage() {
         </div>
 
         <div className="login-panel-wrap">
-          <form className="login-panel" onSubmit={handleSubmit}>
+          <form className="login-panel" onSubmit={handleSubmit} aria-busy={busy}>
             <div className="login-panel-icon"><LockKeyhole size={21} /></div>
             <span className="eyebrow">BIENVENIDO</span>
             <h2>{recoverMode ? 'Recuperar acceso' : 'Iniciar sesión'}</h2>
@@ -67,8 +71,8 @@ export function LoginPage() {
               <div className="input-wrap"><LockKeyhole size={17} /><input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Ingresa tu contraseña" value={password} onChange={event => setPassword(event.target.value)} required minLength={6} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
             </>}
 
-            {error && <div className="form-alert error">{error}</div>}
-            {success && <div className="form-alert success">{success}</div>}
+            <div role="alert" aria-atomic="true">{error && <div className="form-alert error">{error}</div>}</div>
+            <div role="status" aria-atomic="true">{success && <div className="form-alert success">{success}</div>}</div>
 
             <button className="primary-button login-submit" type="submit" disabled={busy}>
               {busy ? 'Procesando…' : recoverMode ? 'Enviar enlace' : 'Ingresar'}

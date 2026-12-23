@@ -17,6 +17,22 @@ const { fechasEntre, esDiaLaborable, aplicabilidadAsistencia } = await load('lib
 const { parseStudentWorkbook, prepareStudentRows, validateStudentRows } = await load('lib/student-import')
 const { nota } = await load('features/boletines/plantilla')
 const { firmaDocente, firmaRectorado } = await load('features/documentos/firmas')
+const { etiquetaPeriodo } = await load('lib/periodo-lectivo')
+const { mensajeInicioSesion, mensajeCambioContrasena, mensajeRecuperacion } = await load('auth/mensajes')
+
+test('etiqueta períodos con datos disponibles y distingue estados sin inventar un régimen', () => {
+  const periodo = { anio_inicio: 2027, anio_fin: 2028, estado: 'activo' }
+  assert.equal(etiquetaPeriodo({ ...periodo, modelo_evaluacion: 'costa_2027' }), '2027–2028 · Modelo Costa 2027 · Activo')
+  assert.equal(etiquetaPeriodo({ ...periodo, regimen: 'Sierra', estado: 'cerrado' }), '2027–2028 · Sierra · Cerrado')
+  assert.equal(etiquetaPeriodo({ ...periodo, modelo_evaluacion: 'vigente' }), '2027–2028 · Activo')
+})
+
+test('mensajes de autenticación en español sin distinguir cuentas inexistentes', () => {
+  assert.equal(mensajeInicioSesion({ code: 'user_not_found' }), mensajeInicioSesion({ code: 'invalid_credentials' }))
+  assert.match(mensajeInicioSesion({ code: 'over_request_rate_limit' }), /demasiados intentos/)
+  assert.match(mensajeRecuperacion, /^Si el correo está registrado/)
+  assert.match(mensajeCambioContrasena({ code: 'otp_expired' }), /enlace nuevo/)
+})
 
 for (const c of gradeCases) {
   test(c.id + ' cálculo cuantitativo', () => {

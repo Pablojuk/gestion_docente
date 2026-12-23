@@ -1,4 +1,5 @@
 import { aLetra, equivalenciaAcademica, equivalenciasAcademicas, escalaElemental, notaVisible } from '../../lib/cuaderno-insumos'
+import { estilosTablasDocumentoMovil, prepararTablasDocumento } from '../documentos/vista-movil'
 
 const plantillas = import.meta.glob<string>('./plantillas/*.html', { query: '?raw', import: 'default' })
 const plantillasPreparadas = new Map<string, Promise<string>>()
@@ -169,6 +170,7 @@ export async function documento(archivo: string, hojas: Campos[], titulo: string
       const leyenda = doc.querySelector('.footer-institucional span:last-child')
       if (leyenda) leyenda.textContent = 'Reporte provisional · Registros guardados'
     }
+    prepararTablasDocumento(doc)
     return doc
   })
   const ajusteTrimestral = archivo === 'reporte_trimestral' ? `
@@ -182,6 +184,16 @@ export async function documento(archivo: string, hojas: Campos[], titulo: string
     table.principal thead th { white-space: normal; overflow-wrap: anywhere; }
     :root { color-scheme: light; }
     .boletin-grafico text { fill: #334155; }
+    ${estilosTablasDocumentoMovil}
+    @media screen and (max-width: 720px) {
+      .header-top, .encabezado { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .header-top > :nth-child(2), .encabezado > :nth-child(2) {
+        grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; padding-inline: 0;
+      }
+      .header-top > :first-child, .header-top > :last-child,
+      .encabezado > :first-child, .encabezado > :last-child { justify-self: center; }
+      .header-center .inst-nombre, .encabezado-institucion { font-size: 17px; line-height: 1.3; overflow-wrap: break-word; }
+    }
     @media print {
       html, body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
       .hoja, .report, .tabla-wrap { overflow: visible !important; }

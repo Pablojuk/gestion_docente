@@ -225,7 +225,7 @@ export function ConfiguracionPage({ onInstitutionUpdated }: { onInstitutionUpdat
       </div>
 
       {loading ? (
-        <div className="settings-loading"><span className="loading-mark" /><p>Cargando datos institucionales…</p></div>
+        <div className="settings-loading" role="status"><span className="loading-mark" aria-hidden="true" /><p>Cargando datos institucionales…</p></div>
       ) : loadError ? (
         <div className="settings-access-error">
           <AlertCircle size={21} />

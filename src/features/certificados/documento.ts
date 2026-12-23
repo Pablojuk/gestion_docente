@@ -1,6 +1,7 @@
 import { fuentesLogos, type Logos } from '../../lib/logos'
 import type { Firmas } from '../documentos/firmas'
 import type { TotalesAsistencia } from '../documentos/asistencia'
+import { estilosTablasDocumentoMovil, prepararTablasDocumento } from '../documentos/vista-movil'
 import { cursosElementales, cursosMedia, cursosSuperior, COMPORTAMIENTO } from '../../lib/cuaderno-elemental'
 import { nombrePeriodo, type Alumno, type Institucion, type Periodo, type Trimestre } from '../boletines/datos'
 import { nombreDePdf } from '../boletines/plantilla'
@@ -68,7 +69,7 @@ export async function generarCertificado(
   csp.content = `default-src 'none'; style-src 'unsafe-inline'; img-src ${fuentesLogos}; base-uri 'none'; form-action 'none'`
   doc.head.prepend(csp)
   const estilo = doc.createElement('style')
-  estilo.textContent = estilos
+  estilo.textContent = estilos + estilosTablasDocumentoMovil
   doc.head.append(estilo)
 
   const campos: Record<string, string | null | undefined> = {
@@ -200,5 +201,6 @@ export async function generarCertificado(
       secciones.at(-1)?.before(seccion)
     }
   }
+  prepararTablasDocumento(doc)
   return { titulo, nombrePdf, html: '<!doctype html>' + doc.documentElement.outerHTML }
 }
