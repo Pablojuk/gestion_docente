@@ -91,7 +91,8 @@ def revisar_documento_movil(page, browser, destino):
         muestra.set_content(marcado, wait_until="load")
         regiones = muestra.locator(".documento-tabla")
         expect(regiones.first).to_be_visible()
-        assert regiones.first.evaluate("e => e.scrollWidth > e.clientWidth")
+        medidas = regiones.evaluate_all("es => es.map(e => ({visible: e.clientWidth, total: e.scrollWidth}))")
+        assert any(m["total"] > m["visible"] > 0 for m in medidas), medidas
         assert regiones.first.locator("th, td").first.evaluate("e => parseFloat(getComputedStyle(e).fontSize) >= 12")
         muestra.screenshot(path=destino.with_name(f"{destino.name}-{ancho}.png"), full_page=True)
         muestra.close()

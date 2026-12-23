@@ -186,6 +186,10 @@ export async function documento(archivo: string, hojas: Campos[], titulo: string
     .boletin-grafico text { fill: #334155; }
     ${estilosTablasDocumentoMovil}
     @media screen and (max-width: 720px) {
+      .hoja-a4 { box-sizing: border-box; width: 100%; min-height: 0; padding: 16px 12px; }
+      .hoja-a4 .documento-cuerpo { min-width: 0; }
+      .hoja-a4 .ficha-grid { grid-template-columns: minmax(0, 1fr); }
+      .hoja-a4 .ficha-celda.span-2 { grid-column: auto; }
       .header-top, .encabezado { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .header-top > :nth-child(2), .encabezado > :nth-child(2) {
         grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; padding-inline: 0;
