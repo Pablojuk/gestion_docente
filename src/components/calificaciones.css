@@ -50,20 +50,20 @@
 
 .grades-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding: 14px 18px;
 }
 
-.grades-term-filter {
-  padding: 0 18px 14px;
+@media (max-width: 900px) {
+  .grades-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.grades-term-filter label {
-  max-width: 280px;
+@media (max-width: 520px) {
+  .grades-filters { grid-template-columns: minmax(0, 1fr); }
 }
 
-.grades-directory :is(.grades-filters, .grades-term-filter) label {
+.grades-filters label {
   display: grid;
   gap: 5px;
   min-width: 0;
@@ -96,10 +96,13 @@
 }
 
 .grades-select-value {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.grades-select > svg { flex-shrink: 0; }
 
 .grades-select .grades-filter {
   position: absolute;

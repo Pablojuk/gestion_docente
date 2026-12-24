@@ -1,5 +1,6 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 type Cuenta = { email: string | null; verified: boolean; suspended: boolean; email_pending: string | null }
@@ -85,8 +86,9 @@ export function CuentaDocenteDialog({ userId, nombre, activo, cerrar, onChange }
     onCancel={e => { e.preventDefault(); if (!busy) cerrar() }}>
     <form onSubmit={confirmar}>
       <div className="teachers-modal-heading"><div><h2>Administrar cuenta</h2><p>{nombre}</p></div>
-        <button type="button" disabled={busy} onClick={cerrar}>Cerrar</button></div>
+        <button type="button" disabled={busy} onClick={cerrar} aria-label="Cerrar"><X size={19} /></button></div>
       {cuenta && <>
+        <div className="teachers-access-body">
         <p><strong>Correo en Auth</strong> {cuenta.email ?? 'Sin correo'} · {cuenta.verified ? 'Confirmado' : 'Sin confirmar'}</p>
         <p><strong>Acceso</strong> {cuenta.suspended ? 'Suspendido' : 'Habilitado'}</p>
         {cuenta.email_pending && <p>Confirmación pendiente para {cuenta.email_pending}.</p>}
@@ -106,10 +108,12 @@ export function CuentaDocenteDialog({ userId, nombre, activo, cerrar, onChange }
           disabled={busy} value={correo} onChange={e => setCorreo(e.target.value)} /></label>}
         {accion === 'reset_password' && <p>Auth enviará el enlace al correo confirmado del titular.</p>}
         {accion === 'request_email_change' && <p>El docente deberá iniciar el cambio desde su sesión y confirmar los correos requeridos por Auth.</p>}
-        <button type="submit" className="teachers-primary-button" disabled={!accion || busy}>{busy ? 'Procesando…' : 'Confirmar operación'}</button>
         <details><summary>Historial ({historial.length})</summary><ul>{historial.map(item => <li key={item.id}>
           {eventos[item.action] ?? item.action} · {new Date(item.created_at).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' })}
         </li>)}</ul></details>
+        </div>
+        <div className="teachers-modal-footer"><button type="submit" className="teachers-primary-button" disabled={!accion || busy}>
+          {busy ? 'Procesando…' : 'Confirmar operación'}</button></div>
       </>}
       {error && <p className="teachers-feedback error" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}

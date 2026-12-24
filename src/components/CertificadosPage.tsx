@@ -15,7 +15,8 @@ import { cargarAlumnosCertificado, cargarNotasCertificados, gruposDisponibles, n
 import { unirCertificados } from '../features/certificados/lote'
 import { nombreDePdf } from '../features/boletines/plantilla'
 import { CompartirCertificado } from './CompartirCertificado'
-import type { SeleccionFirmas } from '../features/certificados/enlaces'
+import { crearEnlace, revocarEnlace, type SeleccionFirmas } from '../features/certificados/enlaces'
+import { CompartirDocumentoPublico } from './CompartirDocumentoPublico'
 import { nominaInformes } from '../features/informes/documentos'
 import { VistaInformeAprendizaje } from './VistaInformeAprendizaje'
 import VistaDetalle from './DetalleNotasPage'
@@ -24,6 +25,8 @@ import { ErrorDeCarga, SelectorDocumento } from './FiltrosDocumento'
 import { PanelDocumento, type Carga, type DocumentoImprimible } from './PanelDocumento'
 import './calificaciones.css'
 import './certificados.css'
+
+const compartirPublico = import.meta.env.VITE_PREPRODUCCION === 'true'
 
 function useCargar<T>(cargar: (signal: AbortSignal) => Promise<T>) {
   const [carga, setCarga] = useState<Carga<T>>({ estado: 'cargando' })
@@ -95,7 +98,7 @@ function CertificadosPeriodo({ periodo, institucion, canManage }: { periodo: Per
     .sort((a, b) => a.paralelo_nombre.localeCompare(b.paralelo_nombre, 'es', { numeric: true }))
   const grupo = paralelos.find(g => g.paralelo_id === paraleloId) ?? (paralelos.length === 1 ? paralelos[0] : undefined)
   return <>
-    <div className="grades-directory boletines-filtros">
+    <div className="grades-directory boletines-filtros certificado-filtros">
       <SelectorDocumento etiqueta="Curso" opciones={cursos} valor={curso} cambiar={id => { setCursoId(id); setParaleloId('') }} />
       <SelectorDocumento etiqueta="Paralelo" opciones={paralelos.map(g => ({ id: g.paralelo_id, nombre: g.paralelo_nombre }))}
         valor={grupo?.paralelo_id ?? ''} cambiar={setParaleloId} />
@@ -149,7 +152,7 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
   const llave = JSON.stringify(contexto)
 
   return <>
-    <div className="grades-directory boletines-filtros">
+    <div className="grades-directory boletines-filtros certificado-filtros">
       <SelectorDocumento etiqueta="Tipo de documento" opciones={tipos} valor={elegido} cambiar={id => {
         setTipo(id)
         setCursoCompleto(false)
@@ -161,12 +164,10 @@ function CertificadosGrupo({ grupo, catalogo, periodo, institucion, canManage }:
         valor={String(parcial)} cambiar={id => setParcial(id === '2' ? 2 : 1)} />}
       {elegido === 'detalle' && <SelectorDocumento etiqueta="Asignatura" opciones={materias}
         valor={materia?.id ?? ''} cambiar={setMateriaId} />}
-      <div className="certificado-modos">
-        <SelectorDocumento etiqueta="Estudiante" opciones={alumnos} valor={alumno?.id ?? ''}
-          cambiar={id => { setAlumnoId(id); setCursoCompleto(false) }} />
+      <SelectorDocumento etiqueta="Estudiante" opciones={alumnos} valor={alumno?.id ?? ''}
+        cambiar={id => { setAlumnoId(id); setCursoCompleto(false) }} />
         {elegido === 'certificado' && canManage && alumnos.length > 0 && <button type="button" className="grades-secondary-button"
           aria-pressed={cursoCompleto} onClick={() => { setAlumnoId(''); setCursoCompleto(true) }}>Certificados del curso</button>}
-      </div>
     </div>
     {elegido === 'certificado' && canManage && <FirmasDocumento cargos={cargosCertificado} control={controlFirmas} />}
     {carga.estado === 'cargando' ? <p className="grades-message" role="status">Cargando estudiantes…</p>
@@ -199,12 +200,16 @@ function CertificadoTutoria({ matricula, corte, nombre }: { matricula: string; c
     const instantanea = data as Instantanea
     return prepararInstantanea(instantanea, logos)
   }, [matricula, corte, logos]))
-  return <>
-    {carga.estado === 'lista' && import.meta.env.VITE_PREPRODUCCION === 'true' &&
-      <CompartirCertificado matricula={matricula} corte={corte} firmas={{}} /> }
-    <PanelDocumento tipo="certificado" titulo="Certificado individual" detalle={nombre}
-      estado="Calificaciones guardadas hasta el corte seleccionado." carga={carga} actualizar={recargar} />
-  </>
+  return <PanelDocumento tipo="certificado" titulo="Certificado individual" detalle={nombre}
+    estado="Calificaciones guardadas hasta el corte seleccionado." carga={carga} actualizar={recargar}
+    acciones={compartirPublico ? <AccionCompartirCertificado matricula={matricula} corte={corte} firmas={{}} disponible={carga.estado === 'lista'} /> : undefined} />
+}
+
+function AccionCompartirCertificado({ matricula, corte, firmas, disponible }: {
+  matricula: string; corte: string; firmas: SeleccionFirmas; disponible: boolean
+}) {
+  return <CompartirDocumentoPublico documento="certificado" disponible={disponible}
+    crear={() => crearEnlace(matricula, corte, firmas)} revocar={() => revocarEnlace(matricula, corte)} />
 }
 
 function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalogo, corteId, firmas, elecciones, canManage }: {
@@ -256,12 +261,14 @@ function VistaCertificado({ grupo, periodo, alumno, alumnos, institucion, catalo
   const carga = registros.estado === 'lista' ? documento : registros
 
   return <>
-    {canManage && alumno && carga.estado === 'lista' &&
+    {!compartirPublico && canManage && alumno && carga.estado === 'lista' &&
       <CompartirCertificado key={alumno.id + ':' + corteId} matricula={alumno.id} corte={corteId} firmas={elecciones} />}
     <PanelDocumento tipo="certificado" titulo={!canManage ? 'Consulta de calificaciones' : alumno ? 'Certificado individual' : 'Certificados del curso'}
       detalle={alumno?.nombre ?? (alumnos.length + (alumnos.length === 1 ? ' estudiante' : ' estudiantes'))}
       estado={!alumno ? 'Cada certificado empieza en una página nueva del PDF.'
         : esDesarrollo ? 'Informe cualitativo de desarrollo y aprendizaje.' : 'Calificaciones guardadas hasta el corte seleccionado.'}
-      carga={carga} actualizar={actualizar} soloConsulta={!canManage} />
+      carga={carga} actualizar={actualizar} soloConsulta={!canManage}
+      acciones={compartirPublico && canManage && alumno ? <AccionCompartirCertificado matricula={alumno.id}
+        corte={corteId} firmas={elecciones} disponible={carga.estado === 'lista'} /> : undefined} />
   </>
 }

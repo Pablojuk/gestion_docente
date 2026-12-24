@@ -255,7 +255,7 @@
 .teachers-access-body{display:grid;justify-items:start;gap:10px;font-size:13px}
 .teachers-access-body label{display:grid;width:100%;gap:5px;font-weight:700}
 .teachers-access-body p{margin:0;line-height:1.5}
-.teachers-access-body input{width:100%;padding:10px;border:1px solid #dbe4f2;border-radius:8px;font:inherit;color:#1c2d4b}
+.teachers-access-body :is(input,select){width:100%;min-width:0;padding:10px;border:1px solid #dbe4f2;border-radius:8px;font:inherit;color:#1c2d4b;background:#fff}
 .teachers-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
 .teachers-modal-heading h2{font:800 20px Manrope,sans-serif;color:#1c2d4b;margin:7px 0 5px}
 .teachers-modal-heading p{font-size:10px;color:#8a97aa;margin:0}

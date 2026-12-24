@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { AlumnoParcial } from '../features/boletines/parcial'
 import type { Institucion } from '../features/boletines/datos'
 import type { GrupoCertificado } from '../features/certificados/datos'
 import { cargosCertificado, firmaRectorado } from '../features/documentos/firmas'
-import { consultarInforme, renderizarInforme, type ContextoInforme } from '../features/informes/documentos'
+import { consultarInforme, gestionarInformePublico, renderizarInforme, type ContextoInforme } from '../features/informes/documentos'
 import { useLogos } from './LogosProvider'
 import { FirmasDocumento, useFirmas, useTutorSugerido } from './FirmasDocumento'
 import { PanelDocumento, type Carga } from './PanelDocumento'
 import { TextoDocumentoGeneral } from './TextoDocumentoGeneral'
 import { TextoInformeParcial } from './VistaInformeParcial'
 import { CompartirInforme } from './CompartirInforme'
+import { CompartirDocumentoPublico } from './CompartirDocumentoPublico'
 
 type Vista = Awaited<ReturnType<typeof consultarInforme>> & { documento: Awaited<ReturnType<typeof renderizarInforme>> }
 
@@ -49,6 +50,9 @@ export function VistaInformeAprendizaje({ contexto, alumno, grupo, institucion, 
 
   const vista = carga.estado === 'lista' ? carga.datos : undefined
   const definitivo = vista?.informe.definitivo === true
+  const compartirPublico = import.meta.env.VITE_PREPRODUCCION === 'true'
+  const consultarEnlace = useCallback(() => gestionarInformePublico({ matricula, periodo, trimestre, parcial }, 'estado', {}, ''),
+    [matricula, periodo, trimestre, parcial])
   return <>
     <FirmasDocumento cargos={cargosCertificado} control={{ ...firmas, cargando: firmas.cargando || bloqueado }} />
     {vista?.informe.clase === 'parcial' && <TextoInformeParcial informe={vista.informe} alumno={alumno}
@@ -60,9 +64,13 @@ export function VistaInformeAprendizaje({ contexto, alumno, grupo, institucion, 
     <PanelDocumento titulo="Informe individual de aprendizaje" detalle={alumno.nombre}
       carga={carga.estado === 'lista' ? { estado: 'lista', datos: carga.datos.documento } : carga}
       actualizar={bloqueado ? undefined : actualizar} tipo="informe" soloConsulta={!definitivo || bloqueado}
+      acciones={compartirPublico ? <CompartirDocumentoPublico documento="informe" disponible={definitivo && !bloqueado}
+        consultar={consultarEnlace}
+        crear={() => gestionarInformePublico(contexto, 'crear', elecciones, vista?.revision ?? '')}
+        revocar={() => gestionarInformePublico(contexto, 'revocar', {}, '')} /> : undefined}
       estado={bloqueado ? 'Guarda o descarta la edición antes de emitir el informe.'
         : definitivo ? 'Informe disponible para emisión.' : 'Vista provisional · Registros o cierre pendientes.'} />
-    {vista && <CompartirInforme contexto={contexto} firmas={elecciones} revision={vista.revision}
+    {!compartirPublico && vista && <CompartirInforme contexto={contexto} firmas={elecciones} revision={vista.revision}
       disponible={definitivo && !bloqueado} canManage={canManage} />}
   </>
 }

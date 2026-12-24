@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import InstitutionalApp from './components/InstitutionalApp'
-import { prefijoCertificado, prefijoCertificadoPublico, prefijoDetalleNotas, prefijoInformeAprendizaje, prefijoReporteAsignatura } from './lib/rutas-compartidas'
+import { prefijoCertificado, prefijoCertificadoPublico, prefijoDetalleNotas, prefijoInformeAprendizaje, prefijoInformePublico, prefijoReporteAsignatura } from './lib/rutas-compartidas'
 
 const CertificadoCompartido = lazy(() => import('./components/CertificadoCompartidoPage'))
 const DetalleNotasCompartido = lazy(() => import('./components/DetalleNotasCompartidoPage'))
@@ -26,6 +26,12 @@ export default function App() {
   if (import.meta.env.VITE_PREPRODUCCION === 'true' && token.startsWith(prefijoCertificadoPublico)) {
     return <Suspense fallback={<p role="status">Abriendo certificado…</p>}>
       <CertificadoCompartido key={token} token={token.slice(prefijoCertificadoPublico.length)} publico />
+    </Suspense>
+  }
+
+  if (import.meta.env.VITE_PREPRODUCCION === 'true' && token.startsWith(prefijoInformePublico)) {
+    return <Suspense fallback={<p role="status">Abriendo informe…</p>}>
+      <InformeCompartido key={token} token={token.slice(prefijoInformePublico.length)} publico />
     </Suspense>
   }
 

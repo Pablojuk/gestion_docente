@@ -321,11 +321,10 @@ function GradePeriod({ period, periodOptions, onPeriodChange, canManage, draftDi
             onChange={id => { setParallelId(id); setSubjectId('') }} placeholder="Selecciona un paralelo" />
           <SelectField label="Materia" options={subjectOptions} value={subject?.id ?? ''} disabled={draftDirty}
             onChange={setSubjectId} placeholder="Selecciona una materia" />
+          {loaded && (!perfil || !termOptions.length) && <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''}
+            disabled={draftDirty} allowBlank={!cuaderno} onChange={setTermId}
+            placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />}
         </div>
-        {loaded && (!perfil || !termOptions.length) && <div className="grades-term-filter">
-          <SelectField label="Trimestre" options={termOptions} value={term?.id ?? ''} disabled={draftDirty} allowBlank={!cuaderno}
-            onChange={setTermId} placeholder={terms.length ? 'Selecciona un trimestre' : 'Sin trimestres configurados'} />
-        </div>}
         {(pestañasTrimestre || admiteCierre || puedeEditarPonderacion) && <div className="grades-period-tools">
           {(pestañasTrimestre || admiteCierre) && <div className="cuaderno-trimestres" role="group" aria-label="Trimestres y cierre anual">
             {termOptions.map(opcion => <button type="button" key={opcion.id} className="grades-secondary-button"

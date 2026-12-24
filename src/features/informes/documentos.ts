@@ -1,7 +1,7 @@
 import type { ContenidoTexto } from './textos-generales'
 import { renderizarReporteAsignatura, type ReporteAsignatura } from './reporte-asignatura'
 import { supabase } from '../../lib/supabase'
-import { prefijoInformeAprendizaje } from '../../lib/rutas-compartidas'
+import { prefijoInformeAprendizaje, prefijoInformePublico } from '../../lib/rutas-compartidas'
 import { cargarLogos, type Logos } from '../../lib/logos'
 import type { Parcial } from '../../lib/cuaderno-insumos'
 import type { Institucion, Periodo, Trimestre } from '../boletines/datos'
@@ -90,6 +90,32 @@ export async function leerInforme(token: string, signal: AbortSignal) {
   const logos = await cargarLogos(signal)
   const documento = informe.clase === 'asignatura' ? renderizarReporteAsignatura(informe, logos) : await renderizarInforme(informe, logos)
   return { ...documento, vence_en }
+}
+
+export async function gestionarInformePublico(contexto: ContextoInforme, accion: 'estado' | 'crear' | 'revocar',
+  firmas: SeleccionFirmas, revision: string) {
+  const { data, error } = await cliente().rpc('gestionar_enlace_informe_qa', {
+    p_matricula: contexto.matricula, p_periodo: contexto.periodo, p_trimestre: contexto.trimestre,
+    p_parcial: contexto.parcial, p_accion: accion, p_revision: revision,
+    p_tutor: firmas.tutor ?? null, p_rector: firmas.rector ?? null,
+  })
+  if (error) throw new Error(error.message)
+  if (!data?.vence_en) return null
+  const url = new URL(import.meta.env.BASE_URL, window.location.origin)
+  if (data.token) url.hash = prefijoInformePublico + data.token
+  return { url: data.token ? url.href : '', venceEn: data.vence_en as string }
+}
+
+export async function leerInformePublico(token: string, signal: AbortSignal) {
+  if (!/^[0-9a-f]{64}$/.test(token)) return null
+  const { data, error } = await cliente().rpc('leer_enlace_informe_qa', { p_token: token }).abortSignal(signal)
+  if (error) throw new Error('No se pudo consultar el informe. Intenta nuevamente.')
+  if (data?.estado === 'revocado') throw new Error('El enlace del informe fue revocado.')
+  if (data?.estado === 'vencido') throw new Error('El enlace del informe venció.')
+  if (data?.estado === 'limitado') throw new Error('Intenta consultar el informe nuevamente en un minuto.')
+  if (data?.estado !== 'vigente') return null
+  const logos = await cargarLogos(signal)
+  return { ...await renderizarInforme(data.informe, logos), vence_en: data.vence_en as string }
 }
 
 export async function renderizarInforme(informe: InformeAprendizaje, logos: Logos):

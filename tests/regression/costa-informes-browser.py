@@ -1,5 +1,6 @@
 """Comprueba el recorrido de los docentes y representantes en el stack aislado."""
 import os
+import re
 from zipfile import ZipFile
 from urllib.parse import parse_qs, urlparse
 from pathlib import Path
@@ -197,17 +198,17 @@ def revisar_reporte_asignatura(browser, url, evidencia):
     elegir(tutor, "Estudiante", "costa-qa-m1")
     expect(vista.get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
     mostrar_pdf(tutor, browser, evidencia / "certificado-de-tutoria")
-    tutor.get_by_text("Compartir enlace del certificado", exact=True).click()
+    tutor.get_by_role("button", name="Compartir certificado", exact=True).click()
     tutor.get_by_role("button", name="Generar enlace", exact=True).click()
-    enlace_cert = tutor.get_by_role("textbox", name="Enlace del certificado").input_value(timeout=15000)
+    enlace_cert = tutor.get_by_role("textbox", name="Enlace temporal").input_value(timeout=15000)
     assert "#certificado-publico=" in enlace_cert
     anonimo = browser.new_page()
     anonimo.goto(enlace_cert)
     expect(anonimo.frame_locator("iframe").get_by_text("Demo, Andrea", exact=False).first).to_be_attached()
     expect(anonimo.get_by_role("button", name="Ingresar")).to_have_count(0)
     expect(anonimo.frame_locator("iframe").get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
-    tutor.get_by_role("button", name="Desactivar enlace", exact=True).click()
-    expect(tutor.get_by_text("Enlace desactivado.", exact=True)).to_be_visible()
+    tutor.get_by_role("button", name="Revocar enlace", exact=True).click()
+    expect(tutor.get_by_text("Enlace revocado.", exact=True)).to_be_visible()
     anonimo.reload()
     expect(anonimo.get_by_role("alert")).to_contain_text("revocado")
     anonimo.close()
@@ -267,6 +268,10 @@ def revisar_rectorado(page):
 
     page.locator('[data-module="calificaciones"]').click()
     elegir(page, "Período lectivo", "costa-qa")
+    filtros = page.locator('.grades-filters .grades-select')
+    geometria = filtros.evaluate_all("es => es.map(e => {const r=e.getBoundingClientRect();return {x:r.x,y:r.y,fin:r.right};})")
+    assert len({f['y'] for f in geometria}) == 2, geometria
+    assert all(a['y'] != b['y'] or a['fin'] <= b['x'] for a, b in zip(geometria, geometria[1:])), geometria
     elegir(page, "Docente", "costa-qa-otro")
     elegir(page, "Curso", "CUR-001")
     elegir(page, "Paralelo", "costa-qa-a")
@@ -330,23 +335,19 @@ def main():
         page.get_by_role("button", name="Actualizar").click()
         expect(page.get_by_role("textbox", name="Recomendaciones de aprendizaje")).to_have_value(recomendacion)
 
-        page.get_by_text("Compartir enlace del informe", exact=True).click()
-        page.get_by_label("Correo de la cuenta verificada").fill("representante.costa@example.test")
-        page.get_by_role("button", name="Vincular representante verificado").click()
-        expect(page.get_by_text("Representante vinculado a este estudiante.")).to_be_visible()
-        page.get_by_role("button", name="Generar enlace", exact=True).click()
-        campo = page.get_by_role("textbox", name="Enlace del informe")
+        page.get_by_role("button", name="Compartir informe", exact=True).click()
+        dialogo = page.get_by_role("dialog", name="Compartir informe")
+        expect(dialogo.get_by_label("Correo de la cuenta verificada")).to_have_count(0)
+        dialogo.get_by_role("button", name="Generar enlace", exact=True).click()
+        campo = dialogo.get_by_role("textbox", name="Enlace temporal")
         expect(campo).to_be_visible()
         enlace = campo.input_value()
+        assert "#informe-publico=" in enlace
+        expect(dialogo.get_by_role("link", name="Compartir por WhatsApp")).to_have_attribute("href", re.compile(r"^https://wa\.me/\?text="))
 
         tercero = browser.new_page(viewport={"width": 390, "height": 880})
         tercero.goto(enlace)
-        expect(tercero.get_by_role("heading", name="Consulta de documentos")).to_be_visible()
-        ingresar(tercero, "otro.representante@example.test")
-        expect(tercero.get_by_text("El informe no está disponible", exact=False)).to_be_visible()
-        expect(tercero.locator("iframe")).to_have_count(0)
-        tercero.get_by_role("button", name="Cambiar de cuenta").click()
-        ingresar(tercero, "representante.costa@example.test")
+        expect(tercero.get_by_role("button", name="Ingresar", exact=True)).to_have_count(0)
         expect(tercero.frame_locator("iframe").locator("#doc-estudiante")).to_contain_text("Demo, Andrea")
         expect(tercero.frame_locator("iframe").locator("#doc-parcial")).to_have_text("Parcial 2")
         tercero.locator("iframe").evaluate(
@@ -358,7 +359,9 @@ def main():
         page.get_by_role("button", name="Revocar enlace", exact=True).click()
         expect(page.get_by_text("Enlace revocado.", exact=True)).to_be_visible()
         tercero.reload()
-        expect(tercero.get_by_text("El informe no está disponible", exact=False)).to_be_visible()
+        expect(tercero.get_by_role("alert")).to_contain_text("revocado")
+        dialogo.get_by_role("button", name="Cerrar", exact=True).click()
+        tercero.close()
 
         elegir(page, "Tipo de documento", "trimestral")
         expect(vista.get_by_text("8,72", exact=True).first).to_be_visible()
@@ -381,6 +384,10 @@ def main():
         expect(vista.locator('[data-academic-field="t3"]').first).to_be_visible()
         elegir(page, "Tipo de documento", "certificado")
         expect(page.get_by_role("heading", name="Certificado individual")).to_be_visible()
+        expect(page.get_by_role("button", name="Compartir certificado")).to_be_enabled()
+        filtros = page.locator('.certificado-filtros').last.locator('select')
+        alturas = filtros.evaluate_all("es => es.map(e => e.getBoundingClientRect().height)")
+        assert max(alturas) - min(alturas) <= 1, alturas
         expect(page.get_by_text("Observaciones y recomendaciones del documento", exact=True)).to_have_count(0)
         expect(vista.get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
 

@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
 import { Printer } from 'lucide-react'
-import { leerInforme } from '../features/informes/documentos'
+import { leerInforme, leerInformePublico } from '../features/informes/documentos'
 import { useDocumentoCompartido } from './useDocumentoCompartido'
 import './certificados.css'
 
 const vencimiento = (datos: { vence_en: string }) => datos.vence_en
 
-export default function InformeCompartidoPage({ token }: { token: string }) {
-  const { carga, reintentar } = useDocumentoCompartido(token, leerInforme, vencimiento)
+export default function InformeCompartidoPage({ token, publico = false }: { token: string; publico?: boolean }) {
+  const leer = publico ? leerInformePublico : leerInforme
+  const { carga, reintentar } = useDocumentoCompartido(token, leer, vencimiento)
   const marco = useRef<HTMLIFrameElement>(null)
   const [verificando, setVerificando] = useState(false)
   const [aviso, setAviso] = useState('')
@@ -16,7 +17,7 @@ export default function InformeCompartidoPage({ token }: { token: string }) {
     setVerificando(true)
     setAviso('')
     try {
-      const actual = await leerInforme(token, AbortSignal.timeout(15000))
+      const actual = await leer(token, AbortSignal.timeout(15000))
       if (actual && Date.parse(actual.vence_en) > Date.now()) marco.current?.contentWindow?.print()
       else reintentar()
     } catch {
@@ -31,6 +32,7 @@ export default function InformeCompartidoPage({ token }: { token: string }) {
 
   return <main className="certificado-publico">
     <title>{titulo + ' · U.E. Emiliano Hinostroza'}</title>
+    {publico && <meta name="robots" content="noindex, nofollow, noarchive" />}
     <header>
       <p>U.E. Emiliano Hinostroza</p>
       <h1>{titulo}</h1>
@@ -45,6 +47,7 @@ export default function InformeCompartidoPage({ token }: { token: string }) {
         {aviso && <p role="alert">{aviso}</p>}
         <iframe ref={marco} title="Informe del estudiante" className="certificado-publico-vista"
           sandbox="allow-same-origin allow-modals" referrerPolicy="no-referrer" srcDoc={carga.datos.html} />
-      </> : <p role="status">El informe no está disponible para esta cuenta o el enlace ya venció. Consulta con Rectorado.</p>}
+      </> : <p role="status">{publico ? 'El enlace del informe no está disponible.'
+        : 'El informe no está disponible para esta cuenta o el enlace ya venció. Consulta con Rectorado.'}</p>}
   </main>
 }

@@ -63,7 +63,7 @@ export function PanelDocumento({ titulo, detalle, estado, carga, actualizar, tip
           disabled={exportando || carga.estado !== 'lista'} onClick={() => void exportar()}>
           <FileSpreadsheet size={16} /> {exportando ? 'Preparando Excel…' : 'Descargar Excel'}
         </button>}
-        {acciones && <button type="button" className="grades-secondary-button" disabled={!listo || carga.estado !== 'lista'}
+        {!soloConsulta && acciones && <button type="button" className="grades-secondary-button" disabled={!listo || carga.estado !== 'lista'}
           title="Elige Guardar como PDF en el diálogo del navegador" onClick={imprimir}><Download size={16} /> Descargar PDF</button>}
         {!soloConsulta && <button type="button" className={acciones ? "grades-secondary-button" : "teachers-primary-button"} disabled={!listo || carga.estado !== 'lista'}
           onClick={imprimir}><Printer size={16} /> {acciones ? 'Imprimir' : 'Imprimir / Guardar PDF'}</button>}
