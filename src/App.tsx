@@ -29,7 +29,8 @@ export default function App() {
     </Suspense>
   }
 
-  if (import.meta.env.VITE_PREPRODUCCION === 'true' && token.startsWith(prefijoInformePublico)) {
+  if (import.meta.env.VITE_PREPRODUCCION === 'true' && import.meta.env.VITE_ENLACES_INFORME_QA === 'true'
+    && token.startsWith(prefijoInformePublico)) {
     return <Suspense fallback={<p role="status">Abriendo informe…</p>}>
       <InformeCompartido key={token} token={token.slice(prefijoInformePublico.length)} publico />
     </Suspense>

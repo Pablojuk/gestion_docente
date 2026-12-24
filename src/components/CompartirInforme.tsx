@@ -5,8 +5,8 @@ import { representantes, compartirInforme, revocarInforme, type ContextoInforme,
 import { fechaEnlaceNotas } from './InformeDetalleNotas'
 import { SelectorDocumento } from './FiltrosDocumento'
 
-export function CompartirInforme({ contexto, firmas, revision, disponible, canManage }: {
-  contexto: ContextoInforme; firmas: SeleccionFirmas; revision: string; disponible: boolean; canManage: boolean
+export function CompartirInforme({ contexto, firmas, revision, disponible, canManage, abierto }: {
+  contexto: ContextoInforme; firmas: SeleccionFirmas; revision: string; disponible: boolean; canManage: boolean; abierto?: boolean
 }) {
   const [lista, setLista] = useState<Representante[]>([])
   const [seleccion, setSeleccion] = useState('')
@@ -59,7 +59,7 @@ export function CompartirInforme({ contexto, firmas, revision, disponible, canMa
     }
   }
 
-  return <details className="grades-directory certificado-compartir">
+  return <details className="grades-directory certificado-compartir" open={abierto}>
     <summary>Compartir enlace del informe</summary>
     <div className="certificado-compartir-cuerpo">
       <p>El representante seleccionado debe ingresar con su cuenta verificada. El enlace vence en siete días.</p>

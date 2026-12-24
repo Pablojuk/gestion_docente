@@ -11,6 +11,7 @@ import { TextoDocumentoGeneral } from './TextoDocumentoGeneral'
 import { TextoInformeParcial } from './VistaInformeParcial'
 import { CompartirInforme } from './CompartirInforme'
 import { CompartirDocumentoPublico } from './CompartirDocumentoPublico'
+import { Share2 } from 'lucide-react'
 
 type Vista = Awaited<ReturnType<typeof consultarInforme>> & { documento: Awaited<ReturnType<typeof renderizarInforme>> }
 
@@ -23,6 +24,7 @@ export function VistaInformeAprendizaje({ contexto, alumno, grupo, institucion, 
   const [carga, setCarga] = useState<Carga<Vista>>({ estado: 'cargando' })
   const [version, setVersion] = useState(0)
   const [bloqueado, setBloqueado] = useState(false)
+  const [compartirVerificado, setCompartirVerificado] = useState(false)
   const elecciones = firmas.elecciones
   const { matricula, periodo, trimestre, parcial } = contexto
 
@@ -50,7 +52,8 @@ export function VistaInformeAprendizaje({ contexto, alumno, grupo, institucion, 
 
   const vista = carga.estado === 'lista' ? carga.datos : undefined
   const definitivo = vista?.informe.definitivo === true
-  const compartirPublico = import.meta.env.VITE_PREPRODUCCION === 'true'
+  const qa = import.meta.env.VITE_PREPRODUCCION === 'true'
+  const compartirPublico = qa && import.meta.env.VITE_ENLACES_INFORME_QA === 'true'
   const consultarEnlace = useCallback(() => gestionarInformePublico({ matricula, periodo, trimestre, parcial }, 'estado', {}, ''),
     [matricula, periodo, trimestre, parcial])
   return <>
@@ -67,10 +70,15 @@ export function VistaInformeAprendizaje({ contexto, alumno, grupo, institucion, 
       acciones={compartirPublico ? <CompartirDocumentoPublico documento="informe" disponible={definitivo && !bloqueado}
         consultar={consultarEnlace}
         crear={() => gestionarInformePublico(contexto, 'crear', elecciones, vista?.revision ?? '')}
-        revocar={() => gestionarInformePublico(contexto, 'revocar', {}, '')} /> : undefined}
+        revocar={() => gestionarInformePublico(contexto, 'revocar', {}, '')} /> : qa ?
+        <button type="button" className="teachers-primary-button" disabled={!definitivo || bloqueado}
+          aria-expanded={compartirVerificado} aria-controls="compartir-informe-verificado"
+          onClick={() => setCompartirVerificado(actual => !actual)}><Share2 size={16} /> Compartir informe</button> : undefined}
       estado={bloqueado ? 'Guarda o descarta la edición antes de emitir el informe.'
         : definitivo ? 'Informe disponible para emisión.' : 'Vista provisional · Registros o cierre pendientes.'} />
-    {!compartirPublico && vista && <CompartirInforme contexto={contexto} firmas={elecciones} revision={vista.revision}
-      disponible={definitivo && !bloqueado} canManage={canManage} />}
+    {!compartirPublico && vista && <div id="compartir-informe-verificado" hidden={qa && !compartirVerificado}>
+      {(!qa || compartirVerificado) && <CompartirInforme contexto={contexto} firmas={elecciones} revision={vista.revision}
+        disponible={definitivo && !bloqueado} canManage={canManage} abierto={qa} />}
+    </div>}
   </>
 }

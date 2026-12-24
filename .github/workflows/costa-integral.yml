@@ -90,7 +90,7 @@ jobs:
           stack="$RUNNER_TEMP/costa-stack"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$(npx --yes supabase@3.5.0 --workdir "$stack" status -o json | jq -er '.PUBLISHABLE_KEY // .ANON_KEY')"
           printf '::add-mask::%s\n' "$VITE_SUPABASE_PUBLISHABLE_KEY"
-          export VITE_PREPRODUCCION=true COSTA_QA_EVIDENCIA="$RUNNER_TEMP/costa-evidencia"
+          export VITE_PREPRODUCCION=true VITE_ENLACES_INFORME_QA=true COSTA_QA_EVIDENCIA="$RUNNER_TEMP/costa-evidencia"
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
             < tests/regression/costa-documentos-fixture.sql
           docker exec -i supabase_db_gd-remediation-test psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
