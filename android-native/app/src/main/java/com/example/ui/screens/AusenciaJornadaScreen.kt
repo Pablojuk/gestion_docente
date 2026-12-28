@@ -239,7 +239,7 @@ internal fun AusenciaJornadaScreen(
             confirmButton = { TextButton(onClick = {
                 pendingReverse = null
                 if (selection != null) operate { reverse(selection, event) to "Reversión aplicada" }
-            }) { Text("Revertir") } })
+            }) { Text("Confirmar reversión") } })
     }
 }
 

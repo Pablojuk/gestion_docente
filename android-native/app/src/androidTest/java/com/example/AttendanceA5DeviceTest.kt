@@ -87,7 +87,7 @@ class DayAbsenceScreenTest {
         compose.onNodeWithText("Confirmar ausencia").performClick()
         form.performScrollToNode(hasText("Revertir", substring = false))
         compose.onNodeWithText("Revertir", substring = false).performClick()
-        compose.onNodeWithText("Revertir", substring = false).performClick()
+        compose.onNodeWithText("Confirmar reversión").performClick()
         form.performScrollToNode(hasText("Revertido"))
         compose.onNodeWithText("Revertido").assertExists()
         compose.runOnIdle {

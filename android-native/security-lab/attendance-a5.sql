@@ -188,4 +188,33 @@ reset role;
 select pg_temp.exige((select count(*) from public.marcas_asistencia where (sesion_id,estado,observacion) in (
   ('00000000-0000-4000-8000-00000000a520','FI','Android'),('00000000-0000-4000-8000-00000000a521','AT','Web')))=2,
   'La reversión restaura los datos de cada origen');
+update private.rectificaciones_asistencia set registrada_en=registrada_en-interval '1 minute' where id=:'evento';
+-- Otra corrección desde Android seguida por una edición web en una de las dos sesiones.
+set local role android_docente;
+select set_config('request.jwt.claims',jsonb_build_object(
+  'sub','00000000-0000-4000-8000-000000002701','session_id','00000000-0000-4000-8000-000000002701',
+  'role','android_docente','client_id',:'client_id')::text,true);
+select public.ausencia_jornada('costa-qa-m1',:'lunes','prever')->>'revision' as revision_conflicto \gset
+select pg_temp.exige(public.ausencia_jornada('costa-qa-m1',:'lunes','registrar','FJ','Segunda prueba',:'revision_conflicto',true)->>'cantidad'='2',
+  'Segunda jornada con revisión actual');
+select public.ausencia_jornada('costa-qa-m1',:'lunes','historial')->0->>'id' as evento_conflicto \gset
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-000000002702","session_id":"00000000-0000-4000-8000-00000000a702","role":"authenticated"}',true);
+select pg_temp.exige(public.guardar_asistencia_horario('00000000-0000-4000-8000-00000000a511',:'lunes',
+  '00000000-0000-4000-8000-00000000a521','marcar',5,'{"costa-qa-m1":{"estado":"AT","observacion":"Edición posterior web"}}')=6,
+  'Edición web después de aplicar la jornada');
+reset role;
+set local role android_docente;
+select set_config('request.jwt.claims',jsonb_build_object(
+  'sub','00000000-0000-4000-8000-000000002701','session_id','00000000-0000-4000-8000-000000002701',
+  'role','android_docente','client_id',:'client_id')::text,true);
+select pg_temp.rechazo('40001',format('select public.ausencia_jornada(%L,%L,%L,p_rectificacion=>%L)',
+  'costa-qa-m1',:'lunes','revertir',:'evento_conflicto'));
+reset role;
+select pg_temp.exige((select count(*) from public.marcas_asistencia where (sesion_id,estado,observacion) in (
+  ('00000000-0000-4000-8000-00000000a520','FJ','Segunda prueba'),
+  ('00000000-0000-4000-8000-00000000a521','AT','Edición posterior web')))=2,
+  'El rechazo de la reversión conserva todas las marcas, sin aplicación parcial');
 rollback;
