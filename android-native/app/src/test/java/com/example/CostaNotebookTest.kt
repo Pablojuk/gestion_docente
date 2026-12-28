@@ -3,6 +3,7 @@ package com.example
 import com.example.data.AcademicData
 import com.example.data.COSTA_BEHAVIOR_RPC
 import com.example.data.COSTA_GRADES_RPC
+import com.example.data.CostaActivity
 import com.example.data.NotebookContract
 import com.example.data.acceptsGradeRpc
 import com.example.data.costaNotebook
@@ -59,6 +60,24 @@ class CostaNotebookTest {
         assertThrows(IllegalStateException::class.java) {
             civic.withGrade(partial2, "otra-matricula", skill, 1, 400)
         }
+    }
+
+    @Test fun behaviorRequiresBothCompletePartialsAndKeepsTheHalfPoint() {
+        val fixture = data().raw
+        fixture.put("sheets", JSONObject("""{"con":[{
+          "trimestre_id":"t1","revision":2,
+          "insumos":[{"id":"equipo","titulo":"Equipo","tipo":"aporte"},{"id":"empatia","titulo":"Empatía","tipo":"aporte"},
+            {"id":"relaciones","titulo":"Relaciones","tipo":"aporte"},{"id":"emocion","titulo":"Emoción","tipo":"aporte"}],
+          "observaciones_parciales":{"1":{"m":{"equipo":400,"empatia":400,"relaciones":400,"emocion":400}},
+            "2":{"m":{"equipo":400,"empatia":300,"relaciones":300,"emocion":300}}}
+        }]}"""))
+        val book = AcademicData(fixture).costaNotebook("con", Trimester.T1)!!
+        val skills = book.activities(book.initial)
+        assertEquals(14.5, book.confirmedBehavior("m", skills))
+        assertNull(book.confirmedBehavior("m", skills + CostaActivity("otra", "Otra")))
+        val draft = book.withGrade(book.initial, "m", "empatia", 2, null)
+        assertNull(book.behavior(draft, "m", skills, 2))
+        assertEquals(14.5, book.confirmedBehavior("m", skills))
     }
 
     @Test fun olderPeriodsAndCostaNeverExchangeWriteContracts() {

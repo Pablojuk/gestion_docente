@@ -177,10 +177,10 @@ private fun CostaActivities(
             item {
                 if (socio) {
                     val score = if (partial == 4) {
-                        val first = notebook.behavior(body, student.id, skillSelection, 1)
-                        val second = notebook.behavior(body, student.id, skillSelection, 2)
-                        if (first != null && second != null) (first + second) / 2.0 else null
+                        val confirmedSkills = notebook.activities(notebook.initial).filter { it.id in behaviorSkills }
+                        notebook.confirmedBehavior(student.id, confirmedSkills)
                     } else notebook.behavior(body, student.id, skillSelection, partial)?.toDouble()
+                    if (partial == 4) Text("Consolidado de los dos parciales sincronizados.")
                     val label = catalog.rows(if (behavior) "comportamiento" else "civica").lastOrNull {
                         score != null && score >= it.getDouble("minimo")
                     }?.text("descripcion") ?: "Valoración pendiente"

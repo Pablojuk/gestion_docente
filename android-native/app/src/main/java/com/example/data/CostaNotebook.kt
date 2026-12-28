@@ -146,6 +146,12 @@ internal class CostaNotebook(
         return calculateCostaGrades(items.ifEmpty { fixedActivities }, notes, kind, projectWeight, project)
     }
 
+    fun confirmedBehavior(student: String, selection: List<CostaActivity>): Double? {
+        val first = behavior(initial, student, selection, 1) ?: return null
+        val second = behavior(initial, student, selection, 2) ?: return null
+        return (first + second) / 2.0
+    }
+
     fun behavior(body: JSONObject, student: String, selection: List<CostaActivity>, partial: Int): Int? {
         val values = selection.map { grade(body, student, it.id, partial) as? Int }
         val expected = if (kind == NotebookContract.BEHAVIOR) 4 else 9
