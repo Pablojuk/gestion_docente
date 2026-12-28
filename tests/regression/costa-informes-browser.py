@@ -85,6 +85,18 @@ def mostrar_pdf(page, browser, destino, selector="iframe.boletines-vista"):
     muestra.close()
 
 
+def revisar_certificado_sin_observaciones(vista):
+    expect(vista.locator('.bloque-observaciones, aside.observaciones')).to_have_count(0)
+    for texto in (
+        "Observaciones y recomendaciones de aprendizaje",
+        "Observación parcial sintética.",
+        "Completar y revisar las actividades formativas.",
+        "Observación trimestral sintética.",
+        "Recomendación trimestral sintética.",
+    ):
+        expect(vista.get_by_text(texto, exact=False)).to_have_count(0)
+
+
 def revisar_documento_movil(page, browser, destino):
     marcado = page.locator("iframe.boletines-vista").get_attribute("srcdoc")
     for ancho in (355, 390):
@@ -327,13 +339,9 @@ def main():
         revisar_documento_movil(page, browser, evidencia / "certificado-movil")
         elegir(page, "Parcial", "2")
         expect(vista.locator(".tabla-calificaciones")).to_contain_text("9,50")
-        recomendacion = "Completar y revisar las actividades formativas."
-        page.get_by_role("textbox", name="Recomendaciones de aprendizaje").fill(recomendacion)
-        expect(page.get_by_role("button", name="Imprimir / Guardar PDF")).to_have_count(0)
-        page.get_by_role("button", name="Guardar observaciones y recomendaciones").click()
-        expect(vista.locator(".bloque-observaciones")).to_contain_text(recomendacion)
-        page.get_by_role("button", name="Actualizar").click()
-        expect(page.get_by_role("textbox", name="Recomendaciones de aprendizaje")).to_have_value(recomendacion)
+        expect(page.get_by_role("textbox", name="Recomendaciones de aprendizaje")).to_have_count(0)
+        expect(page.get_by_role("button", name="Descargar PDF", exact=True)).to_be_enabled()
+        revisar_certificado_sin_observaciones(vista)
 
         page.get_by_role("button", name="Compartir informe", exact=True).click()
         dialogo = page.get_by_role("dialog", name="Compartir informe")
@@ -350,6 +358,7 @@ def main():
         expect(tercero.get_by_role("button", name="Ingresar", exact=True)).to_have_count(0)
         expect(tercero.frame_locator("iframe").locator("#doc-estudiante")).to_contain_text("Demo, Andrea")
         expect(tercero.frame_locator("iframe").locator("#doc-parcial")).to_have_text("Parcial 2")
+        revisar_certificado_sin_observaciones(tercero.frame_locator("iframe"))
         tercero.locator("iframe").evaluate(
             "(frame) => { frame.contentWindow.print = () => { frame.dataset.impreso = 'si' } }"
         )
@@ -365,23 +374,20 @@ def main():
 
         elegir(page, "Tipo de documento", "trimestral")
         expect(vista.get_by_text("8,72", exact=True).first).to_be_visible()
-        expect(vista.get_by_text(recomendacion, exact=False)).to_be_visible()
         expect(vista.locator('[data-academic-field="t2"]')).to_have_count(0)
-        page.get_by_text("Observaciones y recomendaciones del documento", exact=True).click()
-        page.get_by_role("textbox", name="Observaciones académicas").fill("Observación trimestral sintética.")
-        expect(page.get_by_role("button", name="Imprimir / Guardar PDF")).to_have_count(0)
-        page.get_by_role("button", name="Guardar observaciones y recomendaciones").click()
-        expect(vista.get_by_text("Observación trimestral sintética.", exact=False)).to_be_visible()
+        expect(page.get_by_text("Observaciones y recomendaciones del documento", exact=True)).to_have_count(0)
+        revisar_certificado_sin_observaciones(vista)
 
         elegir(page, "Estudiante", "costa-qa-m2")
         expect(page.get_by_text("Vista provisional", exact=False)).to_be_visible()
-        expect(page.get_by_role("button", name="Imprimir / Guardar PDF")).to_have_count(0)
+        expect(page.get_by_role("button", name="Descargar PDF", exact=True)).to_have_count(0)
 
         elegir(page, "Estudiante", "costa-qa-m1")
         elegir(page, "Tipo de documento", "anual")
         expect(page.get_by_label("Parcial", exact=True)).to_have_count(0)
         expect(page.get_by_label("Trimestre", exact=True)).to_have_count(0)
         expect(vista.locator('[data-academic-field="t3"]').first).to_be_visible()
+        revisar_certificado_sin_observaciones(vista)
         elegir(page, "Tipo de documento", "certificado")
         expect(page.get_by_role("heading", name="Certificado individual")).to_be_visible()
         expect(page.get_by_role("button", name="Compartir certificado")).to_be_enabled()
@@ -389,7 +395,7 @@ def main():
         alturas = filtros.evaluate_all("es => es.map(e => e.getBoundingClientRect().height)")
         assert max(alturas) - min(alturas) <= 1, alturas
         expect(page.get_by_text("Observaciones y recomendaciones del documento", exact=True)).to_have_count(0)
-        expect(vista.get_by_text("Observaciones y recomendaciones de aprendizaje", exact=True)).to_have_count(0)
+        revisar_certificado_sin_observaciones(vista)
 
 
         elegir(page, "Curso", "CUR-000")

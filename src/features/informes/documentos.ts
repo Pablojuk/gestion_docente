@@ -9,6 +9,7 @@ import { generarInformeParcial, type AlumnoParcial, type DatosParcial } from '..
 import type { GrupoCertificado } from '../certificados/datos'
 import type { SeleccionFirmas } from '../certificados/enlaces'
 import { prepararInstantanea, type Instantanea } from '../certificados/instantanea'
+import { quitarObservacionesDeAprendizaje } from '../certificados/sin-observaciones'
 import { firmaDocente, firmaRectorado, type DocenteFirmante } from '../documentos/firmas'
 
 type InformeParcial = {
@@ -88,7 +89,7 @@ export async function leerInforme(token: string, signal: AbortSignal) {
   if (!data) return null
   const { informe, vence_en } = data as { informe: InformeAprendizaje | ReporteAsignatura; vence_en: string }
   const logos = await cargarLogos(signal)
-  const documento = informe.clase === 'asignatura' ? renderizarReporteAsignatura(informe, logos) : await renderizarInforme(informe, logos)
+  const documento = informe.clase === 'asignatura' ? renderizarReporteAsignatura(informe, logos) : await renderizarInformeDeCertificados(informe, logos)
   return { ...documento, vence_en }
 }
 
@@ -115,7 +116,14 @@ export async function leerInformePublico(token: string, signal: AbortSignal) {
   if (data?.estado === 'limitado') throw new Error('Intenta consultar el informe nuevamente en un minuto.')
   if (data?.estado !== 'vigente') return null
   const logos = await cargarLogos(signal)
-  return { ...await renderizarInforme(data.informe, logos), vence_en: data.vence_en as string }
+  return { ...await renderizarInformeDeCertificados(data.informe, logos), vence_en: data.vence_en as string }
+}
+
+export async function renderizarInformeDeCertificados(informe: InformeAprendizaje, logos: Logos) {
+  const { titulo, nombrePdf, html } = await renderizarInforme(informe, logos)
+  const documento = new DOMParser().parseFromString(html, 'text/html')
+  quitarObservacionesDeAprendizaje(documento)
+  return { titulo, nombrePdf, html: '<!doctype html>' + documento.documentElement.outerHTML }
 }
 
 export async function renderizarInforme(informe: InformeAprendizaje, logos: Logos):

@@ -1,6 +1,7 @@
 import { cargarLogos, fuentesLogos, logosOriginales, urlLogoPermitida } from '../../lib/logos'
 import { prefijoCertificado, prefijoCertificadoPublico } from '../../lib/rutas-compartidas'
 import { supabase } from '../../lib/supabase'
+import { quitarObservacionesDeAprendizaje } from './sin-observaciones'
 
 export const esTokenCertificado = (token: string) => /^[0-9a-f]{64}$/.test(token)
 
@@ -22,10 +23,7 @@ export function certificadoParaCompartir(html: string) {
   const plantilla = document.createElement('template')
   plantilla.innerHTML = html
   plantilla.content.querySelectorAll('[data-cert-field="student-id"]').forEach(nodo => nodo.parentElement?.remove())
-  plantilla.content.querySelectorAll('aside.observaciones').forEach(nodo => nodo.remove())
-  for (const titulo of plantilla.content.querySelectorAll('section > h2')) {
-    if (titulo.textContent?.trim() === 'Observaciones y recomendaciones de aprendizaje') titulo.parentElement?.remove()
-  }
+  quitarObservacionesDeAprendizaje(plantilla.content)
 
   for (const nodo of plantilla.content.querySelectorAll('*')) {
     if (!elementosPermitidos.has(nodo.localName) || nodo.namespaceURI !== 'http://www.w3.org/1999/xhtml') {

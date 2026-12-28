@@ -25,3 +25,13 @@ on conflict do nothing;
 
 insert into private.periodos_enlace_reporte_qa (periodo_id) values ('costa-qa') on conflict do nothing;
 insert into private.periodos_certificado_publico_qa (periodo_id) values ('costa-qa') on conflict do nothing;
+
+insert into private.recomendaciones_informe_parcial
+  (trimestre_id,matricula_id,parcial,observaciones,recomendaciones,revision,actualizado_por)
+values ('costa-qa-t1','costa-qa-m1',2,'Observación parcial sintética.',
+  'Completar y revisar las actividades formativas.',1,'00000000-0000-4000-8000-000000002710');
+
+insert into private.textos_documento_general
+  (matricula_id,corte,tipo,observaciones,recomendaciones,automatico,revision,actualizado_por)
+values ('costa-qa-m1','costa-qa-t1','trimestral','Observación trimestral sintética.',
+  'Recomendación trimestral sintética.',false,1,'00000000-0000-4000-8000-000000002710');
