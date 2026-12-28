@@ -5,6 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.auth.AccessDenied
 import com.example.data.AcademicData
 import com.example.data.AcademicRepository
+import com.example.data.AttendanceGroup
+import com.example.data.CLASS_ATTENDANCE_RPC
+import com.example.data.DayAbsenceEvent
+import com.example.data.DayAbsencePreview
+import com.example.data.DayAbsenceSelection
+import com.example.data.DayAttendanceMark
+import com.example.data.classAttendanceIdentity
 import com.example.data.humanDate
 import com.example.data.contract
 import com.example.data.CostaNotebook
@@ -20,6 +27,7 @@ import com.example.data.remote.GradeReport
 import com.example.data.remote.AnnualGrade
 import com.example.data.remote.SupabaseFailure
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
@@ -49,7 +57,6 @@ import com.example.model.SyncOperationLog
 import com.example.model.SyncOperationStatus
 import com.example.model.Trimester
 import com.example.model.WeekOption
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,10 +148,20 @@ internal class AcademicViewModel(
             refreshOutbox()
             return
         }
+        val weekId = currentWeek.id
+        val previous = _uiState.value
+        val hasDraft = attendanceHasEdits(previous)
+        val active = previous.activeAttendanceSlot?.let { data.slot(it.sessionKey) }
+        if (active != null && !hasDraft) attendanceBase = data
         activeData.value = data
         _uiState.update { state -> state.copy(
             schoolYear = data.schoolYear,
-            selectedWeekIndex = data.weeks.indexOfFirst { it.id == currentWeek.id }.takeIf { it >= 0 } ?: data.todayWeekIndex,
+            selectedWeekIndex = data.weeks.indexOfFirst { it.id == weekId }.takeIf { it >= 0 } ?: data.todayWeekIndex,
+            selectedDetailSlot = state.selectedDetailSlot?.let { data.slot(it.sessionKey) },
+            activeAttendanceSlot = if (hasDraft) state.activeAttendanceSlot else active,
+            attendanceDraft = if (active == null || hasDraft) state.attendanceDraft else attendanceStatuses(data, active),
+            attendanceNotesDraft = if (active == null || hasDraft) state.attendanceNotesDraft
+                else data.attendance[active.sessionKey]?.notes.orEmpty(),
             selectedGradeAssignmentId = state.selectedGradeAssignmentId.takeIf { id -> data.gradeAssignments.any { it.id == id } }
                 ?: data.gradeAssignments.firstOrNull()?.id.orEmpty(),
             selectedCourseFilterId = state.selectedCourseFilterId.takeIf { it in data.coursesById }
@@ -222,7 +239,7 @@ internal class AcademicViewModel(
     private fun defaultTabForScreen(screen: AppScreen): NavTab = when (screen) {
         AppScreen.INICIO -> NavTab.INICIO
         AppScreen.HORARIO -> NavTab.HORARIO
-        AppScreen.ASISTENCIA -> NavTab.ASISTENCIA
+        AppScreen.ASISTENCIA, AppScreen.AUSENCIA_JORNADA -> NavTab.ASISTENCIA
         AppScreen.CALIFICACIONES -> NavTab.CALIFICACIONES
         else -> NavTab.MAS
     }
@@ -355,15 +372,35 @@ internal class AcademicViewModel(
         _uiState.update { it.copy(selectedDayIndex = dayIndex.coerceIn(0, 4)) }
     }
 
-    fun stepWeek(delta: Int) {
-        val nextIndex = (_uiState.value.selectedWeekIndex + delta)
-            .coerceIn(0, academic.weeks.lastIndex)
-        if (nextIndex == _uiState.value.selectedWeekIndex) return
-        changeWeekWithShimmer(nextIndex)
-    }
+    fun stepWeek(delta: Int) = openScheduleWeek(LocalDate.parse(currentWeek.id).plusWeeks(delta.toLong()))
 
-    fun goToTodayMonday() {
-        changeWeekWithShimmer(targetWeekIndex = 1, targetDayIndex = 0)
+    fun goToTodayMonday() = openScheduleWeek(academic.referenceWeek, day = 0)
+
+    private fun openScheduleWeek(date: LocalDate, day: Int? = null) {
+        val state = _uiState.value
+        if (state.isScheduleLoading || state.isPeriodLoading || !academic.includesAcademicWeek(date)) return
+        val slot = academic.weeks.indexOfFirst { it.id == date.toString() }
+        if (slot >= 0) {
+            selectScheduleWeek(slot, day)
+            return
+        }
+        val period = academic.periodId ?: return
+        _uiState.update { it.copy(isScheduleLoading = true) }
+        viewModelScope.launch {
+            try {
+                val access = repository.auth.access(academic.owner, recheck = true)
+                    ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+                applySnapshot(repository.refresh(access, period, date))
+                val index = academic.weeks.indexOfFirst { it.id == date.toString() }
+                if (index >= 0) selectScheduleWeek(index, day)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                showMessage("Conéctate a Internet para consultar una semana que aún no está descargada.")
+            } finally {
+                _uiState.update { it.copy(isScheduleLoading = false) }
+            }
+        }
     }
 
     fun selectAcademicPeriod(id: String) {
@@ -425,7 +462,7 @@ internal class AcademicViewModel(
                 val access = repository.auth.access(academic.owner, recheck = true)
                     ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
                 repository.sync(academic.owner)
-                applySnapshot(repository.refresh(access, chosenPeriodId))
+                applySnapshot(repository.refresh(access, chosenPeriodId, LocalDate.parse(currentWeek.id)))
                 _uiState.update { it.copy(syncMode = SyncMode.SYNCED) }
                 refreshOutbox()
             } catch (failure: CancellationException) {
@@ -442,26 +479,16 @@ internal class AcademicViewModel(
         }
     }
 
-    private fun changeWeekWithShimmer(targetWeekIndex: Int, targetDayIndex: Int? = null) {
-        viewModelScope.launch {
-            _uiState.update { state ->
-                val newWeek = academic.weeks[targetWeekIndex]
-                val firstClassSlot = academic.scheduleSlotsByWeek[newWeek.id]
-                    .orEmpty()
-                    .firstOrNull { it.isCurrentSession }
-                    ?: academic.scheduleSlotsByWeek[newWeek.id]
-                        .orEmpty()
-                        .firstOrNull { it.assignment != null }
-                state.copy(
-                    selectedWeekIndex = targetWeekIndex,
-                    selectedDayIndex = targetDayIndex ?: state.selectedDayIndex,
-                    selectedDetailSlot = firstClassSlot,
-                    showDetailSheet = false,
-                    isScheduleLoading = true
-                )
-            }
-            delay(420L)
-            _uiState.update { it.copy(isScheduleLoading = false) }
+    private fun selectScheduleWeek(index: Int, day: Int?) {
+        _uiState.update { state ->
+            val slots = academic.scheduleSlotsByWeek[academic.weeks[index].id].orEmpty()
+            state.copy(
+                selectedWeekIndex = index,
+                selectedDayIndex = day ?: state.selectedDayIndex,
+                selectedDetailSlot = slots.firstOrNull { it.isCurrentSession && it.ownClass }
+                    ?: slots.firstOrNull { it.ownClass },
+                showDetailSheet = false,
+            )
         }
     }
 
@@ -495,14 +522,19 @@ internal class AcademicViewModel(
         prepareAttendanceScreen(slot, fromSchedule = true)
     }
 
+    private fun attendanceStatuses(data: AcademicData, slot: ScheduleSlot): Map<String, PrototypeAttendanceStatus> =
+        data.attendance[slot.sessionKey]?.statuses
+            ?: if (slot.enabled) data.studentsForSlot(slot).filter { it.enrolled }
+                .associate { it.id to PrototypeAttendanceStatus.PRESENT } else emptyMap()
+
     private fun prepareAttendanceScreen(slot: ScheduleSlot, fromSchedule: Boolean) {
+        if (!slot.ownClass) return
         attendanceBase = academic
         lastQueuedAttendance = null
-        val assignment = slot.assignment ?: return
+        if (slot.assignment == null) return
         _uiState.update { state ->
             val existing = state.savedAttendance[slot.sessionKey]
-            val initialDraft = existing?.statuses
-                ?: if (slot.enabled) academic.studentsForSlot(slot).filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT } else emptyMap()
+            val initialDraft = attendanceStatuses(academic, slot)
             val initialNotes = existing?.notes ?: emptyMap()
             val updatedStack = if (state.currentScreen != AppScreen.ASISTENCIA) {
                 (state.navBackStack + (state.currentScreen to state.activeNavTab)).takeLast(12)
@@ -547,7 +579,7 @@ internal class AcademicViewModel(
     fun setStudentAttendance(studentId: String, status: PrototypeAttendanceStatus) {
         _uiState.update { state ->
             val slot = state.activeAttendanceSlot ?: return@update state
-            if (!slot.enabled || (attendanceBase ?: academic).studentsForSlot(slot).none { it.id == studentId && it.enrolled }) return@update state
+            if (!slot.enabled || hasPendingAttendance(slot) || (attendanceBase ?: academic).studentsForSlot(slot).none { it.id == studentId && it.enrolled }) return@update state
             val updated = state.attendanceDraft.toMutableMap()
             updated[studentId] = status
             state.copy(attendanceDraft = updated)
@@ -557,7 +589,7 @@ internal class AcademicViewModel(
     fun setStudentAttendanceNote(studentId: String, note: String) {
         _uiState.update { state ->
             val slot = state.activeAttendanceSlot ?: return@update state
-            if (!slot.enabled || (attendanceBase ?: academic).studentsForSlot(slot).none { it.id == studentId && it.enrolled }) return@update state
+            if (!slot.enabled || hasPendingAttendance(slot) || (attendanceBase ?: academic).studentsForSlot(slot).none { it.id == studentId && it.enrolled }) return@update state
             val updated = state.attendanceNotesDraft.toMutableMap()
             if (note.isBlank()) updated.remove(studentId) else updated[studentId] = note.trim()
             state.copy(attendanceNotesDraft = updated)
@@ -567,7 +599,7 @@ internal class AcademicViewModel(
     fun markAllPresent() {
         _uiState.update { state ->
             val slot = state.activeAttendanceSlot ?: return@update state
-            if (!slot.enabled) return@update state
+            if (!slot.enabled || hasPendingAttendance(slot)) return@update state
             val reset = (attendanceBase ?: academic).studentsForSlot(slot).filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT }
             state.copy(attendanceDraft = reset)
         }
@@ -576,7 +608,9 @@ internal class AcademicViewModel(
     fun saveAttendance() {
         val state = _uiState.value
         val slot = state.activeAttendanceSlot ?: return
-        if (!slot.enabled) return showMessage("Esta clase está disponible para consulta.")
+        if (!slot.enabled || academic.slot(slot.sessionKey)?.enabled != true)
+            return showMessage("Esta clase está disponible para consulta.")
+        if (hasPendingAttendance(slot)) return showMessage("Revisa el guardado pendiente de esta clase en Sincronización.")
         viewModelScope.launch {
             try {
                 repository.queueAttendance(attendanceBase ?: academic, slot, state.attendanceDraft, state.attendanceNotesDraft)
@@ -598,11 +632,28 @@ internal class AcademicViewModel(
 
     fun slotStatus(slot: ScheduleSlot, savedMap: Map<String, AttendanceRecord>): SlotStatus {
         return when {
-            savedMap[slot.sessionKey]?.statuses?.isNotEmpty() == true -> SlotStatus.REGISTERED
-            slot.isCurrentSession -> SlotStatus.PENDING_CURRENT
+            slot.officialHasMarks || savedMap[slot.sessionKey]?.statuses?.isNotEmpty() == true -> SlotStatus.REGISTERED
+            slot.isCurrentSession && slot.enabled -> SlotStatus.PENDING_CURRENT
             else -> SlotStatus.UPCOMING
         }
     }
+
+    fun hasPendingAttendance(slot: ScheduleSlot): Boolean =
+        pending.any { (_, record) -> record.text("rpc") == CLASS_ATTENDANCE_RPC &&
+            (record.text("target") == slot.sessionKey ||
+                record.text("attendance_identity") == academic.classAttendanceIdentity(slot)) }
+
+    fun openDayAbsence(group: String? = null, date: String? = null) {
+        _uiState.update { it.copy(absenceGroup = group, absenceDate = date, showDetailSheet = false) }
+        openScreen(AppScreen.AUSENCIA_JORNADA)
+    }
+
+    suspend fun journeyRoster(group: AttendanceGroup, date: LocalDate) = repository.journeyRoster(academic, group, date)
+    suspend fun dayAbsenceDetails(selection: DayAbsenceSelection) = repository.dayAbsenceDetails(academic, selection)
+    suspend fun confirmDayAbsence(preview: DayAbsencePreview, mark: DayAttendanceMark, replace: Boolean): Int =
+        repository.confirmDayAbsence(academic, preview, mark, replace).also { refreshSchedule() }
+    suspend fun reverseDayAbsence(selection: DayAbsenceSelection, event: DayAbsenceEvent): Int =
+        repository.reverseDayAbsence(academic, selection, event).also { refreshSchedule() }
 
     // --------------------------------------------------------
     // Calificaciones (numérico + perfiles cualitativos)

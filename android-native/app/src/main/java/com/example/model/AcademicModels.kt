@@ -32,6 +32,7 @@ enum class AppScreen {
     INICIO,
     HORARIO,
     ASISTENCIA,
+    AUSENCIA_JORNADA,
     CALIFICACIONES,
     ESTUDIANTES,
     DETALLE_NOTAS,
@@ -200,11 +201,10 @@ data class PeriodDefinition(
 )
 
 @Immutable
-data class RecessDefinition(
-    val afterPeriod: Int,
-    val startTime: String,
-    val endTime: String,
-    val durationMinutes: Int
+data class SchedulePause(
+    val name: String,
+    val startMinute: Int,
+    val endMinute: Int
 )
 
 @Immutable
@@ -218,7 +218,18 @@ data class ScheduleSlot(
     val blockId: String? = null,
     val enabled: Boolean = false,
     val periodDefinition: PeriodDefinition? = null,
-    val trimesterNumber: Int? = null
+    val trimesterNumber: Int? = null,
+    val ownClass: Boolean = true,
+    val tutorClass: Boolean = false,
+    val teacherName: String = "",
+    val shiftId: String = "",
+    val shiftName: String = "",
+    val startMinute: Int = 0,
+    val pauses: List<SchedulePause> = emptyList(),
+    val suspended: Boolean = false,
+    val exceptionReason: String? = null,
+    val sessionId: String? = null,
+    val officialHasMarks: Boolean = false
 ) {
     val sessionKey: String
         get() = if (blockId != null) "$blockId/$date" else "${weekId}_d${dayIndex}_p${periodNumber}"
@@ -309,6 +320,8 @@ data class AcademicUiState(
     val pendingOfflineQueueCount: Int = 0,
     val syncOperations: List<SyncOperationLog> = emptyList(),
     // Asistencia
+    val absenceGroup: String? = null,
+    val absenceDate: String? = null,
     val attendanceViewTab: AttendanceViewTab = AttendanceViewTab.REGISTER,
     val attendanceOpenedFromSchedule: Boolean = false,
     val attendanceTrimester: Trimester = Trimester.T1,

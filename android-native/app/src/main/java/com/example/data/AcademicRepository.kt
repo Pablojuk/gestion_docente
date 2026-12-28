@@ -39,6 +39,10 @@ import com.example.data.remote.jsonObject
 import com.example.data.remote.text
 import com.example.model.PrototypeAttendanceStatus
 import com.example.model.ScheduleSlot
+import com.example.model.Student
+import java.time.LocalDate
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.security.MessageDigest
@@ -87,9 +91,9 @@ internal class AcademicRepository(private val context: Application) {
         }
     }
 
-    suspend fun refresh(access: TeacherAccess, periodId: String? = null): AcademicData {
+    suspend fun refresh(access: TeacherAccess, periodId: String? = null, focus: LocalDate? = null): AcademicData {
         val owner = access.identity.accountId
-        val snapshot = remote.snapshot(access, periodId).put("storage_format", 2)
+        val snapshot = remote.snapshot(access, periodId, focus).put("storage_format", 2)
         val data = AcademicData(snapshot)
         check(periodId == null || data.periodId == periodId)
         cacheWrites.withLock {
@@ -219,23 +223,74 @@ internal class AcademicRepository(private val context: Application) {
         return api.rpc("gestionar_detalle_notas", body, access.token) as? JSONObject ?: JSONObject()
     }
 
-    suspend fun queueAttendance(data: AcademicData, slot: ScheduleSlot, statuses: Map<String, PrototypeAttendanceStatus>, notes: Map<String, String>) {
-        check(slot.enabled && slot.blockId != null)
-        val session = data.session(slot)
-        val eligible = data.studentsForSlot(slot).filter { it.enrolled }.map { it.id }.toSet()
-        val marks = JSONObject()
-        statuses.filterKeys { it in eligible }.forEach { (id, state) ->
-            marks.put(id, jsonObject("estado" to state.code, "observacion" to notes[id].orEmpty()))
+    suspend fun journeyRoster(data: AcademicData, group: AttendanceGroup, date: LocalDate): List<Student> {
+        if (group !in data.attendanceGroups) throw AccessDenied("El grupo no está disponible.")
+        if (!group.tutor) return data.ownAttendanceRoster(group, date)
+        val access = attendanceAccess(data.owner)
+        val args = jsonObject("p_periodo" to data.periodId, "p_curso" to group.course, "p_paralelo" to group.parallel)
+        return api.rpcRows("listar_estudiantes_jornada", args, access.token).map {
+            Student(it.getString("id"), it.getString("nombre"))
         }
-        if (marks.length() == 0) throw AccessDenied("Confirma alguna marca para una matrícula vigente.")
-        val body = jsonObject("p_bloque" to slot.blockId, "p_fecha" to slot.date,
-            "p_id" to (session?.text("id") ?: UUID.randomUUID().toString()), "p_accion" to if (session == null) "crear" else "marcar",
-            "p_revision" to (session?.getInt("revision") ?: 0), "p_marcas" to marks)
-        enqueue(data.owner, "asistencia", slot.sessionKey, "guardar_asistencia_horario", body, data.periodId)
+    }
+
+    suspend fun dayAbsenceDetails(data: AcademicData, selection: DayAbsenceSelection): DayAbsenceDetails = coroutineScope {
+        validateDayAbsence(data, selection)
+        val access = attendanceAccess(data.owner)
+        val preview = async {
+            val row = api.rpc("ausencia_jornada", selection.arguments("prever"), access.token) as JSONObject
+            DayAbsencePreview.from(selection, row)
+        }
+        val history = async {
+            val rows = api.rpc("ausencia_jornada", selection.arguments("historial"), access.token) as org.json.JSONArray
+            rows.objects().map(DayAbsenceEvent::from)
+        }
+        DayAbsenceDetails(preview.await(), history.await())
+    }
+
+    suspend fun confirmDayAbsence(data: AcademicData, preview: DayAbsencePreview, mark: DayAttendanceMark, replace: Boolean): Int =
+        changeDayAbsence(data, preview.selection, preview.confirmation(mark, replace))
+
+    suspend fun reverseDayAbsence(data: AcademicData, selection: DayAbsenceSelection, event: DayAbsenceEvent): Int =
+        changeDayAbsence(data, selection, selection.arguments("revertir").put("p_rectificacion", event.id))
+
+    private suspend fun changeDayAbsence(data: AcademicData, selection: DayAbsenceSelection, args: JSONObject): Int =
+        operations.withLock {
+            validateDayAbsence(data, selection)
+            val pending = openStore().academic().operations(storageOwner(data.owner)).map {
+                withContext(Dispatchers.IO) { unpack(data.owner, it) }
+            }
+            if (pending.any { it.text("rpc") == CLASS_ATTENDANCE_RPC &&
+                    (it.text("period") == null || it.text("period") == data.periodId) &&
+                    it.getJSONObject("payload").text("p_fecha") == selection.date.toString() }) {
+                throw AccessDenied("Sincroniza o resuelve la asistencia por clase de esta fecha antes de cambiar la jornada.")
+            }
+            val access = attendanceAccess(data.owner)
+            // Sin reintento automático. Si se pierde la respuesta se vuelve a consultar el historial.
+            val response = api.rpc("ausencia_jornada", args, access.token) as JSONObject
+            response.getInt("cantidad")
+        }
+
+    private fun validateDayAbsence(data: AcademicData, selection: DayAbsenceSelection) {
+        val first = data.firstDate
+        val last = data.lastDate
+        if (data.period?.admitsChanges != true || first == null || last == null ||
+            selection.date !in first..minOf(last, todayInEcuador()) || selection.group !in data.attendanceGroups) {
+            throw AccessDenied("Elige un grupo y una fecha de clase dentro del período habilitado.")
+        }
+    }
+
+    private suspend fun attendanceAccess(owner: String): TeacherAccess =
+        auth.access(owner, recheck = true)?.takeIf { it.scoped }
+            ?: throw AccessDenied("Vuelve a ingresar con la sesión institucional para consultar la jornada.")
+
+    suspend fun queueAttendance(data: AcademicData, slot: ScheduleSlot, statuses: Map<String, PrototypeAttendanceStatus>, notes: Map<String, String>) {
+        val body = data.classAttendanceWrite(slot, statuses, notes)
+        enqueue(data.owner, "asistencia", slot.sessionKey, CLASS_ATTENDANCE_RPC, body, data.periodId,
+            attendanceIdentity = data.classAttendanceIdentity(slot))
     }
 
     suspend fun enqueue(owner: String, module: String, target: String, rpc: String, body: JSONObject,
-                        period: String? = body.text("p_periodo")) = withContext(Dispatchers.IO) {
+                        period: String? = body.text("p_periodo"), attendanceIdentity: String? = null) = withContext(Dispatchers.IO) {
         check(rpc in writable)
         operations.withLock {
             if (auth.savedOwner() != owner) throw AccessDenied("Verifica nuevamente tu cuenta docente antes de guardar.")
@@ -244,10 +299,14 @@ internal class AcademicRepository(private val context: Application) {
             val store = openStore()
             val dao = store.academic()
             store.withTransaction {
-                if (dao.operations(storageOwner).any { unpack(owner, it).getString("target") == target })
+                if (dao.operations(storageOwner).any {
+                    val existing = unpack(owner, it)
+                    existing.getString("target") == target ||
+                        (attendanceIdentity != null && existing.text("attendance_identity") == attendanceIdentity)
+                })
                     throw AccessDenied("Ya hay un registro pendiente para esta selección.")
                 val payload = jsonObject("module" to module, "target" to target, "rpc" to rpc, "payload" to body,
-                    "period" to period, "storage_format" to 2)
+                    "period" to period, "storage_format" to 2, "attendance_identity" to attendanceIdentity)
                 val encrypted = vault.seal(owner, id, payload.toString())
                 dao.enqueue(OutboxRow(id, storageOwner, encrypted, System.currentTimeMillis()))
             }
@@ -278,7 +337,7 @@ internal class AcademicRepository(private val context: Application) {
             check(rpc in writable)
             val data = operation.getJSONObject("payload")
             if (row.status == "pending") {
-                if (rpc != "guardar_asistencia_horario") {
+                if (rpc != CLASS_ATTENDANCE_RPC) {
                     val visible = periods ?: remote.periods(access.token).map(AcademicPeriod::from)
                         .associateBy(AcademicPeriod::id).also { periods = it }
                     val period = visible[data.getString("p_periodo")]
@@ -295,9 +354,7 @@ internal class AcademicRepository(private val context: Application) {
                     checkpoint = { dao.status(key, row.id, it) },
                     refresh = {
                         val period = operation.text("period") ?: data.text("p_periodo")
-                        val updated = refresh(access)
-                        if (period != null && period != updated.periodId && dao.periodSnapshot(key, period) != null)
-                            refresh(access, period)
+                        refreshWrittenPeriod(access, period)
                     },
                     remove = { dao.remove(key, row.id) })
             } catch (failure: SupabaseFailure) {
@@ -312,7 +369,8 @@ internal class AcademicRepository(private val context: Application) {
     private suspend fun submitPending(access: TeacherAccess, rpc: String, body: JSONObject): String {
         val confirmed = try {
             if (confirmWrittenContent(access, rpc, body)) return RECEIVED
-            val revision = api.rpc(rpc, body, access.token)
+            val endpoint = if (rpc == CLASS_ATTENDANCE_RPC && access.scoped) "guardar_asistencia_android" else rpc
+            val revision = api.rpc(endpoint, body, access.token)
             (revision as? Number)?.toInt() == body.getInt("p_revision") + 1 ||
                 confirmWrittenContent(access, rpc, body)
         } catch (failure: SupabaseFailure) {
@@ -329,7 +387,7 @@ internal class AcademicRepository(private val context: Application) {
 
     private suspend fun confirmWrittenContent(access: TeacherAccess, rpc: String, body: JSONObject): Boolean {
         val owner = access.identity.accountId
-        if (rpc == "guardar_asistencia_horario") {
+        if (rpc == CLASS_ATTENDANCE_RPC) {
             val row = api.read("sesiones_asistencia", access.token, mapOf(
                 "select" to "id,fecha,revision,actualizado_por,marcas_asistencia(matricula_id,estado,observacion)",
                 "id" to "eq.${body.getString("p_id")}",
@@ -358,9 +416,18 @@ internal class AcademicRepository(private val context: Application) {
         check(row.status == "error" || row.status == "conflict" || row.status == "model_review")
         val access = auth.access(owner, recheck = true) ?: throw AccessDenied("Ingresa para resolver el registro.")
         val period = unpack(owner, row).text("period")
-        val updated = refresh(access)
-        if (period != null && period != updated.periodId && updated.availablePeriods.any { it.id == period }) refresh(access, period)
+        refreshWrittenPeriod(access, period)
         dao.remove(key, row.id)
+    }
+
+    private suspend fun refreshWrittenPeriod(access: TeacherAccess, period: String?) {
+        val owner = access.identity.accountId
+        val main = cached(owner)
+        val updated = refresh(access, focus = main?.scheduleStart?.plusWeeks(2))
+        if (period != null && period != updated.periodId && updated.availablePeriods.any { it.id == period }) {
+            val previous = cached(owner, period)
+            refresh(access, period, previous?.scheduleStart?.plusWeeks(2))
+        }
     }
 
     private fun unpack(owner: String, row: OutboxRow) = JSONObject(vault.open(owner, row.id, row.encrypted))
@@ -372,7 +439,7 @@ internal class AcademicRepository(private val context: Application) {
 
     companion object {
         private const val OFFLINE_WINDOW = 12 * 60 * 60 * 1_000L
-        private val writable = setOf("guardar_asistencia_horario", "guardar_cuaderno_por_insumos",
+        private val writable = setOf(CLASS_ATTENDANCE_RPC, "guardar_cuaderno_por_insumos",
             "guardar_cuaderno_con_mejoras", "guardar_cuaderno_con_proyecto",
             COSTA_GRADES_RPC, COSTA_BEHAVIOR_RPC, DEVELOPMENT_RPC)
     }

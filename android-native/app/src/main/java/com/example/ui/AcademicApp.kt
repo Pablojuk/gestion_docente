@@ -62,6 +62,7 @@ import com.example.ui.components.TeacherProfileSheet
 import com.example.ui.components.WorkloadSummarySheet
 import com.example.ui.screens.AcercaDeScreen
 import com.example.ui.screens.AsistenciaScreen
+import com.example.ui.screens.AusenciaJornadaScreen
 import com.example.ui.screens.BoletinesScreen
 import com.example.ui.screens.CalificacionesScreen
 import com.example.ui.screens.CentroSincronizacionScreen
@@ -122,6 +123,7 @@ internal fun AcademicApp(
         AppScreen.INICIO -> "Gestión Docente"
         AppScreen.HORARIO -> "Horario de clases"
         AppScreen.ASISTENCIA -> "Asistencia"
+        AppScreen.AUSENCIA_JORNADA -> "Ausencia por jornada"
         AppScreen.CALIFICACIONES -> "Calificaciones"
         AppScreen.ESTUDIANTES -> "Estudiantes"
         AppScreen.DETALLE_NOTAS -> "Detalle de notas"
@@ -236,7 +238,6 @@ internal fun AcademicApp(
                         AppScreen.HORARIO -> {
                             HorarioScreen(
                                 isExpandedTablet = isExpandedTablet,
-                                weekIndex = state.selectedWeekIndex,
                                 week = currentWeek,
                                 selectedDayIndex = state.selectedDayIndex,
                                 viewMode = state.scheduleViewMode,
@@ -252,6 +253,7 @@ internal fun AcademicApp(
                                 onSlotClick = { slot -> viewModel.onClassSlotClicked(slot, isExpandedTablet) },
                                 onTakeAttendance = viewModel::openAttendanceForSlot,
                                 onViewStudents = { courseId -> viewModel.openStudentsSheet(courseId) },
+                                onOpenDayAbsence = viewModel::openDayAbsence,
                                 slotStatusProvider = { slot -> viewModel.slotStatus(slot, state.savedAttendance) }
                             )
                         }
@@ -259,7 +261,12 @@ internal fun AcademicApp(
                             val activeSlot = state.activeAttendanceSlot
                                 ?: academicData.currentPendingSlot
                             if (activeSlot == null) {
-                                ModuleNotice("No hay una clase habilitada en el horario descargado.")
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("No hay una clase habilitada en el horario descargado.")
+                                    if (academicData.attendanceGroups.isNotEmpty()) {
+                                        Button(onClick = { viewModel.openDayAbsence() }) { Text("Ausencia por jornada") }
+                                    }
+                                }
                                 return@Box
                             }
                             val slotWeek = academicData.weeks.firstOrNull { it.id == activeSlot.weekId }
@@ -284,9 +291,16 @@ internal fun AcademicApp(
                                 onSetStudentStatus = viewModel::setStudentAttendance,
                                 onSetStudentNote = viewModel::setStudentAttendanceNote,
                                 onMarkAllPresent = viewModel::markAllPresent,
-                                onSaveAttendance = viewModel::saveAttendance
+                                onSaveAttendance = viewModel::saveAttendance,
+                                hasPendingSave = viewModel.hasPendingAttendance(activeSlot),
+                                onOpenDayAbsence = { viewModel.openDayAbsence(activeSlot.assignment?.courseId, activeSlot.date) }
                             )
                         }
+                        AppScreen.AUSENCIA_JORNADA -> AusenciaJornadaScreen(
+                            data = academicData, initialGroup = state.absenceGroup, initialDate = state.absenceDate,
+                            loadRoster = viewModel::journeyRoster, loadDetails = viewModel::dayAbsenceDetails,
+                            confirm = viewModel::confirmDayAbsence, reverse = viewModel::reverseDayAbsence,
+                        )
                         AppScreen.CALIFICACIONES -> {
                             if (academicData.gradeAssignments.isEmpty()) {
                                 ModuleNotice("No hay asignaciones docentes activas.")

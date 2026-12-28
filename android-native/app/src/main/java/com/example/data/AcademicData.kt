@@ -15,10 +15,13 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import org.json.JSONObject
 
-private val ecuador = ZoneId.of("America/Guayaquil")
+internal val ecuador = ZoneId.of("America/Guayaquil")
 private val spanish = Locale.forLanguageTag("es-EC")
 private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM yyyy", spanish)
 fun todayInEcuador(): LocalDate = LocalDate.now(ecuador)
+internal fun scheduleTime(minutes: Int) = "%02d:%02d".format(Locale.ROOT, minutes / 60, minutes % 60)
+internal fun LocalDate.monday() = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
 internal fun humanDate(date: String): String = LocalDate.parse(date).format(dayFormat).replaceFirstChar { it.titlecase(spanish) }
 internal fun trimesterFor(number: Int?): Trimester = Trimester.entries.getOrNull((number ?: 1) - 1) ?: Trimester.T1
 internal val LocalAcademicData = staticCompositionLocalOf<AcademicData> { error("Falta el contexto docente.") }
@@ -32,9 +35,11 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     val periodId = period?.id
     val schoolYear = period?.schoolYear.orEmpty()
     val updatedAt = raw.getLong("updated")
+    val firstDate: LocalDate? = raw.optJSONObject("period")?.text("fecha_inicio")?.let(LocalDate::parse)
+    val lastDate: LocalDate? = raw.optJSONObject("period")?.text("fecha_fin")?.let(LocalDate::parse)
     private val today = todayInEcuador()
-    private val activeMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    private val start = raw.text("firstWeek")?.let(LocalDate::parse) ?: activeMonday
+    private val activeMonday = today.monday()
+    val scheduleStart = raw.text("firstWeek")?.let(LocalDate::parse) ?: activeMonday
     private val assignmentRows = raw.rows("assignments")
     private val classes = raw.rows("classes")
     private val trimesters = raw.rows("terms")
@@ -46,7 +51,7 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         it.periodDefinition?.startTime?.let { start -> LocalTime.parse(start) <= LocalTime.now(ecuador) } == true &&
         attendance[it.sessionKey]?.statuses.isNullOrEmpty() }
     val pendingToday get() = pendingSlots.size
-    val dayClasses get() = slots.filter { it.date == today.toString() }
+    val dayClasses get() = slots.filter { it.ownClass && it.date == today.toString() }
 
     val gradeAssignments = assignmentRows.map { a ->
         val course = a.getJSONObject("curso")
@@ -56,7 +61,8 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         val name = subject.getString("nombre")
         val code = subject.text("codigo")?.takeIf(String::isNotBlank) ?: name.take(3)
         val label = "${course.getString("nombre")} ${parallel.getString("nombre")}"
-        val weeklyHours = classes.count { it.belongsTo(a) && LocalDate.parse(it.getString("fecha")) in activeMonday..activeMonday.plusDays(6) }
+        val weeklyHours = classes.count { row -> !row.optBoolean("suspendida") && row.matchesOwn(a) &&
+            LocalDate.parse(row.getString("fecha")) in activeMonday..activeMonday.plusDays(6) }
         TeachingAssignment(id, SubjectType(name, code, SubjectMathAccent, SubjectMathTint), a.group(), label,
             label, "", weeklyHours, code)
     }
@@ -73,7 +79,7 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     val coursesById = courses.associateBy(CourseGroup::id)
 
     val weeks = List(4) { offset ->
-        val monday = start.plusWeeks(offset.toLong())
+        val monday = scheduleStart.plusWeeks(offset.toLong())
         val ends = monday.plusDays(4)
         val short = DateTimeFormatter.ofPattern("d MMM", spanish)
         WeekOption(monday.toString(), "${monday.format(short)} – ${ends.format(short)}", List(5) { index ->
@@ -82,38 +88,78 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
                 day.dayOfMonth.toString(), day.format(DateTimeFormatter.ofPattern("EEEE", spanish)).replaceFirstChar { it.titlecase(spanish) })
         }, monday == activeMonday)
     }
-    val todayWeekIndex = weeks.indexOfFirst(WeekOption::isCurrentWeek).coerceAtLeast(0)
+    private val academicMonday = when {
+        firstDate != null && today < firstDate -> firstDate.monday()
+        lastDate != null && today > lastDate -> lastDate.monday()
+        else -> activeMonday
+    }
+    val todayWeekIndex = weeks.indexOfFirst { it.id == academicMonday.toString() }.takeIf { it >= 0 } ?: 2
+    val referenceWeek = academicMonday
+    fun includesAcademicWeek(week: LocalDate) =
+        (firstDate == null || week.plusDays(4) >= firstDate) && (lastDate == null || week <= lastDate)
     val todayDayIndex = (today.dayOfWeek.value - 1).coerceIn(0, 4)
 
     private val slots = classes.mapNotNull { row ->
-        val a = assignmentRows.singleOrNull { !it.optBoolean("solo_cuaderno") && row.belongsTo(it) } ?: return@mapNotNull null
+        // Las instantáneas A3/A4 carecen de identidad por bloque. Se conservan para consulta.
+        val authoritative = row.has("propia") && row.has("asignacion_id")
+        val own = if (authoritative && row.optBoolean("propia"))
+            assignmentsById[row.getString("asignacion_id")] else null
+        val tutor = authoritative && row.optBoolean("tutoria")
+        val courseLabel = listOfNotNull(row.text("curso_nombre"), row.text("paralelo_nombre")).joinToString(" ")
+        val subject = row.text("asignatura_nombre") ?: "Clase"
+        val assignment = own ?: if (authoritative) {
+            if (!tutor) return@mapNotNull null
+            TeachingAssignment(row.getString("asignacion_id"), SubjectType(subject, subject.take(3), SubjectMathAccent, SubjectMathTint),
+                row.group(), courseLabel, courseLabel, "", 0, subject.take(3))
+        } else assignments.singleOrNull { row.belongsTo(groupContext(it.id) ?: return@singleOrNull false) }
+            ?: return@mapNotNull null
         val date = LocalDate.parse(row.getString("fecha"))
         val day = date.dayOfWeek.value - 1
         if (day !in 0..4) return@mapNotNull null
         val starts = row.getInt("inicio")
         val ends = row.getInt("fin")
         val ordinal = row.getInt("ordinal")
+        val suspended = row.optBoolean("suspendida")
         val now = LocalTime.now(ecuador).let { it.hour * 60 + it.minute }
-        ScheduleSlot(date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString(),
-            day, ordinal, assignmentsById.getValue(a.getString("id_asignacion")),
-            date == today && now in starts until ends && !row.optBoolean("suspendida"),
-            date.toString(), row.getString("bloque_id"), row.getBoolean("habilitada") && date <= today,
-            PeriodDefinition(ordinal, "Hora $ordinal", time(starts), time(ends)),
-            row.text("trimestre_id")?.let(termsById::get)?.optInt("numero"))
-    }.sortedWith(compareBy(ScheduleSlot::date, ScheduleSlot::periodNumber))
+        ScheduleSlot(
+            weekId = date.monday().toString(), dayIndex = day, periodNumber = ordinal, assignment = assignment,
+            isCurrentSession = date == today && now in starts until ends && !suspended,
+            date = date.toString(), blockId = row.getString("bloque_id"),
+            enabled = own != null && row.optBoolean("habilitada") && !suspended &&
+                (date < today || (date == today && now >= starts)),
+            periodDefinition = PeriodDefinition(ordinal, "Hora $ordinal", scheduleTime(starts), scheduleTime(ends)),
+            trimesterNumber = row.text("trimestre_id")?.let(termsById::get)?.optInt("numero"),
+            ownClass = own != null || !authoritative, tutorClass = tutor, teacherName = row.text("docente_nombre").orEmpty(),
+            shiftId = row.text("jornada_id").orEmpty(), shiftName = row.text("jornada_nombre").orEmpty(), startMinute = starts,
+            pauses = if (suspended) emptyList() else row.rows("pausas").map {
+                SchedulePause(it.text("nombre") ?: "Pausa", it.getInt("inicio"), it.getInt("fin"))
+            },
+            suspended = suspended, exceptionReason = row.text("motivo"), sessionId = row.text("sesion_id"),
+            officialHasMarks = row.text("estado_asistencia") == "con_marcas",
+        )
+    }.sortedWith(compareBy(ScheduleSlot::date, ScheduleSlot::startMinute, ScheduleSlot::blockId))
     val scheduleSlotsByWeek = slots.groupBy(ScheduleSlot::weekId)
-    val periods = slots.mapNotNull(ScheduleSlot::periodDefinition).distinctBy(PeriodDefinition::number).sortedBy(PeriodDefinition::number)
-    val recess: RecessDefinition? = classes.firstOrNull { !it.optBoolean("suspendida") && it.rows("pausas").isNotEmpty() }
-        ?.rows("pausas")?.firstOrNull { it.text("tipo") == "recreo" }?.let { pause ->
-            val first = pause.getInt("inicio")
-            val last = pause.getInt("fin")
-            val after = periods.filter { it.endTime <= time(first) }.maxOfOrNull(PeriodDefinition::number) ?: return@let null
-            RecessDefinition(after, time(first), time(last), last - first)
+    fun slot(key: String) = slots.firstOrNull { it.sessionKey == key }
+
+    val attendanceGroups: List<AttendanceGroup> = buildMap<String, AttendanceGroup> {
+        assignments.forEach { assignment ->
+            val group = groupContext(assignment.id) ?: return@forEach
+            putIfAbsent(assignment.courseId, AttendanceGroup(group.getString("curso_id"),
+                group.getString("paralelo_id"), assignment.courseDisplayName, false))
         }
+        raw.rows("attendanceTutors").forEach { row ->
+            put(row.group(), AttendanceGroup(row.getString("curso_id"), row.getString("paralelo_id"),
+                "${row.getString("curso_nombre")} ${row.getString("paralelo_nombre")}", true))
+        }
+    }.values.sortedBy(AttendanceGroup::label)
+
+    fun ownAttendanceRoster(group: AttendanceGroup, date: LocalDate): List<Student> =
+        assignments.filter { it.courseId == group.key }.flatMap { roster.rows(it.id) }.distinctBy { it.getString("id") }
+            .filter { it.optBoolean("editable") && inForce(it, date.toString()) }
+            .map { Student(it.getString("id"), it.getString("nombre")) }.sortedBy(Student::fullName)
 
     private val sessions = assignments.associate { it.id to stored.rows(it.id) }
     val attendance: Map<String, AttendanceRecord> = slots.mapNotNull { slot ->
-        val assignment = slot.assignment ?: return@mapNotNull null
         val row = session(slot) ?: return@mapNotNull null
         val marks = row.rows("marcas_asistencia")
         slot.sessionKey to AttendanceRecord(slot.sessionKey,
@@ -130,16 +176,18 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         institution.optString("codigo_amie"), listOf("parroquia", "canton", "provincia").mapNotNull(institution::text).joinToString(", "),
         assignments.sumOf(TeachingAssignment::weeklyHours), 0, 0)
 
-    fun periodByNumber(number: Int) = periods.firstOrNull { it.number == number } ?: PeriodDefinition(number, "Hora $number", "", "")
+    fun periodByNumber(number: Int) = PeriodDefinition(number, "Hora $number", "", "")
     fun studentsForCourse(courseId: String) = coursesById[courseId]?.students.orEmpty()
     fun studentsForSlot(slot: ScheduleSlot): List<Student> = roster.rows(slot.assignment?.id.orEmpty()).map {
         val status = applicability(it, slot.date)
         Student(it.getString("id"), it.getString("nombre"), status == AttendanceApplicability.ACTIVE && it.optBoolean("editable"), status)
     }
-    fun attendanceSlots(assignment: String) = slots.filter { it.assignment?.id == assignment && it.date <= today.toString() }.asReversed()
+    fun attendanceSlots(assignment: String) = slots.filter { it.ownClass && it.assignment?.id == assignment && it.date <= today.toString() }.asReversed()
     fun slotForAssignment(assignment: String) = slots.lastOrNull { it.assignment?.id == assignment && it.enabled }
     fun session(slot: ScheduleSlot): JSONObject? = sessions[slot.assignment?.id]?.singleOrNull {
-        it.getString("fecha") == slot.date && it.getInt("hora") == slot.periodNumber
+        if (raw.optBoolean("scopedAgenda")) slot.sessionId != null && it.text("id") == slot.sessionId
+        else if (slot.sessionId != null) it.text("id") == slot.sessionId
+        else it.getString("fecha") == slot.date && it.getInt("hora") == slot.periodNumber
     }
     fun sessions(assignment: String, term: Trimester): List<JSONObject> = sessions[assignment].orEmpty()
         .filter { it.text("trimestre_id")?.let(termsById::get)?.optInt("numero") == term.ordinal + 1 }
@@ -184,6 +232,8 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     }?.optInt("numero"))
     fun groupContext(assignment: String) = assignmentRows.firstOrNull { it.text("id_asignacion") == assignment }
 
+    private fun JSONObject.matchesOwn(a: JSONObject) =
+        if (has("propia")) optBoolean("propia") && text("asignacion_id") == a.text("id_asignacion") else belongsTo(a)
     private fun JSONObject.belongsTo(a: JSONObject) = listOf("curso_id", "paralelo_id", "asignatura_id").all { text(it) == a.text(it) }
     private fun JSONObject.group() = "${getString("curso_id")}/${getString("paralelo_id")}"
     private fun inForce(row: JSONObject, date: String) = applicability(row, date) == AttendanceApplicability.ACTIVE
@@ -201,7 +251,6 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
             }) return AttendanceApplicability.UNVERIFIED
         return AttendanceApplicability.OUTSIDE
     }
-    private fun time(minutes: Int) = LocalTime.of(minutes / 60, minutes % 60).toString()
 }
 
 internal fun JSONObject.rows(key: String): List<JSONObject> = optJSONArray(key)?.objects().orEmpty()

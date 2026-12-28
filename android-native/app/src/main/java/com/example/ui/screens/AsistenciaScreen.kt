@@ -93,6 +93,8 @@ fun AsistenciaScreen(
     onSetStudentNote: (String, String) -> Unit,
     onMarkAllPresent: () -> Unit,
     onSaveAttendance: () -> Unit,
+    hasPendingSave: Boolean,
+    onOpenDayAbsence: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val academicData = LocalAcademicData.current
@@ -100,6 +102,7 @@ fun AsistenciaScreen(
     val period = slot.periodDefinition ?: academicData.periodByNumber(slot.periodNumber)
     val dayHeader = week.days.getOrNull(slot.dayIndex)
     val allStudents = academicData.studentsForSlot(slot)
+    val canEdit = slot.enabled && !hasPendingSave
     val ac = MaterialTheme.academicColors
 
     var noteEditingStudent by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -145,6 +148,9 @@ fun AsistenciaScreen(
                     keyPrefix = "attendance_date",
                 )
             }
+            if (academicData.attendanceGroups.isNotEmpty()) TextButton(onClick = onOpenDayAbsence) { Text("Ausencia por jornada") }
+            if (hasPendingSave) Text("Hay un guardado pendiente para esta clase. Consulta Sincronización.")
+            else if (!canEdit) Text("Clase disponible para consulta.")
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 AttendanceViewTab.entries.forEachIndexed { idx, tab ->
                     SegmentedButton(
@@ -360,7 +366,7 @@ fun AsistenciaScreen(
                                     )
                                     OutlinedButton(
                                         onClick = onMarkAllPresent,
-                                        enabled = slot.enabled && allStudents.any { it.enrolled },
+                                        enabled = canEdit && allStudents.any { it.enrolled },
                                         shape = RoundedCornerShape(14.dp),
                                         border = BorderStroke(1.2.dp, ac.successBorder),
                                         colors = ButtonDefaults.outlinedButtonColors(
@@ -385,7 +391,7 @@ fun AsistenciaScreen(
                             key = { _, student -> student.id }
                         ) { _, student ->
                             val originalIndex = allStudents.indexOfFirst { it.id == student.id }
-                            val editable = slot.enabled && student.enrolled
+                            val editable = canEdit && student.enrolled
                             val status = draftStatuses[student.id] ?: PrototypeAttendanceStatus.PRESENT.takeIf { editable }
                             val note = draftNotes[student.id].orEmpty()
                             val rowBg = when (status) {
@@ -569,7 +575,7 @@ fun AsistenciaScreen(
                             }
                             Button(
                                 onClick = onSaveAttendance,
-                                enabled = slot.enabled && draftStatuses.isNotEmpty(),
+                                enabled = canEdit && draftStatuses.isNotEmpty(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 50.dp)

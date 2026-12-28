@@ -7,10 +7,10 @@ import com.example.data.AssessmentModel
 import com.example.data.BEHAVIOR_SUBJECT
 import com.example.data.CIVICS_SUBJECT
 import com.example.data.NotebookContract
+import com.example.data.monday
 import com.example.data.rows
+import java.time.LocalDate
 import com.example.data.todayInEcuador
-import java.time.temporal.TemporalAdjusters
-import java.time.DayOfWeek
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.async
@@ -22,7 +22,7 @@ internal class AcademicRemote(private val api: SupabaseApi) {
         "order" to "fecha_inicio.desc,id_periodo.asc",
     ))
 
-    suspend fun snapshot(access: TeacherAccess, periodId: String? = null): JSONObject = coroutineScope {
+    suspend fun snapshot(access: TeacherAccess, periodId: String? = null, focus: LocalDate? = null): JSONObject = coroutineScope {
         val token = access.token
         val identity = access.identity
         val catalog = async { periods(token) }
@@ -42,8 +42,9 @@ internal class AcademicRemote(private val api: SupabaseApi) {
         if (selected == null) return@coroutineScope snapshot
         val termPeriod = AcademicPeriod.from(selected)
         val selectedId = termPeriod.id
-        val today = todayInEcuador()
-        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val first = LocalDate.parse(selected.getString("fecha_inicio"))
+        val last = LocalDate.parse(selected.getString("fecha_fin"))
+        val monday = (focus ?: todayInEcuador()).coerceIn(first, last).monday()
         val start = monday.minusWeeks(2)
         val end = monday.plusWeeks(2).minusDays(1)
         val assignments = api.read("asignaciones_docente", token, mapOf(
@@ -57,8 +58,13 @@ internal class AcademicRemote(private val api: SupabaseApi) {
         val history = async { api.read("historial_documental", token, mapOf("select" to "id,creado_en,tipo,accion,documento",
             "usuario_id" to "eq.${identity.accountId}", "tipo" to "eq.boletin", "order" to "creado_en.desc,id.desc")) }
         val weeks = async {
-            if (assignments.isEmpty()) emptyList() else api.rpcRows("consultar_horario",
-                jsonObject("p_periodo" to selectedId, "p_desde" to start.toString(), "p_hasta" to end.toString()), token)
+            val rpc = if (access.scoped) "consultar_agenda_android" else "consultar_horario"
+            api.rpcRows(rpc, jsonObject("p_periodo" to selectedId, "p_desde" to start.toString(),
+                "p_hasta" to end.toString()), token)
+        }
+        val attendanceTutors = async {
+            if (access.scoped) api.rpcRows("tutorias_asistencia_android", jsonObject("p_periodo" to selectedId), token)
+            else emptyList()
         }
         val rosters = async {
             val result = JSONObject()
@@ -141,6 +147,7 @@ internal class AcademicRemote(private val api: SupabaseApi) {
             .put("terms", JSONArray(trimesters.await())).put("classes", JSONArray(weeks.await()))
             .put("rosters", rosters.await()).put("attendance", stored.await()).put("sheets", sheets.await())
             .put("history", JSONArray(history.await())).put("projects", projects.await())
+            .put("scopedAgenda", access.scoped).put("attendanceTutors", JSONArray(attendanceTutors.await()))
     }
 
     private suspend fun costaAssignments(token: String, period: String, assignments: List<JSONObject>): List<JSONObject> {

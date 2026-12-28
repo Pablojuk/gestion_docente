@@ -55,7 +55,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.AgendaEvent
 import com.example.data.LocalAcademicData
+import com.example.data.scheduleTime
 import com.example.model.AttendanceRecord
 import com.example.model.PeriodDefinition
 import com.example.model.ScheduleSlot
@@ -65,35 +67,16 @@ import com.example.ui.components.SemanticBadge
 import com.example.ui.theme.academicColors
 
 @Composable
-fun RecessBandCard(modifier: Modifier = Modifier) {
-    val academicData = LocalAcademicData.current
+internal fun RecessBandCard(event: AgendaEvent.Pause, compact: Boolean = false) {
     val ac = MaterialTheme.academicColors
-    val recess = academicData.recess ?: return
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = ac.recessBg,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, ac.recessBorder)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.FreeBreakfast,
-                contentDescription = null,
-                tint = ac.recessText,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Recreo · ${recess.startTime} – ${recess.endTime} (${recess.durationMinutes} min)",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = ac.recessText
-            )
+    val pause = event.pause
+    Surface(modifier = Modifier.fillMaxWidth(), color = ac.recessBg, shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, ac.recessBorder)) {
+        Column(Modifier.padding(if (compact) 6.dp else 12.dp)) {
+            Text(pause.name, color = ac.recessText, style = MaterialTheme.typography.labelMedium)
+            Text("${scheduleTime(pause.startMinute)} – ${scheduleTime(pause.endMinute)}",
+                color = ac.recessText, style = MaterialTheme.typography.labelMedium)
+            if (event.shiftName.isNotEmpty()) Text(event.shiftName, style = MaterialTheme.typography.labelSmall, color = ac.recessText)
         }
     }
 }
@@ -248,7 +231,8 @@ fun DayClassCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${assignment.courseDisplayName} · ${assignment.room} · ${assignment.weeklyHours} h/sem",
+                        text = listOf(assignment.courseDisplayName, slot.shiftName, slot.teacherName)
+                            .filter(String::isNotBlank).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = ac.textSecondary,
                         maxLines = 1,
@@ -259,8 +243,11 @@ fun DayClassCard(
                 AttendanceStatusBadge(status = status, record = record)
             }
 
-            // Solo la tarjeta "En curso" incluye el botón primario ancho completo (NO "Abrir notas")
-            if (isCurrent) {
+            if (slot.suspended || slot.exceptionReason != null) {
+                Text(listOfNotNull(if (slot.suspended) "Clase suspendida" else "Horario especial", slot.exceptionReason)
+                    .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            }
+            if (isCurrent && slot.enabled) {
                 Button(
                     onClick = onTakeAttendanceClick,
                     modifier = Modifier
@@ -275,7 +262,11 @@ fun DayClassCard(
                     )
                 ) {
                     Text(
-                        text = if (status == SlotStatus.REGISTERED) "Revisar asistencia" else "Pasar asistencia",
+                        text = when {
+                    !slot.enabled -> "Consultar asistencia"
+                    status == SlotStatus.REGISTERED -> "Revisar asistencia"
+                    else -> "Pasar asistencia"
+                },
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
@@ -403,11 +394,15 @@ fun ClassDetailBody(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DetailInfoRow(Icons.Rounded.CalendarToday, "Día y período", "$dayName · ${period.label} hora")
-                DetailInfoRow(Icons.Rounded.AccessTime, "Horario", "${period.startTime} – ${period.endTime} (40 min)")
+                DetailInfoRow(Icons.Rounded.AccessTime, "Horario", "${period.startTime} – ${period.endTime}")
                 DetailInfoRow(Icons.Rounded.MenuBook, "Curso", assignment.courseDisplayName)
-                DetailInfoRow(Icons.Rounded.LocationOn, "Espacio", assignment.room)
-                DetailInfoRow(Icons.Rounded.Schedule, "Carga semanal", "${assignment.weeklyHours} h/sem · Jornada Matutina")
-                DetailInfoRow(Icons.Rounded.Groups, "Nómina", "${academicData.studentsForCourse(assignment.courseId).count { it.enrolled }} matrículas vigentes")
+                if (slot.shiftName.isNotBlank()) DetailInfoRow(Icons.Rounded.Schedule, "Jornada", slot.shiftName)
+                if (slot.teacherName.isNotBlank()) DetailInfoRow(Icons.Rounded.Groups, "Docente", slot.teacherName)
+                if (slot.suspended || slot.exceptionReason != null) {
+                    Text(listOfNotNull(if (slot.suspended) "Clase suspendida" else "Horario especial", slot.exceptionReason)
+                        .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                }
+                if (!slot.ownClass) Text("Consulta de tutoría", style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -439,8 +434,7 @@ fun ClassDetailBody(
             }
         }
 
-        // Botón primario: Pasar/Revisar asistencia (SIN botón "Abrir notas")
-        Button(
+        if (slot.ownClass && (slot.enabled || slot.sessionId != null || record != null)) Button(
             onClick = onTakeAttendance,
             modifier = Modifier
                 .fillMaxWidth()
@@ -450,13 +444,17 @@ fun ClassDetailBody(
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.5.dp, pressedElevation = 0.dp)
         ) {
             Text(
-                text = if (status == SlotStatus.REGISTERED) "Revisar asistencia" else "Pasar asistencia",
+                text = when {
+                    !slot.enabled -> "Consultar asistencia"
+                    status == SlotStatus.REGISTERED -> "Revisar asistencia"
+                    else -> "Pasar asistencia"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1
             )
         }
 
-        FilledTonalButton(
+        if (slot.ownClass && academicData.studentsForCourse(assignment.courseId).isNotEmpty()) FilledTonalButton(
             onClick = onViewStudents,
             modifier = Modifier
                 .fillMaxWidth()
@@ -475,7 +473,7 @@ fun ClassDetailBody(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Ver lista del curso (20 estudiantes)",
+                text = "Ver lista del curso",
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1
             )

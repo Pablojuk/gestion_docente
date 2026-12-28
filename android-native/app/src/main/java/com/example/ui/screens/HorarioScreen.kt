@@ -42,8 +42,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AgendaEvent
 import com.example.data.LocalAcademicData
+import com.example.data.agendaEvents
+import com.example.ui.components.InstitutionalChipRow
+import java.time.LocalDate
 import com.example.model.AttendanceRecord
 import com.example.model.ScheduleSlot
 import com.example.model.ScheduleViewMode
@@ -69,10 +78,11 @@ import com.example.model.WeekOption
 import com.example.ui.components.ShimmerBox
 import com.example.ui.theme.academicColors
 
+private data class AgendaScope(val key: String, val label: String)
+
 @Composable
 fun HorarioScreen(
     isExpandedTablet: Boolean,
-    weekIndex: Int,
     week: WeekOption,
     selectedDayIndex: Int,
     viewMode: ScheduleViewMode,
@@ -88,11 +98,22 @@ fun HorarioScreen(
     onSlotClick: (ScheduleSlot) -> Unit,
     onTakeAttendance: (ScheduleSlot) -> Unit,
     onViewStudents: (String) -> Unit,
+    onOpenDayAbsence: (String?, String?) -> Unit,
     slotStatusProvider: (ScheduleSlot) -> SlotStatus,
     modifier: Modifier = Modifier
 ) {
     val academicData = LocalAcademicData.current
-    val weekSlots = academicData.scheduleSlotsByWeek[week.id].orEmpty()
+    val mySchedule = AgendaScope("", "Mi horario")
+    val scopes = listOf(mySchedule) + academicData.attendanceGroups.filter { it.tutor }.map {
+        AgendaScope(it.key, "Tutoría · ${it.label}")
+    }
+    var chosen by remember(academicData.periodId) { mutableStateOf("") }
+    val selected = scopes.firstOrNull { it.key == chosen } ?: mySchedule
+    val weekSlots = academicData.scheduleSlotsByWeek[week.id].orEmpty().filter {
+        if (selected.key.isEmpty()) it.ownClass else it.tutorClass && it.assignment?.courseId == selected.key
+    }
+    val selectedSlot = selectedDetailSlot?.takeIf { it in weekSlots }
+    val monday = LocalDate.parse(week.id)
 
     Column(
         modifier = modifier
@@ -101,7 +122,8 @@ fun HorarioScreen(
     ) {
         // Controles superiores (Día/Semana, navegador semanal en 1 línea, Hoy, recarga, chip solo lectura)
         ScheduleControlsHeader(
-            weekIndex = weekIndex,
+            canGoBack = !isLoading && academicData.includesAcademicWeek(monday.minusWeeks(1)),
+            canGoForward = !isLoading && academicData.includesAcademicWeek(monday.plusWeeks(1)),
             week = week,
             viewMode = viewMode,
             onViewModeChange = onViewModeChange,
@@ -111,6 +133,11 @@ fun HorarioScreen(
             onOpenWorkloadSheet = onOpenWorkloadSheet
         )
 
+        if (scopes.size > 1) InstitutionalChipRow(scopes, selected, { it.label }, { chosen = it.key },
+            modifier = Modifier.padding(horizontal = 16.dp), keyPrefix = "schedule_scope")
+        if (selected.key.isNotEmpty()) TextButton(onClick = { onOpenDayAbsence(selected.key, monday.plusDays(selectedDayIndex.toLong()).toString()) }, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text("Ausencia por jornada")
+        }
         if (isLoading) {
             ScheduleShimmerPlaceholder(isExpandedTablet = isExpandedTablet)
         } else if (week.isHolidayWeek) {
@@ -147,7 +174,7 @@ fun HorarioScreen(
                             week = week,
                             weekSlots = weekSlots,
                             isTabletFitWidth = true,
-                            selectedSlotKey = selectedDetailSlot?.sessionKey,
+                            selectedSlotKey = selectedSlot?.sessionKey,
                             onSlotClick = onSlotClick,
                             slotStatusProvider = slotStatusProvider
                         )
@@ -156,7 +183,7 @@ fun HorarioScreen(
 
                 // Panel fijo derecho: Detalle de la clase
                 TabletDetailPane(
-                    slot = selectedDetailSlot,
+                    slot = selectedSlot,
                     week = week,
                     savedAttendance = savedAttendance,
                     slotStatusProvider = slotStatusProvider,
@@ -184,7 +211,7 @@ fun HorarioScreen(
                     week = week,
                     weekSlots = weekSlots,
                     isTabletFitWidth = false,
-                    selectedSlotKey = selectedDetailSlot?.sessionKey,
+                    selectedSlotKey = selectedSlot?.sessionKey,
                     onSlotClick = onSlotClick,
                     slotStatusProvider = slotStatusProvider
                 )
@@ -195,7 +222,8 @@ fun HorarioScreen(
 
 @Composable
 private fun ScheduleControlsHeader(
-    weekIndex: Int,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
     week: WeekOption,
     viewMode: ScheduleViewMode,
     onViewModeChange: (ScheduleViewMode) -> Unit,
@@ -266,13 +294,13 @@ private fun ScheduleControlsHeader(
             ) {
                 IconButton(
                     onClick = { onStepWeek(-1) },
-                    enabled = weekIndex > 0,
+                    enabled = canGoBack,
                     modifier = Modifier.testTag("week_prev_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = "Semana anterior",
-                        tint = if (weekIndex > 0) ac.textPrimary else ac.textTertiary
+                        tint = if (canGoBack) ac.textPrimary else ac.textTertiary
                     )
                 }
                 Text(
@@ -289,13 +317,13 @@ private fun ScheduleControlsHeader(
                 )
                 IconButton(
                     onClick = { onStepWeek(1) },
-                    enabled = weekIndex < academicData.weeks.lastIndex,
+                    enabled = canGoForward,
                     modifier = Modifier.testTag("week_next_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = "Semana siguiente",
-                        tint = if (weekIndex < academicData.weeks.lastIndex) ac.textPrimary else ac.textTertiary
+                        tint = if (canGoForward) ac.textPrimary else ac.textTertiary
                     )
                 }
                 OutlinedButton(
@@ -388,9 +416,7 @@ private fun DayScheduleContent(
 ) {
     val academicData = LocalAcademicData.current
     val ac = MaterialTheme.academicColors
-    val daySlots = weekSlots
-        .filter { it.dayIndex == selectedDayIndex }
-        .sortedBy { it.periodNumber }
+    val events = agendaEvents(weekSlots, selectedDayIndex)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -480,25 +506,19 @@ private fun DayScheduleContent(
             }
         }
 
-        daySlots.forEach { slot ->
-            val period = slot.periodDefinition ?: academicData.periodByNumber(slot.periodNumber)
-            item(key = slot.sessionKey) {
-                if (slot.assignment == null) {
-                    FreeHourCard(period = period)
-                } else {
-                    DayClassCard(
-                        slot = slot,
-                        period = period,
-                        status = slotStatusProvider(slot),
-                        record = savedAttendance[slot.sessionKey],
-                        onCardClick = { onSlotClick(slot) },
-                        onTakeAttendanceClick = { onTakeAttendance(slot) }
-                    )
-                }
-            }
-            if (slot.periodNumber == academicData.recess?.afterPeriod) {
-                item(key = "recess_band") {
-                    RecessBandCard()
+        if (events.isEmpty()) item { Text("No hay clases para este día.") }
+        events.forEach { event ->
+            item(key = event.key) {
+                when (event) {
+                    is AgendaEvent.Pause -> RecessBandCard(event)
+                    is AgendaEvent.Class -> {
+                        val slot = event.slot
+                        DayClassCard(
+                            slot = slot, period = slot.periodDefinition ?: academicData.periodByNumber(slot.periodNumber),
+                            status = slotStatusProvider(slot), record = savedAttendance[slot.sessionKey],
+                            onCardClick = { onSlotClick(slot) }, onTakeAttendanceClick = { onTakeAttendance(slot) },
+                        )
+                    }
                 }
             }
         }
@@ -514,144 +534,30 @@ private fun WeekGridContent(
     onSlotClick: (ScheduleSlot) -> Unit,
     slotStatusProvider: (ScheduleSlot) -> SlotStatus
 ) {
-    val academicData = LocalAcademicData.current
-    val ac = MaterialTheme.academicColors
-    val timeColumnWidth = 64.dp
-    val dayGap = 6.dp
-    val gridScrollVertical = rememberScrollState()
-    val gridScrollHorizontal = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(gridScrollVertical)
-            .padding(horizontal = if (isTabletFitWidth) 0.dp else 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val dayColWidth: Dp = if (isTabletFitWidth) {
-                ((maxWidth - timeColumnWidth - dayGap * 5) / 5).coerceAtLeast(86.dp)
-            } else {
-                92.dp
-            }
-            val totalGridWidth = timeColumnWidth + (dayColWidth + dayGap) * 5
-
-            val tableModifier = if (isTabletFitWidth) {
-                Modifier.fillMaxWidth()
-            } else {
-                Modifier.horizontalScroll(gridScrollHorizontal)
-            }
-
-            Column(
-                modifier = tableModifier,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Cabecera Lun–Vie
-                Row(
-                    modifier = Modifier.width(totalGridWidth),
-                    horizontalArrangement = Arrangement.spacedBy(dayGap),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.width(timeColumnWidth))
-                    week.days.forEach { day ->
-                        Surface(
-                            modifier = Modifier.width(dayColWidth),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = day.shortName,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = day.dayNumber,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = ac.textPrimary
-                                )
+    BoxWithConstraints(Modifier.fillMaxSize().padding(if (isTabletFitWidth) 0.dp else 12.dp)) {
+        val dayWidth = ((maxWidth - 32.dp) / 5).coerceAtLeast(106.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                week.days.forEach { day ->
+                    Column(Modifier.width(dayWidth), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text("${day.shortName} ${day.dayNumber}", Modifier.padding(8.dp),
+                                style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                        }
+                        val events = agendaEvents(weekSlots, day.dayIndex)
+                        if (events.isEmpty()) Text("Sin clases", Modifier.padding(6.dp), style = MaterialTheme.typography.labelSmall)
+                        events.forEach { event ->
+                            when (event) {
+                                is AgendaEvent.Class -> MiniClassCell(event.slot, slotStatusProvider(event.slot),
+                                    event.slot.sessionKey == selectedSlotKey, { onSlotClick(event.slot) },
+                                    Modifier.fillMaxWidth().height(76.dp))
+                                is AgendaEvent.Pause -> RecessBandCard(event, compact = true)
                             }
                         }
                     }
                 }
-
-                // Filas de períodos 1..7 con banda continua de recreo
-                academicData.periods.forEach { period ->
-                    Row(
-                        modifier = Modifier.width(totalGridWidth),
-                        horizontalArrangement = Arrangement.spacedBy(dayGap),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .width(timeColumnWidth)
-                                .padding(end = 4.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            Text(
-                                text = period.label,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = ac.textPrimary
-                            )
-                            Text(
-                                text = period.startTime,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = ac.textSecondary
-                            )
-                            Text(
-                                text = period.endTime,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = ac.textTertiary
-                            )
-                        }
-
-                        (0..4).forEach { dayIdx ->
-                            val slot = weekSlots.firstOrNull {
-                                it.dayIndex == dayIdx && it.periodNumber == period.number
-                            }
-                            if (slot == null || slot.assignment == null) {
-                                MiniFreeCell(
-                                    modifier = Modifier
-                                        .width(dayColWidth)
-                                        .height(68.dp)
-                                )
-                            } else {
-                                MiniClassCell(
-                                    slot = slot,
-                                    status = slotStatusProvider(slot),
-                                    isSelected = slot.sessionKey == selectedSlotKey,
-                                    onClick = { onSlotClick(slot) },
-                                    modifier = Modifier
-                                        .width(dayColWidth)
-                                        .height(68.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (period.number == academicData.recess?.afterPeriod) {
-                        Box(modifier = Modifier.width(totalGridWidth)) {
-                            RecessBandCard()
-                        }
-                    }
-                }
             }
-        }
-
-        // Leyenda discreta debajo de la tabla
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendDotLabel(color = ac.successDot, label = "Registrada")
-            LegendDotLabel(color = ac.pendingDot, label = "Pendiente")
-            LegendDotLabel(color = ac.upcomingDot, label = "Próxima")
         }
     }
 }
@@ -720,7 +626,9 @@ private fun MiniClassCell(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = assignment.room,
+                    text = if (slot.suspended) "Suspendida" else slot.periodDefinition?.let {
+                        "${it.startTime}–${it.endTime}"
+                    }.orEmpty(),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                     color = ac.textSecondary,
                     maxLines = 1,
@@ -728,34 +636,6 @@ private fun MiniClassCell(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun MiniFreeCell(modifier: Modifier = Modifier) {
-    val ac = MaterialTheme.academicColors
-    val borderColor = ac.freeSlotBorder
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
-            .background(ac.freeSlotBg)
-            .drawBehind {
-                drawRoundRect(
-                    color = borderColor,
-                    cornerRadius = CornerRadius(11.dp.toPx(), 11.dp.toPx()),
-                    style = Stroke(
-                        width = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-                    )
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "Libre",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = ac.textTertiary
-        )
     }
 }
 
