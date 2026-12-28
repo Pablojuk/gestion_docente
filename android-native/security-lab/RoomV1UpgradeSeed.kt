@@ -13,15 +13,18 @@ import org.junit.runner.RunWith
 /** Se compila exclusivamente contra el APK de laboratorio de A2. */
 @RunWith(AndroidJUnit4::class)
 class RoomV1UpgradeSeed {
-    @Test fun writeSyntheticDataWithRoomV1() = runBlocking {
+    @Test fun writeSyntheticDataWithRoomV1() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val owner = "room-v1-a3-fixture"
         val vault = DeviceVault(context)
-        AcademicStore.open(context).use { room ->
+        val room = AcademicStore.open(context)
+        try {
             room.academic().snapshot(SnapshotRow(owner, vault.seal(owner, "snapshot",
                 """{"period":{"id_periodo":"historico","modelo_evaluacion":"vigente"},"nota":825,"asistencia":"P"}""")))
             room.academic().enqueue(OutboxRow("a3-v1-1", owner, vault.seal(owner, "a3-v1-1", "borrador anterior"), 1L))
             room.academic().enqueue(OutboxRow("a3-v1-2", owner, vault.seal(owner, "a3-v1-2", "recibo anterior"), 2L, "confirming"))
+        } finally {
+            room.close()
         }
     }
 }
