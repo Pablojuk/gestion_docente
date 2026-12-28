@@ -11,6 +11,14 @@ insert into public.tutores_curso(periodo_id,curso_id,paralelo_id,docente_id)
 values ('costa-qa','CUR-007','costa-qa-a','costa-qa-doc');
 insert into public.trimestres(id_trimestre,periodo_id,numero,nombre,fecha_inicio,fecha_fin)
 values ('costa-qa-t3','costa-qa',3,'Trimestre 3','2028-01-01','2028-02-29');
+insert into public.asignaciones_docente(id_asignacion,docente_id,asignatura_id,curso_id,paralelo_id,periodo_id)
+values ('costa-qa-inicial','costa-qa-doc','ASIG-CIA','CUR-INI1','costa-qa-a','costa-qa'),
+       ('costa-qa-prep','costa-qa-doc','ASIG-CIA','CUR-PREP','costa-qa-a','costa-qa');
+insert into public.estudiantes(id_estudiante,codigo,apellidos,nombres) values
+       ('costa-qa-e6','COSTA-QA-06','Demo','Inicial'),('costa-qa-e7','COSTA-QA-07','Demo','Preparatoria');
+insert into public.matriculas(id_matricula,estudiante_id,curso_id,paralelo_id,periodo_id,estado)
+values ('costa-qa-m6','costa-qa-e6','CUR-INI1','costa-qa-a','costa-qa','activa'),
+       ('costa-qa-m7','costa-qa-e7','CUR-PREP','costa-qa-a','costa-qa','activa');
 
 create function pg_temp.actividades() returns jsonb language sql as $$
 select '[{"id":"a1","titulo":"Tarea web","tipo":"aporte","parcial":1},
@@ -93,6 +101,15 @@ select pg_temp.exige(public.guardar_cuaderno_costa_2027('costa-qa','costa-qa-t1'
 select pg_temp.exige(public.guardar_cuaderno_costa_2027('costa-qa','costa-qa-t1','CUR-000','costa-qa-a','ASIG-001',
   1,pg_temp.actividades()-3-2-1,'{"costa-qa-m4":{"a1":850}}','{}','{}')=2,'Eliminar actividad sin nota');
 
+-- Las destrezas de Inicial y Preparatoria tienen contrato trimestral propio.
+select pg_temp.exige(public.guardar_cuaderno_desarrollo('costa-qa','costa-qa-t2','CUR-INI1','costa-qa-a','ASIG-CIA',
+  0,'[]','{"costa-qa-m6":{"23-vinculo:d1":"EP","23-vinculo:observacion":"Prueba Inicial"}}')=1,
+  'Contrato Android de Inicial');
+select pg_temp.exige(public.guardar_cuaderno_desarrollo('costa-qa','costa-qa-t3','CUR-PREP','costa-qa-a','ASIG-CIA',
+  0,'[{"id":"local-00000000-0000-4000-8000-000000000003","titulo":"Destreza QA","grupo":"prep-identidad"}]',
+  '{"costa-qa-m7":{"prep-identidad:d1":"A","prep-identidad:local-00000000-0000-4000-8000-000000000003":"NE"}}')=1,
+  'Contrato Android de Preparatoria con destreza personalizada');
+
 -- Proyecto individual y contrato de curso oficial.
 select pg_temp.exige(public.guardar_cuaderno_costa_2027('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-001',
   0,pg_temp.actividades()-2,'{"costa-qa-m1":{"a1":725,"a2":865,"eva":920}}','{}','{"costa-qa-m1":730}')=1,
@@ -134,4 +151,12 @@ select pg_temp.exige((select count(*) from public.cuadernos_por_insumos where pe
 select pg_temp.exige((select count(*) from public.cuadernos_por_insumos where periodo_id='costa-qa'
   and curso_id='CUR-007' and asignatura_id='ASIG-00A' and observaciones_parciales #>>'{2,costa-qa-m5,empatia}'='300')=3,
   'Cívica y Comportamiento de la web leen los registros por parcial de Android');
+select pg_temp.exige(exists(select 1 from public.cuadernos_por_insumos where periodo_id='costa-qa'
+  and curso_id='CUR-PREP' and asignatura_id='ASIG-CIA' and notas #>>'{costa-qa-m7,prep-identidad:d1}'='A'),
+  'La web lee la valoración de desarrollo creada desde Android');
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-000000002702","session_id":"00000000-0000-4000-8000-000000002712","role":"authenticated"}',true);
+select pg_temp.exige(exists(select 1 from public.cuadernos_por_insumos where periodo_id='costa-qa'
+  and asignatura_id='ASIG-002' and notas #>>'{costa-qa-m2,a2}'='805'),
+  'La web de docente sin tutoría lee su cuaderno creado desde Android');
 rollback;
