@@ -2,7 +2,9 @@ package com.example.data.local
 
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.util.AtomicFile
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -31,6 +33,9 @@ internal class CipherAcademicStore private constructor(val database: AcademicSto
         const val STORE_NAME = "gestion-docente.sqlcipher"
         const val KEY_NAME = "academic-key-v1"
         private const val LEGACY_IDENTITY = "464b794f1f30bcce69f786f86b12ce69"
+        private val preserveCorruptLegacy = DatabaseErrorHandler {
+            throw SQLiteDatabaseCorruptException("El archivo Room anterior no es legible.")
+        }
         private val inMemoryTemp = object : SQLiteDatabaseHook {
             override fun preKey(connection: SQLiteConnection) = Unit
             override fun postKey(connection: SQLiteConnection) {
@@ -56,6 +61,8 @@ internal class CipherAcademicStore private constructor(val database: AcademicSto
                 val key = loadKey(scope, vault, target.exists() || active)
                 try {
                     System.loadLibrary("sqlcipher")
+                    // The pinned driver's corruption handler leaves files intact with the codec enabled.
+                    check(SQLiteConnection.hasCodec())
                     val room = Room.databaseBuilder(context, AcademicStore::class.java, target.absolutePath)
                         .openHelperFactory(SupportOpenHelperFactory(key, inMemoryTemp, false)).build()
                     opened = CipherAcademicStore(room, key)
@@ -113,7 +120,8 @@ internal class CipherAcademicStore private constructor(val database: AcademicSto
                 }
                 if (legacy != null) {
                     SQLiteDatabase.openDatabase(legacy.absolutePath, null,
-                        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { source ->
+                        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        preserveCorruptLegacy).use { source ->
                         source.rawQuery("PRAGMA integrity_check", null).use(::requireIntegrity)
                         check(source.version == 1 && source.rawQuery(
                             "select identity_hash from room_master_table where id=42", null

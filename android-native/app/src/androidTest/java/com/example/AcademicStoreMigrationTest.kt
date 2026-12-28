@@ -135,6 +135,28 @@ class AcademicStoreMigrationTest {
         assertArrayEquals(originalBefore, fixture.legacy.readBytes())
     }
 
+    @Test fun corruptFilesAreNeverDeletedOrReplaced() = withFixture { fixture ->
+        val (scope, vault) = fixture.scope()
+        val original = fixture.legacy.readBytes()
+        val damagedSource = original.copyOf().also { it.fill(0, 0, 32) }
+        fixture.legacy.writeBytes(damagedSource)
+        assertThrows(LocalStorageUnavailable::class.java) {
+            CipherAcademicStore.open(context, scope, vault, fixture.legacy)
+        }
+        assertArrayEquals(damagedSource, fixture.legacy.readBytes())
+        fixture.legacy.writeBytes(original)
+        CipherAcademicStore.open(context, scope, vault, fixture.legacy).close()
+
+        val target = File(scope.directory, CipherAcademicStore.STORE_NAME)
+        val damagedTarget = target.readBytes().also { it.fill(0, 0, 32) }
+        target.writeBytes(damagedTarget)
+        assertThrows(LocalStorageUnavailable::class.java) {
+            CipherAcademicStore.open(context, scope, vault, fixture.legacy)
+        }
+        assertArrayEquals(damagedTarget, target.readBytes())
+        assertArrayEquals(original, fixture.legacy.readBytes())
+    }
+
     @Test fun previousInstallationNeedsConfirmedOriginAndEachEnvironmentKeepsItsOwnData() = withFixture { fixture ->
         val unknown = StorageScope.open(fixture.root, other, null)
         assertThrows(LegacyOriginRequired::class.java) {
