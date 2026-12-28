@@ -1,0 +1,104 @@
+name: Android · Costa 2027 · A2
+
+on:
+  push:
+    branches: [feature/android-costa-2027-a2]
+    paths: ['android-native/**', '.github/workflows/android-costa-a2.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GESTION_SUPABASE_URL: https://fkogpzvwmvgaidgbwgwq.supabase.co
+      GESTION_SUPABASE_PUBLISHABLE_KEY: sb_publishable_a2_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+        working-directory: android-native
+
+  roles-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5257e224ceb328f0c87b0c3910383986bbcefb5b
+          path: web-approved
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validar contratos en Supabase desechable
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN
+          stack="$RUNNER_TEMP/android-a2"
+          mkdir -p "$stack/supabase"
+          cp web-approved/supabase/config.toml "$stack/supabase/"
+          cp -R web-approved/supabase/migrations web-approved/supabase/functions "$stack/supabase/"
+          sed -i 's/project_id = "gd-remediation-test"/project_id = "gd-android-a2"/' "$stack/supabase/config.toml"
+          legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+          { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$stack/transaction.sql"
+          mv "$stack/transaction.sql" "$legacy"
+          cp android-native/security-lab/android_teacher_oauth.sql "$stack/supabase/migrations/20261231000000_android_teacher_oauth.sql"
+          cat >> "$stack/supabase/config.toml" <<'TOML'
+
+          [auth.oauth_server]
+          enabled = true
+          authorization_url_path = "/android-consent"
+          allow_dynamic_registration = false
+          TOML
+          supabase=(npx --yes supabase@3.5.0 --workdir "$stack")
+          trap '"${supabase[@]}" stop --no-backup' EXIT
+          "${supabase[@]}" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy > "$stack/start.log" 2>&1 ||
+            { tail -n 25 "$stack/start.log"; exit 1; }
+          cfg=$("${supabase[@]}" status -o json)
+          export A2_SERVICE_KEY
+          A2_SERVICE_KEY=$(jq -er '.SERVICE_ROLE_KEY' <<< "$cfg")
+          printf '::add-mask::%s\n' "$A2_SERVICE_KEY"
+          export A2_AUTH_URL
+          A2_AUTH_URL=$(jq -er '.API_URL' <<< "$cfg")
+          client_id=$(python3 - <<'PY'
+          import json
+          import os
+          import uuid
+          from urllib.request import Request, urlopen
+
+          url = os.environ["A2_AUTH_URL"]
+          assert url == "http://127.0.0.1:54321"
+          key = os.environ["A2_SERVICE_KEY"]
+          body = json.dumps({
+              "client_name": "Android Costa A2 QA",
+              "client_type": "public",
+              "token_endpoint_auth_method": "none",
+              "redirect_uris": ["ec.edu.ueeh.gestiondocente.pruebas://auth/callback"],
+              "grant_types": ["authorization_code", "refresh_token"],
+          }).encode()
+          req = Request(url + "/auth/v1/admin/oauth/clients", data=body, headers={
+              "apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json",
+          })
+          with urlopen(req, timeout=20) as response:
+              client = json.load(response)
+          print(uuid.UUID(client.get("client_id") or client["id"]))
+          PY
+          )
+          unset A2_SERVICE_KEY cfg
+          db=(docker exec -i supabase_db_gd-android-a2 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres)
+          "${db[@]}" < web-approved/tests/regression/costa-fixture.sql
+          "${db[@]}" -v "client_id=$client_id" < android-native/security-lab/costa-a2.sql

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +39,9 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.AcademicPeriod
 import com.example.data.LocalAcademicData
 import com.example.model.AppScreen
 import com.example.model.NavTab
@@ -159,14 +164,20 @@ internal fun AcademicApp(
                 )
             },
             topBar = {
-                AcademicTopBar(
-                    title = topBarTitle,
-                    subtitle = academicData.teacherProfile.institution,
-                    syncMode = state.syncMode,
-                    pendingOfflineCount = state.pendingOfflineQueueCount,
-                    onSyncChipClick = { viewModel.toggleSyncSheet(true) },
-                    onProfileClick = { viewModel.toggleProfileSheet(true) }
-                )
+                Column {
+                    AcademicTopBar(
+                        title = topBarTitle,
+                        subtitle = academicData.teacherProfile.institution,
+                        syncMode = state.syncMode,
+                        pendingOfflineCount = state.pendingOfflineQueueCount,
+                        onSyncChipClick = { viewModel.toggleSyncSheet(true) },
+                        onProfileClick = { viewModel.toggleProfileSheet(true) }
+                    )
+                    if (state.currentScreen == AppScreen.INICIO && academicData.availablePeriods.isNotEmpty()) {
+                        AcademicPeriodPicker(academicData.period, academicData.availablePeriods,
+                            state.isPeriodLoading, viewModel::selectAcademicPeriod)
+                    }
+                }
             },
             bottomBar = {
                 if (showBottomNav) {
@@ -191,6 +202,10 @@ internal fun AcademicApp(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    if (state.isPeriodLoading) {
+                        ModuleNotice("Consultando el período lectivo…")
+                        return@Box
+                    }
                     when (state.currentScreen) {
                         AppScreen.LOGIN_DEMO -> Unit
                         AppScreen.INICIO -> {
@@ -585,5 +600,25 @@ private fun AcademicNavigationRail(
 private fun ModuleNotice(message: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
         Text(message, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun AcademicPeriodPicker(current: AcademicPeriod?, periods: List<AcademicPeriod>,
+                                 loading: Boolean, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(horizontal = 12.dp)) {
+        TextButton(onClick = { open = true }, enabled = !loading && periods.size > 1,
+            modifier = Modifier.testTag("academic_period_picker")) {
+            Text(current?.label ?: "Seleccionar período lectivo")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (period in periods) {
+                DropdownMenuItem(text = { Text(period.label) }, onClick = {
+                    open = false
+                    onSelect(period.id)
+                })
+            }
+        }
     }
 }

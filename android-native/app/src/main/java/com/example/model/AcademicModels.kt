@@ -298,6 +298,7 @@ data class AcademicUiState(
     val navBackStack: List<Pair<AppScreen, NavTab>> = emptyList(),
     val isDocumentsExpanded: Boolean = true,
     val schoolYear: String = "",
+    val isPeriodLoading: Boolean = false,
     val selectedWeekIndex: Int = 1,
     val selectedDayIndex: Int = 0,
     val scheduleViewMode: ScheduleViewMode = ScheduleViewMode.DAY,

@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LocalAcademicData
 import com.example.data.contract
+import com.example.data.AssessmentModel
+import com.example.data.NotebookContract
 import com.example.data.editableSheet
 import com.example.data.gradeChoices
 import com.example.data.NotebookContract
@@ -99,7 +101,10 @@ internal fun CalificacionesScreen(
     val students = academicData.studentsForCourse(assignment.courseId)
     val nbKey = NotebookKeys.notebookKey(assignment.id, selectedTrimester)
     val contract = academicData.contract(assignment.id)
-    val editable = contract.rpc != null && academicData.editableSheet(assignment.id, selectedTrimester) != null
+    val editable = academicData.period?.allowsLegacyGradeWrite(contract) == true &&
+        academicData.editableSheet(assignment.id, selectedTrimester) != null
+    val costaPartial = academicData.period?.model == AssessmentModel.COSTA_2027 &&
+        (contract.usesCostaPartials || contract == NotebookContract.CIVICS || contract == NotebookContract.BEHAVIOR)
     fun canEdit(column: GradeColumn) = editable && column.id.isNotBlank()
     var qualitativeCell by remember(assignment.id, selectedTrimester) { mutableStateOf<Pair<String, String>?>(null) }
     val columns = gradeColumnsByKey[nbKey].orEmpty()
@@ -130,7 +135,8 @@ internal fun CalificacionesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Año lectivo $schoolYear",
+                    text = academicData.period?.label ?: "Año lectivo $schoolYear",
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -181,6 +187,10 @@ internal fun CalificacionesScreen(
                 )
             }
             Text(contract.profile.fullLabel, style = MaterialTheme.typography.labelMedium, color = ac.textSecondary)
+            if (costaPartial) {
+                Text("Consulta Costa · Edición por parciales pendiente", style = MaterialTheme.typography.bodySmall,
+                    color = ac.textSecondary)
+            }
         }
         HorizontalDivider(color = ac.cardBorder)
 
@@ -213,7 +223,8 @@ internal fun CalificacionesScreen(
                     )
                 }
                 else -> {
-                    val sheet = academicData.editableSheet(assignment.id, selectedTrimester)
+                    val sheet = academicData.sheet(assignment.id, selectedTrimester) ?:
+                        academicData.editableSheet(assignment.id, selectedTrimester)
                     val insumos = sheet?.rows("insumos").orEmpty()
                     val notes = sheet?.optJSONObject("notas")
                     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

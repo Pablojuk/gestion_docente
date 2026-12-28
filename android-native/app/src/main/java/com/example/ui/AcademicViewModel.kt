@@ -64,6 +64,8 @@ internal class AcademicViewModel(
     private val academic get() = activeData.value
     private var gradeBase: AcademicData? = null
     private var attendanceBase: AcademicData? = null
+    private var lastQueuedAttendance: AttendanceRecord? = null
+    private var chosenPeriodId: String? = null
     private var pending: List<Pair<String, org.json.JSONObject>> = emptyList()
 
     init {
@@ -75,7 +77,10 @@ internal class AcademicViewModel(
         viewModelScope.launch {
             repository.updates(data.owner).collect { operations ->
                 pending = operations
-                repository.cached(data.owner)?.let { if (it.updatedAt > academic.updatedAt) applySnapshot(it) }
+                repository.cached(data.owner)?.let { cached ->
+                    if (!_uiState.value.isPeriodLoading && cached.periodId == academic.periodId &&
+                        cached.updatedAt > academic.updatedAt) applySnapshot(cached)
+                }
                 refreshOutbox()
             }
         }
@@ -85,7 +90,7 @@ internal class AcademicViewModel(
         _uiState.update { state -> state.copy(
             pendingOfflineQueueCount = pending.size,
             syncMode = when {
-                pending.any { it.first == "conflict" } -> SyncMode.CONFLICT
+                pending.any { it.first == "conflict" || it.first == "model_review" } -> SyncMode.CONFLICT
                 pending.any { it.first == "error" } -> SyncMode.ERROR
                 pending.isNotEmpty() -> SyncMode.PENDING_CHANGES
                 state.syncMode == SyncMode.OFFLINE -> SyncMode.OFFLINE
@@ -93,14 +98,36 @@ internal class AcademicViewModel(
             },
             syncOperations = pending.map { (status, operation) ->
                 val target = operation.getString("target")
-                SyncOperationLog(target, operation.getString("module").replaceFirstChar { it.uppercase() },
-                    if (status == "conflict") "El registro remoto cambió" else if (status == "error") "El servidor rechazó la operación" else "Guardado en el dispositivo",
-                    "", if (status == "conflict" || status == "error") SyncOperationStatus.CONFLICT else SyncOperationStatus.PENDING)
+                val message = when (status) {
+                    "model_review" -> "El período o el modelo de evaluación requiere revisión"
+                    "conflict" -> "El registro remoto cambió"
+                    "error" -> "El servidor rechazó la operación"
+                    else -> "Guardado en el dispositivo"
+                }
+                SyncOperationLog(target, operation.getString("module").replaceFirstChar { it.uppercase() }, message,
+                    "", if (status in setOf("conflict", "error", "model_review")) SyncOperationStatus.CONFLICT else SyncOperationStatus.PENDING)
             },
         ) }
     }
 
     private fun applySnapshot(data: AcademicData) {
+        if (academic.periodId != data.periodId) {
+            gradeBase = null
+            attendanceBase = null
+            lastQueuedAttendance = null
+            annual.value = null
+            detail.value = null
+            val previous = _uiState.value
+            activeData.value = data
+            _uiState.value = initialState(data).copy(
+                personalPreferences = previous.personalPreferences,
+                hasInitializedViewModeForWidth = previous.hasInitializedViewModeForWidth,
+                scheduleViewMode = previous.scheduleViewMode,
+                isPeriodLoading = previous.isPeriodLoading,
+            )
+            refreshOutbox()
+            return
+        }
         activeData.value = data
         _uiState.update { state -> state.copy(
             schoolYear = data.schoolYear,
@@ -121,7 +148,7 @@ internal class AcademicViewModel(
         .withZone(ZoneId.of("America/Guayaquil")).format(Instant.ofEpochMilli(milliseconds))
 
 
-    private val _uiState = MutableStateFlow(AcademicUiState(
+    private fun initialState(data: AcademicData) = AcademicUiState(
         schoolYear = data.schoolYear,
         syncMode = if (data.offline) SyncMode.OFFLINE else SyncMode.SYNCED,
         selectedWeekIndex = data.todayWeekIndex,
@@ -137,7 +164,8 @@ internal class AcademicViewModel(
         draftNumericGrades = data.gradeValues(),
         selectedGradeProfile = data.contract(data.assignments.firstOrNull()?.id.orEmpty()).profile,
         lastSyncLabel = formatSyncTime(data.updatedAt),
-    ))
+    )
+    private val _uiState = MutableStateFlow(initialState(data))
     val uiState: StateFlow<AcademicUiState> = _uiState.asStateFlow()
 
     val currentWeek: WeekOption
@@ -323,15 +351,58 @@ internal class AcademicViewModel(
         changeWeekWithShimmer(targetWeekIndex = 1, targetDayIndex = 0)
     }
 
+    fun selectAcademicPeriod(id: String) {
+        val state = _uiState.value
+        if (state.isPeriodLoading || state.isScheduleLoading || id == academic.periodId ||
+            academic.availablePeriods.none { it.id == id }) return
+        if (state.hasUnsavedGradeChanges) {
+            showMessage("Guarda o descarta el borrador de calificaciones antes de cambiar de período.")
+            return
+        }
+        if (attendanceHasEdits(state)) {
+            showMessage("Guarda o restablece las marcas de asistencia antes de cambiar de período.")
+            return
+        }
+        _uiState.update { it.copy(isPeriodLoading = true) }
+        viewModelScope.launch {
+            try {
+                val access = repository.auth.access(academic.owner, recheck = true)
+                    ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+                val updated = repository.refresh(access, id)
+                chosenPeriodId = id
+                applySnapshot(updated)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: IOException) {
+                showMessage("Conéctate a Internet para consultar otro período.")
+            } catch (_: Exception) {
+                showMessage("No se pudo consultar el período seleccionado.")
+            } finally {
+                _uiState.update { it.copy(isPeriodLoading = false) }
+            }
+        }
+    }
+
+    private fun attendanceHasEdits(state: AcademicUiState): Boolean {
+        val slot = state.activeAttendanceSlot ?: return false
+        val base = attendanceBase ?: return false
+        val saved = lastQueuedAttendance?.takeIf { it.sessionKey == slot.sessionKey }
+            ?: base.attendance[slot.sessionKey]
+        val original = saved?.statuses ?: if (slot.enabled) base.studentsForSlot(slot)
+            .filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT } else emptyMap()
+        return state.attendanceDraft != original ||
+            state.attendanceNotesDraft.filterValues { it.isNotBlank() } != saved?.notes.orEmpty().filterValues { it.isNotBlank() }
+    }
+
     fun refreshSchedule() {
-        if (_uiState.value.isScheduleLoading) return
+        if (_uiState.value.isScheduleLoading || _uiState.value.isPeriodLoading) return
         viewModelScope.launch {
             _uiState.update { it.copy(isScheduleLoading = true, syncMode = SyncMode.SYNCING) }
             try {
                 val access = repository.auth.access(academic.owner, recheck = true)
                     ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
                 repository.sync(academic.owner)
-                applySnapshot(repository.refresh(access))
+                applySnapshot(repository.refresh(access, chosenPeriodId))
                 _uiState.update { it.copy(syncMode = SyncMode.SYNCED) }
                 refreshOutbox()
             } catch (failure: CancellationException) {
@@ -403,6 +474,7 @@ internal class AcademicViewModel(
 
     private fun prepareAttendanceScreen(slot: ScheduleSlot, fromSchedule: Boolean) {
         attendanceBase = academic
+        lastQueuedAttendance = null
         val assignment = slot.assignment ?: return
         _uiState.update { state ->
             val existing = state.savedAttendance[slot.sessionKey]
@@ -485,6 +557,10 @@ internal class AcademicViewModel(
         viewModelScope.launch {
             try {
                 repository.queueAttendance(attendanceBase ?: academic, slot, state.attendanceDraft, state.attendanceNotesDraft)
+                if (_uiState.value.activeAttendanceSlot?.sessionKey == slot.sessionKey) {
+                    lastQueuedAttendance = AttendanceRecord(slot.sessionKey, state.attendanceDraft, state.attendanceNotesDraft,
+                        savedAtLabel = state.attendanceDateLabel, trimester = state.attendanceTrimester)
+                }
                 if (state.attendanceOpenedFromSchedule) navigateBack()
                 showMessage("Asistencia guardada en el dispositivo, pendiente de sincronizar.")
             } catch (failure: CancellationException) {

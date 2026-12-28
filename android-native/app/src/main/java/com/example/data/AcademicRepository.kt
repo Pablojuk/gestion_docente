@@ -82,8 +82,10 @@ internal class AcademicRepository(private val context: Application) {
         access
     }
 
-    suspend fun refresh(access: TeacherAccess): AcademicData {
-        val snapshot = remote.snapshot(access)
+    suspend fun refresh(access: TeacherAccess, periodId: String? = null): AcademicData {
+        val snapshot = remote.snapshot(access, periodId)
+        // The account's offline snapshot remains the one loaded on sign-in.
+        if (periodId != null) return AcademicData(snapshot)
         withContext(Dispatchers.IO) {
             val owner = access.identity.accountId
             val encrypted = vault.seal(owner, "snapshot", snapshot.toString())
@@ -212,12 +214,23 @@ internal class AcademicRepository(private val context: Application) {
         if (pending.isEmpty()) return@withLock true
         val access = try { auth.access(owner, recheck = true) } catch (_: AccessDenied) { return@withLock true }
             ?: return@withLock true
+        var periods: Map<String, AcademicPeriod>? = null
         for (row in pending) {
             val operation = withContext(Dispatchers.IO) { unpack(owner, row) }
             val rpc = operation.getString("rpc")
             check(rpc in writable)
             val data = operation.getJSONObject("payload")
             if (row.status == "pending") {
+                if (rpc != "guardar_asistencia_horario") {
+                    val visible = periods ?: remote.periods(access.token).map(AcademicPeriod::from)
+                        .associateBy(AcademicPeriod::id).also { periods = it }
+                    val period = visible[data.getString("p_periodo")]
+                    val contract = NotebookContract.from(data.getString("p_curso"), data.getString("p_asignatura"))
+                    if (period?.allowsLegacyGradeWrite(contract) != true) {
+                        dao.status(key, row.id, "model_review")
+                        continue
+                    }
+                }
                 val confirmed = try {
                     val revision = api.rpc(rpc, data, access.token)
                     (revision as? Number)?.toInt() == data.getInt("p_revision") + 1 ||
@@ -265,7 +278,7 @@ internal class AcademicRepository(private val context: Application) {
         val key = storageOwner(owner)
         val row = dao.operations(key).singleOrNull { unpack(owner, it).getString("target") == target }
             ?: return@withLock
-        check(row.status == "error" || row.status == "conflict")
+        check(row.status == "error" || row.status == "conflict" || row.status == "model_review")
         val access = auth.access(owner, recheck = true) ?: throw AccessDenied("Ingresa para resolver el registro.")
         refresh(access)
         dao.remove(key, row.id)

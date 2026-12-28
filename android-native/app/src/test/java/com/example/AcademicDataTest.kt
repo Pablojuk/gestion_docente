@@ -1,6 +1,9 @@
 package com.example
 
 import com.example.data.AcademicData
+import com.example.data.AcademicPeriod
+import com.example.data.AssessmentModel
+import com.example.data.remote.defaultAcademicPeriod
 import com.example.data.NotebookContract
 import com.example.data.todayInEcuador
 import com.example.data.prepareGradeWrite
@@ -93,11 +96,55 @@ class AcademicDataTest {
         assertEquals(listOf(MatrixCellStatus.OUT_OF_ENROLLMENT, MatrixCellStatus.OUT_OF_ENROLLMENT), matrix.rows["fuera"])
     }
 
+    @Test fun `catalog uses the server model and prefers the active historical period`() {
+        val historical = fixture().raw.getJSONObject("period")
+        val costa = JSONObject("""{"id_periodo":"costa","anio_inicio":2027,"anio_fin":2028,
+            "estado":"planificado","modelo_evaluacion":"costa_2027"}""")
+        val raw = fixture().raw.put("period", costa).put("periods", org.json.JSONArray(listOf(costa, historical)))
+        val selected = AcademicData(raw)
+        assertEquals(listOf(AssessmentModel.COSTA_2027, AssessmentModel.TRADITIONAL), selected.availablePeriods.map { it.model })
+        assertEquals("2027 – 2028 · Modelo Costa 2027 · Planificado", selected.period?.label)
+        assertEquals(historical, defaultAcademicPeriod(listOf(costa, historical)))
+        assertEquals(costa, defaultAcademicPeriod(listOf(costa)))
+    }
+
+    @Test fun `active Costa keeps cached grades readable without sending a legacy write`() {
+        val raw = fixture().raw
+        raw.getJSONObject("period").put("anio_inicio", 2027).put("anio_fin", 2028)
+            .put("modelo_evaluacion", "costa_2027")
+        val sheet = raw.getJSONObject("sheets").getJSONArray("a1").getJSONObject(0)
+        sheet.put("parciales_formativos", JSONObject("""{"aporte":2}"""))
+        val costa = AcademicData(raw)
+        val key = GradeCalculator.cellKey("mat-1", "aporte")
+        assertEquals(2, costa.sheet("a1", Trimester.T1)?.getJSONObject("parciales_formativos")?.getInt("aporte"))
+        assertEquals(0.0, costa.gradeValues()[NotebookKeys.notebookKey("a1", Trimester.T1)]?.get(key))
+        assertNull(costa.prepareGradeWrite("a1", Trimester.T1, mapOf(key to 8.0)))
+        val period = checkNotNull(costa.period)
+        assertFalse(period.allowsLegacyGradeWrite(NotebookContract.CIVICS))
+        assertFalse(period.allowsLegacyGradeWrite(NotebookContract.ELEMENTARY))
+        assertFalse(period.allowsLegacyGradeWrite(NotebookContract.NUMERIC))
+        assertTrue(period.allowsLegacyGradeWrite(NotebookContract.GUIDANCE))
+    }
+
+    @Test fun `closed and unconfirmed periods keep the report but block grade writes`() {
+        val historical = fixture().raw.getJSONObject("period")
+        for (status in listOf("cerrado", "activo")) {
+            val raw = fixture().raw
+            val period = JSONObject(historical.toString()).put("estado", status)
+            if (status == "activo") period.remove("modelo_evaluacion")
+            val data = AcademicData(raw.put("period", period), offline = true)
+            val key = GradeCalculator.cellKey("mat-1", "aporte")
+            assertEquals(0.0, data.gradeValues()[NotebookKeys.notebookKey("a1", Trimester.T1)]?.get(key))
+            assertNull(data.prepareGradeWrite("a1", Trimester.T1, mapOf(key to 8.0)))
+        }
+        assertEquals(AssessmentModel.UNKNOWN, AcademicPeriod.from(historical.put("modelo_evaluacion", "modelo_futuro")).model)
+    }
+
     private fun fixture(): AcademicData {
         val date = todayInEcuador()
         return AcademicData(JSONObject("""{
             "identity":{"owner":"u","email":"test@example.test","name":"Docente de prueba"},"updated":1,
-            "period":{"id_periodo":"p1","anio_inicio":2026,"anio_fin":2027},
+            "period":{"id_periodo":"p1","anio_inicio":2026,"anio_fin":2027,"estado":"activo","modelo_evaluacion":"vigente"},
             "assignments":[{"id_asignacion":"a1","curso_id":"CUR-007","paralelo_id":"A","asignatura_id":"ASIG-006",
                 "curso":{"nombre":"Primero","nivel":"Bachillerato"},"paralelo":{"nombre":"A"},"materia":{"nombre":"Matemática"}}],
             "terms":[{"id_trimestre":"t1","numero":1}],

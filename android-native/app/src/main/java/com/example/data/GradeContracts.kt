@@ -21,6 +21,9 @@ internal enum class NotebookContract(val profile: GradebookProfileType, val rpc:
     DEVELOPMENT(GradebookProfileType.SKILLS_DOMAINS),
     OTHER(GradebookProfileType.QUALITATIVE);
 
+    // The regular subjects in the official Costa contract map to these three profiles.
+    val usesCostaPartials get() = this == NUMERIC || this == PROJECT || this == ELEMENTARY
+
     companion object {
         private val subjects = (1..13).map { "ASIG-${it.toString().padStart(3, '0')}" }.toSet() + "ASIG-EPC"
         private val highSchoolSubjects = setOf("ASIG-CYT", "ASIG-MATS", "ASIG-PSI", "ASIG-QUIS", "ASIG-RC")
@@ -53,6 +56,7 @@ internal fun AcademicData.editableSheet(assignment: String, term: Trimester): JS
     if (termId(term) == null) return null
     sheet(assignment, term)?.let { return it }
     val contract = contract(assignment)
+    if (period?.allowsLegacyGradeWrite(contract) != true) return null
     if (!contract.profile.isNumeric && contract != NotebookContract.ELEMENTARY) return null
     val insumos = JSONArray().put(jsonObject("id" to "aporte-1", "titulo" to "Aporte 1", "tipo" to "aporte"))
     if (contract.profile.isNumeric) {
@@ -81,7 +85,11 @@ internal fun AcademicData.gradeColumns(): Map<String, List<GradeColumn>> = build
                     "evaluacion" -> AssessmentCategory.EVALUACION
                     else -> AssessmentCategory.APORTE
                 }
-                GradeColumn(item.getString("id"), item.getString("titulo"), item.getString("titulo"), category, true)
+                val id = item.getString("id")
+                val title = item.getString("titulo")
+                val partial = sheet.optJSONObject("parciales_formativos")?.optInt(id)
+                val header = if (category == AssessmentCategory.APORTE && (partial == 1 || partial == 2)) "P$partial · $title" else title
+                GradeColumn(id, title, header, category, true)
             }.toMutableList()
             if (kind == NotebookContract.PROJECT) columns.add(GradeColumn(INDIVIDUAL_PROJECT,
                 "Proyecto interdisciplinar individual", "Proyecto individual", AssessmentCategory.PROYECTO, true))
@@ -116,6 +124,7 @@ internal fun AcademicData.prepareGradeWrite(assignment: String, term: Trimester,
     val group = groupContext(assignment) ?: return null
     val sheet = editableSheet(assignment, term) ?: return null
     val kind = contract(assignment)
+    if (period?.allowsLegacyGradeWrite(kind) != true) return null
     val rpc = kind.rpc ?: return null
     val cols = sheet.rows("insumos")
     val allowed = cols.filter { it.optString("tipo") != "proyecto" || kind != NotebookContract.PROJECT }
