@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-costa-a3-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   sqlcipher:
     runs-on: ubuntu-24.04

@@ -83,7 +83,12 @@ class AcademicStoreMigrationTest {
             }
             assertTrue(dao.operations(fixture.secondOwner).isEmpty())
             assertNull(dao.snapshot("cuenta-ajena"))
-            assertEquals(2, opened.database.openHelper.writableDatabase.version)
+            val db = opened.database.openHelper.writableDatabase
+            assertEquals(2, db.version)
+            db.query("PRAGMA temp_store").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2, it.getInt(0))
+            }
         }
         val encrypted = File(scope.directory, CipherAcademicStore.STORE_NAME)
         assertFalse(encrypted.readBytes().toString(Charsets.ISO_8859_1).startsWith("SQLite format 3"))

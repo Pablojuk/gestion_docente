@@ -10,6 +10,8 @@ import java.io.Closeable
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.SecureRandom
+import net.zetetic.database.sqlcipher.SQLiteConnection
+import net.zetetic.database.sqlcipher.SQLiteDatabaseHook
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 internal class LocalStorageUnavailable(cause: Exception) : Exception(cause)
@@ -29,6 +31,12 @@ internal class CipherAcademicStore private constructor(val database: AcademicSto
         const val STORE_NAME = "gestion-docente.sqlcipher"
         const val KEY_NAME = "academic-key-v1"
         private const val LEGACY_IDENTITY = "464b794f1f30bcce69f786f86b12ce69"
+        private val inMemoryTemp = object : SQLiteDatabaseHook {
+            override fun preKey(connection: SQLiteConnection) = Unit
+            override fun postKey(connection: SQLiteConnection) {
+                connection.execute("PRAGMA temp_store = MEMORY", null, null)
+            }
+        }
 
         @Synchronized
         fun open(context: Context, scope: StorageScope, vault: DeviceVault,
@@ -49,7 +57,7 @@ internal class CipherAcademicStore private constructor(val database: AcademicSto
                 try {
                     System.loadLibrary("sqlcipher")
                     val room = Room.databaseBuilder(context, AcademicStore::class.java, target.absolutePath)
-                        .openHelperFactory(SupportOpenHelperFactory(key)).build()
+                        .openHelperFactory(SupportOpenHelperFactory(key, inMemoryTemp, false)).build()
                     opened = CipherAcademicStore(room, key)
                 } catch (failure: Throwable) {
                     key.fill(0)
@@ -69,11 +77,11 @@ internal class CipherAcademicStore private constructor(val database: AcademicSto
                 }
                 return opened
             } catch (failure: Exception) {
-                opened?.close()
+                runCatching { opened?.close() }
                 if (failure is LegacyOriginRequired) throw failure
                 throw LocalStorageUnavailable(failure)
             } catch (failure: LinkageError) {
-                opened?.close()
+                runCatching { opened?.close() }
                 throw LocalStorageUnavailable(IllegalStateException(failure))
             }
         }
