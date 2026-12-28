@@ -5,7 +5,11 @@ insert into private.android_oauth_client(client_id) values (:'client_id');
 insert into auth.sessions(id,user_id,oauth_client_id)
 select id,id,:'client_id'::uuid from auth.users
 where id in ('00000000-0000-4000-8000-000000002701','00000000-0000-4000-8000-000000002702');
+insert into auth.users (id,email,raw_user_meta_data,email_confirmed_at,aud,role)
+values ('00000000-0000-4000-8000-00000000a710','rector-a5@example.test','{}',now(),'authenticated','authenticated');
+insert into private.user_roles (user_id,role) values ('00000000-0000-4000-8000-00000000a710','admin_general');
 insert into auth.sessions(id,user_id) values
+ ('00000000-0000-4000-8000-00000000a710','00000000-0000-4000-8000-00000000a710'),
  ('00000000-0000-4000-8000-00000000a701','00000000-0000-4000-8000-000000002701'),
  ('00000000-0000-4000-8000-00000000a702','00000000-0000-4000-8000-000000002702');
 
@@ -94,12 +98,29 @@ select pg_temp.rechazo('42501',format('select public.guardar_asistencia_android(
   '00000000-0000-4000-8000-00000000a510',:'lunes'::date+7,'00000000-0000-4000-8000-00000000a525','crear','{"costa-qa-m1":{"estado":"FI","observacion":""}}'));
 select pg_temp.rechazo('22023',format('select public.guardar_asistencia_android(%L,%L,%L,%L,0,%L)',
   '00000000-0000-4000-8000-00000000a513',:'lunes'::date+28,'00000000-0000-4000-8000-00000000a525','crear','{"costa-qa-m1":{"estado":"FI","observacion":""}}'));
-select pg_temp.rechazo('22023',format('select public.guardar_asistencia_android(%L,%L,%L,%L,0,%L)',
-  '00000000-0000-4000-8000-00000000a510',:'lunes','00000000-0000-4000-8000-00000000a520','crear','{"costa-qa-m2":{"estado":"AT","observacion":""}}'));
+select pg_temp.rechazo('42501',format('select public.guardar_asistencia_android(%L,%L,%L,%L,0,%L)',
+  '00000000-0000-4000-8000-00000000a510',:'lunes','00000000-0000-4000-8000-00000000a520','crear','{"costa-qa-m1":{"estado":"FI","observacion":""}}'));
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-4000-8000-00000000a710","session_id":"00000000-0000-4000-8000-00000000a710","role":"authenticated"}',true);
+select pg_temp.exige(public.cambiar_asistencia('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-001',
+  '00000000-0000-4000-8000-00000000a520','crear',0,:'lunes',1,'','{}')=1,'Rectorado prepara la primera clase');
+select pg_temp.exige(public.cambiar_asistencia('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-002',
+  '00000000-0000-4000-8000-00000000a521','crear',0,:'lunes',2,'','{}')=1,'Rectorado prepara la segunda clase');
+
+reset role;
+set local role android_docente;
+select set_config('request.jwt.claims',jsonb_build_object(
+  'sub','00000000-0000-4000-8000-000000002701','session_id','00000000-0000-4000-8000-000000002701',
+  'role','android_docente','client_id',:'client_id')::text,true);
+select pg_temp.rechazo('22023',format('select public.guardar_asistencia_android(%L,%L,%L,%L,1,%L)',
+  '00000000-0000-4000-8000-00000000a510',:'lunes','00000000-0000-4000-8000-00000000a520','marcar','{"costa-qa-m2":{"estado":"AT","observacion":""}}'));
 select pg_temp.exige(public.guardar_asistencia_android('00000000-0000-4000-8000-00000000a510',:'lunes',
-  '00000000-0000-4000-8000-00000000a520','crear',0,'{"costa-qa-m1":{"estado":"FI","observacion":"Android"}}')=1,'Asistencia FI desde Android');
-select pg_temp.rechazo('40001',format('select public.guardar_asistencia_android(%L,%L,%L,%L,0,%L)',
-  '00000000-0000-4000-8000-00000000a510',:'lunes','00000000-0000-4000-8000-00000000a520','crear','{"costa-qa-m1":{"estado":"FI","observacion":"Android"}}'));
+  '00000000-0000-4000-8000-00000000a520','marcar',1,'{"costa-qa-m1":{"estado":"FI","observacion":"Android"}}')=2,'Asistencia FI desde Android');
+select pg_temp.rechazo('40001',format('select public.guardar_asistencia_android(%L,%L,%L,%L,1,%L)',
+  '00000000-0000-4000-8000-00000000a510',:'lunes','00000000-0000-4000-8000-00000000a520','marcar','{"costa-qa-m1":{"estado":"FI","observacion":"Android"}}'));
 select pg_temp.exige(not has_function_privilege('public.guardar_asistencia_horario(uuid,date,uuid,text,integer,jsonb)','EXECUTE'),
   'La sesión Android utiliza el guardado con límite temporal');
 
@@ -112,7 +133,7 @@ select pg_temp.exige((select count(*) from public.marcas_asistencia
 select set_config('request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-000000002702","session_id":"00000000-0000-4000-8000-00000000a702","role":"authenticated"}',true);
 select pg_temp.exige(public.guardar_asistencia_horario('00000000-0000-4000-8000-00000000a511',:'lunes',
-  '00000000-0000-4000-8000-00000000a521','crear',0,'{"costa-qa-m1":{"estado":"AT","observacion":"Web"}}')=1,'Atraso desde web');
+  '00000000-0000-4000-8000-00000000a521','marcar',1,'{"costa-qa-m1":{"estado":"AT","observacion":"Web"}}')=2,'Atraso desde web');
 
 reset role;
 set local role android_docente;

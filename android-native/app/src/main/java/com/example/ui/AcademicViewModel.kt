@@ -154,9 +154,11 @@ internal class AcademicViewModel(
         val active = previous.activeAttendanceSlot?.let { data.slot(it.sessionKey) }
         if (active != null && !hasDraft) attendanceBase = data
         activeData.value = data
+        val nextWeek = data.weeks.indexOfFirst { it.id == weekId }.takeIf { it >= 0 } ?: data.todayWeekIndex
         _uiState.update { state -> state.copy(
             schoolYear = data.schoolYear,
-            selectedWeekIndex = data.weeks.indexOfFirst { it.id == weekId }.takeIf { it >= 0 } ?: data.todayWeekIndex,
+            selectedWeekIndex = nextWeek,
+            selectedDayIndex = state.selectedDayIndex.coerceAtMost(data.weeks[nextWeek].days.lastIndex),
             selectedDetailSlot = state.selectedDetailSlot?.let { data.slot(it.sessionKey) },
             activeAttendanceSlot = if (hasDraft) state.activeAttendanceSlot else active,
             attendanceDraft = if (active == null || hasDraft) state.attendanceDraft else attendanceStatuses(data, active),
@@ -369,7 +371,7 @@ internal class AcademicViewModel(
     }
 
     fun selectDay(dayIndex: Int) {
-        _uiState.update { it.copy(selectedDayIndex = dayIndex.coerceIn(0, 4)) }
+        _uiState.update { it.copy(selectedDayIndex = dayIndex.coerceIn(0, currentWeek.days.lastIndex)) }
     }
 
     fun stepWeek(delta: Int) = openScheduleWeek(LocalDate.parse(currentWeek.id).plusWeeks(delta.toLong()))
@@ -446,12 +448,11 @@ internal class AcademicViewModel(
     private fun attendanceHasEdits(state: AcademicUiState): Boolean {
         val slot = state.activeAttendanceSlot ?: return false
         val base = attendanceBase ?: return false
-        val saved = lastQueuedAttendance?.takeIf { it.sessionKey == slot.sessionKey }
-            ?: base.attendance[slot.sessionKey]
-        val original = saved?.statuses ?: if (slot.enabled) base.studentsForSlot(slot)
-            .filter { it.enrolled }.associate { it.id to PrototypeAttendanceStatus.PRESENT } else emptyMap()
+        val queued = lastQueuedAttendance?.takeIf { it.sessionKey == slot.sessionKey }
+        val original = queued?.statuses ?: attendanceStatuses(base, slot)
+        val notes = queued?.notes ?: base.attendance[slot.sessionKey]?.notes.orEmpty()
         return state.attendanceDraft != original ||
-            state.attendanceNotesDraft.filterValues { it.isNotBlank() } != saved?.notes.orEmpty().filterValues { it.isNotBlank() }
+            state.attendanceNotesDraft.filterValues { it.isNotBlank() } != notes.filterValues { it.isNotBlank() }
     }
 
     fun refreshSchedule() {
@@ -484,7 +485,7 @@ internal class AcademicViewModel(
             val slots = academic.scheduleSlotsByWeek[academic.weeks[index].id].orEmpty()
             state.copy(
                 selectedWeekIndex = index,
-                selectedDayIndex = day ?: state.selectedDayIndex,
+                selectedDayIndex = (day ?: state.selectedDayIndex).coerceAtMost(academic.weeks[index].days.lastIndex),
                 selectedDetailSlot = slots.firstOrNull { it.isCurrentSession && it.ownClass }
                     ?: slots.firstOrNull { it.ownClass },
                 showDetailSheet = false,
@@ -522,10 +523,12 @@ internal class AcademicViewModel(
         prepareAttendanceScreen(slot, fromSchedule = true)
     }
 
-    private fun attendanceStatuses(data: AcademicData, slot: ScheduleSlot): Map<String, PrototypeAttendanceStatus> =
-        data.attendance[slot.sessionKey]?.statuses
-            ?: if (slot.enabled) data.studentsForSlot(slot).filter { it.enrolled }
-                .associate { it.id to PrototypeAttendanceStatus.PRESENT } else emptyMap()
+    private fun attendanceStatuses(data: AcademicData, slot: ScheduleSlot): Map<String, PrototypeAttendanceStatus> = buildMap {
+        if (slot.enabled) data.studentsForSlot(slot).filter { it.enrolled }.forEach {
+            put(it.id, PrototypeAttendanceStatus.PRESENT)
+        }
+        putAll(data.attendance[slot.sessionKey]?.statuses.orEmpty())
+    }
 
     private fun prepareAttendanceScreen(slot: ScheduleSlot, fromSchedule: Boolean) {
         if (!slot.ownClass) return
@@ -638,10 +641,31 @@ internal class AcademicViewModel(
         }
     }
 
-    fun hasPendingAttendance(slot: ScheduleSlot): Boolean =
-        pending.any { (_, record) -> record.text("rpc") == CLASS_ATTENDANCE_RPC &&
+    private fun pendingAttendancePayload(slot: ScheduleSlot): JSONObject? =
+        pending.firstOrNull { (_, record) -> record.text("rpc") == CLASS_ATTENDANCE_RPC &&
             (record.text("target") == slot.sessionKey ||
                 record.text("attendance_identity") == academic.classAttendanceIdentity(slot)) }
+            ?.second?.optJSONObject("payload")?.optJSONObject("p_marcas")
+
+    fun hasPendingAttendance(slot: ScheduleSlot) = pendingAttendancePayload(slot) != null
+
+    fun displayAttendanceStatuses(slot: ScheduleSlot): Map<String, PrototypeAttendanceStatus> {
+        val local = pendingAttendancePayload(slot) ?: return _uiState.value.attendanceDraft
+        return buildMap {
+            putAll(attendanceStatuses(academic, slot))
+            for (id in local.keys()) {
+                val mark = local.getJSONObject(id).text("estado")
+                PrototypeAttendanceStatus.entries.firstOrNull { it.code == mark }?.let { put(id, it) }
+            }
+        }
+    }
+
+    fun displayAttendanceNotes(slot: ScheduleSlot): Map<String, String> {
+        val local = pendingAttendancePayload(slot) ?: return _uiState.value.attendanceNotesDraft
+        return academic.attendance[slot.sessionKey]?.notes.orEmpty() + local.keys().asSequence().associateWith {
+            local.getJSONObject(it).optString("observacion")
+        }
+    }
 
     fun openDayAbsence(group: String? = null, date: String? = null) {
         _uiState.update { it.copy(absenceGroup = group, absenceDate = date, showDetailSheet = false) }

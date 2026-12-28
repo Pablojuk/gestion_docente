@@ -29,7 +29,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
       - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
         working-directory: android-native
-      - name: Verificar borrador Costa y reconexión en Android de 16 KiB
+      - name: Verificar ausencia por jornada, registro offline y regresión A4 en Android de 16 KiB
         shell: bash
         run: |
           set -euo pipefail
@@ -70,11 +70,20 @@ jobs:
           adb shell am instrument -w -e class com.example.CostaNotebookScreenTest "$runner" |
             tee "$RUNNER_TEMP/a4-notebook.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/a4-notebook.txt"
+          adb shell am instrument -w -e class com.example.DayAbsenceScreenTest "$runner" |
+            tee "$RUNNER_TEMP/a5-screen.txt"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/a5-screen.txt"
+          adb shell am instrument -w -e attendancePhase offline -e class com.example.ClassAttendanceOfflineTest#persistClassMarksOffline "$runner" |
+            tee "$RUNNER_TEMP/a5-offline.txt"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/a5-offline.txt"
           adb shell am force-stop ec.edu.ueeh.gestiondocente.pruebas
           adb shell cmd connectivity airplane-mode disable
           adb shell am instrument -w -e a4Phase online -e class com.example.CostaOfflineTest#reconnectsAndRetainsConflictWithoutDuplicatingAcknowledgedWrite "$runner" |
             tee "$RUNNER_TEMP/a4-online.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/a4-online.txt"
+          adb shell am instrument -w -e attendancePhase online -e class com.example.ClassAttendanceOfflineTest#resumeClassMarksWithoutResendingAfterReceipt "$runner" |
+            tee "$RUNNER_TEMP/a5-online.txt"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/a5-online.txt"
 
   roles-qa:
     runs-on: ubuntu-24.04

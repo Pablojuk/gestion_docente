@@ -80,9 +80,12 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
 
     val weeks = List(4) { offset ->
         val monday = scheduleStart.plusWeeks(offset.toLong())
-        val ends = monday.plusDays(4)
+        val weekend = classes.asSequence().map { LocalDate.parse(it.getString("fecha")) }
+            .filter { it.monday() == monday }.maxOfOrNull { it.dayOfWeek.value } ?: 5
+        val count = maxOf(weekend, 5)
+        val ends = monday.plusDays((count - 1).toLong())
         val short = DateTimeFormatter.ofPattern("d MMM", spanish)
-        WeekOption(monday.toString(), "${monday.format(short)} – ${ends.format(short)}", List(5) { index ->
+        WeekOption(monday.toString(), "${monday.format(short)} – ${ends.format(short)}", List(count) { index ->
             val day = monday.plusDays(index.toLong())
             DayHeaderInfo(index, day.format(DateTimeFormatter.ofPattern("EEE", spanish)).replaceFirstChar { it.titlecase(spanish) },
                 day.dayOfMonth.toString(), day.format(DateTimeFormatter.ofPattern("EEEE", spanish)).replaceFirstChar { it.titlecase(spanish) })
@@ -96,8 +99,8 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     val todayWeekIndex = weeks.indexOfFirst { it.id == academicMonday.toString() }.takeIf { it >= 0 } ?: 2
     val referenceWeek = academicMonday
     fun includesAcademicWeek(week: LocalDate) =
-        (firstDate == null || week.plusDays(4) >= firstDate) && (lastDate == null || week <= lastDate)
-    val todayDayIndex = (today.dayOfWeek.value - 1).coerceIn(0, 4)
+        (firstDate == null || week.plusDays(6) >= firstDate) && (lastDate == null || week <= lastDate)
+    val todayDayIndex = (today.dayOfWeek.value - 1).coerceAtMost(weeks[todayWeekIndex].days.lastIndex)
 
     private val slots = classes.mapNotNull { row ->
         // Las instantáneas A3/A4 carecen de identidad por bloque. Se conservan para consulta.
@@ -115,7 +118,6 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
             ?: return@mapNotNull null
         val date = LocalDate.parse(row.getString("fecha"))
         val day = date.dayOfWeek.value - 1
-        if (day !in 0..4) return@mapNotNull null
         val starts = row.getInt("inicio")
         val ends = row.getInt("fin")
         val ordinal = row.getInt("ordinal")
@@ -125,7 +127,7 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
             weekId = date.monday().toString(), dayIndex = day, periodNumber = ordinal, assignment = assignment,
             isCurrentSession = date == today && now in starts until ends && !suspended,
             date = date.toString(), blockId = row.getString("bloque_id"),
-            enabled = own != null && row.optBoolean("habilitada") && !suspended &&
+            enabled = own != null && row.optBoolean("habilitada") && row.text("sesion_id") != null && !suspended &&
                 (date < today || (date == today && now >= starts)),
             periodDefinition = PeriodDefinition(ordinal, "Hora $ordinal", scheduleTime(starts), scheduleTime(ends)),
             trimesterNumber = row.text("trimestre_id")?.let(termsById::get)?.optInt("numero"),

@@ -42,9 +42,14 @@ internal class AcademicRemote(private val api: SupabaseApi) {
         if (selected == null) return@coroutineScope snapshot
         val termPeriod = AcademicPeriod.from(selected)
         val selectedId = termPeriod.id
-        val first = LocalDate.parse(selected.getString("fecha_inicio"))
-        val last = LocalDate.parse(selected.getString("fecha_fin"))
-        val monday = (focus ?: todayInEcuador()).coerceIn(first, last).monday()
+        val first = selected.text("fecha_inicio")?.let(LocalDate::parse)
+        val last = selected.text("fecha_fin")?.let(LocalDate::parse)
+        val anchor = focus ?: todayInEcuador()
+        val monday = when {
+            first != null && anchor < first -> first
+            last != null && anchor > last -> last
+            else -> anchor
+        }.monday()
         val start = monday.minusWeeks(2)
         val end = monday.plusWeeks(2).minusDays(1)
         val assignments = api.read("asignaciones_docente", token, mapOf(

@@ -423,7 +423,8 @@ internal class AcademicRepository(private val context: Application) {
     private suspend fun refreshWrittenPeriod(access: TeacherAccess, period: String?) {
         val owner = access.identity.accountId
         val main = cached(owner)
-        val updated = refresh(access, focus = main?.scheduleStart?.plusWeeks(2))
+        val defaultView = main?.periodId?.let { cached(owner, it) } ?: main
+        val updated = refresh(access, focus = defaultView?.scheduleStart?.plusWeeks(2))
         if (period != null && period != updated.periodId && updated.availablePeriods.any { it.id == period }) {
             val previous = cached(owner, period)
             refresh(access, period, previous?.scheduleStart?.plusWeeks(2))

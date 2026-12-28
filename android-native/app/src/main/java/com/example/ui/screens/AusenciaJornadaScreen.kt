@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.auth.AccessDenied
 import com.example.data.AcademicData
@@ -71,7 +72,7 @@ internal fun AusenciaJornadaScreen(
     var groupKey by remember(data.periodId) { mutableStateOf(initialGroup ?: groups.first().key) }
     val group = groups.firstOrNull { it.key == groupKey } ?: groups.first()
     var dateText by remember(data.periodId) { mutableStateOf(initialDate ?: last.toString()) }
-    val date = runCatching { LocalDate.parse(dateText) }.getOrNull()?.takeIf { it in first!!..last!! }
+    val date = runCatching { LocalDate.parse(dateText) }.getOrNull()?.takeIf { it in first..last }
     var roster by remember { mutableStateOf<List<Student>>(emptyList()) }
     var studentId by remember { mutableStateOf<String?>(null) }
     var selectedStatus by remember { mutableStateOf(PrototypeAttendanceStatus.UNJUSTIFIED_ABSENT) }
@@ -141,7 +142,7 @@ internal fun AusenciaJornadaScreen(
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("absence_form"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Afecta a las sesiones de clase existentes y habilitadas. Este registro requiere conexión.")
         }
@@ -203,7 +204,8 @@ internal fun AusenciaJornadaScreen(
             }
             item {
                 if (replacements > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(acknowledgesReplacement, { acknowledgesReplacement = it }, enabled = !busy)
+                    Checkbox(acknowledgesReplacement, { acknowledgesReplacement = it },
+                        modifier = Modifier.testTag("absence_replace"), enabled = !busy)
                     Text("Confirmo el reemplazo de $replacements marcas existentes.")
                 }
                 Button(enabled = !busy && preview.changes(mark) && (replacements == 0 || acknowledgesReplacement),
