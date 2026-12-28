@@ -28,7 +28,7 @@ class CostaOfflineTest {
     private val id = "costa-borrador-sin-conexion"
 
     @Test fun recordsBothPartialsWithAirplaneMode() = runBlocking<Unit> {
-        assumeTrue(instrumentation.arguments.getString("a4Phase") == "offline")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("a4Phase") == "offline")
         assertEquals(1, Settings.Global.getInt(context.contentResolver, "airplane_mode_on"))
         val vault = DeviceVault(context, scope)
         val payload = """{"rpc":"guardar_cuaderno_costa_2027","payload":{"p_revision":3,"p_periodo":"costa-qa",
@@ -43,7 +43,7 @@ class CostaOfflineTest {
     }
 
     @Test fun reconnectsAndRetainsConflictWithoutDuplicatingAcknowledgedWrite() = runBlocking<Unit> {
-        assumeTrue(instrumentation.arguments.getString("a4Phase") == "online")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("a4Phase") == "online")
         assertEquals(0, Settings.Global.getInt(context.contentResolver, "airplane_mode_on"))
         val vault = DeviceVault(context, scope)
         val server = JSONObject("""{"revision":4,"actualizado_por":"a4-profesor",

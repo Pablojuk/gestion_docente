@@ -67,6 +67,9 @@ jobs:
           adb shell am instrument -w -e a4Phase offline -e class com.example.CostaOfflineTest#recordsBothPartialsWithAirplaneMode "$runner" |
             tee "$RUNNER_TEMP/a4-offline.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/a4-offline.txt"
+          adb shell am instrument -w -e class com.example.CostaNotebookScreenTest "$runner" |
+            tee "$RUNNER_TEMP/a4-notebook.txt"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/a4-notebook.txt"
           adb shell am force-stop ec.edu.ueeh.gestiondocente.pruebas
           adb shell cmd connectivity airplane-mode disable
           adb shell am instrument -w -e a4Phase online -e class com.example.CostaOfflineTest#reconnectsAndRetainsConflictWithoutDuplicatingAcknowledgedWrite "$runner" |
@@ -88,6 +91,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Comparar catálogos y vectores de cálculo con la web aprobada
+        run: |
+          npx --yes -p typescript@5.9.3 tsc web-approved/src/lib/cuaderno-{insumos,elemental,desarrollo,ovp}.ts \
+            --target ES2022 --module commonjs --skipLibCheck --outDir "$RUNNER_TEMP/costa-web"
+          node android-native/tools/export-costa-catalog.cjs "$RUNNER_TEMP/costa-web" |
+            diff -u android-native/app/src/main/assets/costa_notebooks.json -
+          node android-native/tools/costa-parity-vectors.cjs "$RUNNER_TEMP/costa-web" |
+            diff -u android-native/app/src/test/resources/costa-parity.json -
       - name: Validar contratos en Supabase desechable
         shell: bash
         run: |
