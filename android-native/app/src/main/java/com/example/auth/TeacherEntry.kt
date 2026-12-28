@@ -16,6 +16,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AcademicData
 import com.example.data.DocenteApplication
 import com.example.data.LocalAcademicData
+import com.example.data.local.LegacyOriginRequired
+import com.example.data.local.LocalStorageUnavailable
 import com.example.data.remote.SupabaseFailure
 import com.example.ui.AcademicApp
 import com.example.ui.AcademicViewModel
@@ -128,6 +130,8 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
 
     private fun message(failure: Exception) = when (failure) {
         is AccessDenied -> failure.message
+        is LegacyOriginRequired -> "Confirma el entorno de origen antes de importar los datos de la instalación anterior."
+        is LocalStorageUnavailable -> "No se pudo abrir el almacén cifrado. Los registros se conservaron. Inténtalo otra vez."
         is IOException -> "No se pudo conectar con el sistema. Comprueba tu conexión e inténtalo otra vez."
         is SupabaseFailure -> if (failure.status == 400 && failure.code == "invalid_credentials")
             "El correo o la contraseña no coinciden." else "El sistema académico no pudo completar el acceso."

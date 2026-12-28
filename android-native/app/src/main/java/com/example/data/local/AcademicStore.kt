@@ -1,6 +1,5 @@
 package com.example.data.local
 
-import android.content.Context
 import androidx.room.Database
 import androidx.room.Dao
 import androidx.room.Entity
@@ -8,12 +7,17 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import androidx.room.Room
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "academic_snapshot")
 internal data class SnapshotRow(@PrimaryKey val owner: String, val encrypted: ByteArray)
+
+@Entity(tableName = "academic_period_snapshot", primaryKeys = ["owner", "period"])
+internal data class PeriodSnapshotRow(val owner: String, val period: String, val encrypted: ByteArray)
+
+@Entity(tableName = "academic_store_state")
+internal data class StoreState(@PrimaryKey val id: Int)
 
 @Entity(tableName = "academic_outbox")
 internal data class OutboxRow(
@@ -35,6 +39,18 @@ internal interface AcademicDao {
     @Query("delete from academic_snapshot where owner = :owner")
     suspend fun clearSnapshot(owner: String)
 
+    @Query("select * from academic_period_snapshot where owner = :owner and period = :period")
+    suspend fun periodSnapshot(owner: String, period: String): PeriodSnapshotRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun periodSnapshot(row: PeriodSnapshotRow)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun preservePeriod(row: PeriodSnapshotRow)
+
+    @Query("delete from academic_period_snapshot where owner = :owner")
+    suspend fun clearPeriods(owner: String)
+
     @Insert
     suspend fun enqueue(row: OutboxRow)
 
@@ -51,12 +67,7 @@ internal interface AcademicDao {
     suspend fun remove(owner: String, id: String)
 }
 
-@Database(entities = [SnapshotRow::class, OutboxRow::class], version = 1)
+@Database(entities = [SnapshotRow::class, PeriodSnapshotRow::class, StoreState::class, OutboxRow::class], version = 2)
 internal abstract class AcademicStore : RoomDatabase() {
     abstract fun academic(): AcademicDao
-
-    companion object {
-        fun open(context: Context) = Room.databaseBuilder(context, AcademicStore::class.java,
-            "gestion-docente.db").build()
-    }
 }

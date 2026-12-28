@@ -11,28 +11,35 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class DeviceVault(context: Context) {
-    private val root = context.noBackupFilesDir
+internal class DeviceVault(context: Context, scope: StorageScope? = null) {
+    private val isolated = scope?.takeUnless { it.ownsLegacy }
+    private val root = isolated?.directory ?: context.noBackupFilesDir
     private val session = AtomicFile(File(root, "docente-session"))
     private val authorization = AtomicFile(File(root, "docente-authorization"))
     private val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    fun seal(owner: String, purpose: String, text: String): ByteArray =
+        sealBytes(owner, purpose, text.toByteArray(Charsets.UTF_8))
+
     @Synchronized
-    fun seal(owner: String, purpose: String, text: String): ByteArray {
+    fun sealBytes(owner: String, purpose: String, bytes: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(owner, create = true))
         cipher.updateAAD(purpose.toByteArray(Charsets.UTF_8))
         check(cipher.iv.size == 12)
-        return cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8))
+        return cipher.iv + cipher.doFinal(bytes)
     }
 
+    fun open(owner: String, purpose: String, bytes: ByteArray): String =
+        openBytes(owner, purpose, bytes).toString(Charsets.UTF_8)
+
     @Synchronized
-    fun open(owner: String, purpose: String, bytes: ByteArray): String {
+    fun openBytes(owner: String, purpose: String, bytes: ByteArray): ByteArray {
         require(bytes.size >= 28)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(owner, create = false), GCMParameterSpec(128, bytes, 0, 12))
         cipher.updateAAD(purpose.toByteArray(Charsets.UTF_8))
-        return cipher.doFinal(bytes, 12, bytes.size - 12).toString(Charsets.UTF_8)
+        return cipher.doFinal(bytes, 12, bytes.size - 12)
     }
 
     fun saveSession(text: String) = save(session, "session", text)
@@ -42,14 +49,7 @@ internal class DeviceVault(context: Context) {
 
     private fun save(file: AtomicFile, purpose: String, text: String) {
         val bytes = seal("auth", purpose, text)
-        val stream = file.startWrite()
-        try {
-            stream.write(bytes)
-            file.finishWrite(stream)
-        } catch (failure: Exception) {
-            file.failWrite(stream)
-            throw failure
-        }
+        file.persist(bytes)
     }
 
     fun readSession(): String? = read(session, "session")
@@ -84,6 +84,6 @@ internal class DeviceVault(context: Context) {
 
     private fun alias(owner: String): String {
         require(owner.matches(Regex("[A-Za-z0-9-]{1,80}")))
-        return "gestion-docente-$owner"
+        return isolated?.let { "gestion-docente-${it.id}-$owner" } ?: "gestion-docente-$owner"
     }
 }

@@ -16,7 +16,11 @@ import com.example.BuildConfig
 import com.example.auth.AccessDenied
 import com.example.auth.TeacherAccess
 import com.example.auth.TeacherAuth
-import com.example.data.local.AcademicStore
+import com.example.data.local.CipherAcademicStore
+import com.example.data.local.LegacyOriginRequired
+import com.example.data.local.LocalStorageUnavailable
+import com.example.data.local.PeriodSnapshotRow
+import com.example.data.local.StorageScope
 import com.example.data.local.DeviceVault
 import com.example.data.local.OutboxRow
 import com.example.data.local.SnapshotRow
@@ -42,6 +46,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,16 +56,19 @@ import org.json.JSONObject
 
 internal class AcademicRepository(private val context: Application) {
     private val api = SupabaseApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-    private val vault = DeviceVault(context)
+    private val scope = StorageScope.open(context.noBackupFilesDir, BuildConfig.SUPABASE_URL,
+        BuildConfig.LEGACY_SUPABASE_URL.ifBlank { null })
+    private val vault = DeviceVault(context, scope)
     val auth = TeacherAuth(api, vault)
     private val remote = AcademicRemote(api)
-    private val store = AcademicStore.open(context)
-    private val dao = store.academic()
+    private val encryptedStore by lazy { CipherAcademicStore.open(context, scope, vault) }
+    private suspend fun openStore() = withContext(Dispatchers.IO) { encryptedStore.database }
     private val operations = Mutex()
+    private val cacheWrites = Mutex()
     private val preferences = TeacherPreferences(context)
 
-    fun preferences(owner: String) = preferences.flow(storageOwner(owner))
-    suspend fun savePreferences(owner: String, values: PersonalPreferences) = preferences.save(storageOwner(owner), values)
+    fun preferences(owner: String) = preferences.flow(preferenceKey(owner))
+    suspend fun savePreferences(owner: String, values: PersonalPreferences) = preferences.save(preferenceKey(owner), values)
 
     suspend fun signIn(email: String, password: String): TeacherAccess =
         requireNotNull(changeSession { owner -> auth.signIn(email, password, owner) })
@@ -68,50 +77,93 @@ internal class AcademicRepository(private val context: Application) {
         changeSession { owner -> auth.completeOAuth(callback, owner) }
 
     private suspend fun changeSession(signIn: suspend (String?) -> TeacherAccess?): TeacherAccess? = operations.withLock {
+        val store = openStore()
         val former = auth.savedOwner()
-        val retain = former != null && dao.operations(storageOwner(former)).isNotEmpty()
-        val access = signIn(former.takeIf { retain }) ?: return@withLock null
-        if (former != null && former != access.identity.accountId) {
-            WorkManager.getInstance(context).cancelUniqueWork(workName(former))
-            withContext(Dispatchers.IO) {
-                dao.clearSnapshot(storageOwner(former))
-                vault.forgetAccount(former)
-                java.io.File(context.cacheDir, "teacher_pdfs").deleteRecursively()
-            }
+        val retain = former != null && store.academic().operations(storageOwner(former)).isNotEmpty()
+        cacheWrites.withLock cache@{
+            val access = signIn(former.takeIf { retain }) ?: return@cache null
+            if (former != null && former != access.identity.accountId) clearAccountCache(former)
+            access
         }
-        access
     }
 
     suspend fun refresh(access: TeacherAccess, periodId: String? = null): AcademicData {
-        val snapshot = remote.snapshot(access, periodId)
-        // The account's offline snapshot remains the one loaded on sign-in.
-        if (periodId != null) return AcademicData(snapshot)
-        withContext(Dispatchers.IO) {
-            val owner = access.identity.accountId
-            val encrypted = vault.seal(owner, "snapshot", snapshot.toString())
-            dao.snapshot(SnapshotRow(storageOwner(owner), encrypted))
+        val owner = access.identity.accountId
+        val snapshot = remote.snapshot(access, periodId).put("storage_format", 2)
+        val data = AcademicData(snapshot)
+        check(periodId == null || data.periodId == periodId)
+        cacheWrites.withLock {
+            if (auth.savedOwner() != owner || data.owner != owner) throw AccessDenied("La sesión docente cambió.")
+            val store = openStore()
+            val dao = store.academic()
+            withContext(Dispatchers.IO) {
+                store.withTransaction {
+                    val key = storageOwner(owner)
+                    if (periodId == null) {
+                        // Preserve the v1 snapshot before replacing the account's default period.
+                        dao.snapshot(key)?.let { previous ->
+                            val old = decodeSnapshot(owner, previous.encrypted, null)
+                            old.periodId?.takeIf { it != data.periodId }?.let { previousPeriod ->
+                                dao.preservePeriod(PeriodSnapshotRow(key, previousPeriod,
+                                    vault.seal(owner, snapshotPurpose(previousPeriod), old.raw.toString())))
+                            }
+                        }
+                        dao.snapshot(SnapshotRow(key, vault.seal(owner, snapshotPurpose(null), snapshot.toString())))
+                    }
+                    data.periodId?.let { period ->
+                        dao.periodSnapshot(PeriodSnapshotRow(key, period,
+                            vault.seal(owner, snapshotPurpose(period), snapshot.toString())))
+                    }
+                }
+            }
         }
-        return AcademicData(snapshot)
+        return data
     }
 
-    suspend fun cached(owner: String): AcademicData? = withContext(Dispatchers.IO) {
-        val row = dao.snapshot(storageOwner(owner)) ?: return@withContext null
-        val data = AcademicData(JSONObject(vault.open(owner, "snapshot", row.encrypted)), offline = true)
+    suspend fun cached(owner: String, periodId: String? = null): AcademicData? = withContext(Dispatchers.IO) {
+        if (auth.savedOwner() != owner) return@withContext null
+        val dao = openStore().academic()
+        val key = storageOwner(owner)
+        val period = periodId?.let { dao.periodSnapshot(key, it) }
+        val data = if (period != null) decodeSnapshot(owner, period.encrypted, period.period)
+        else dao.snapshot(key)?.let { decodeSnapshot(owner, it.encrypted, null) } ?: return@withContext null
         val age = System.currentTimeMillis() - data.updatedAt
-        data.takeIf { it.owner == owner && age in 0..OFFLINE_WINDOW }
+        data.takeIf { (periodId == null || it.periodId == periodId) && age in 0..OFFLINE_WINDOW }
     }
 
-    fun updates(owner: String) = dao.observe(storageOwner(owner)).map { rows ->
-        withContext(Dispatchers.IO) { rows.map { it.status to unpack(owner, it) } }
+    private fun decodeSnapshot(owner: String, encrypted: ByteArray, period: String?): AcademicData {
+        val data = AcademicData(JSONObject(vault.open(owner, snapshotPurpose(period), encrypted)), offline = true)
+        check(data.owner == owner && (period == null || data.periodId == period))
+        return data
+    }
+
+    private fun snapshotPurpose(period: String?) = if (period == null) "snapshot" else "snapshot:$period"
+
+    fun updates(owner: String) = flow {
+        emitAll(openStore().academic().observe(storageOwner(owner)).map { rows ->
+            withContext(Dispatchers.IO) {
+                if (auth.savedOwner() != owner) emptyList() else rows.map { it.status to unpack(owner, it) }
+            }
+        })
     }
 
     suspend fun signOut(owner: String) = operations.withLock {
-        val key = storageOwner(owner)
-        if (dao.operations(key).isNotEmpty()) throw AccessDenied("Resuelve los registros pendientes antes de cerrar sesión.")
+        if (openStore().academic().operations(storageOwner(owner)).isNotEmpty())
+            throw AccessDenied("Resuelve los registros pendientes antes de cerrar sesión.")
+        cacheWrites.withLock {
+            auth.signOut()
+            clearAccountCache(owner)
+        }
+    }
+
+    private suspend fun clearAccountCache(owner: String) {
         WorkManager.getInstance(context).cancelUniqueWork(workName(owner))
-        auth.signOut()
+        val store = openStore()
         withContext(Dispatchers.IO) {
-            dao.clearSnapshot(key)
+            store.withTransaction {
+                store.academic().clearSnapshot(storageOwner(owner))
+                store.academic().clearPeriods(storageOwner(owner))
+            }
             vault.forgetAccount(owner)
             java.io.File(context.cacheDir, "teacher_pdfs").deleteRecursively()
         }
@@ -179,19 +231,23 @@ internal class AcademicRepository(private val context: Application) {
         val body = jsonObject("p_bloque" to slot.blockId, "p_fecha" to slot.date,
             "p_id" to (session?.text("id") ?: UUID.randomUUID().toString()), "p_accion" to if (session == null) "crear" else "marcar",
             "p_revision" to (session?.getInt("revision") ?: 0), "p_marcas" to marks)
-        enqueue(data.owner, "asistencia", slot.sessionKey, "guardar_asistencia_horario", body)
+        enqueue(data.owner, "asistencia", slot.sessionKey, "guardar_asistencia_horario", body, data.periodId)
     }
 
-    suspend fun enqueue(owner: String, module: String, target: String, rpc: String, body: JSONObject) = withContext(Dispatchers.IO) {
+    suspend fun enqueue(owner: String, module: String, target: String, rpc: String, body: JSONObject,
+                        period: String? = body.text("p_periodo")) = withContext(Dispatchers.IO) {
         check(rpc in writable)
         operations.withLock {
             if (auth.savedOwner() != owner) throw AccessDenied("Verifica nuevamente tu cuenta docente antes de guardar.")
             val storageOwner = storageOwner(owner)
             val id = UUID.randomUUID().toString()
+            val store = openStore()
+            val dao = store.academic()
             store.withTransaction {
                 if (dao.operations(storageOwner).any { unpack(owner, it).getString("target") == target })
                     throw AccessDenied("Ya hay un registro pendiente para esta selección.")
-                val payload = jsonObject("module" to module, "target" to target, "rpc" to rpc, "payload" to body)
+                val payload = jsonObject("module" to module, "target" to target, "rpc" to rpc, "payload" to body,
+                    "period" to period, "storage_format" to 2)
                 val encrypted = vault.seal(owner, id, payload.toString())
                 dao.enqueue(OutboxRow(id, storageOwner, encrypted, System.currentTimeMillis()))
             }
@@ -201,7 +257,7 @@ internal class AcademicRepository(private val context: Application) {
 
     fun schedule(owner: String) {
         val request = OneTimeWorkRequestBuilder<AcademicSyncWorker>()
-            .setInputData(workDataOf("owner" to owner))
+            .setInputData(workDataOf("owner" to owner, "origin" to scope.id))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
@@ -210,6 +266,7 @@ internal class AcademicRepository(private val context: Application) {
 
     suspend fun sync(owner: String): Boolean = operations.withLock {
         val key = storageOwner(owner)
+        val dao = openStore().academic()
         val pending = dao.operations(key).filter { it.status == "pending" || it.status == "confirming" }
         if (pending.isEmpty()) return@withLock true
         val access = try { auth.access(owner, recheck = true) } catch (_: AccessDenied) { return@withLock true }
@@ -231,29 +288,43 @@ internal class AcademicRepository(private val context: Application) {
                         continue
                     }
                 }
-                val confirmed = try {
-                    val revision = api.rpc(rpc, data, access.token)
-                    (revision as? Number)?.toInt() == data.getInt("p_revision") + 1 ||
-                        confirmWrittenContent(access, rpc, data)
-                } catch (failure: SupabaseFailure) {
-                    when {
-                        failure.code == "40001" -> confirmWrittenContent(access, rpc, data)
-                        failure.status == 401 || failure.status == 429 ||
-                            failure.status >= HttpURLConnection.HTTP_INTERNAL_ERROR -> return@withLock false
-                        else -> {
-                            dao.status(key, row.id, "error")
-                            continue
-                        }
-                    }
-                }
-                dao.status(key, row.id, if (confirmed) "confirming" else "conflict")
-                if (!confirmed) continue
             }
-            // Una escritura confirmada localmente nunca se repite por un fallo de descarga.
-            refresh(access)
-            dao.remove(key, row.id)
+            try {
+                resumeOutboxDelivery(row.status,
+                    submit = { submitPending(access, rpc, data) },
+                    checkpoint = { dao.status(key, row.id, it) },
+                    refresh = {
+                        val period = operation.text("period") ?: data.text("p_periodo")
+                        val updated = refresh(access)
+                        if (period != null && period != updated.periodId && dao.periodSnapshot(key, period) != null)
+                            refresh(access, period)
+                    },
+                    remove = { dao.remove(key, row.id) })
+            } catch (failure: SupabaseFailure) {
+                if (failure.status == 401 || failure.status == 429 ||
+                    failure.status >= HttpURLConnection.HTTP_INTERNAL_ERROR) return@withLock false
+                throw failure
+            }
         }
         true
+    }
+
+    private suspend fun submitPending(access: TeacherAccess, rpc: String, body: JSONObject): String {
+        val confirmed = try {
+            if (confirmWrittenContent(access, rpc, body)) return RECEIVED
+            val revision = api.rpc(rpc, body, access.token)
+            (revision as? Number)?.toInt() == body.getInt("p_revision") + 1 ||
+                confirmWrittenContent(access, rpc, body)
+        } catch (failure: SupabaseFailure) {
+            when {
+                failure.code in setOf("40001", "23505", "PT409") -> confirmWrittenContent(access, rpc, body)
+                failure.code == "55000" -> return "model_review"
+                failure.status == 401 || failure.status == 429 ||
+                    failure.status >= HttpURLConnection.HTTP_INTERNAL_ERROR -> throw failure
+                else -> return "error"
+            }
+        }
+        return if (confirmed) RECEIVED else "conflict"
     }
 
     private suspend fun confirmWrittenContent(access: TeacherAccess, rpc: String, body: JSONObject): Boolean {
@@ -276,6 +347,7 @@ internal class AcademicRepository(private val context: Application) {
 
     suspend fun resolveWithServer(owner: String, target: String) = operations.withLock {
         val key = storageOwner(owner)
+        val dao = openStore().academic()
         val row = dao.operations(key).singleOrNull { unpack(owner, it).getString("target") == target }
             ?: return@withLock
         check(row.status == "error" || row.status == "conflict" || row.status == "model_review")
@@ -285,7 +357,9 @@ internal class AcademicRepository(private val context: Application) {
     }
 
     private fun unpack(owner: String, row: OutboxRow) = JSONObject(vault.open(owner, row.id, row.encrypted))
-    private fun workName(owner: String) = "academic-sync-${storageOwner(owner)}"
+    private fun preferenceKey(owner: String) = if (scope.ownsLegacy) storageOwner(owner) else "${scope.id}-${storageOwner(owner)}"
+    private fun workName(owner: String) = "academic-sync-${preferenceKey(owner)}"
+    fun acceptsWork(origin: String?) = origin == scope.id || (origin == null && scope.ownsLegacy)
     private fun storageOwner(owner: String) = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray())
         .joinToString("") { "%02x".format(it) }
 
@@ -304,12 +378,17 @@ class AcademicSyncWorker(context: Context, parameters: WorkerParameters) : Corou
     override suspend fun doWork(): Result {
         val owner = inputData.getString("owner") ?: return Result.failure()
         val repository = (applicationContext as DocenteApplication).academic
+        if (!repository.acceptsWork(inputData.getString("origin"))) return Result.success()
         return try {
             if (repository.sync(owner)) Result.success() else Result.retry()
         } catch (failure: CancellationException) {
             throw failure
         } catch (_: IOException) {
             Result.retry()
+        } catch (_: LocalStorageUnavailable) {
+            Result.failure()
+        } catch (_: LegacyOriginRequired) {
+            Result.failure()
         } catch (failure: SupabaseFailure) {
             if (failure.status >= 500 || failure.status == 429 || failure.status == 401) Result.retry() else Result.failure()
         }

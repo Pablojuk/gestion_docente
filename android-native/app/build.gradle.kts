@@ -4,12 +4,16 @@ plugins {
     alias(libs.plugins.google.devtools.ksp)
 }
 
-val supabaseUrl = providers.environmentVariable("GESTION_SUPABASE_URL")
-    .orElse("https://pvfmyvymhwrwaqtzmmho.supabase.co")
+val institutionalOrigin = "https://pvfmyvymhwrwaqtzmmho.supabase.co"
+val supabaseUrl = providers.environmentVariable("GESTION_SUPABASE_URL").orElse(institutionalOrigin)
+val debugLegacyOrigin = providers.environmentVariable("GESTION_ANDROID_LEGACY_SUPABASE_URL").orElse("")
 val oauthClient = providers.environmentVariable("GESTION_ANDROID_OAUTH_CLIENT_ID").orElse("")
 val authOrigin = providers.environmentVariable("GESTION_ANDROID_AUTH_ORIGIN").orElse("")
 val httpsOrigin = Regex("https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?")
 require(supabaseUrl.get().matches(httpsOrigin) && (authOrigin.get().isEmpty() || authOrigin.get().matches(httpsOrigin)))
+require(debugLegacyOrigin.get().isEmpty() || debugLegacyOrigin.get() == supabaseUrl.get()) {
+    "El origen histórico confirmado debe coincidir con el Supabase de la APK de pruebas."
+}
 require(oauthClient.get().isEmpty() == authOrigin.get().isEmpty())
 require(oauthClient.get().isEmpty() || oauthClient.get().matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")))
 val publishableKey = providers.gradleProperty("gestionSupabasePublishableKey")
@@ -38,8 +42,12 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".pruebas" }
+        debug {
+            applicationIdSuffix = ".pruebas"
+            buildConfigField("String", "LEGACY_SUPABASE_URL", "\"${debugLegacyOrigin.get()}\"")
+        }
         release {
+            buildConfigField("String", "LEGACY_SUPABASE_URL", "\"$institutionalOrigin\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -58,7 +66,7 @@ android {
 // La distribución institucional no puede compilarse con el acceso provisional de debug.
 val verifyInstitutionalReleaseConfig = tasks.register("verifyInstitutionalReleaseConfig") {
     doLast {
-        require(supabaseUrl.get() == "https://pvfmyvymhwrwaqtzmmho.supabase.co") {
+        require(supabaseUrl.get() == institutionalOrigin) {
             "La versión institucional requiere el proyecto Supabase autorizado."
         }
         require(authOrigin.get() == "https://gd-android-auth-portal.gd-android-auth-portal.workers.dev") {
@@ -96,6 +104,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation("net.zetetic:sqlcipher-android:4.21.0")
+    implementation("androidx.sqlite:sqlite:2.7.0")
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation("androidx.work:work-runtime-ktx:2.10.5")

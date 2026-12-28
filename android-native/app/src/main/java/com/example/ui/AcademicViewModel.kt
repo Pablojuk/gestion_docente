@@ -366,9 +366,17 @@ internal class AcademicViewModel(
         _uiState.update { it.copy(isPeriodLoading = true) }
         viewModelScope.launch {
             try {
-                val access = repository.auth.access(academic.owner, recheck = true)
-                    ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
-                val updated = repository.refresh(access, id)
+                val owner = academic.owner
+                val updated = try {
+                    val access = repository.auth.access(owner, recheck = true)
+                        ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+                    repository.refresh(access, id)
+                } catch (failure: IOException) {
+                    repository.cached(owner, id) ?: throw failure
+                } catch (failure: SupabaseFailure) {
+                    if (failure.status < 500) throw failure
+                    repository.cached(owner, id) ?: throw failure
+                }
                 chosenPeriodId = id
                 applySnapshot(updated)
             } catch (failure: CancellationException) {
