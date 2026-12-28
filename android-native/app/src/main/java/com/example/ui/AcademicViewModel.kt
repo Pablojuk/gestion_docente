@@ -89,7 +89,7 @@ internal class AcademicViewModel(
                     val target = op.getString("target")
                     if (target.startsWith("costa:")) target to op.getJSONObject("payload") else null
                 }.toMap()
-                repository.cached(data.owner)?.let { cached ->
+                repository.cached(data.owner, academic.periodId)?.let { cached ->
                     if (!_uiState.value.isPeriodLoading && cached.periodId == academic.periodId &&
                         cached.updatedAt > academic.updatedAt) applySnapshot(cached)
                 }
@@ -733,8 +733,9 @@ internal class AcademicViewModel(
         if (savingGrade || notebook.target in costaQueued.value) return
         val originalRevision = costaDraft.value?.arguments?.optInt("p_revision")
         if (originalRevision != null && originalRevision != body.optInt("p_revision")) return
-        costaDraft.value = GradeWrite(notebook.target, notebook.rpc, body)
-        _uiState.update { it.copy(hasUnsavedGradeChanges = true) }
+        val changed = body.toString() != notebook.initial.toString()
+        costaDraft.value = if (changed) GradeWrite(notebook.target, notebook.rpc, body) else null
+        _uiState.update { it.copy(hasUnsavedGradeChanges = changed) }
     }
 
     fun saveGrades() = persistGrades {}

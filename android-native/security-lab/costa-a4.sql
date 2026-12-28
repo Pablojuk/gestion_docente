@@ -63,7 +63,9 @@ begin
   foreach t in array array['costa-qa-t1','costa-qa-t2','costa-qa-t3'] loop
     perform pg_temp.exige(public.guardar_cuaderno_costa_2027('costa-qa',t,'CUR-007','costa-qa-a','ASIG-CYT',
       v_revision,jsonb_set(pg_temp.actividades(),'{1,titulo}','"Taller Android editado"'),
-      '{"costa-qa-m5":{"a1":600,"a2":925,"pro":800,"eva":840}}','{"costa-qa-m5":{"a1":925,"eva":1000}}','{}')
+      '{"costa-qa-m5":{"a1":600,"a2":925,"pro":800,"eva":840}}',
+      case when t='costa-qa-t1' then '{"costa-qa-m5":{"a1":925,"eva":1000}}'::jsonb
+        else '{"costa-qa-m5":{"a1":925}}'::jsonb end,'{}')
       = v_revision + 1,'Calificaciones Android de dos parciales, proyectos, evaluación y mejoras en '||t);
     perform pg_temp.exige(public.guardar_cuaderno_socioemocional_costa('costa-qa',t,'CUR-007','costa-qa-a',
       0,pg_temp.habilidades(),'{"1":{"costa-qa-m5":{"trabajo_equipo":400,"empatia":400,"relaciones_interpersonales":400,
@@ -71,6 +73,10 @@ begin
         "manejo_estres_tension":200}}}')=1,'Registro socioemocional Android en ambos parciales de '||t);
     v_revision := 0;
   end loop;
+  perform pg_temp.error_esperado('P0001', $q$
+  select public.guardar_cuaderno_costa_2027('costa-qa','costa-qa-t2','CUR-007','costa-qa-a','ASIG-CYT',
+    1,pg_temp.actividades(),'{"costa-qa-m5":{"a1":600,"a2":925,"pro":800,"eva":840}}',
+    '{"costa-qa-m5":{"a1":925,"eva":1000}}','{}') $q$);
 end
 $$;
 
@@ -121,7 +127,8 @@ select set_config('request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-000000002701","session_id":"00000000-0000-4000-8000-000000002711","role":"authenticated"}',true);
 select pg_temp.exige((select count(*) from public.cuadernos_por_insumos where periodo_id='costa-qa'
   and curso_id='CUR-007' and asignatura_id='ASIG-CYT' and revision in (1,2)
-  and notas #>> '{costa-qa-m5,a2}'='925' and mejoras #>> '{costa-qa-m5,eva}'='1000'
+  and notas #>> '{costa-qa-m5,a2}'='925' and mejoras #>> '{costa-qa-m5,a1}'='925'
+  and (trimestre_id<>'costa-qa-t1' or mejoras #>> '{costa-qa-m5,eva}'='1000')
   and insumos->1->>'titulo'='Taller Android editado' and parciales_formativos='{"a1":1,"a2":2}')=3,
   'La web lee las tres revisiones Android sin duplicados');
 select pg_temp.exige((select count(*) from public.cuadernos_por_insumos where periodo_id='costa-qa'

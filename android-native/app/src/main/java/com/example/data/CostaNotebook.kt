@@ -212,7 +212,7 @@ internal fun AcademicData.costaNotebook(
     }.sortedBy(CostaStudent::name)
     val project = raw.optJSONObject("projects")?.optJSONObject(assignment)?.optJSONObject(termId)
     val weight = raw.optJSONObject("period")?.opt("porcentaje_proyecto") as? Number
-    val editable = period.admitsChanges && !incompleteMapping && !group.optBoolean("consulta") &&
+    val editable = period.admitsChanges && !incompleteMapping &&
         (!kind.isSocioemotional || group.optBoolean("civica_acceso"))
     return CostaNotebook(kind, target, groupCourse, students, body, assets,
         project?.optJSONObject("estudiantes"), weight?.toInt(), editable)

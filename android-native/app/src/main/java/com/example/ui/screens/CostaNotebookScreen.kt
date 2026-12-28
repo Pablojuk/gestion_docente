@@ -327,7 +327,7 @@ private fun ActivityDialog(
     var type by remember(activity) { mutableStateOf(activity.type) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (activity.title.isEmpty()) "Añadir actividad" else "Editar actividad") },
         text = { Column {
-            OutlinedTextField(title, { title = it.take(80) }, label = { Text("Nombre de la actividad") }, singleLine = true)
+            OutlinedTextField(title, { title = it.take(80) }, modifier = Modifier.testTag("costa_activity_title"), label = { Text("Nombre de la actividad") }, singleLine = true)
             types.forEach { (id, label) -> FilterChip(selected = type == id, onClick = { type = id }, label = { Text(label) }) }
         } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         confirmButton = { TextButton(onClick = { onApply(title.trim(), type) }, enabled = title.isNotBlank()) { Text("Aplicar") } })
@@ -391,7 +391,7 @@ private fun CostaScoreDialog(
     val valid = input.isBlank() || parsed != null
     val permitted = valid && permits(parsed)
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        OutlinedTextField(input, { input = it }, label = { Text("Nota de 1,00 a 10,00") }, singleLine = true,
+        OutlinedTextField(input, { input = it }, modifier = Modifier.testTag("costa_note_field"), label = { Text("Nota de 1,00 a 10,00") }, singleLine = true,
             isError = !permitted, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), supportingText = {
                 if (valid && !permitted) Text("Quita primero la mejora para cambiar la nota base.")
             })

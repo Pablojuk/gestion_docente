@@ -357,7 +357,9 @@ internal class AcademicRepository(private val context: Application) {
             ?: return@withLock
         check(row.status == "error" || row.status == "conflict" || row.status == "model_review")
         val access = auth.access(owner, recheck = true) ?: throw AccessDenied("Ingresa para resolver el registro.")
-        refresh(access)
+        val period = unpack(owner, row).text("period")
+        val updated = refresh(access)
+        if (period != null && period != updated.periodId && updated.availablePeriods.any { it.id == period }) refresh(access, period)
         dao.remove(key, row.id)
     }
 
