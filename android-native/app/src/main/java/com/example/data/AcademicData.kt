@@ -48,7 +48,7 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     val pendingToday get() = pendingSlots.size
     val dayClasses get() = slots.filter { it.date == today.toString() }
 
-    val assignments = assignmentRows.map { a ->
+    val gradeAssignments = assignmentRows.map { a ->
         val course = a.getJSONObject("curso")
         val parallel = a.getJSONObject("paralelo")
         val subject = a.getJSONObject("materia")
@@ -60,6 +60,7 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         TeachingAssignment(id, SubjectType(name, code, SubjectMathAccent, SubjectMathTint), a.group(), label,
             label, "", weeklyHours, code)
     }
+    val assignments = gradeAssignments.filter { groupContext(it.id)?.optBoolean("solo_cuaderno") != true }
     private val assignmentsById = assignments.associateBy(TeachingAssignment::id)
 
     val courses = assignments.distinctBy(TeachingAssignment::courseId).map { a ->
@@ -85,7 +86,7 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
     val todayDayIndex = (today.dayOfWeek.value - 1).coerceIn(0, 4)
 
     private val slots = classes.mapNotNull { row ->
-        val a = assignmentRows.singleOrNull { row.belongsTo(it) } ?: return@mapNotNull null
+        val a = assignmentRows.singleOrNull { !it.optBoolean("solo_cuaderno") && row.belongsTo(it) } ?: return@mapNotNull null
         val date = LocalDate.parse(row.getString("fecha"))
         val day = date.dayOfWeek.value - 1
         if (day !in 0..4) return@mapNotNull null

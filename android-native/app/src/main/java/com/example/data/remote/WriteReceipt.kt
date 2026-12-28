@@ -1,5 +1,8 @@
 package com.example.data.remote
 
+import com.example.data.COSTA_BEHAVIOR_RPC
+import com.example.data.COSTA_GRADES_RPC
+import com.example.data.DEVELOPMENT_RPC
 import com.example.data.rows
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,11 +19,23 @@ internal fun attendanceWasSaved(owner: String, write: JSONObject, row: JSONObjec
     }
 }
 
-internal fun notebookWasSaved(owner: String, write: JSONObject, row: JSONObject): Boolean {
+internal fun notebookWasSaved(owner: String, write: JSONObject, row: JSONObject, rpc: String? = null): Boolean {
     if (!sameRevisionAndAuthor(owner, write, row)) return false
+    if (rpc == DEVELOPMENT_RPC) return equalJson(write.opt("p_destrezas"), row.opt("insumos")) &&
+        equalJson(write.opt("p_valoraciones"), row.opt("notas"))
+    if (rpc == COSTA_BEHAVIOR_RPC) return equalJson(write.opt("p_insumos"), row.opt("insumos")) &&
+        equalJson(write.opt("p_observaciones"), row.opt("observaciones_parciales"))
+    val expected = if (rpc == COSTA_GRADES_RPC) {
+        val partials = JSONObject()
+        val activities = write.rows("p_insumos").map {
+            JSONObject(it.toString()).apply { remove("parcial")?.let { partial -> partials.put(getString("id"), partial) } }
+        }
+        if (!equalJson(partials, row.opt("parciales_formativos"))) return false
+        JSONObject(write.toString()).put("p_insumos", JSONArray(activities))
+    } else write
     return listOf("insumos", "notas", "mejoras", "proyecto_individual").all { column ->
         val parameter = "p_$column"
-        !write.has(parameter) || equalJson(write.opt(parameter), row.opt(column))
+        !expected.has(parameter) || equalJson(expected.opt(parameter), row.opt(column))
     }
 }
 

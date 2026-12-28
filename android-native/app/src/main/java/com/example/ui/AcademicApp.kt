@@ -94,6 +94,8 @@ internal fun AcademicApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val report by viewModel.gradeReport.collectAsStateWithLifecycle()
     val annual by viewModel.annualGrades.collectAsStateWithLifecycle()
+    val costaDraft by viewModel.costaGradeDraft.collectAsStateWithLifecycle()
+    val costaQueued by viewModel.costaQueuedGrades.collectAsStateWithLifecycle()
     val academicData = LocalAcademicData.current
     val snackbarHostState = remember { SnackbarHostState() }
     val ac = MaterialTheme.academicColors
@@ -286,7 +288,7 @@ internal fun AcademicApp(
                             )
                         }
                         AppScreen.CALIFICACIONES -> {
-                            if (academicData.assignments.isEmpty()) {
+                            if (academicData.gradeAssignments.isEmpty()) {
                                 ModuleNotice("No hay asignaciones docentes activas.")
                                 return@Box
                             }
@@ -296,6 +298,9 @@ internal fun AcademicApp(
                                 selectedTrimester = state.selectedGradeTrimester,
                                 showAnnualSummary = state.showAnnualGradeSummary,
                                 annualGrades = annual,
+                                costaDraft = costaDraft,
+                                costaQueued = costaQueued,
+                                onCostaChange = viewModel::updateCostaGrade,
                                 selectedProfile = state.selectedGradeProfile,
                                 gradeColumnsByKey = state.gradeColumnsByKey,
                                 draftNumericGrades = state.draftNumericGrades,

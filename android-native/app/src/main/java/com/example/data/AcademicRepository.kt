@@ -282,8 +282,8 @@ internal class AcademicRepository(private val context: Application) {
                     val visible = periods ?: remote.periods(access.token).map(AcademicPeriod::from)
                         .associateBy(AcademicPeriod::id).also { periods = it }
                     val period = visible[data.getString("p_periodo")]
-                    val contract = NotebookContract.from(data.getString("p_curso"), data.getString("p_asignatura"))
-                    if (period?.allowsLegacyGradeWrite(contract) != true) {
+                    val contract = NotebookContract.from(data.getString("p_curso"), subjectForGradeRpc(rpc, data))
+                    if (period?.acceptsGradeRpc(contract, rpc) != true) {
                         dao.status(key, row.id, "model_review")
                         continue
                     }
@@ -336,13 +336,18 @@ internal class AcademicRepository(private val context: Application) {
             )).singleOrNull() ?: return false
             return attendanceWasSaved(owner, body, row)
         }
-        val filters = listOf("periodo", "trimestre", "curso", "paralelo", "asignatura").associate { key ->
+        val filters = listOf("periodo", "trimestre", "curso", "paralelo").associate { key ->
             "${key}_id" to "eq.${body.getString("p_$key")}"
+        } + ("asignatura_id" to "eq.${subjectForGradeRpc(rpc, body)}")
+        val extra = when (rpc) {
+            COSTA_GRADES_RPC -> ",parciales_formativos"
+            COSTA_BEHAVIOR_RPC -> ",observaciones_parciales"
+            else -> ""
         }
         val row = api.read("cuadernos_por_insumos", access.token, filters + mapOf(
-            "select" to "revision,actualizado_por,insumos,notas,mejoras,proyecto_individual",
+            "select" to "revision,actualizado_por,insumos,notas,mejoras,proyecto_individual$extra",
         )).singleOrNull() ?: return false
-        return notebookWasSaved(owner, body, row)
+        return notebookWasSaved(owner, body, row, rpc)
     }
 
     suspend fun resolveWithServer(owner: String, target: String) = operations.withLock {
@@ -366,7 +371,8 @@ internal class AcademicRepository(private val context: Application) {
     companion object {
         private const val OFFLINE_WINDOW = 12 * 60 * 60 * 1_000L
         private val writable = setOf("guardar_asistencia_horario", "guardar_cuaderno_por_insumos",
-            "guardar_cuaderno_con_mejoras", "guardar_cuaderno_con_proyecto")
+            "guardar_cuaderno_con_mejoras", "guardar_cuaderno_con_proyecto",
+            COSTA_GRADES_RPC, COSTA_BEHAVIOR_RPC, DEVELOPMENT_RPC)
     }
 }
 

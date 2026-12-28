@@ -50,9 +50,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.AssessmentModel
+import com.example.data.CostaNotebook
+import com.example.data.GradeWrite
+import com.example.data.usesCostaNotebook
+import org.json.JSONObject
 import com.example.data.LocalAcademicData
-import com.example.data.NotebookContract
 import com.example.data.NotebookKeys
 import com.example.data.contract
 import com.example.data.editableSheet
@@ -76,6 +78,9 @@ internal fun CalificacionesScreen(
     selectedTrimester: Trimester,
     showAnnualSummary: Boolean,
     annualGrades: List<AnnualGrade>?,
+    costaDraft: GradeWrite?,
+    costaQueued: Map<String, JSONObject>,
+    onCostaChange: (CostaNotebook, JSONObject) -> Unit,
     selectedProfile: GradebookProfileType,
     gradeColumnsByKey: Map<String, List<GradeColumn>>,
     draftNumericGrades: Map<String, Map<String, Double?>>,
@@ -95,15 +100,14 @@ internal fun CalificacionesScreen(
 ) {
     val academicData = LocalAcademicData.current
     val ac = MaterialTheme.academicColors
-    val assignment = academicData.assignments.firstOrNull { it.id == selectedAssignmentId }
-        ?: academicData.assignments.first()
+    val assignment = academicData.gradeAssignments.firstOrNull { it.id == selectedAssignmentId }
+        ?: academicData.gradeAssignments.first()
     val students = academicData.studentsForCourse(assignment.courseId)
     val nbKey = NotebookKeys.notebookKey(assignment.id, selectedTrimester)
     val contract = academicData.contract(assignment.id)
-    val editable = academicData.period?.allowsLegacyGradeWrite(contract) == true &&
+    val costa = academicData.usesCostaNotebook(assignment.id)
+    val editable = !costa && academicData.period?.allowsLegacyGradeWrite(contract) == true &&
         academicData.editableSheet(assignment.id, selectedTrimester) != null
-    val costaPartial = academicData.period?.model == AssessmentModel.COSTA_2027 &&
-        (contract.usesCostaPartials || contract == NotebookContract.CIVICS || contract == NotebookContract.BEHAVIOR)
     fun canEdit(column: GradeColumn) = editable && column.id.isNotBlank()
     var qualitativeCell by remember(assignment.id, selectedTrimester) { mutableStateOf<Pair<String, String>?>(null) }
     val columns = gradeColumnsByKey[nbKey].orEmpty()
@@ -148,7 +152,7 @@ internal fun CalificacionesScreen(
                     )
                 } else {
                     SemanticBadge(
-                        text = if (editable) "Cuaderno docente" else "Consulta",
+                        text = if (editable || (costa && academicData.period?.admitsChanges == true)) "Cuaderno docente" else "Consulta",
                         backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         borderColor = ac.cardBorder
@@ -157,7 +161,7 @@ internal fun CalificacionesScreen(
             }
 
             InstitutionalChipRow(
-                items = academicData.assignments,
+                items = academicData.gradeAssignments,
                 selectedItem = assignment,
                 labelProvider = { "${it.courseShortCode} · ${it.gridCode}" },
                 onSelect = { onSelectAssignment(it.id) },
@@ -186,10 +190,6 @@ internal fun CalificacionesScreen(
                 )
             }
             Text(contract.profile.fullLabel, style = MaterialTheme.typography.labelMedium, color = ac.textSecondary)
-            if (costaPartial) {
-                Text("Consulta Costa · Edición por parciales pendiente", style = MaterialTheme.typography.bodySmall,
-                    color = ac.textSecondary)
-            }
         }
         HorizontalDivider(color = ac.cardBorder)
 
@@ -211,6 +211,8 @@ internal fun CalificacionesScreen(
                         }
                     }
                 }
+                costa -> CostaNotebookScreen(academicData, assignment.id, selectedTrimester, costaDraft, costaQueued,
+                    onCostaChange, onSaveGrades)
                 selectedProfile.isNumeric -> {
                     QuantitativeSpreadsheetContent(
                         courseId = assignment.courseId,

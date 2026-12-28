@@ -1,0 +1,495 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.AcademicData
+import com.example.data.CostaActivity
+import com.example.data.CostaNotebook
+import com.example.data.CostaStudent
+import com.example.data.GradeWrite
+import com.example.data.INDIVIDUAL_PROJECT_ID
+import com.example.data.NotebookContract
+import com.example.data.contract
+import com.example.data.costaEquivalence
+import com.example.data.costaImprovementCap
+import com.example.data.costaLetter
+import com.example.data.costaNotebook
+import com.example.data.isSocioemotional
+import com.example.data.jsonScore
+import com.example.data.remote.jsonObject
+import com.example.data.remote.text
+import com.example.data.rows
+import com.example.model.Trimester
+import com.example.ui.components.InstitutionalChipRow
+import java.util.Locale
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Composable
+internal fun CostaNotebookScreen(
+    data: AcademicData, assignment: String, term: Trimester, draft: GradeWrite?,
+    queue: Map<String, JSONObject>, onChange: (CostaNotebook, JSONObject) -> Unit, onSave: () -> Unit,
+) {
+    val context = LocalContext.current
+    val catalog = remember(context) {
+        context.assets.open("costa_notebooks.json").bufferedReader().use { JSONObject(it.readText()) }
+    }
+    val group = data.groupContext(assignment)
+    val course = group?.text("curso_id").orEmpty()
+    val subject = group?.text("asignatura_id").orEmpty()
+    val fixed = when (data.contract(assignment)) {
+        NotebookContract.READING -> catalog.getJSONObject("lectura").rows(course)
+        NotebookContract.GUIDANCE -> catalog.getJSONObject("ovp").rows(course)
+        else -> emptyList()
+    }.map { CostaActivity(it.getString("id"), it.getString("titulo")) }
+    val notebook = remember(data, assignment, term, fixed) { data.costaNotebook(assignment, term, fixed) }
+    if (notebook == null) {
+        Text("Este trimestre todavía no está configurado.", Modifier.padding(16.dp))
+        return
+    }
+    val pending = queue[notebook.target]
+    val changes = draft?.takeIf { it.target == notebook.target }
+    val body = changes?.arguments ?: pending ?: notebook.initial
+    key(assignment, notebook.target) {
+        val editable = notebook.editable && pending == null
+        Column {
+            pending?.let {
+                Text("Guardado en el dispositivo. Consulta el estado en Sincronización.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            if (!editable && pending == null) {
+                Text("Cuaderno de consulta para este grupo o período.", Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            val change: (JSONObject) -> Unit = { if (editable) onChange(notebook, it) }
+            if (notebook.kind == NotebookContract.DEVELOPMENT) {
+                val bands = catalog.getJSONObject("desarrollo").rows("$course/${subject.removePrefix("ASIG-")}")
+                CostaDevelopment(notebook, body, bands, catalog, editable, change, Modifier.weight(1f))
+            } else {
+                CostaActivities(notebook, body, catalog, editable, change, Modifier.weight(1f))
+            }
+            if (editable) {
+                HorizontalDivider()
+                Button(onClick = onSave, enabled = changes != null,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("save_grades_button")) {
+                    Text("Guardar cuaderno")
+                }
+            }
+        }
+    }
+}
+
+private val activityTypes = linkedMapOf("aporte" to "Aporte formativo", "proyecto" to "Proyecto", "evaluacion" to "Evaluación")
+private data class CostaCell(val student: CostaStudent, val item: CostaActivity, val improvement: Boolean = false)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CostaActivities(
+    notebook: CostaNotebook, body: JSONObject, catalog: JSONObject, editable: Boolean,
+    onChange: (JSONObject) -> Unit, modifier: Modifier,
+) {
+    val kind = notebook.kind
+    val socio = kind.isSocioemotional
+    val behavior = kind == NotebookContract.BEHAVIOR
+    val numeric = kind.profile.isNumeric
+    val items = notebook.activities(body)
+    var partial by remember { mutableStateOf(1) }
+    var selected by remember { mutableStateOf(notebook.students.firstOrNull()?.id) }
+    var activityEditor by remember { mutableStateOf<CostaActivity?>(null) }
+    var editCell by remember { mutableStateOf<CostaCell?>(null) }
+    var deleteActivity by remember { mutableStateOf<CostaActivity?>(null) }
+    var selectSkills by remember { mutableStateOf(false) }
+    val groups = remember(catalog) { catalog.rows("gruposHabilidades") }
+    val behaviorSkills = groups.filter { it.text("id") != "cognitivas" }.flatMap { it.rows("habilidades") }
+        .filterNot { it.optBoolean("obligatoria") }.map { it.getString("id") }.toSet()
+    val skillSelection = if (behavior) items.filter { it.id in behaviorSkills } else items
+    val visible = when {
+        socio -> skillSelection
+        kind.usesCostaPartials && partial in 1..2 -> items.filter { it.type == "aporte" && it.partial == partial }
+        kind == NotebookContract.PROJECT && partial == 3 -> listOf(
+            CostaActivity(INDIVIDUAL_PROJECT_ID, "Proyecto interdisciplinar individual", "proyecto"),
+        ) + items.filter { it.type == "evaluacion" }
+        kind == NotebookContract.NUMERIC && partial == 3 -> items.filter { it.type != "aporte" }
+        kind.usesCostaPartials && partial == 4 -> emptyList()
+        else -> items
+    }
+    val student = notebook.students.firstOrNull { it.id == selected }
+    val canEditStudent = editable && student?.editable == true
+    val defaultPartial = if (partial in 1..2) partial else 1
+    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (socio || kind.usesCostaPartials) item {
+            val tabs = buildList {
+                add(1 to "Parcial 1")
+                add(2 to "Parcial 2")
+                if (numeric) add(3 to "Sumativa")
+                if (behavior || kind.usesCostaPartials) add(4 to "Trimestral")
+            }
+            InstitutionalChipRow(tabs, tabs.first { it.first == partial }, { it.second }, { partial = it.first },
+                keyPrefix = "costa_partial")
+        }
+        if (editable && !behavior && socio) item {
+            TextButton(onClick = { selectSkills = true }) { Text("Configurar habilidades de Cívica") }
+        }
+        if (editable && kind.usesCostaPartials && partial != 4 && items.size < 40) item {
+            TextButton(onClick = {
+                activityEditor = CostaActivity(UUID.randomUUID().toString(), "",
+                    if (partial == 3) "evaluacion" else "aporte", defaultPartial.takeIf { partial != 3 })
+            }) { Text("Añadir actividad") }
+        }
+        if (notebook.students.isEmpty()) item { Text("No hay matrículas disponibles para este cuaderno.") }
+        else item { CostaStudentPicker(notebook.students, student) { selected = it.id } }
+        if (student != null) {
+            item {
+                if (socio) {
+                    val score = if (partial == 4) {
+                        val first = notebook.behavior(body, student.id, skillSelection, 1)
+                        val second = notebook.behavior(body, student.id, skillSelection, 2)
+                        if (first != null && second != null) (first + second) / 2.0 else null
+                    } else notebook.behavior(body, student.id, skillSelection, partial)?.toDouble()
+                    val label = catalog.rows(if (behavior) "comportamiento" else "civica").lastOrNull {
+                        score != null && score >= it.getDouble("minimo")
+                    }?.text("descripcion") ?: "Valoración pendiente"
+                    Text(if (score == null) label else "$score · $label", style = MaterialTheme.typography.titleSmall)
+                    if (behavior && skillSelection.isEmpty()) Text("Configura primero las habilidades en Cívica.")
+                } else if (kind == NotebookContract.GUIDANCE) {
+                    val frequencies = items.mapNotNull { notebook.grade(body, student.id, it.id, 1) as? Int }
+                    val total = frequencies.sumOf { it / 100 - 1 }
+                    val label = when {
+                        frequencies.size != 5 -> "Pendiente"
+                        total >= 14 -> "A+"
+                        total >= 10 -> "A-"
+                        else -> "B+"
+                    }
+                    Text("Valoración · $label")
+                } else {
+                    val result = notebook.result(body, student.id)
+                    Text("Parcial 1  ${scoreLabel(result.partial1)}   ·   Parcial 2  ${scoreLabel(result.partial2)}")
+                    Text("Formativa global  ${scoreLabel(result.formative)}")
+                    if (numeric) {
+                        Text("Formativa 70 %  ${scoreLabel(result.formativeWeighted)}   ·   Sumativa 30 %  ${scoreLabel(result.summativeWeighted)}")
+                        if (kind == NotebookContract.PROJECT) Text("Proyecto del curso  ${scoreLabel(notebook.courseProject(body, student.id))}")
+                    }
+                    val resultText = result.term?.let {
+                        if (numeric) "${scoreLabel(it)} · ${costaLetter(it)} · ${costaEquivalence(it)}"
+                        else costaLetter(it)
+                    } ?: "Pendiente"
+                    Text(if (numeric) "Resultado trimestral · $resultText" else "Valoración estimada · $resultText",
+                        style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (partial != 4) items(visible, key = CostaActivity::id) { column ->
+                val raw = notebook.grade(body, student.id, column.id, defaultPartial) as? Int
+                val improvement = if (numeric && column.id != INDIVIDUAL_PROJECT_ID)
+                    costaImprovementCap(column.type, raw) else null
+                val label = when {
+                    raw == null -> "Pendiente"
+                    socio || kind == NotebookContract.GUIDANCE -> catalog.rows("frecuencias").firstOrNull {
+                        it.optInt("valor") == raw
+                    }?.getString("nombre").orEmpty()
+                    !numeric -> "${scoreLabel(raw)} · ${costaLetter(raw)}"
+                    else -> scoreLabel(raw)
+                }
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(column.title, style = MaterialTheme.typography.titleSmall)
+                        FlowRow(verticalArrangement = Arrangement.Center) {
+                            if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column) }) { Text(label) }
+                            else Text(label, Modifier.padding(vertical = 8.dp))
+                            if (improvement != null) {
+                                val extra = notebook.grade(body, student.id, column.id, defaultPartial, true) as? Int
+                                val text = if (extra != null && raw != null)
+                                    "Mejora ${scoreLabel(extra)} → ${scoreLabel(minOf(improvement, (raw + extra) / 2))}"
+                                else if (column.type == "aporte") "Refuerzo formativo" else "Mejora de nota"
+                                if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column, true) }) { Text(text) }
+                                else if (extra != null) Text(text, Modifier.padding(vertical = 8.dp))
+                            }
+                            if (editable && kind.usesCostaPartials && column.id != INDIVIDUAL_PROJECT_ID) {
+                                TextButton(onClick = { activityEditor = column }) { Text("Editar actividad") }
+                                if (column.type == "aporte" && !notebook.recorded(body, column.id)) {
+                                    TextButton(onClick = { deleteActivity = column }) { Text("Quitar") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    activityEditor?.let { item ->
+        val types = activityTypes.filterKeys { type -> when {
+            !numeric -> type == "aporte"
+            kind == NotebookContract.PROJECT -> type != "proyecto"
+            else -> true
+        } }.let { if (notebook.canChangeType(body, item)) it else it.filterKeys { type -> type == item.type } }
+        ActivityDialog(item, types, onDismiss = { activityEditor = null }) { title, type ->
+            val original = notebook.initial.rows("p_insumos").firstOrNull { it.text("id") == item.id }
+            val existingPartial = original?.optInt("parcial")?.takeIf { it in 1..2 }
+            val saved = item.copy(title = title, type = type, partial = if (type == "aporte")
+                existingPartial ?: item.partial ?: defaultPartial else null)
+            val updated = if (items.any { it.id == item.id }) items.map { if (it.id == item.id) saved else it } else items + saved
+            onChange(notebook.replaceActivities(body, updated))
+            activityEditor = null
+        }
+    }
+    deleteActivity?.let { item ->
+        AlertDialog(onDismissRequest = { deleteActivity = null }, title = { Text("Quitar actividad") },
+            text = { Text(item.title) }, dismissButton = { TextButton(onClick = { deleteActivity = null }) { Text("Cancelar") } },
+            confirmButton = { TextButton(onClick = {
+                onChange(notebook.replaceActivities(body, items.filterNot { it.id == item.id }))
+                deleteActivity = null
+            }) { Text("Quitar") } })
+    }
+    editCell?.let { cell ->
+        val raw = notebook.grade(body, cell.student.id, cell.item.id, defaultPartial, cell.improvement) as? Int
+        val close = { editCell = null }
+        val save: (Int?) -> Unit = {
+            onChange(notebook.withGrade(body, cell.student.id, cell.item.id, defaultPartial, it, cell.improvement))
+            close()
+        }
+        val title = if (cell.improvement) "Mejora · ${cell.item.title}" else cell.item.title
+        if (socio || kind == NotebookContract.GUIDANCE) {
+            val choices = catalog.rows("frecuencias").filter { kind != NotebookContract.GUIDANCE || it.getInt("valor") != 100 }
+                .map { it.getInt("valor") to it.getString("nombre") }
+            ChoiceDialog(title, choices, raw, close, save)
+        } else CostaScoreDialog(title, raw, close, save) { value ->
+            cell.improvement || cell.item.id == INDIVIDUAL_PROJECT_ID ||
+                notebook.canSetGrade(body, cell.student.id, cell.item, value)
+        }
+    }
+    if (selectSkills) {
+        SkillsDialog(groups, items, { notebook.recorded(body, it) }, { selectSkills = false }) {
+            onChange(notebook.replaceActivities(body, it))
+            selectSkills = false
+        }
+    }
+}
+
+@Composable
+private fun CostaStudentPicker(students: List<CostaStudent>, student: CostaStudent?, onSelect: (CostaStudent) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text(student?.name ?: "Seleccionar estudiante") }
+    if (open) {
+        var query by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { open = false }, title = { Text("Estudiantes") }, text = {
+            Column {
+                OutlinedTextField(query, { query = it }, label = { Text("Buscar estudiante") }, singleLine = true)
+                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                    items(students.filter { it.name.contains(query.trim(), ignoreCase = true) }, key = CostaStudent::id) {
+                        TextButton(onClick = { onSelect(it); open = false }) { Text(it.name) }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { open = false }) { Text("Cerrar") } })
+    }
+}
+
+@Composable
+private fun ActivityDialog(
+    activity: CostaActivity, types: Map<String, String>, onDismiss: () -> Unit, onApply: (String, String) -> Unit,
+) {
+    var title by remember(activity) { mutableStateOf(activity.title) }
+    var type by remember(activity) { mutableStateOf(activity.type) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (activity.title.isEmpty()) "Añadir actividad" else "Editar actividad") },
+        text = { Column {
+            OutlinedTextField(title, { title = it.take(80) }, label = { Text("Nombre de la actividad") }, singleLine = true)
+            types.forEach { (id, label) -> FilterChip(selected = type == id, onClick = { type = id }, label = { Text(label) }) }
+        } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton(onClick = { onApply(title.trim(), type) }, enabled = title.isNotBlank()) { Text("Aplicar") } })
+}
+
+@Composable
+private fun SkillsDialog(
+    groups: List<JSONObject>, items: List<CostaActivity>, recorded: (String) -> Boolean, onDismiss: () -> Unit,
+    onApply: (List<CostaActivity>) -> Unit,
+) {
+    val mandatory = groups.flatMap { it.rows("habilidades") }.filter { it.optBoolean("obligatoria") }.map { it.getString("id") }
+    var selected by remember { mutableStateOf((items.map { it.id } + mandatory).toSet()) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Habilidades de Cívica") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            groups.forEach { group ->
+                val skills = group.rows("habilidades")
+                val count = skills.count { it.getString("id") in selected }
+                Text("${group.getString("nombre")} · $count/${group.getInt("cupo")}", style = MaterialTheme.typography.titleSmall)
+                skills.forEach { skill ->
+                    val id = skill.getString("id")
+                    val included = id in selected
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(included, { selected = if (it) selected + id else selected - id },
+                            enabled = id !in mandatory && !recorded(id) && (included || count < group.getInt("cupo")))
+                        Text(skill.getString("titulo"))
+                    }
+                }
+            }
+        }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }, confirmButton = {
+        TextButton(enabled = groups.all { group ->
+            group.rows("habilidades").count { it.getString("id") in selected } == group.getInt("cupo")
+        }, onClick = {
+            onApply(groups.flatMap { it.rows("habilidades") }.filter { it.getString("id") in selected }
+                .map { CostaActivity(it.getString("id"), it.getString("titulo")) })
+        }) { Text("Aplicar") }
+    })
+}
+
+@Composable
+private fun <T> ChoiceDialog(
+    title: String, choices: List<Pair<T, String>>, current: T?, onDismiss: () -> Unit, onApply: (T?) -> Unit,
+) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            choices.forEach { (value, label) ->
+                FilterChip(selected = current == value, onClick = { onApply(value) }, label = { Text(label) })
+            }
+        }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton(onClick = { onApply(null) }) { Text("Quitar marca") } })
+}
+
+@Composable
+private fun CostaScoreDialog(
+    title: String, value: Int?, onDismiss: () -> Unit, onApply: (Int?) -> Unit,
+    permits: (Int?) -> Boolean,
+) {
+    var input by remember { mutableStateOf(value?.let(::scoreLabel).orEmpty()) }
+    val parsed = jsonScore(input)
+    val valid = input.isBlank() || parsed != null
+    val permitted = valid && permits(parsed)
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+        OutlinedTextField(input, { input = it }, label = { Text("Nota de 1,00 a 10,00") }, singleLine = true,
+            isError = !permitted, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), supportingText = {
+                if (valid && !permitted) Text("Quita primero la mejora para cambiar la nota base.")
+            })
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton(enabled = permitted, onClick = { onApply(parsed) }) { Text("Aplicar") } })
+}
+
+private fun scoreLabel(value: Int?) = value?.let { String.format(Locale.forLanguageTag("es-EC"), "%.2f", it / 100.0) } ?: "—"
+
+@Composable
+private fun CostaDevelopment(
+    notebook: CostaNotebook, body: JSONObject, bands: List<JSONObject>, catalog: JSONObject,
+    editable: Boolean, onChange: (JSONObject) -> Unit, modifier: Modifier,
+) {
+    if (bands.isEmpty()) {
+        Text("No hay destrezas para este nivel.", Modifier.padding(16.dp))
+        return
+    }
+    var band by remember { mutableStateOf(bands.first()) }
+    var domain by remember(band) { mutableStateOf(band.rows("ambitos").first()) }
+    var selected by remember { mutableStateOf(notebook.students.firstOrNull()?.id) }
+    var editSkill by remember { mutableStateOf<JSONObject?>(null) }
+    var editMark by remember { mutableStateOf<JSONObject?>(null) }
+    var editComment by remember { mutableStateOf(false) }
+    val group = "${band.getString("id")}-${domain.getString("id")}"
+    val choices = catalog.rows("escalaDesarrollo").flatMap { scale ->
+        val values = scale.getJSONArray("valores")
+        (0 until values.length()).map { i -> values.getString(i).let { it to "$it · ${scale.getString("nombre")}" } }
+    }
+    val local = notebook.activityRows(body)
+    val student = notebook.students.firstOrNull { it.id == selected }
+    val skills = domain.rows("destrezas") + local.filter { it.text("grupo") == group }
+    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            InstitutionalChipRow(bands, band, { it.getString("nombre") }, { band = it }, keyPrefix = "development_bands")
+            val domains = band.rows("ambitos")
+            InstitutionalChipRow(domains, domain, { it.getString("nombre") }, { domain = it }, keyPrefix = "development_domains")
+            CostaStudentPicker(notebook.students, student) { selected = it.id }
+            if (editable && local.size < 160) TextButton(onClick = { editSkill = JSONObject() }) { Text("Añadir destreza") }
+        }
+        if (student != null) {
+            items(skills, key = { it.getString("id") }) { skill ->
+                val id = skill.getString("id")
+                val value = notebook.grade(body, student.id, "$group:$id", 1) as? String
+                Text(skill.getString("titulo"), style = MaterialTheme.typography.titleSmall)
+                skill.text("codigo")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Row {
+                    if (editable && student.editable) TextButton(onClick = { editMark = skill }) { Text(value ?: "Pendiente") }
+                    else Text(value ?: "Pendiente")
+                    if (editable && id.startsWith("local-")) TextButton(onClick = { editSkill = skill }) { Text("Editar destreza") }
+                }
+            }
+            item {
+                val observation = notebook.grade(body, student.id, "$group:observacion", 1) as? String
+                observation?.let { Text(it) }
+                if (editable && student.editable) TextButton(onClick = { editComment = true }) { Text("Observación del ámbito") }
+            }
+        } else item { Text("No hay matrículas disponibles para este cuaderno.") }
+    }
+    editSkill?.let { skill ->
+        var name by remember(skill) { mutableStateOf(skill.optString("titulo")) }
+        var code by remember(skill) { mutableStateOf(skill.optString("codigo")) }
+        AlertDialog(onDismissRequest = { editSkill = null }, title = { Text("Destreza") }, text = {
+            Column {
+                OutlinedTextField(name, { name = it.take(260) }, label = { Text("Nombre de la destreza") })
+                OutlinedTextField(code, { code = it.take(30) }, label = { Text("Código curricular") })
+            }
+        }, dismissButton = { TextButton(onClick = { editSkill = null }) { Text("Cancelar") } }, confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                val id = skill.text("id") ?: "local-${UUID.randomUUID()}"
+                val update = jsonObject("id" to id, "titulo" to name.trim(), "grupo" to group)
+                if (code.isNotBlank()) update.put("codigo", code.trim())
+                val rows = if (skill.has("id")) local.map { if (it.text("id") == id) update else it } else local + update
+                onChange(JSONObject(body.toString()).put("p_destrezas", JSONArray(rows)))
+                editSkill = null
+            }) { Text("Aplicar") }
+        })
+    }
+    if (student != null) {
+        editMark?.let { skill ->
+            val cell = "$group:${skill.getString("id")}"
+            ChoiceDialog(skill.getString("titulo"), choices, notebook.grade(body, student.id, cell, 1) as? String,
+                { editMark = null }) {
+                onChange(notebook.withGrade(body, student.id, cell, 1, it))
+                editMark = null
+            }
+        }
+        if (editComment) {
+            val cell = "$group:observacion"
+            var comment by remember { mutableStateOf((notebook.grade(body, student.id, cell, 1) as? String).orEmpty()) }
+            AlertDialog(onDismissRequest = { editComment = false }, title = { Text("Observación del ámbito") }, text = {
+                OutlinedTextField(comment, { comment = it.take(800) }, label = { Text("Observación") })
+            }, dismissButton = { TextButton(onClick = { editComment = false }) { Text("Cancelar") } }, confirmButton = {
+                TextButton(onClick = {
+                    onChange(notebook.withGrade(body, student.id, cell, 1, comment.trim().ifEmpty { null }))
+                    editComment = false
+                }) { Text("Aplicar") }
+            })
+        }
+    }
+}

@@ -7,7 +7,10 @@ import com.example.data.AcademicData
 import com.example.data.AcademicRepository
 import com.example.data.humanDate
 import com.example.data.contract
+import com.example.data.CostaNotebook
+import com.example.data.GradeWrite
 import com.example.data.gradeColumns
+import org.json.JSONObject
 import com.example.data.gradeValues
 import com.example.data.prepareGradeWrite
 import com.example.data.trimesterFor
@@ -63,6 +66,11 @@ internal class AcademicViewModel(
     val academicData = activeData.asStateFlow()
     private val academic get() = activeData.value
     private var gradeBase: AcademicData? = null
+    private val costaDraft = MutableStateFlow<GradeWrite?>(null)
+    val costaGradeDraft = costaDraft.asStateFlow()
+    private val costaQueued = MutableStateFlow<Map<String, JSONObject>>(emptyMap())
+    val costaQueuedGrades = costaQueued.asStateFlow()
+    private var savingGrade = false
     private var attendanceBase: AcademicData? = null
     private var lastQueuedAttendance: AttendanceRecord? = null
     private var chosenPeriodId: String? = null
@@ -77,6 +85,10 @@ internal class AcademicViewModel(
         viewModelScope.launch {
             repository.updates(data.owner).collect { operations ->
                 pending = operations
+                costaQueued.value = operations.mapNotNull { (_, op) ->
+                    val target = op.getString("target")
+                    if (target.startsWith("costa:")) target to op.getJSONObject("payload") else null
+                }.toMap()
                 repository.cached(data.owner)?.let { cached ->
                     if (!_uiState.value.isPeriodLoading && cached.periodId == academic.periodId &&
                         cached.updatedAt > academic.updatedAt) applySnapshot(cached)
@@ -113,6 +125,7 @@ internal class AcademicViewModel(
     private fun applySnapshot(data: AcademicData) {
         if (academic.periodId != data.periodId) {
             gradeBase = null
+            costaDraft.value = null
             attendanceBase = null
             lastQueuedAttendance = null
             annual.value = null
@@ -132,8 +145,8 @@ internal class AcademicViewModel(
         _uiState.update { state -> state.copy(
             schoolYear = data.schoolYear,
             selectedWeekIndex = data.weeks.indexOfFirst { it.id == currentWeek.id }.takeIf { it >= 0 } ?: data.todayWeekIndex,
-            selectedGradeAssignmentId = state.selectedGradeAssignmentId.takeIf { id -> data.assignments.any { it.id == id } }
-                ?: data.assignments.firstOrNull()?.id.orEmpty(),
+            selectedGradeAssignmentId = state.selectedGradeAssignmentId.takeIf { id -> data.gradeAssignments.any { it.id == id } }
+                ?: data.gradeAssignments.firstOrNull()?.id.orEmpty(),
             selectedCourseFilterId = state.selectedCourseFilterId.takeIf { it in data.coursesById }
                 ?: data.courses.firstOrNull()?.id.orEmpty(),
             savedAttendance = data.attendance,
@@ -153,7 +166,7 @@ internal class AcademicViewModel(
         syncMode = if (data.offline) SyncMode.OFFLINE else SyncMode.SYNCED,
         selectedWeekIndex = data.todayWeekIndex,
         selectedDayIndex = data.todayDayIndex,
-        selectedGradeAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
+        selectedGradeAssignmentId = data.gradeAssignments.firstOrNull()?.id.orEmpty(),
         detailAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
         selectedCourseFilterId = data.courses.firstOrNull()?.id.orEmpty(),
         savedAttendance = data.attendance,
@@ -162,7 +175,7 @@ internal class AcademicViewModel(
         gradeColumnsByKey = data.gradeColumns(),
         savedNumericGrades = data.gradeValues(),
         draftNumericGrades = data.gradeValues(),
-        selectedGradeProfile = data.contract(data.assignments.firstOrNull()?.id.orEmpty()).profile,
+        selectedGradeProfile = data.contract(data.gradeAssignments.firstOrNull()?.id.orEmpty()).profile,
         lastSyncLabel = formatSyncTime(data.updatedAt),
     )
     private val _uiState = MutableStateFlow(initialState(data))
@@ -301,7 +314,9 @@ internal class AcademicViewModel(
     }
 
     fun discardGradesAndNavigate() {
+        if (savingGrade) return
         gradeBase = null
+        costaDraft.value = null
         val target = _uiState.value.pendingNavTarget ?: (AppScreen.INICIO to NavTab.INICIO)
         _uiState.update { state ->
             state.copy(
@@ -612,6 +627,10 @@ internal class AcademicViewModel(
     private var annualJob: kotlinx.coroutines.Job? = null
 
     fun toggleAnnualGradeSummary(show: Boolean) {
+        if (_uiState.value.hasUnsavedGradeChanges) {
+            showMessage("Guarda el borrador antes de consultar el cierre anual.")
+            return
+        }
         _uiState.update { it.copy(showAnnualGradeSummary = show) }
         annualJob?.cancel()
         annual.value = null
@@ -710,18 +729,29 @@ internal class AcademicViewModel(
         }
     }
 
+    fun updateCostaGrade(notebook: CostaNotebook, body: JSONObject) {
+        if (savingGrade || notebook.target in costaQueued.value) return
+        val originalRevision = costaDraft.value?.arguments?.optInt("p_revision")
+        if (originalRevision != null && originalRevision != body.optInt("p_revision")) return
+        costaDraft.value = GradeWrite(notebook.target, notebook.rpc, body)
+        _uiState.update { it.copy(hasUnsavedGradeChanges = true) }
+    }
+
     fun saveGrades() = persistGrades {}
 
     private fun persistGrades(onSaved: () -> Unit) {
         val state = _uiState.value
-        if (!state.hasUnsavedGradeChanges) return
+        if (!state.hasUnsavedGradeChanges || savingGrade) return
+        val modern = costaDraft.value
+        savingGrade = true
         viewModelScope.launch {
             try {
                 val key = NotebookKeys.notebookKey(state.selectedGradeAssignmentId, state.selectedGradeTrimester)
-                val write = (gradeBase ?: academic).prepareGradeWrite(state.selectedGradeAssignmentId, state.selectedGradeTrimester,
+                val write = modern ?: (gradeBase ?: academic).prepareGradeWrite(state.selectedGradeAssignmentId, state.selectedGradeTrimester,
                     state.draftNumericGrades[key].orEmpty()) ?: throw AccessDenied("Este cuaderno todavía está en consulta.")
                 repository.enqueue(academic.owner, "calificaciones", write.target, write.rpc, write.arguments)
                 gradeBase = null
+                if (modern != null) costaDraft.value = null
                 _uiState.update { it.copy(hasUnsavedGradeChanges = false) }
                 showMessage("Calificaciones guardadas en el dispositivo, pendientes de sincronizar.")
                 onSaved()
@@ -733,6 +763,8 @@ internal class AcademicViewModel(
                 showMessage(failure.message.orEmpty())
             } catch (_: Exception) {
                 showMessage("No se pudieron guardar las calificaciones en el dispositivo.")
+            } finally {
+                savingGrade = false
             }
         }
     }

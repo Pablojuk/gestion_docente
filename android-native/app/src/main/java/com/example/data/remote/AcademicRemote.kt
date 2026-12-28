@@ -4,6 +4,10 @@ import com.example.auth.AccessDenied
 import com.example.auth.TeacherAccess
 import com.example.data.AcademicPeriod
 import com.example.data.AssessmentModel
+import com.example.data.BEHAVIOR_SUBJECT
+import com.example.data.CIVICS_SUBJECT
+import com.example.data.NotebookContract
+import com.example.data.rows
 import com.example.data.todayInEcuador
 import java.time.temporal.TemporalAdjusters
 import java.time.DayOfWeek
@@ -46,6 +50,8 @@ internal class AcademicRemote(private val api: SupabaseApi) {
             "select" to "id_asignacion,curso_id,paralelo_id,asignatura_id,periodo_id,curso:cursos(nombre,nivel),paralelo:paralelos(nombre),materia:asignaturas(nombre,codigo)",
             "docente_id" to "eq.${identity.teacherId}", "periodo_id" to "eq.$selectedId", "activo" to "eq.true", "order" to "id_asignacion.asc",
         ))
+        val costa = termPeriod.model == AssessmentModel.COSTA_2027
+        val gradeAssignments = if (costa) costaAssignments(token, selectedId, assignments) else assignments
         val trimesters = async { api.read("trimestres", token, mapOf("select" to "id_trimestre,numero,nombre,fecha_inicio,fecha_fin",
             "periodo_id" to "eq.$selectedId", "order" to "numero.asc,id_trimestre.asc")) }
         val history = async { api.read("historial_documental", token, mapOf("select" to "id,creado_en,tipo,accion,documento",
@@ -56,11 +62,22 @@ internal class AcademicRemote(private val api: SupabaseApi) {
         }
         val rosters = async {
             val result = JSONObject()
-            assignments.forEach { assignment ->
-                result.put(assignment.getString("id_asignacion"), JSONArray(api.rpcRows("listar_nomina_asistencia", jsonObject(
-                    "p_periodo" to selectedId, "p_curso" to assignment.getString("curso_id"),
-                    "p_paralelo" to assignment.getString("paralelo_id"), "p_asignatura" to assignment.getString("asignatura_id"),
-                ), token)))
+            val civics = mutableMapOf<Pair<String, String>, List<JSONObject>>()
+            gradeAssignments.forEach { a ->
+                val course = a.getString("curso_id")
+                val parallel = a.getString("paralelo_id")
+                val subject = a.getString("asignatura_id")
+                val args = jsonObject("p_periodo" to selectedId, "p_curso" to course, "p_paralelo" to parallel)
+                val rows = if (a.optBoolean("solo_cuaderno")) {
+                    civics.getOrPut(course to parallel) {
+                        api.rpcRows("nomina_civica_costa", args, token).mapNotNull { student ->
+                            val id = student.rows("matriculas").firstOrNull()?.text("id_matricula") ?: return@mapNotNull null
+                            jsonObject("id" to id, "nombre" to "${student.getString("apellidos")}, ${student.getString("nombres")}",
+                                "editable" to true)
+                        }
+                    }
+                } else api.rpcRows("listar_nomina_asistencia", args.put("p_asignatura", subject), token)
+                result.put(a.getString("id_asignacion"), JSONArray(rows))
             }
             result
         }
@@ -80,19 +97,75 @@ internal class AcademicRemote(private val api: SupabaseApi) {
             val result = JSONObject()
             val columns = "trimestre_id,insumos,notas,revision,mejoras,proyecto_individual" +
                 if (termPeriod.model == AssessmentModel.COSTA_2027) ",parciales_formativos,observaciones_parciales" else ""
-            assignments.forEach { a ->
-                result.put(a.getString("id_asignacion"), JSONArray(api.read("cuadernos_por_insumos", token, mapOf(
-                    "select" to columns, "periodo_id" to "eq.$selectedId",
-                    "curso_id" to "eq.${a.getString("curso_id")}", "paralelo_id" to "eq.${a.getString("paralelo_id")}",
-                    "asignatura_id" to "eq.${a.getString("asignatura_id")}", "order" to "trimestre_id.asc",
-                ))))
+            val byContext = mutableMapOf<List<String>, List<JSONObject>>()
+            gradeAssignments.forEach { a ->
+                val subject = a.getString("asignatura_id")
+                val course = a.getString("curso_id")
+                val parallel = a.getString("paralelo_id")
+                if (costa && subject == BEHAVIOR_SUBJECT && !a.optBoolean("civica_acceso")) return@forEach
+                val canonicalSubject = if (costa && subject == BEHAVIOR_SUBJECT) CIVICS_SUBJECT else subject
+                val rows = byContext.getOrPut(listOf(course, parallel, canonicalSubject)) {
+                    api.read("cuadernos_por_insumos", token, mapOf(
+                        "select" to columns, "periodo_id" to "eq.$selectedId",
+                        "curso_id" to "eq.$course", "paralelo_id" to "eq.$parallel",
+                        "asignatura_id" to "eq.$canonicalSubject", "order" to "trimestre_id.asc",
+                    ))
+                }
+                result.put(a.getString("id_asignacion"), JSONArray(rows))
             }
             result
         }
-        snapshot.put("period", selected).put("firstWeek", start.toString()).put("assignments", JSONArray(assignments))
+        val projects = async {
+            val result = JSONObject()
+            if (costa) for (a in gradeAssignments) {
+                val course = a.getString("curso_id")
+                val subject = a.getString("asignatura_id")
+                if (NotebookContract.from(course, subject) != NotebookContract.PROJECT) continue
+                val byTerm = JSONObject()
+                for (term in trimesters.await()) {
+                    val termId = term.getString("id_trimestre")
+                    try {
+                        byTerm.put(termId, api.rpc("consultar_proyecto_interdisciplinar", jsonObject(
+                            "p_periodo" to selectedId, "p_trimestre" to termId, "p_curso" to course,
+                            "p_paralelo" to a.getString("paralelo_id"), "p_asignatura" to subject), token))
+                    } catch (failure: SupabaseFailure) {
+                        if (failure.status == 401) throw failure
+                        byTerm.put(termId, jsonObject("unavailable" to true))
+                    }
+                }
+                result.put(a.getString("id_asignacion"), byTerm)
+            }
+            result
+        }
+        snapshot.put("period", selected).put("firstWeek", start.toString()).put("assignments", JSONArray(gradeAssignments))
             .put("terms", JSONArray(trimesters.await())).put("classes", JSONArray(weeks.await()))
             .put("rosters", rosters.await()).put("attendance", stored.await()).put("sheets", sheets.await())
-            .put("history", JSONArray(history.await()))
+            .put("history", JSONArray(history.await())).put("projects", projects.await())
+    }
+
+    private suspend fun costaAssignments(token: String, period: String, assignments: List<JSONObject>): List<JSONObject> {
+        val tutors = api.read("tutores_curso", token, mapOf("select" to "curso_id,paralelo_id,curso:cursos(nombre,nivel),paralelo:paralelos(nombre)",
+            "periodo_id" to "eq.$period", "order" to "curso_id.asc,paralelo_id.asc")).filter {
+            it.optJSONObject("curso") != null && it.optJSONObject("paralelo") != null
+        }
+        fun group(a: JSONObject) = a.getString("curso_id") to a.getString("paralelo_id")
+        val civics = (assignments.filter { it.text("asignatura_id") == CIVICS_SUBJECT } + tutors).distinctBy(::group)
+        val allowed = civics.map(::group).toSet()
+        val existing = assignments.map { group(it) to it.getString("asignatura_id") }.toSet()
+        val gradeOnly = civics.flatMap { row ->
+            val (course, parallel) = group(row)
+            listOf(CIVICS_SUBJECT to "Cívica y Acompañamiento Integral en el Aula", BEHAVIOR_SUBJECT to "Comportamiento")
+                .filter { (subject, _) -> group(row) to subject !in existing }
+                .map { (subject, title) ->
+                    jsonObject("id_asignacion" to "cuaderno:$course/$parallel/$subject", "curso_id" to course,
+                        "paralelo_id" to parallel, "asignatura_id" to subject, "periodo_id" to period, "curso" to row.getJSONObject("curso"),
+                        "paralelo" to row.getJSONObject("paralelo"), "materia" to jsonObject("nombre" to title, "codigo" to title.take(3)),
+                        "solo_cuaderno" to true, "civica_acceso" to true)
+                }
+        }
+        return assignments.map { row ->
+            JSONObject(row.toString()).put("civica_acceso", group(row) in allowed)
+        } + gradeOnly
     }
 }
 
