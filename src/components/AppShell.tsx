@@ -39,7 +39,7 @@ const navigation: NavItem[] = [
   { key: 'distributivo', label: 'Distributivo docente', icon: BookOpenCheck, group: 'Gestión académica', description: 'Organiza las materias y los grupos de cada docente.' },
   { key: 'boletines', label: 'Boletines PDF', icon: FileText, group: 'Documentos', description: 'Prepara boletines trimestrales y anuales.' },
   { key: 'certificados', label: 'Certificados', icon: FileBadge, group: 'Documentos', description: 'Genera certificados según el nivel educativo.' },
-  { key: 'reporte-notas', label: 'Reporte de notas', icon: FileText, group: 'Documentos', description: 'Consulta resultados por asignatura y parcial.' },
+  { key: 'reporte-notas', label: 'Reporte de notas', icon: FileText, group: 'Documentos', description: 'Consulta resultados individuales por asignatura y corte.' },
   { key: 'documentos', label: 'Historial documental', icon: ClipboardCheck, group: 'Documentos', description: 'Consulta el historial de documentos generados.' },
   { key: 'docentes', label: 'Docentes', icon: Users, group: 'Administración', description: 'Administra el directorio institucional y los perfiles docentes.' },
   { key: 'configuracion', label: 'Configuración', icon: Settings, group: 'Administración', description: 'Configura los datos y parámetros institucionales.' },

@@ -5,6 +5,8 @@ import { Share2 } from 'lucide-react'
 import { CompartirReporteAsignatura } from './CompartirReporteAsignatura'
 import { cargarNominaAsistencia, type AlumnoAsistencia } from '../features/asistencia/repository'
 import { renderizarReporteAsignatura, resumirReporte, type ReporteAsignatura } from '../features/informes/reporte-asignatura'
+import { renderizarConsolidadoAsignatura } from '../features/informes/consolidado-asignatura'
+import { cargarDetalleNotas } from '../features/detalle-notas/datos'
 import { PanelDocumento, type Carga } from './PanelDocumento'
 import { useLogos } from './LogosProvider'
 import './calificaciones.css'
@@ -17,6 +19,7 @@ type Periodo = { id_periodo: string; anio_inicio: number; anio_fin: number; esta
 type Trimestre = { id_trimestre: string; nombre: string }
 type Opcion = { id: string; nombre: string }
 type Asignacion = { curso: Opcion; paralelo: Opcion; materia: Opcion }
+type Alcance = 'parcial' | 'trimestral' | 'anual'
 
 function opciones(asignaciones: Asignacion[], campo: keyof Asignacion) {
   return [...new Map(asignaciones.map(a => [a[campo].id, a[campo]])).values()]
@@ -36,29 +39,30 @@ export default function ReporteNotasPage() {
   useEffect(() => {
     const controller = new AbortController()
     void supabase?.from('periodos_lectivos').select('id_periodo,anio_inicio,anio_fin,estado,modelo_evaluacion')
-      .eq('modelo_evaluacion', 'costa_2027').order('anio_inicio', { ascending: false }).abortSignal(controller.signal)
+      .order('anio_inicio', { ascending: false }).abortSignal(controller.signal)
       .then(({ data, error }) => {
         if (controller.signal.aborted) return
         if (error) { setEstado('No se pudieron cargar los períodos lectivos.'); return }
         setPeriodos(data ?? [])
         setPeriodo(data?.find(p => p.estado === 'activo')?.id_periodo ?? data?.[0]?.id_periodo ?? '')
-        if (!data?.length) setEstado('No hay períodos con registro por parciales.')
+        if (!data?.length) setEstado('No hay períodos lectivos disponibles.')
       })
     return () => controller.abort()
   }, [])
+  const usaParciales = periodos.find(p => p.id_periodo === periodo)?.modelo_evaluacion === 'costa_2027'
   return <section className="grades-page asistencia">
-    <header className="grades-heading"><div><h1>Reporte de notas</h1><p>Consulta los aportes formativos de un estudiante por asignatura y parcial.</p></div></header>
+    <header className="grades-heading"><div><h1>Reporte de notas</h1><p>Consulta los resultados de un estudiante por asignatura y corte.</p></div></header>
     <div className="grades-directory asistencia-filtros">
       <Selector titulo="Período lectivo" valor={periodo} elegir={setPeriodo} lista={periodos.map(p => ({
         id: p.id_periodo, nombre: etiquetaPeriodo(p),
       }))} />
     </div>
     {estado && <p role="status">{estado}</p>}
-    {periodo && <ReportePeriodo key={periodo} periodo={periodo} />}
+    {periodo && <ReportePeriodo key={periodo} periodo={periodo} usaParciales={usaParciales} />}
   </section>
 }
 
-function ReportePeriodo({ periodo }: { periodo: string }) {
+function ReportePeriodo({ periodo, usaParciales }: { periodo: string; usaParciales: boolean }) {
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([])
   const [trimestres, setTrimestres] = useState<Trimestre[]>([])
   const [alumnos, setAlumnos] = useState<AlumnoAsistencia[]>([])
@@ -68,6 +72,7 @@ function ReportePeriodo({ periodo }: { periodo: string }) {
   const [alumno, setAlumno] = useState('')
   const [trimestre, setTrimestre] = useState('')
   const [parcial, setParcial] = useState<Parcial>(1)
+  const [alcance, setAlcance] = useState<Alcance>(usaParciales ? 'parcial' : 'trimestral')
   const [error, setError] = useState('')
   const [estadoNomina, setEstadoNomina] = useState('')
   useEffect(() => {
@@ -95,7 +100,7 @@ function ReportePeriodo({ periodo }: { periodo: string }) {
       }
       if (controller.signal.aborted) return
       setAsignaciones(disponibles)
-      if (!disponibles.length) setError('No hay asignaturas con registro por parciales para este período.')
+      if (!disponibles.length) setError('No hay asignaturas disponibles para este período.')
     }
     void cargar().catch(() => {
       if (!controller.signal.aborted) setError('No se pudieron cargar las asignaciones y los trimestres.')
@@ -122,6 +127,9 @@ function ReportePeriodo({ periodo }: { periodo: string }) {
     setEstadoNomina('')
   }
   const grupo = asignaciones.filter(a => a.curso.id === curso)
+  const perfil = perfilDelCuaderno(curso, materia)
+  const cortes = useMemo(() => alcance === 'anual' ? trimestres : trimestres.filter(t => t.id_trimestre === trimestre),
+    [alcance, trimestres, trimestre])
   return <>
     <div className="grades-directory asistencia-filtros">
       <Selector titulo="Curso" valor={curso} lista={opciones(asignaciones, 'curso')} elegir={v => {
@@ -134,16 +142,54 @@ function ReportePeriodo({ periodo }: { periodo: string }) {
         setMateria(v); limpiarAlumno()
       }} />
       <Selector titulo="Estudiante" valor={alumno} lista={alumnos} elegir={setAlumno} />
-      <Selector titulo="Trimestre" valor={trimestre} lista={trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))} elegir={setTrimestre} />
-      <label>Parcial<select aria-label="Parcial" value={parcial} onChange={e => setParcial(e.target.value === '2' ? 2 : 1)}>
-        <option value="1">Parcial 1</option><option value="2">Parcial 2</option>
+      <label>Tipo de reporte<select aria-label="Tipo de reporte" value={alcance} onChange={e => setAlcance(e.target.value as Alcance)}>
+        {usaParciales && <option value="parcial">Por parcial</option>}
+        <option value="trimestral">Trimestral</option>
+        <option value="anual" disabled={trimestres.length !== 3}>Consolidado anual</option>
       </select></label>
+      {alcance !== 'anual' && <Selector titulo="Trimestre" valor={trimestre}
+        lista={trimestres.map(t => ({ id: t.id_trimestre, nombre: t.nombre }))} elegir={setTrimestre} />}
+      {alcance === 'parcial' && <label>Parcial<select aria-label="Parcial" value={parcial} onChange={e => setParcial(e.target.value === '2' ? 2 : 1)}>
+        <option value="1">Parcial 1</option><option value="2">Parcial 2</option>
+      </select></label>}
     </div>
     {error && <p role="status">{error}</p>}
     {estadoNomina && <p role="status">{estadoNomina}</p>}
-    {alumno && materia && trimestre && <VistaReporte key={JSON.stringify([alumno, materia, trimestre, parcial])}
+    {alcance === 'parcial' && alumno && materia && trimestre && <VistaReporte key={JSON.stringify([alumno, materia, trimestre, parcial])}
       matricula={alumno} asignatura={materia} trimestre={trimestre} parcial={parcial} />}
+    {alcance !== 'parcial' && alumno && materia && perfil && cortes.length > 0 && <VistaConsolidada
+      key={JSON.stringify([alumno, materia, alcance, cortes.map(t => t.id_trimestre)])}
+      matricula={alumno} asignatura={materia} cortes={cortes} perfil={perfil} anual={alcance === 'anual'} />}
   </>
+}
+
+function VistaConsolidada({ matricula, asignatura, cortes, perfil, anual }: {
+  matricula: string; asignatura: string; cortes: Trimestre[]
+  perfil: NonNullable<ReturnType<typeof perfilDelCuaderno>>; anual: boolean
+}) {
+  const { logos } = useLogos()
+  const [version, setVersion] = useState(0)
+  const [carga, setCarga] = useState<Carga<Awaited<ReturnType<typeof cargarDetalleNotas>>[]>>({ estado: 'cargando' })
+  useEffect(() => {
+    const controller = new AbortController()
+    setCarga({ estado: 'cargando' })
+    void Promise.all(cortes.map(t => cargarDetalleNotas({
+      p_matricula: matricula, p_asignatura: asignatura, p_trimestre: t.id_trimestre,
+    }, controller.signal))).then(datos => {
+      if (!controller.signal.aborted) setCarga({ estado: 'lista', datos })
+    }, fallo => {
+      if (!controller.signal.aborted) setCarga({ estado: 'error', mensaje: fallo instanceof Error ? fallo.message : 'No se pudo consultar el reporte.' })
+    })
+    return () => controller.abort()
+  }, [matricula, asignatura, cortes, version])
+  const documento = carga.estado === 'lista'
+    ? renderizarConsolidadoAsignatura(carga.datos.map(v => v.informe), perfil, anual, logos) : null
+  return <PanelDocumento titulo="Vista previa" detalle="Reporte individual por asignatura" tipo="informe"
+    estado={documento?.completo ? 'Resultados de los cortes guardados' : 'Registro pendiente de completar'}
+    actualizar={() => setVersion(v => v + 1)}
+    carga={documento ? { estado: 'lista', datos: documento } : carga.estado === 'error' ? carga : { estado: 'cargando' }}
+    acciones={documento && <a className="grades-secondary-button" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer"
+      title="Guarda el PDF y adjúntalo al chat elegido">Abrir WhatsApp para adjuntar PDF</a>} />
 }
 
 type Contexto = { matricula: string; asignatura: string; trimestre: string; parcial: Parcial }

@@ -179,9 +179,12 @@ class BrowserQA(unittest.TestCase):
             if recurso == "tutores_curso":
                 return self.respond(route, [{"docente_id": "tutor-sintetico"}] if perfil["tutor"] else [])
             if recurso == "periodos_lectivos":
-                return self.respond(route, [{"id_periodo": "costa-qa", "anio_inicio": 2027, "anio_fin": 2028, "estado": "activo"}])
+                return self.respond(route, [
+                    {"id_periodo": "costa-qa", "anio_inicio": 2027, "anio_fin": 2028, "estado": "activo", "modelo_evaluacion": "costa_2027"},
+                    {"id_periodo": "previo-qa", "anio_inicio": 2026, "anio_fin": 2027, "estado": "cerrado", "modelo_evaluacion": "vigente"},
+                ])
             if recurso == "trimestres":
-                return self.respond(route, [{"id_trimestre": "t1", "nombre": "Trimestre 1"}])
+                return self.respond(route, [{"id_trimestre": f"t{n}", "nombre": f"Trimestre {n}"} for n in (1, 2, 3)])
             if recurso == "asignaciones_docente":
                 return self.respond(route, [{"curso": {"id": "CUR-001", "nombre": "Quinto EGB"},
                     "paralelo": {"id": "PAR-001", "nombre": "A"}, "materia": {"id": "ASIG-001", "nombre": "Matemática"}}])
@@ -193,6 +196,20 @@ class BrowserQA(unittest.TestCase):
                     return self.respond(route, {"informe": reporte, "revision": "vista-sintetica"})
                 if solicitud["p_accion"] == "representantes":
                     return self.respond(route, [])
+            if recurso == "gestionar_detalle_notas":
+                trimestre = int(route.request.post_data_json["p_trimestre"][-1])
+                insumos = [
+                    {"id": "formativa", "titulo": f"Investigación aplicada del trimestre {trimestre}", "tipo": "aporte"},
+                    {"id": "proyecto", "titulo": "Aplicación interdisciplinaria", "tipo": "proyecto"},
+                    {"id": "evaluacion", "titulo": "Evaluación de cierre", "tipo": "evaluacion"},
+                ]
+                nota = 700 + 100 * trimestre
+                return self.respond(route, {"informe": {
+                    "estudiante": "Estudiante Sintético", "curso": "Quinto EGB", "paralelo": "A",
+                    "periodo": "2027–2028", "trimestre": f"Trimestre {trimestre}", "materia": "Matemática",
+                    "curso_id": "CUR-001", "asignatura_id": "ASIG-001", "peso": 15, "insumos": insumos,
+                    "notas": {i["id"]: nota for i in insumos}, "mejoras": {}, "valoracion": None,
+                }, "version": "sintetica", "vence_en": None})
             return self.respond(route, None)
 
         self.rpc = entregar
@@ -220,11 +237,31 @@ class BrowserQA(unittest.TestCase):
                     self.page.get_by_label("Asignatura", exact=True).select_option("ASIG-001")
                     self.page.get_by_label("Estudiante", exact=True).select_option("qa-m1")
                     marco = self.page.frame_locator("iframe[title='Reporte de notas · Matemática']")
-                    expect(marco.get_by_role("heading", name="Reporte de notas por asignatura")).to_be_visible()
-                    expect(marco.get_by_role("row", name="Actividad del primer parcial 8,75")).to_be_visible()
-                    expect(marco.get_by_role("row", name="Actividad pendiente Pendiente")).to_be_visible()
+                    expect(marco.get_by_role("heading", name="Reporte individual de notas por asignatura")).to_be_visible()
+                    evaluada = marco.get_by_role("row").filter(has_text="Actividad del primer parcial")
+                    expect(evaluada.get_by_role("cell", name="8,75", exact=True)).to_be_visible()
+                    pendiente = marco.get_by_role("row").filter(has_text="Actividad pendiente")
+                    expect(pendiente.get_by_role("cell", name="Pendiente", exact=True).first).to_be_visible()
                     if carpeta:
                         self.page.screenshot(path=str(Path(carpeta) / "reporte-notas.png"), full_page=True)
+                    self.page.get_by_label("Tipo de reporte").select_option("trimestral")
+                    expect(marco.get_by_role("row", name=re.compile("Investigación aplicada del trimestre 1"))).to_be_visible()
+                    self.page.get_by_label("Tipo de reporte").select_option("anual")
+                    expect(marco.get_by_role("row", name=re.compile("Investigación aplicada del trimestre 3"))).to_be_visible()
+                    expect(marco.get_by_text("Promedio anual", exact=True)).to_be_visible()
+                    expect(marco.locator(".indicadores").get_by_text("9,00", exact=True)).to_have_count(2)
+                    expect(self.page.get_by_label("Parcial", exact=True)).to_have_count(0)
+                    expect(self.page.get_by_role("button", name="Descargar PDF")).to_be_enabled()
+                    self.html = marco.locator("html").evaluate("n => '<!doctype html>' + n.outerHTML")
+                    documento = self.context.new_page()
+                    documento.goto(PRINT)
+                    pdf = Path(self.temp) / "notas-anuales.pdf"
+                    documento.pdf(path=pdf, prefer_css_page_size=True, print_background=True)
+                    texto = check_output(["pdftotext", str(pdf), "-"], text=True)
+                    self.assertIn("Investigación aplicada del trimestre 3", texto)
+                    self.assertEqual(len([p for p in texto.split("\f") if p.strip()]), 1)
+                    self.page.get_by_label("Período lectivo").select_option("previo-qa")
+                    expect(self.page.get_by_label("Tipo de reporte").locator('option[value="parcial"]')).to_have_count(0)
 
     def test_alta_docente_por_excel(self):
         enviados = []
