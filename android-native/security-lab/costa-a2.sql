@@ -5,6 +5,8 @@ insert into private.android_oauth_client (client_id) values (:'client_id');
 insert into auth.sessions (id, user_id, oauth_client_id)
 select id,id,:'client_id'::uuid from auth.users
 where id in ('00000000-0000-4000-8000-000000002701','00000000-0000-4000-8000-000000002702');
+insert into auth.sessions (id, user_id)
+values ('00000000-0000-4000-8000-000000002703','00000000-0000-4000-8000-000000002701');
 insert into private.user_roles (user_id, role)
 values ('00000000-0000-4000-8000-000000002701','admin_institucional');
 insert into public.tutores_curso (periodo_id, curso_id, paralelo_id, docente_id)
@@ -25,10 +27,10 @@ select :'role' = 'android_docente' as hook_ok
   select 1/0;
 \endif
 
--- Publica dos aportes mediante el contrato oficial de la web antes de la lectura Android.
+-- Registra aportes de ambos parciales desde una sesión web separada de OAuth Android.
 set local role authenticated;
 select set_config('request.jwt.claims',
-  '{"sub":"00000000-0000-4000-8000-000000002701","session_id":"00000000-0000-4000-8000-000000002701","role":"authenticated"}',true);
+  '{"sub":"00000000-0000-4000-8000-000000002701","session_id":"00000000-0000-4000-8000-000000002703","role":"authenticated"}',true);
 select public.guardar_cuaderno_costa_2027('costa-qa','costa-qa-t1','CUR-001','costa-qa-a','ASIG-001',
   0,'[{"id":"a","titulo":"Tarea QA","tipo":"aporte","parcial":1},
       {"id":"b","titulo":"Taller QA","tipo":"aporte","parcial":1},
