@@ -151,8 +151,6 @@ jobs:
           unset A6_SERVICE_KEY cfg
           db=(docker exec -i supabase_db_gd-android-a6 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres)
           "${db[@]}" < web-approved/tests/regression/costa-fixture.sql
-          "${db[@]}" -v "client_id=$client_id" < android-native/security-lab/costa-a4.sql
-          "${db[@]}" -v "client_id=$client_id" < android-native/security-lab/attendance-a5.sql
           { printf 'begin;\n'; cat web-approved/tests/regression/costa-documentos-fixture.sql \
               web-approved/tests/regression/costa-informes-fixture.sql android-native/security-lab/documentos-a6.sql; } |
             "${db[@]}" -v "client_id=$client_id"
@@ -172,6 +170,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Instalar utilidades de verificación PDF
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Comparar recursos empaquetados y PDF A4 con la web aprobada
         shell: bash
         run: |
@@ -179,7 +179,8 @@ jobs:
           npm ci --prefix web-approved --ignore-scripts --no-audit --no-fund
           npm install --prefix "$RUNNER_TEMP/a6-tools" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           node android-native/tools/documentos/build.mjs web-approved "$RUNNER_TEMP/a6-assets"
-          diff -r android-native/app/src/main/assets/documentos "$RUNNER_TEMP/a6-assets"
+          diff -r -x renderer.js.gz android-native/app/src/main/assets/documentos "$RUNNER_TEMP/a6-assets"
+          cmp <(gzip -cd android-native/app/src/main/assets/documentos/renderer.js.gz) <(gzip -cd "$RUNNER_TEMP/a6-assets/renderer.js.gz")
           export A6_PLAYWRIGHT="$RUNNER_TEMP/a6-tools/node_modules/playwright/package.json"
           export PW_CHROMIUM="$(command -v google-chrome || command -v chromium)"
           node android-native/tools/documentos/verify-rendering.mjs web-approved "$RUNNER_TEMP/a6-pdf"

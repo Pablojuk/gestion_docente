@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
+import { gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -112,6 +113,8 @@ try {
   await context.route('https://appassets.androidplatform.net/a6/**', route => {
     const path = new URL(route.request().url()).pathname.split('/').at(-1)
     if (!['engine.html','renderer.js','ueeh-logo.webp','ministerio-logo.png'].includes(path)) return route.fulfill({status:404})
+    if (path === 'renderer.js') return route.fulfill({ contentType:'application/javascript',
+      body:gunzipSync(readFileSync(resolve(assets,'renderer.js.gz'))) })
     return route.fulfill({ path: resolve(assets,path), headers:{ 'Access-Control-Allow-Origin':'*' } })
   })
   await context.route(`${origin}/a6-print`, route => route.fulfill({ status:200, contentType:'text/html',body:'<!doctype html>' }))
@@ -140,7 +143,8 @@ try {
         doc = await (kind === 'aprendizaje' ? renderizarInforme : renderizarInformeDeCertificados)(payload,logos)
       } else if (kind === 'asignatura-parcial') {
         const { renderizarReporteAsignatura } = await import('/src/features/informes/reporte-asignatura.ts')
-        doc = renderizarReporteAsignatura(payload,logos)
+        const report = renderizarReporteAsignatura(payload,logos)
+        doc = { ...report, nombrePdf: report.archivo }
       } else if (kind === 'asignatura') {
         const { renderizarConsolidadoAsignatura } = await import('/src/features/informes/consolidado-asignatura.ts')
         doc = renderizarConsolidadoAsignatura(payload.informes,'numerico',payload.anual,logos)
@@ -158,6 +162,7 @@ try {
     }, [kind,model])
     assert.equal(native.titulo, expected.titulo, name)
     assert.equal(native.nombrePdf, expected.nombrePdf, name)
+    assert.ok(native.nombrePdf.trim().length > 0, name + ' nombre de archivo')
     const htmlBody = html => pdfPage.evaluate(html => new DOMParser().parseFromString(html,'text/html').body.innerHTML,html)
     assert.equal(await htmlBody(native.html), await htmlBody(expected.html), name + ' contenido y firmas')
     if (kind === 'certificado' || kind === 'aprendizaje-certificados') {
@@ -184,6 +189,8 @@ try {
     assert.equal(readText(a), readText(w), name + ' paginación y texto del PDF')
     const info = path => execFileSync('pdfinfo',[path],{encoding:'utf8'}).split('\n').filter(l=>/^Pages:|^Page size:/.test(l))
     assert.deepEqual(info(a), info(w), name)
+    const raster = path => execFileSync('pdftoppm',['-r','80','-png','-f','1','-l','1',path],{maxBuffer:3*1024*1024})
+    assert.deepEqual(raster(a),raster(w),name + ' primera página, disposición y firmas')
     if (name.endsWith('multipagina')) assert.ok(Number(info(a)[0].split(':').at(-1)) > 1, name)
     assert.match(info(a).find(l=>l.startsWith('Page size:')) ?? '', /A4|595\.\d+ x 841\.\d+|841\.\d+ x 595\.\d+/)
     console.log(name, info(a).join(' · '))

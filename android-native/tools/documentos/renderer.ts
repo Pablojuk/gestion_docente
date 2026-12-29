@@ -23,7 +23,11 @@ export async function render(kind: string, data: any, customLogos: boolean[] = [
     case 'certificado': document = await prepararInstantanea(data, logos); break
     case 'aprendizaje-certificados': document = await renderizarInformeDeCertificados(data, logos); break
     case 'aprendizaje': document = await renderizarInforme(data, logos); break
-    case 'asignatura-parcial': document = renderizarReporteAsignatura(data, logos); break
+    case 'asignatura-parcial': {
+      const report = renderizarReporteAsignatura(data, logos)
+      document = { ...report, nombrePdf: report.archivo }
+      break
+    }
     case 'asignatura': {
       const first = data.informes[0]
       const profile = first && perfilDelCuaderno(first.curso_id, first.asignatura_id)

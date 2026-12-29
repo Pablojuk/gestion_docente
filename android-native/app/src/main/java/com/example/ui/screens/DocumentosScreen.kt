@@ -240,7 +240,9 @@ internal fun DocumentosScreen(
                         }
                     }
                 }) { Text("Compartir PDF guardado") }
-                if (canLink) TextButton(enabled = visible.mayPrint && !busy, onClick = { shareDialog = true }) {
+                if (canLink) TextButton(enabled = visible.mayPrint && !busy, onClick = {
+                    perform { if (revalidate(visible)) shareDialog = true }
+                }) {
                     Text("Enlace compartido")
                 }
             }
@@ -354,7 +356,9 @@ private fun DocumentLinkDialog(
                     if (link?.url == null) Text("Para generar otro enlace, revoca primero el vigente.")
                 }
                 link?.url?.let { url ->
-                    TextButton(enabled = !busy, onClick = { openWhatsapp(context, text = url) }) { Text("Compartir por WhatsApp") }
+                    TextButton(enabled = !busy, onClick = {
+                        runCatching { openWhatsapp(context, text = url) }.onFailure { notice = "No se pudo abrir WhatsApp." }
+                    }) { Text("Compartir por WhatsApp") }
                 }
                 notice?.let { Text(it) }
                 if (busy) Text("Comprobando con el servidor…")

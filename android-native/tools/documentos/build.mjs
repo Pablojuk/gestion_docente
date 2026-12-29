@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
+import { gzipSync } from 'node:zlib'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -41,7 +42,7 @@ await build({
   for (const { output: assets } of Array.isArray(result) ? result : [result]) {
     for (const asset of assets) {
       if (asset.type !== 'chunk' || asset.fileName !== 'renderer.js') throw new Error('Salida documental inesperada')
-      writeFileSync(resolve(output, asset.fileName), asset.code)
+      writeFileSync(resolve(output, asset.fileName + '.gz'), gzipSync(asset.code, { level: 9 }))
     }
   }
 })

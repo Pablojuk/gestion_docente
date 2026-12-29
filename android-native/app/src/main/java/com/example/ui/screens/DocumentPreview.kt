@@ -25,6 +25,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.DocumentLogo
 import com.example.data.DocumentSnapshot
 import java.io.ByteArrayInputStream
+import java.util.zip.GZIPInputStream
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -56,6 +58,7 @@ internal fun DocumentPreview(
     var engine by remember(snapshot) { mutableStateOf<WebView?>(null) }
     var preview by remember(snapshot) { mutableStateOf<JSONObject?>(null) }
     var error by remember(snapshot) { mutableStateOf(false) }
+    val documentHtml = remember(snapshot) { AtomicReference<String?>() }
     Box(modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -74,12 +77,18 @@ internal fun DocumentPreview(
                         cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
                     }
                     importantForAutofill = WebView.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                    webViewClient = object : DocumentAssets(context, snapshot.logos) {
+                    webViewClient = object : DocumentAssets(context, snapshot.logos, documentHtml) {
                         override fun onPageFinished(view: WebView, url: String) {
                             when (url) {
                                 enginePage -> engine = view
                                 previewPage -> preview?.let {
-                                    onReady(PrintableDocument(view, it.getString("nombrePdf"), it.getBoolean("horizontal")))
+                                    val title = it.getString("nombrePdf")
+                                    val horizontal = it.getBoolean("horizontal")
+                                    view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                                        override fun onComplete(requestId: Long) {
+                                            if (documentHtml.get() != null) onReady(PrintableDocument(view, title, horizontal))
+                                        }
+                                    })
                                 }
                             }
                         }
@@ -88,6 +97,7 @@ internal fun DocumentPreview(
                 }
             },
             onRelease = { view ->
+                documentHtml.set(null)
                 onReady(null)
                 view.stopLoading()
                 view.removeAllViews()
@@ -117,8 +127,9 @@ internal fun DocumentPreview(
                 error = true
             } else {
                 preview = result
+                documentHtml.set(result.getString("html"))
                 web.settings.javaScriptEnabled = false
-                web.loadDataWithBaseURL(previewPage, result.getString("html"), "text/html", "utf-8", null)
+                web.loadUrl(previewPage)
             }
         } catch (failure: CancellationException) {
             throw failure
@@ -133,7 +144,9 @@ private suspend fun WebView.eval(source: String): String = suspendCancellableCor
 }
 
 /** Only the trusted, bundled renderer and institution images can load in this WebView. */
-private open class DocumentAssets(context: Context, private val logos: List<DocumentLogo?>) : WebViewClient() {
+private open class DocumentAssets(
+    context: Context, private val logos: List<DocumentLogo?>, private val documentHtml: AtomicReference<String?>,
+) : WebViewClient() {
     private val assets = context.assets
     private val headers = mapOf("Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff")
 
@@ -146,6 +159,12 @@ private open class DocumentAssets(context: Context, private val logos: List<Docu
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
         val url = request.url.toString()
         if (request.method == "GET" && url.startsWith(documentAssets)) {
+            if (url == previewPage && request.isForMainFrame) {
+                documentHtml.get()?.let { html ->
+                    return WebResourceResponse("text/html", "UTF-8", 200, "OK",
+                        headers, ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
+                }
+            }
             when (val name = url.removePrefix(documentAssets)) {
                 "engine.html", "renderer.js", "ueeh-logo.webp", "ministerio-logo.png" -> {
                     val mime = when (name) {
@@ -155,7 +174,8 @@ private open class DocumentAssets(context: Context, private val logos: List<Docu
                         else -> "image/png"
                     }
                     return WebResourceResponse(mime, if (mime.startsWith("image")) null else "UTF-8", 200, "OK",
-                        headers, assets.open("documentos/$name"))
+                        headers, if (name == "renderer.js") GZIPInputStream(assets.open("documentos/renderer.js.gz"))
+                        else assets.open("documentos/$name"))
                 }
                 "logo-institucional", "logo-mineduc" -> {
                     val logo = logos.getOrNull(if (name == "logo-institucional") 0 else 1)
