@@ -231,6 +231,7 @@ jobs:
             values ('costa-qa','CUR-001','costa-qa-a','costa-qa-doc');
           SQL
           npm test --prefix android-native/security-lab/portal
+          node --test android-native/security-lab/portal/sites-qa.test.mjs
           A7_OAUTH_CLIENT="$client_id" node android-native/security-lab/oauth-a7.mjs
 
   pdf:

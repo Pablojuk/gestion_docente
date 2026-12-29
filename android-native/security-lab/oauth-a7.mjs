@@ -67,7 +67,8 @@ for (const person of [tutor, subject]) {
   const admin = person.dual ? `,('${created.id}','admin_institucional')` : ''
   execFileSync('docker', ['exec', '-i', 'supabase_db_gd-android-a7', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres'], {
     input: `insert into private.user_roles(user_id,role) values ('${created.id}','docente')${admin};
-      update public.docentes set user_id='${created.id}' where id_docente='${person.teacher}';`,
+      update public.docentes set user_id='${created.id}', correo_contacto='${person.email}'
+      where id_docente='${person.teacher}';`,
   })
 }
 const child = spawn(process.execPath, ['android-native/security-lab/portal/worker-loopback-adapter.mjs'], {
