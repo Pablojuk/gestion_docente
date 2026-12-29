@@ -184,7 +184,7 @@ async function readBoundedText(request, maxBytes) {
   return { tooLarge: false, text: new TextDecoder().decode(merged) }
 }
 
-export function createPortalHandler({ html, script, css, crest }, fetchImpl = fetch) {
+export function createPortalHandler({ html, script, css, crest, requireTeacherProfile = false }, fetchImpl = fetch) {
   const assets = new Map([
     ['/consent.js', [script, 'text/javascript; charset=utf-8']],
     ['/consent.css', [css, 'text/css; charset=utf-8']],
@@ -202,6 +202,23 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
       redirect: 'manual',
       signal: AbortSignal.timeout(12_000),
     })
+  }
+
+  async function canUseAndroid(cfg, token, userId) {
+    if (!UUID.test(userId ?? '')) throw new Error('Identidad no disponible')
+    const headers = { apikey: cfg.publicKey, Authorization: 'Bearer ' + token, Accept: 'application/json' }
+    const roles = await fetchImpl(new URL('/rest/v1/rpc/roles_de_sesion', cfg.supabase), {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: '{}',
+      redirect: 'error', signal: AbortSignal.timeout(12_000),
+    })
+    if (!roles.ok) throw new Error('Roles no disponibles')
+    if (!(await roles.json()).some(({ role }) => role === 'docente')) return false
+    const query = new URLSearchParams({ select: 'id_docente', user_id: 'eq.' + userId, activo: 'eq.true', limit: '1' })
+    const directory = await fetchImpl(new URL('/rest/v1/docentes?' + query, cfg.supabase), {
+      method: 'GET', headers, redirect: 'error', signal: AbortSignal.timeout(12_000),
+    })
+    if (!directory.ok) throw new Error('Perfil docente no disponible')
+    return (await directory.json()).length === 1
   }
 
   async function handleStart(cfg, request, url) {
@@ -307,12 +324,17 @@ export function createPortalHandler({ html, script, css, crest }, fetchImpl = fe
     if (!reply.ok) {
       throw new Error('Auth no disponible')
     }
-    const { access_token: token } = await reply.json()
+    const { access_token: token, user } = await reply.json()
     if (!token || typeof token !== 'string') {
       throw new Error('Sesión temporal no disponible')
     }
 
     try {
+      if (requireTeacherProfile && !(await canUseAndroid(cfg, token, user?.id))) {
+        return send(cfg, 403, {
+          message: 'Android requiere un perfil docente activo. Si usas una cuenta de Rectorado, ingresa desde la plataforma web de QA.',
+        })
+      }
       const path = 'oauth/authorizations/' + id
       const details = await upstream(cfg, path, token)
       if (!details.ok) {

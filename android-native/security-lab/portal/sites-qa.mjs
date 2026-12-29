@@ -6,7 +6,7 @@ const supabase = 'https://fkogpzvwmvgaidgbwgwq.supabase.co'
 const redirect = 'ec.edu.ueeh.gestiondocente.pruebas://auth/callback'
 const paths = new Set(['/start', '/consent', '/consent.js', '/consent.css', '/escudo.png'])
 const qaHtml = html.replace('</h1>', ' · QA</h1>')
-const handler = createPortalHandler({ html: qaHtml, script, css,
+const handler = createPortalHandler({ html: qaHtml, script, css, requireTeacherProfile: true,
   crest: Uint8Array.from(atob(crestBase64), character => character.charCodeAt(0)) })
 
 export function rateLimiter(db, max, clock = Date.now) {

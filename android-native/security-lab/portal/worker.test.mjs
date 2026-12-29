@@ -175,12 +175,15 @@ test('GET /consent exige cookie válida y POST /consent bloquea terceros, Origin
 
 test('POST /consent completo aprueba, valida state/client/redirect, limpia cookie y cierra solo sesión local', async () => {
   const env = makeEnv()
+  const userId = '22222222-3333-4444-5555-666666666666'
   const cookieHeader = `__Host-gd_consent=${VALID_AUTH_ID}.${VALID_STATE}`
   const log = []
   const mockFetch = async (url, init) => {
     const u = new URL(url)
     log.push(`${init.method} ${u.pathname}${u.search}`)
-    if (u.pathname === '/auth/v1/token') return new Response(JSON.stringify({ access_token: 'temp-user-token' }), { status: 200 })
+    if (u.pathname === '/auth/v1/token') return Response.json({ access_token: 'temp-user-token', user: { id: userId } })
+    if (u.pathname === '/rest/v1/rpc/roles_de_sesion') return Response.json([{ role: 'admin_institucional' }, { role: 'docente' }])
+    if (u.pathname === '/rest/v1/docentes') return Response.json([{ id_docente: 'qa-tutor' }])
     if (u.pathname === `/auth/v1/oauth/authorizations/${VALID_AUTH_ID}` && init.method === 'GET') {
       return new Response(JSON.stringify({ client: { id: env.GD_ANDROID_CLIENT_ID } }), { status: 200 })
     }
@@ -193,7 +196,7 @@ test('POST /consent completo aprueba, valida state/client/redirect, limpia cooki
     throw new Error('Unexpected upstream call: ' + u.href)
   }
 
-  const handler = createPortalHandler({ html, script, css, crest }, mockFetch)
+  const handler = createPortalHandler({ html, script, css, crest, requireTeacherProfile: true }, mockFetch)
   const res = await handler(
     new Request(`${env.GD_AUTH_PUBLIC_ORIGIN}/consent`, {
       method: 'POST',
@@ -213,10 +216,40 @@ test('POST /consent completo aprueba, valida state/client/redirect, limpia cooki
   assertSecurityHeaders(res)
   assert.deepEqual(log, [
     'POST /auth/v1/token?grant_type=password',
+    'POST /rest/v1/rpc/roles_de_sesion',
+    `GET /rest/v1/docentes?select=id_docente&user_id=eq.${userId}&activo=eq.true&limit=1`,
     `GET /auth/v1/oauth/authorizations/${VALID_AUTH_ID}`,
     `POST /auth/v1/oauth/authorizations/${VALID_AUTH_ID}/consent`,
     'POST /auth/v1/logout?scope=local',
   ])
+})
+
+test('QA no emite callback para Rectorado sin docencia ni para docente sin ficha activa', async () => {
+  for (const role of ['admin_institucional', 'docente']) {
+    const env = makeEnv()
+    const visited = []
+    const handler = createPortalHandler({ html, script, css, crest, requireTeacherProfile: true }, async url => {
+      visited.push(url.pathname)
+      switch (url.pathname) {
+        case '/auth/v1/token': return Response.json({ access_token: 'temp', user: { id: env.GD_ANDROID_CLIENT_ID } })
+        case '/rest/v1/rpc/roles_de_sesion': return Response.json([{ role }])
+        case '/rest/v1/docentes': return Response.json([])
+        case '/auth/v1/logout': return new Response(null, { status: 204 })
+        default: throw new Error('La cuenta no puede aprobar OAuth')
+      }
+    })
+    const res = await handler(new Request(`${env.GD_AUTH_PUBLIC_ORIGIN}/consent`, {
+      method: 'POST', headers: { Cookie: `__Host-gd_consent=${VALID_AUTH_ID}.${VALID_STATE}`,
+        Origin: env.GD_AUTH_PUBLIC_ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'cuenta@example.test', password: 'sintetica' }),
+    }), env)
+    assert.equal(res.status, 403)
+    const body = await res.json()
+    assert.match(body.message, /Rectorado.*web de QA/)
+    assert.equal(body.redirect, undefined)
+    assert.equal(visited.at(-1), '/auth/v1/logout')
+    assert.equal(visited.includes('/rest/v1/docentes'), role === 'docente')
+  }
 })
 
 test('binding nativo RATE_LIMITER bloquea POST /consent excesivos y rechaza cliente distinto cerrando sesión temporal', async () => {
