@@ -78,6 +78,9 @@ private val documentRows = listOf(
         iconRes = R.drawable.ic_doc_report,
         tag = "doc_boletines_pdf"
     ),
+    DocumentRowItem("Certificados", "Consulta y emisión institucional", R.drawable.ic_doc_report, "doc_certificados"),
+    DocumentRowItem("Informes de aprendizaje", "Parcial, trimestre y consolidado anual", R.drawable.ic_doc_report, "doc_informes"),
+    DocumentRowItem("Reporte de notas", "Por estudiante, asignatura y corte", R.drawable.ic_doc_detail, "doc_reporte_notas"),
     DocumentRowItem(
         title = "Historial documental",
         subtitle = "Registro de documentos generados",

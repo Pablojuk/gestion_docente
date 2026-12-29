@@ -10,6 +10,14 @@ import com.example.data.CLASS_ATTENDANCE_RPC
 import com.example.data.DayAbsenceEvent
 import com.example.data.DayAbsencePreview
 import com.example.data.DayAbsenceSelection
+import com.example.data.DocumentLinkAction
+import com.example.data.DocumentParent
+import com.example.data.DocumentSelection
+import com.example.data.DocumentSnapshot
+import com.example.data.DocumentSubject
+import com.example.data.DocumentType
+import com.example.data.documentCuts
+import com.example.data.documentSubjects
 import com.example.data.DayAttendanceMark
 import com.example.data.classAttendanceIdentity
 import com.example.data.humanDate
@@ -988,8 +996,54 @@ internal class AcademicViewModel(
         }
         _uiState.update { it.copy(selectedCourseFilterId = record.courseId, detailStudentId = record.studentId,
             selectedReportType = record.reportType, selectedReportPeriod = record.reportPeriod) }
-        openScreen(AppScreen.BOLETINES_PDF, NavTab.MAS)
+        openScreen(AppScreen.CONSULTA_BOLETIN_LOCAL, NavTab.MAS)
     }
+
+    suspend fun documentRoster(type: DocumentType, group: AttendanceGroup, subject: DocumentSubject?): List<com.example.model.Student> {
+        val data = academic
+        val period = data.periodId ?: throw AccessDenied("Selecciona el período lectivo.")
+        if (group !in data.attendanceGroups || (type.tutoringOnly && !group.tutor) ||
+            (!type.tutoringOnly && subject !in data.documentSubjects(group, type))) {
+            throw AccessDenied("No tienes acceso al grupo seleccionado.")
+        }
+        val access = documentAccess(data)
+        return repository.documentos.roster(access.token, period, group, type.tutoringOnly, subject?.code)
+    }
+
+    suspend fun documentSnapshot(selection: DocumentSelection): DocumentSnapshot {
+        val data = academic
+        validateDocument(data, selection)
+        val access = documentAccess(data)
+        return repository.documentos.snapshot(access.token, selection,
+            Trimester.entries.mapNotNull(data::termId))
+    }
+
+    suspend fun documentParents(snapshot: DocumentSnapshot): List<DocumentParent> {
+        val data = academic
+        validateDocument(data, snapshot.selection)
+        if (!snapshot.selection.type.isLearning) return emptyList()
+        return repository.documentos.parents(documentAccess(data).token, checkNotNull(snapshot.selection.student))
+    }
+
+    suspend fun documentLink(snapshot: DocumentSnapshot, action: DocumentLinkAction, parent: DocumentParent?) =
+        repository.documentos.link(documentAccess(academic.also { validateDocument(it, snapshot.selection) }).token,
+            snapshot, action, parent)
+
+    private fun validateDocument(data: AcademicData, selection: DocumentSelection) {
+        val group = selection.group
+        val type = selection.type
+        if (selection.period != data.periodId || group !in data.attendanceGroups ||
+            selection.cut !in data.documentCuts(type, group) || (type.roster && selection.student.isNullOrEmpty()) ||
+            (type.tutoringOnly && !group.tutor) || (!type.tutoringOnly && data.documentSubjects(group, type).none {
+                it.id == selection.assignment && it.code == selection.subject
+            })) {
+            throw AccessDenied("La selección documental ya no está disponible.")
+        }
+    }
+
+    private suspend fun documentAccess(data: AcademicData) =
+        repository.auth.access(data.owner, recheck = true)?.takeIf { it.scoped }
+            ?: throw AccessDenied("Ingresa con OAuth institucional para consultar y emitir documentos.")
 
     // --------------------------------------------------------
     // Sincronización y cuenta

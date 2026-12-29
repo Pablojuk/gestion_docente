@@ -23,6 +23,22 @@ require(publishableKey.get().isEmpty() || publishableKey.get().matches(Regex("sb
     "Configura una clave publicable de Supabase."
 }
 
+val qaOrigin = "https://fkogpzvwmvgaidgbwgwq.supabase.co"
+val qaDocumentRoot = "https://gestion-docente-qa.pinkredwood32.chatgpt.site/costa-2027/"
+val releaseDocumentRoot = "https://pablojuk.github.io/gestion_docente/"
+val documentRoot = providers.environmentVariable("GESTION_ANDROID_DOCUMENT_ROOT").orElse(
+    when (supabaseUrl.get()) {
+        qaOrigin -> qaDocumentRoot
+        institutionalOrigin -> releaseDocumentRoot
+        else -> ""
+    }
+)
+require(documentRoot.get().isBlank() || when (supabaseUrl.get()) {
+    qaOrigin -> documentRoot.get() == qaDocumentRoot
+    institutionalOrigin -> documentRoot.get() == releaseDocumentRoot
+    else -> false
+}) { "Usa el portal documental aprobado para el origen de Supabase." }
+
 android {
     namespace = "com.example"
     compileSdk = 36
@@ -35,6 +51,8 @@ android {
         versionCode = 5
         versionName = "0.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "DOCUMENT_WEB_ROOT", "\"${documentRoot.get()}\"")
+        buildConfigField("boolean", "DOCUMENT_QA_LINKS", (supabaseUrl.get() == qaOrigin).toString())
         buildConfigField("String", "SUPABASE_URL", "\"${supabaseUrl.get()}\"")
         buildConfigField("String", "ANDROID_OAUTH_CLIENT_ID", "\"${oauthClient.get()}\"")
         buildConfigField("String", "ANDROID_AUTH_ORIGIN", "\"${authOrigin.get()}\"")

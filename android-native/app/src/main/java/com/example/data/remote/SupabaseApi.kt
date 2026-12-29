@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.data.DocumentLogo
 import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
 import java.net.URL
@@ -39,6 +40,37 @@ internal class SupabaseApi(baseUrl: String, private val key: String) {
 
     suspend fun read(table: String, token: String, parameters: Map<String, String>): List<JSONObject> =
         pages { page -> request("/rest/v1/$table", parameters + page, null, token) }
+
+    suspend fun documentLogo(path: String): DocumentLogo? = withContext(Dispatchers.IO) {
+        val allowed = Regex("(institucional|mineduc)/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\.png")
+        if (!allowed.matches(path)) return@withContext null
+        val connection = URL("$endpoint/storage/v1/object/public/identidad-grafica/$path").openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 5_000
+            val max = 5 * 1024 * 1024
+            if (connection.responseCode != 200 || connection.contentLengthLong > max) return@withContext null
+            val mime = connection.contentType?.substringBefore(';')
+            if (mime !in setOf("image/png", "image/jpeg", "image/webp")) return@withContext null
+            connection.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (out.size() + count > max) return@withContext null
+                    out.write(buffer, 0, count)
+                }
+                val bytes = out.toByteArray()
+                if (bytes.isEmpty()) null else DocumentLogo(checkNotNull(mime), bytes)
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private suspend fun pages(fetch: suspend (Map<String, String>) -> Any?): List<JSONObject> {
         val rows = mutableListOf<JSONObject>()

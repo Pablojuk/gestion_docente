@@ -64,6 +64,8 @@ import com.example.ui.screens.AcercaDeScreen
 import com.example.ui.screens.AsistenciaScreen
 import com.example.ui.screens.AusenciaJornadaScreen
 import com.example.ui.screens.BoletinesScreen
+import com.example.ui.screens.DocumentosScreen
+import com.example.data.DocumentType
 import com.example.ui.screens.CalificacionesScreen
 import com.example.ui.screens.CentroSincronizacionScreen
 import com.example.ui.screens.ClassDetailSheet
@@ -129,6 +131,9 @@ internal fun AcademicApp(
         AppScreen.DETALLE_NOTAS -> "Detalle de notas"
         AppScreen.BOLETINES_PDF -> "Boletines PDF"
         AppScreen.CERTIFICADOS -> "Certificados"
+        AppScreen.INFORMES_APRENDIZAJE -> "Informes de aprendizaje"
+        AppScreen.REPORTE_NOTAS -> "Reporte de notas"
+        AppScreen.CONSULTA_BOLETIN_LOCAL -> "Consulta local de boletines"
         AppScreen.HISTORIAL_DOCUMENTAL -> "Historial documental"
         AppScreen.MAS -> "Más"
         AppScreen.MIS_ASIGNATURAS -> "Mis asignaturas"
@@ -228,6 +233,8 @@ internal fun AcademicApp(
                                         title.contains("Detalle", true) -> AppScreen.DETALLE_NOTAS
                                         title.contains("Boletines", true) -> AppScreen.BOLETINES_PDF
                                         title.contains("Certificados", true) -> AppScreen.CERTIFICADOS
+                                        title.contains("Informes", true) -> AppScreen.INFORMES_APRENDIZAJE
+                                        title.contains("Reporte de notas", true) -> AppScreen.REPORTE_NOTAS
                                         else -> AppScreen.HISTORIAL_DOCUMENTAL
                                     }
                                     viewModel.openScreen(screen, NavTab.MAS)
@@ -383,7 +390,7 @@ internal fun AcademicApp(
                                 onDeactivateShareLink = viewModel::deactivateShareLink
                             )
                         }
-                        AppScreen.BOLETINES_PDF -> if (academicData.courses.isEmpty()) {
+                        AppScreen.CONSULTA_BOLETIN_LOCAL -> if (academicData.courses.isEmpty()) {
                             ModuleNotice("No hay grupos asignados.")
                         } else {
                             BoletinesScreen(state.schoolYear, state.selectedCourseFilterId, state.detailStudentId,
@@ -392,7 +399,22 @@ internal fun AcademicApp(
                                 viewModel::selectReportType, viewModel::selectReportPeriod, viewModel::addDocumentHistoryRecord,
                                 viewModel::showMessage)
                         }
-                        AppScreen.CERTIFICADOS -> Unit
+                        AppScreen.BOLETINES_PDF, AppScreen.CERTIFICADOS, AppScreen.INFORMES_APRENDIZAJE,
+                        AppScreen.REPORTE_NOTAS -> DocumentosScreen(
+                            data = academicData,
+                            types = when (state.currentScreen) {
+                                AppScreen.CERTIFICADOS -> listOf(DocumentType.CERTIFICATE, DocumentType.CERTIFICATE_LEARNING)
+                                AppScreen.INFORMES_APRENDIZAJE -> listOf(DocumentType.LEARNING)
+                                AppScreen.REPORTE_NOTAS -> listOf(DocumentType.SUBJECT)
+                                else -> listOf(DocumentType.GRADES, DocumentType.ATTENDANCE, DocumentType.DEVELOPMENT)
+                            },
+                            initialAssignment = state.detailAssignmentId,
+                            initialStudent = state.detailStudentId,
+                            loadRoster = viewModel::documentRoster,
+                            loadSnapshot = viewModel::documentSnapshot,
+                            loadParents = viewModel::documentParents,
+                            operateLink = viewModel::documentLink,
+                        )
                         AppScreen.HISTORIAL_DOCUMENTAL -> {
                             HistorialScreen(
                                 records = state.documentHistory,

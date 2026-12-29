@@ -65,6 +65,7 @@ internal class AcademicRepository(private val context: Application) {
     private val vault = DeviceVault(context, scope)
     val auth = TeacherAuth(api, vault)
     private val remote = AcademicRemote(api)
+    val documentos = Documentos(api)
     private val encryptedStore by lazy { CipherAcademicStore.open(context, scope, vault) }
     private suspend fun openStore() = withContext(Dispatchers.IO) { encryptedStore.database }
     private val operations = Mutex()
@@ -204,10 +205,9 @@ internal class AcademicRepository(private val context: Application) {
     }
 
     suspend fun shareGradeReport(data: AcademicData, assignment: String, student: String, term: Trimester, version: String): Pair<String, String> {
+        val origin = documentLinkRoot ?: throw AccessDenied("El portal autorizado del período no está configurado.")
         val result = reportOperation(data, assignment, student, term, "crear", version)
-        val token = result.getString("token")
-        check(token.matches(Regex("[a-f0-9]{64}")))
-        return "https://pablojuk.github.io/gestion_docente/#notas=$token" to result.getString("vence_en")
+        return DocumentRoute.DETAIL.uri(origin, result.getString("token")) to result.getString("vence_en")
     }
 
     suspend fun revokeGradeReport(data: AcademicData, assignment: String, student: String, term: Trimester) {

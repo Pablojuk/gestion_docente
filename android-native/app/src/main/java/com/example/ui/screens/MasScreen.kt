@@ -87,8 +87,20 @@ fun MasScreen(
         MenuItemData("Detalle de notas", "Vista para representantes y enlace temporal", iconRes = R.drawable.ic_doc_detail, tag = "mas_detalle_notas") {
             onNavigate(AppScreen.DETALLE_NOTAS)
         },
-        MenuItemData("Boletines PDF", "Previsualización y PDF local no oficial", iconRes = R.drawable.ic_doc_report, tag = "mas_boletines") {
+        MenuItemData("Boletines PDF", "Calificaciones, desarrollo y asistencia", iconRes = R.drawable.ic_doc_report, tag = "mas_boletines") {
             onNavigate(AppScreen.BOLETINES_PDF)
+        },
+        MenuItemData("Certificados", "Consulta y emisión institucional", iconRes = R.drawable.ic_doc_report, tag = "mas_certificados") {
+            onNavigate(AppScreen.CERTIFICADOS)
+        },
+        MenuItemData("Informes de aprendizaje", "Parcial, trimestre y consolidado anual", iconRes = R.drawable.ic_doc_report, tag = "mas_informes") {
+            onNavigate(AppScreen.INFORMES_APRENDIZAJE)
+        },
+        MenuItemData("Reporte de notas", "Por estudiante, asignatura y corte", iconRes = R.drawable.ic_doc_detail, tag = "mas_reporte_notas") {
+            onNavigate(AppScreen.REPORTE_NOTAS)
+        },
+        MenuItemData("Consulta local de boletines", "Resumen de los datos descargados", iconRes = R.drawable.ic_doc_report, tag = "mas_boletin_local") {
+            onNavigate(AppScreen.CONSULTA_BOLETIN_LOCAL)
         },
         MenuItemData("Historial documental", "Documentos generados", iconRes = R.drawable.ic_doc_history, tag = "mas_historial") {
             onNavigate(AppScreen.HISTORIAL_DOCUMENTAL)
