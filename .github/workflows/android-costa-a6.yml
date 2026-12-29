@@ -29,6 +29,12 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
       - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
         working-directory: android-native
+      - name: Verificar la plantilla en el APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -p android-native/app/build/outputs/apk/debug/app-debug.apk assets/documentos/renderer.js |
+            cmp - <(gzip -cd android-native/app/src/main/assets/documentos/renderer.js.gz)
       - name: Verificar el visor documental en Android de 16 KiB
         shell: bash
         run: |

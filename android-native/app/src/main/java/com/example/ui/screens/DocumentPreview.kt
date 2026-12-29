@@ -25,7 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.DocumentLogo
 import com.example.data.DocumentSnapshot
 import java.io.ByteArrayInputStream
-import java.util.zip.GZIPInputStream
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -173,9 +173,10 @@ private open class DocumentAssets(
                         "ueeh-logo.webp" -> "image/webp"
                         else -> "image/png"
                     }
-                    return WebResourceResponse(mime, if (mime.startsWith("image")) null else "UTF-8", 200, "OK",
-                        headers, if (name == "renderer.js") GZIPInputStream(assets.open("documentos/renderer.js.gz"))
-                        else assets.open("documentos/$name"))
+                    // AAPT packages renderer.js.gz as the decompressed renderer.js asset.
+                    val stream = try { assets.open("documentos/$name") } catch (_: IOException) { null }
+                    if (stream != null) return WebResourceResponse(mime, if (mime.startsWith("image")) null else "UTF-8",
+                        200, "OK", headers, stream)
                 }
                 "logo-institucional", "logo-mineduc" -> {
                     val logo = logos.getOrNull(if (name == "logo-institucional") 0 else 1)
