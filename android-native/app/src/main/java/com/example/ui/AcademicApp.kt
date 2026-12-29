@@ -317,7 +317,8 @@ internal fun AcademicApp(
                                     draftStatuses = viewModel.displayAttendanceStatuses(activeSlot),
                                     draftNotes = viewModel.displayAttendanceNotes(activeSlot),
                                     savedAttendance = state.savedAttendance,
-                                    isAlreadyRegistered = state.savedAttendance.containsKey(activeSlot.sessionKey),
+                                    isAlreadyRegistered = activeSlot.officialHasMarks ||
+                                        state.savedAttendance[activeSlot.sessionKey]?.statuses?.isNotEmpty() == true,
                                     onBack = viewModel::navigateBack,
                                     onViewTabChange = viewModel::selectAttendanceViewTab,
                                     onSelectAssignment = viewModel::selectAttendanceAssignment,

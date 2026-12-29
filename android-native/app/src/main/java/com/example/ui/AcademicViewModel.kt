@@ -93,28 +93,6 @@ internal class AcademicViewModel(
     private var chosenPeriodId: String? = null
     private var pending: List<Pair<String, org.json.JSONObject>> = emptyList()
 
-    init {
-        viewModelScope.launch {
-            repository.preferences(data.owner).collect { preferences ->
-                _uiState.update { it.copy(personalPreferences = preferences) }
-            }
-        }
-        viewModelScope.launch {
-            repository.updates(data.owner).collect { operations ->
-                pending = operations
-                costaQueued.value = operations.mapNotNull { (_, op) ->
-                    val target = op.getString("target")
-                    if (target.startsWith("costa:")) target to op.getJSONObject("payload") else null
-                }.toMap()
-                repository.cached(data.owner, academic.periodId)?.let { cached ->
-                    if (!_uiState.value.isPeriodLoading && cached.periodId == academic.periodId &&
-                        cached.updatedAt > academic.updatedAt) applySnapshot(cached)
-                }
-                refreshOutbox()
-            }
-        }
-    }
-
     private fun refreshOutbox() {
         _uiState.update { state -> state.copy(
             pendingOfflineQueueCount = pending.size,
@@ -1200,5 +1178,27 @@ internal class AcademicViewModel(
 
     fun consumeSnackbar() {
         _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    init {
+        viewModelScope.launch {
+            repository.preferences(data.owner).collect { preferences ->
+                _uiState.update { it.copy(personalPreferences = preferences) }
+            }
+        }
+        viewModelScope.launch {
+            repository.updates(data.owner).collect { operations ->
+                pending = operations
+                costaQueued.value = operations.mapNotNull { (_, op) ->
+                    val target = op.getString("target")
+                    if (target.startsWith("costa:")) target to op.getJSONObject("payload") else null
+                }.toMap()
+                repository.cached(data.owner, academic.periodId)?.let { cached ->
+                    if (!_uiState.value.isPeriodLoading && cached.periodId == academic.periodId &&
+                        cached.updatedAt > academic.updatedAt) applySnapshot(cached)
+                }
+                refreshOutbox()
+            }
+        }
     }
 }

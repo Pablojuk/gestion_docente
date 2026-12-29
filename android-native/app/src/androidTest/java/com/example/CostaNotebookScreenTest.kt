@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -52,8 +53,10 @@ class CostaNotebookScreenTest {
             }
         }
         compose.onNodeWithText("Aporte 1").assertIsDisplayed()
+        val frozenName = compose.onNodeWithTag("costa_student_estudiante").assertIsDisplayed()
+        val start = frozenName.getUnclippedBoundsInRoot().left
         compose.onNodeWithTag("costa_grades_estudiante").performTouchInput { swipeLeft() }
-        compose.onNodeWithTag("costa_student_estudiante").assertIsDisplayed()
+        assertEquals(start, frozenName.assertIsDisplayed().getUnclippedBoundsInRoot().left)
         compose.onNodeWithText("Pendiente", substring = false).performClick()
         compose.onNodeWithTag("costa_note_field").performTextInput("8,75")
         compose.onNodeWithText("Aplicar").performClick()

@@ -226,10 +226,11 @@ private fun CostaActivities(
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(132.dp).height(96.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .testTag("costa_student_${student.id}")
                         .clickable { showSummary = student }.padding(8.dp),
                         contentAlignment = Alignment.CenterStart) {
                         Text(student.name, style = MaterialTheme.typography.labelLarge, maxLines = 3,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("costa_student_${student.id}"))
+                            overflow = TextOverflow.Ellipsis)
                     }
                     Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).testTag("costa_grades_${student.id}"),
                         verticalAlignment = Alignment.CenterVertically) {
