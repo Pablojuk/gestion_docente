@@ -26,6 +26,7 @@ require(publishableKey.get().isEmpty() || publishableKey.get().matches(Regex("sb
 val qaOrigin = "https://fkogpzvwmvgaidgbwgwq.supabase.co"
 val qaDocumentRoot = "https://gestion-docente-qa.pinkredwood32.chatgpt.site/costa-2027/"
 val releaseDocumentRoot = "https://pablojuk.github.io/gestion_docente/"
+val qaCandidate = providers.environmentVariable("GESTION_ANDROID_QA_CANDIDATE").orNull == "true"
 val documentRoot = providers.environmentVariable("GESTION_ANDROID_DOCUMENT_ROOT").orElse(
     when (supabaseUrl.get()) {
         qaOrigin -> qaDocumentRoot
@@ -38,6 +39,19 @@ require(documentRoot.get().isBlank() || when (supabaseUrl.get()) {
     institutionalOrigin -> documentRoot.get() == releaseDocumentRoot
     else -> false
 }) { "Usa el portal documental aprobado para el origen de Supabase." }
+if (qaCandidate) {
+    require(supabaseUrl.get() == qaOrigin && documentRoot.get() == qaDocumentRoot) {
+        "El candidato de pruebas requiere el proyecto y la web de QA."
+    }
+    require(!providers.environmentVariable("GESTION_SUPABASE_PUBLISHABLE_KEY").orNull.isNullOrBlank() &&
+        !providers.gradleProperty("gestionSupabasePublishableKey").isPresent) {
+        "Indica la clave publicable de QA mediante GESTION_SUPABASE_PUBLISHABLE_KEY."
+    }
+    require(oauthClient.get().isNotBlank() && oauthClient.get() != "00000000-0000-0000-0000-000000000000" &&
+        authOrigin.get().isNotBlank() && authOrigin.get() != "https://gd-android-auth-portal.gd-android-auth-portal.workers.dev") {
+        "Indica el cliente OAuth registrado y el portal HTTPS de QA."
+    }
+}
 
 android {
     namespace = "com.example"
@@ -48,8 +62,8 @@ android {
         applicationId = "ec.edu.ueeh.gestiondocente"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.3"
+        versionCode = 6
+        versionName = "0.1.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DOCUMENT_WEB_ROOT", "\"${documentRoot.get()}\"")
         buildConfigField("boolean", "DOCUMENT_QA_LINKS", (supabaseUrl.get() == qaOrigin).toString())
@@ -62,6 +76,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".pruebas"
+            if (supabaseUrl.get() == qaOrigin) versionNameSuffix = "-qa"
             buildConfigField("String", "LEGACY_SUPABASE_URL", "\"${debugLegacyOrigin.get()}\"")
         }
         release {

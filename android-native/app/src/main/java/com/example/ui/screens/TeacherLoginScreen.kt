@@ -46,7 +46,7 @@ internal fun TeacherLoginScreen(
     busy: Boolean,
     error: String?,
     onSignIn: (String, String) -> Unit,
-    onRecover: () -> Unit,
+    onRecover: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onBrowserSignIn: (() -> Unit)? = null,
 ) {
@@ -132,7 +132,7 @@ internal fun TeacherLoginScreen(
                     Text(if (busy) "Verificando acceso…" else "Ingresar", style = MaterialTheme.typography.labelLarge)
                 }
 
-                OutlinedButton(
+                if (onRecover != null) OutlinedButton(
                     onClick = onRecover,
                     enabled = !busy,
                     shape = RoundedCornerShape(12.dp),

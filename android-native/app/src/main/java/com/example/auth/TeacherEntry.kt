@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AcademicData
 import com.example.data.DocenteApplication
 import com.example.data.LocalAcademicData
+import com.example.data.documentLinkRoot
 import com.example.data.local.LegacyOriginRequired
 import com.example.data.local.LocalStorageUnavailable
 import com.example.data.remote.SupabaseFailure
@@ -155,9 +156,8 @@ internal fun TeacherEntry(callback: Intent? = null, model: TeacherEntryModel = v
             onBrowserSignIn = if (model.scoped) {
                 { model.beginOAuth { uri -> context.startActivity(Intent(Intent.ACTION_VIEW, uri)) } }
             } else null,
-            onRecover = {
-                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://pablojuk.github.io/gestion_docente/"))
-                context.startActivity(web)
+            onRecover = documentLinkRoot?.let { root ->
+                { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(root))) }
             },
         )
     } else {
