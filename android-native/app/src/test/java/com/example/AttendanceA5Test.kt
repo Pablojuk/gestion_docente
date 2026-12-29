@@ -99,6 +99,28 @@ class AttendanceA5Test {
         }
     }
 
+    @Test fun plannedCostaAllowsAuthorizedHistoricalSessionsAndExplainsTheOtherClasses() {
+        val data = snapshot().raw
+        data.getJSONObject("period").put("estado", "planificado").put("modelo_evaluacion", "costa_2027")
+        val costa = AcademicData(data)
+        val date = LocalDate.parse("2026-05-04")
+        val classes = costa.attendanceClasses(date, "CUR-001/A")
+        assertEquals(listOf("b1", "b3"), classes.map { it.blockId })
+        assertTrue(classes.first().enabled)
+        assertNull(classes.first().attendanceBlockReason)
+        assertFalse(classes.last().enabled)
+        assertTrue(classes.last().attendanceBlockReason.orEmpty().contains("Rectorado"))
+        assertTrue(costa.slot("b1/2026-05-11")!!.attendanceBlockReason.orEmpty().contains("suspendida"))
+        assertEquals(null, costa.attendanceDateNotice(date))
+        assertTrue(costa.attendanceDateNotice(date.minusDays(1)).orEmpty().contains("empieza"))
+        assertTrue(costa.attendanceDateNotice(com.example.data.todayInEcuador().plusDays(1)).orEmpty().contains("futura"))
+
+        data.getJSONObject("period").put("estado", "cerrado")
+        val historical = AcademicData(data)
+        assertFalse(historical.attendanceClasses(date, "CUR-001/A").first().enabled)
+        assertNotNull(historical.attendance[classes.first().sessionKey])
+    }
+
     private fun snapshot(): AcademicData {
         val root = JSONObject("""
           {

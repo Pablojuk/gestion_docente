@@ -21,6 +21,8 @@ import com.example.data.documentSubjects
 import com.example.data.DayAttendanceMark
 import com.example.data.classAttendanceIdentity
 import com.example.data.humanDate
+import com.example.data.monday
+import com.example.data.todayInEcuador
 import com.example.data.contract
 import com.example.data.CostaNotebook
 import com.example.data.GradeWrite
@@ -196,6 +198,7 @@ internal class AcademicViewModel(
         selectedGradeAssignmentId = data.gradeAssignments.firstOrNull()?.id.orEmpty(),
         detailAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
         selectedCourseFilterId = data.courses.firstOrNull()?.id.orEmpty(),
+        attendanceDate = todayInEcuador(),
         savedAttendance = data.attendance,
         documentHistory = data.history(),
         selectedDetailSlot = data.currentPendingSlot,
@@ -249,7 +252,7 @@ internal class AcademicViewModel(
     private fun defaultTabForScreen(screen: AppScreen): NavTab = when (screen) {
         AppScreen.INICIO -> NavTab.INICIO
         AppScreen.HORARIO -> NavTab.HORARIO
-        AppScreen.ASISTENCIA, AppScreen.AUSENCIA_JORNADA -> NavTab.ASISTENCIA
+        AppScreen.ASISTENCIA -> NavTab.ASISTENCIA
         AppScreen.CALIFICACIONES -> NavTab.CALIFICACIONES
         else -> NavTab.MAS
     }
@@ -352,18 +355,20 @@ internal class AcademicViewModel(
                 hasUnsavedGradeChanges = false,
                 showUnsavedGradesDialog = false,
                 pendingNavTarget = null,
-                currentScreen = target.first,
-                activeNavTab = target.second,
+                currentScreen = if (target.first == AppScreen.ASISTENCIA) state.currentScreen else target.first,
+                activeNavTab = if (target.first == AppScreen.ASISTENCIA) state.activeNavTab else target.second,
                 snackbarMessage = "Cambios en borrador descartados"
             )
         }
+        if (target.first == AppScreen.ASISTENCIA) openAttendanceStandalone()
     }
 
     fun saveGradesAndNavigate() {
         val target = _uiState.value.pendingNavTarget ?: return
         persistGrades {
-            _uiState.update { it.copy(showUnsavedGradesDialog = false, pendingNavTarget = null,
-                currentScreen = target.first, activeNavTab = target.second) }
+            _uiState.update { it.copy(showUnsavedGradesDialog = false, pendingNavTarget = null) }
+            if (target.first == AppScreen.ASISTENCIA) openAttendanceStandalone()
+            else _uiState.update { it.copy(currentScreen = target.first, activeNavTab = target.second) }
         }
     }
 
@@ -518,16 +523,74 @@ internal class AcademicViewModel(
     // --------------------------------------------------------
     // Asistencia (4 estados: P, AT, FI, FJ + notas + mensual + trimestral)
     // --------------------------------------------------------
-    fun openAttendanceStandalone() {
-        val currentSlot = _uiState.value.activeAttendanceSlot
-            ?: academic.currentPendingSlot
-        if (currentSlot == null) { pushScreen(AppScreen.ASISTENCIA, NavTab.ASISTENCIA); return }
-        prepareAttendanceScreen(currentSlot, fromSchedule = false)
+    fun openAttendanceStandalone(courseId: String? = null) {
+        val state = _uiState.value
+        if (state.currentScreen == AppScreen.ASISTENCIA && courseId == null) return
+        pushScreen(AppScreen.ASISTENCIA, NavTab.ASISTENCIA)
+        _uiState.update { it.copy(attendanceByJourney = false, attendanceCourseId = courseId, absenceGroup = courseId,
+            attendanceOpenedFromSchedule = false, activeAttendanceSlot = null) }
+        consultAttendanceDate(todayInEcuador(), refresh = false)
     }
 
-    fun selectAttendanceSlot(slot: ScheduleSlot) = prepareAttendanceScreen(slot, fromSchedule = false)
+    fun selectAttendanceDate(date: LocalDate) = consultAttendanceDate(date, refresh = true)
+
+    private fun consultAttendanceDate(date: LocalDate, refresh: Boolean) {
+        val state = _uiState.value
+        if (state.isScheduleLoading || state.isPeriodLoading) return
+        if (!state.attendanceByJourney && attendanceHasEdits(state)) {
+            showMessage("Guarda los cambios de la clase antes de consultar otra fecha.")
+            return
+        }
+        val oldAssignment = state.activeAttendanceSlot?.assignment?.id
+        attendanceBase = null
+        _uiState.update { it.copy(attendanceDate = date, activeAttendanceSlot = null, attendanceLookupError = null,
+            attendanceDraft = emptyMap(), attendanceNotesDraft = emptyMap()) }
+        if (state.attendanceByJourney || academic.attendanceDateNotice(date) != null) return
+        val period = academic.periodId ?: return
+        val cachedWeek = academic.weeks.any { it.id == date.monday().toString() }
+        fun selectClass() {
+            val classes = academic.attendanceClasses(date, state.attendanceCourseId)
+            val slot = classes.firstOrNull { it.assignment?.id == oldAssignment && it.enabled }
+                ?: classes.firstOrNull { it.isCurrentSession && it.enabled }
+                ?: classes.firstOrNull { it.enabled } ?: classes.firstOrNull()
+            if (slot != null) prepareAttendanceScreen(slot, fromSchedule = state.attendanceOpenedFromSchedule)
+        }
+        if (cachedWeek && !refresh) {
+            selectClass()
+            return
+        }
+        _uiState.update { it.copy(isScheduleLoading = true) }
+        viewModelScope.launch {
+            try {
+                val access = repository.auth.access(academic.owner, recheck = true)
+                    ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+                applySnapshot(repository.refresh(access, period, date))
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: AccessDenied) {
+                _uiState.update { it.copy(attendanceLookupError = failure.message) }
+                return@launch
+            } catch (_: Exception) {
+                _uiState.update { it.copy(attendanceLookupError = if (cachedWeek)
+                    "Mostrando el horario descargado. No se pudo actualizar esta fecha."
+                    else "No se pudo consultar esta fecha. Comprueba tu conexión y vuelve a pulsar Ir.") }
+            } finally {
+                _uiState.update { it.copy(isScheduleLoading = false) }
+            }
+            if (_uiState.value.currentScreen == AppScreen.ASISTENCIA && !_uiState.value.attendanceByJourney) selectClass()
+        }
+    }
+
+    fun selectAttendanceSlot(slot: ScheduleSlot) {
+        val state = _uiState.value
+        if (slot.sessionKey == state.activeAttendanceSlot?.sessionKey) return
+        if (attendanceHasEdits(state)) return showMessage("Guarda los cambios antes de seleccionar otra clase.")
+        prepareAttendanceScreen(slot, fromSchedule = state.attendanceOpenedFromSchedule)
+    }
 
     fun openAttendanceForSlot(slot: ScheduleSlot) {
+        _uiState.update { it.copy(attendanceByJourney = false, attendanceCourseId = null, absenceGroup = null,
+            attendanceLookupError = null, showStudentsSheet = false, studentsSheetAttendanceSlot = null) }
         prepareAttendanceScreen(slot, fromSchedule = true)
     }
 
@@ -558,6 +621,7 @@ internal class AcademicViewModel(
                 attendanceViewTab = AttendanceViewTab.REGISTER,
                 attendanceSearchQuery = "",
                 attendanceDateLabel = humanDate(slot.date),
+                attendanceDate = LocalDate.parse(slot.date),
                 attendanceTrimester = trimesterFor(slot.trimesterNumber),
                 activeAttendanceSlot = slot,
                 attendanceDraft = initialDraft,
@@ -580,11 +644,17 @@ internal class AcademicViewModel(
     }
 
     fun selectAttendanceAssignment(assignmentId: String) {
-        val matchSlot = academic.slotForAssignment(assignmentId) ?: run {
-            showMessage("Esta asignatura no tiene una clase habilitada en el horario descargado.")
+        val state = _uiState.value
+        val date = state.attendanceDate ?: todayInEcuador()
+        val matchSlot = academic.attendanceClasses(date).firstOrNull { it.assignment?.id == assignmentId }
+            ?: academic.scheduleSlotsByWeek.values.flatten().lastOrNull {
+                it.ownClass && it.assignment?.id == assignmentId && it.date <= todayInEcuador().toString()
+            } ?: run {
+            showMessage("No hay sesiones de esta asignatura en el horario descargado. Consulta otra fecha con Ir.")
             return
         }
-        prepareAttendanceScreen(matchSlot, fromSchedule = false)
+        selectAttendanceSlot(matchSlot)
+        selectAttendanceViewTab(state.attendanceViewTab)
     }
 
     fun setStudentAttendance(studentId: String, status: PrototypeAttendanceStatus) {
@@ -620,7 +690,8 @@ internal class AcademicViewModel(
         val state = _uiState.value
         val slot = state.activeAttendanceSlot ?: return
         if (!slot.enabled || academic.slot(slot.sessionKey)?.enabled != true)
-            return showMessage("Esta clase está disponible para consulta.")
+            return showMessage(academic.slot(slot.sessionKey)?.attendanceBlockReason
+                ?: "La clase ya no está habilitada. Actualiza la fecha con Ir.")
         if (hasPendingAttendance(slot)) return showMessage("Revisa el guardado pendiente de esta clase en Sincronización.")
         viewModelScope.launch {
             try {
@@ -676,8 +747,21 @@ internal class AcademicViewModel(
     }
 
     fun openDayAbsence(group: String? = null, date: String? = null) {
-        _uiState.update { it.copy(absenceGroup = group, absenceDate = date, showDetailSheet = false) }
-        openScreen(AppScreen.AUSENCIA_JORNADA)
+        val state = _uiState.value
+        if (state.currentScreen == AppScreen.ASISTENCIA && attendanceHasEdits(state))
+            return showMessage("Guarda los cambios de la clase antes de abrir Ausencia por jornada.")
+        pushScreen(AppScreen.ASISTENCIA, NavTab.ASISTENCIA)
+        _uiState.update { it.copy(absenceGroup = group, attendanceCourseId = group, activeAttendanceSlot = null,
+            attendanceByJourney = true, attendanceOpenedFromSchedule = false,
+            attendanceLookupError = null, attendanceDate = date?.let(LocalDate::parse) ?: todayInEcuador()) }
+    }
+
+    fun showClassAttendance() {
+        val state = _uiState.value
+        if (!state.attendanceByJourney) return
+        val date = state.attendanceDate ?: todayInEcuador()
+        _uiState.update { it.copy(attendanceByJourney = false, attendanceOpenedFromSchedule = false) }
+        consultAttendanceDate(date, refresh = false)
     }
 
     suspend fun journeyRoster(group: AttendanceGroup, date: LocalDate) = repository.journeyRoster(academic, group, date)
@@ -872,6 +956,14 @@ internal class AcademicViewModel(
 
     fun selectStudentDossier(studentId: String?) {
         _uiState.update { it.copy(selectedStudentId = studentId) }
+    }
+
+    fun openStudentCertificates(courseId: String, studentId: String) {
+        if (academic.attendanceGroups.none { it.key == courseId && it.tutor } ||
+            academic.studentsForCourse(courseId).none { it.id == studentId }) return
+        val assignment = academic.assignments.firstOrNull { it.courseId == courseId } ?: return
+        _uiState.update { it.copy(detailAssignmentId = assignment.id, detailStudentId = studentId) }
+        openScreen(AppScreen.CERTIFICADOS, NavTab.MAS)
     }
 
     fun openDetailNotesForStudent(courseId: String, studentId: String) {
@@ -1090,13 +1182,16 @@ internal class AcademicViewModel(
             state.copy(
                 showStudentsSheet = true,
                 showDetailSheet = false,
+                studentsSheetAttendanceSlot = state.selectedDetailSlot?.takeIf { slot ->
+                    state.currentScreen == AppScreen.HORARIO && slot.ownClass && slot.assignment?.courseId == courseId
+                },
                 selectedCourseFilterId = courseId ?: state.selectedCourseFilterId
             )
         }
     }
 
     fun dismissStudentsSheet() {
-        _uiState.update { it.copy(showStudentsSheet = false) }
+        _uiState.update { it.copy(showStudentsSheet = false, studentsSheetAttendanceSlot = null) }
     }
 
     fun showMessage(message: String) {

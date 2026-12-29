@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.LocalAcademicData
-import com.example.data.humanDate
 import com.example.model.AttendanceApplicability
 import com.example.model.AttendanceRecord
 import com.example.model.AttendanceViewTab
@@ -75,6 +74,7 @@ import com.example.ui.theme.academicColors
 fun AsistenciaScreen(
     slot: ScheduleSlot,
     week: WeekOption,
+    dateClasses: List<ScheduleSlot>,
     openedFromSchedule: Boolean,
     viewTab: AttendanceViewTab,
     trimester: Trimester,
@@ -94,7 +94,6 @@ fun AsistenciaScreen(
     onMarkAllPresent: () -> Unit,
     onSaveAttendance: () -> Unit,
     hasPendingSave: Boolean,
-    onOpenDayAbsence: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val academicData = LocalAcademicData.current
@@ -139,18 +138,24 @@ fun AsistenciaScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (!openedFromSchedule) {
+            if (!openedFromSchedule && viewTab == AttendanceViewTab.REGISTER && dateClasses.size > 1) {
                 InstitutionalChipRow(
-                    items = academicData.attendanceSlots(assignment.id),
+                    items = dateClasses,
                     selectedItem = slot,
-                    labelProvider = { "${humanDate(it.date)} · H${it.periodNumber}" },
+                    labelProvider = { "${it.periodDefinition?.startTime.orEmpty()} · ${it.assignment?.courseShortCode.orEmpty()} · ${it.assignment?.gridCode.orEmpty()}" },
                     onSelect = onSelectSlot,
                     keyPrefix = "attendance_date",
                 )
             }
-            if (academicData.attendanceGroups.isNotEmpty()) TextButton(onClick = onOpenDayAbsence) { Text("Ausencia por jornada") }
-            if (hasPendingSave) Text("Hay un guardado pendiente para esta clase. Consulta Sincronización.")
-            else if (!canEdit) Text("Clase disponible para consulta.")
+            if (viewTab == AttendanceViewTab.REGISTER) {
+                val notice = when {
+                    hasPendingSave -> "Hay un guardado pendiente para esta clase. Consulta Sincronización."
+                    !slot.enabled -> slot.attendanceBlockReason ?: "Clase disponible para consulta."
+                    allStudents.none { it.enrolled } -> "No hay matrículas vigentes con permiso de edición para esta clase."
+                    else -> null
+                }
+                notice?.let { AttendanceNotice(it) }
+            }
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 AttendanceViewTab.entries.forEachIndexed { idx, tab ->
                     SegmentedButton(
@@ -174,7 +179,7 @@ fun AsistenciaScreen(
                 }
             }
 
-            if (!openedFromSchedule || viewTab != AttendanceViewTab.REGISTER) {
+            if (viewTab != AttendanceViewTab.REGISTER) {
                 InstitutionalChipRow(
                     items = academicData.assignments,
                     selectedItem = assignment,
@@ -504,8 +509,9 @@ fun AsistenciaScreen(
                                                     .weight(1f)
                                                     .heightIn(min = 48.dp)
                                                     .clip(RoundedCornerShape(10.dp))
+                                                    .testTag("attendance_mark_${student.id}_${option.code}")
                                                     .clickable(enabled = editable) { onSetStudentStatus(student.id, option) },
-                                                color = if (isSelected) bg else ac.freeSlotBg,
+                                                color = if (isSelected) bg else MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 shape = RoundedCornerShape(10.dp),
                                                 border = BorderStroke(
                                                     width = if (isSelected) 1.5.dp else 1.dp,
@@ -520,12 +526,12 @@ fun AsistenciaScreen(
                                                     Text(
                                                         text = option.code,
                                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                        color = if (isSelected) fg else ac.textSecondary
+                                                        color = if (isSelected) fg else MaterialTheme.colorScheme.onSurface
                                                     )
                                                     Text(
                                                         text = option.shortLabel,
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isSelected) fg else ac.textTertiary,
+                                                        color = if (isSelected) fg else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1
                                                     )
                                                 }

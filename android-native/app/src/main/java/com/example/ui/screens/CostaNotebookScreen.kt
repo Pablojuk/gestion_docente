@@ -1,12 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AcademicData
 import com.example.data.CostaActivity
@@ -116,7 +123,6 @@ internal fun CostaNotebookScreen(
 private val activityTypes = linkedMapOf("aporte" to "Aporte formativo", "proyecto" to "Proyecto", "evaluacion" to "Evaluación")
 private data class CostaCell(val student: CostaStudent, val item: CostaActivity, val improvement: Boolean = false)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CostaActivities(
     notebook: CostaNotebook, body: JSONObject, catalog: JSONObject, editable: Boolean,
@@ -128,7 +134,9 @@ private fun CostaActivities(
     val numeric = kind.profile.isNumeric
     val items = notebook.activities(body)
     var partial by remember { mutableStateOf(1) }
-    var selected by remember { mutableStateOf(notebook.students.firstOrNull()?.id) }
+    var showSummary by remember { mutableStateOf<CostaStudent?>(null) }
+    var openActivityMenu by remember(partial) { mutableStateOf<String?>(null) }
+    val horizontalScroll = key(partial) { rememberScrollState() }
     var activityEditor by remember { mutableStateOf<CostaActivity?>(null) }
     var editCell by remember { mutableStateOf<CostaCell?>(null) }
     var deleteActivity by remember { mutableStateOf<CostaActivity?>(null) }
@@ -147,8 +155,6 @@ private fun CostaActivities(
         kind.usesCostaPartials && partial == 4 -> emptyList()
         else -> items
     }
-    val student = notebook.students.firstOrNull { it.id == selected }
-    val canEditStudent = editable && student?.editable == true
     val defaultPartial = if (partial in 1..2) partial else 1
     LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,83 +178,145 @@ private fun CostaActivities(
             }) { Text("Añadir actividad") }
         }
         if (notebook.students.isEmpty()) item { Text("No hay matrículas disponibles para este cuaderno.") }
-        else item { CostaStudentPicker(notebook.students, student) { selected = it.id } }
-        if (student != null) {
-            item {
-                if (socio) {
-                    val score = if (partial == 4) {
-                        val confirmedSkills = notebook.activities(notebook.initial).filter { it.id in behaviorSkills }
-                        notebook.confirmedBehavior(student.id, confirmedSkills)
-                    } else notebook.behavior(body, student.id, skillSelection, partial)?.toDouble()
-                    if (partial == 4) Text("Consolidado de los dos parciales sincronizados.")
-                    val label = catalog.rows(if (behavior) "comportamiento" else "civica").lastOrNull {
-                        score != null && score >= it.getDouble("minimo")
-                    }?.text("descripcion") ?: "Valoración pendiente"
-                    Text(if (score == null) label else "$score · $label", style = MaterialTheme.typography.titleSmall)
-                    if (behavior && skillSelection.isEmpty()) Text("Configura primero las habilidades en Cívica.")
-                } else if (kind == NotebookContract.GUIDANCE) {
-                    val frequencies = items.mapNotNull { notebook.grade(body, student.id, it.id, 1) as? Int }
-                    val total = frequencies.sumOf { it / 100 - 1 }
-                    val label = when {
-                        frequencies.size != 5 -> "Pendiente"
-                        total >= 14 -> "A+"
-                        total >= 10 -> "A-"
-                        else -> "B+"
-                    }
-                    Text("Valoración · $label")
-                } else {
-                    val result = notebook.result(body, student.id)
-                    Text("Parcial 1  ${scoreLabel(result.partial1)}   ·   Parcial 2  ${scoreLabel(result.partial2)}")
-                    Text("Formativa global  ${scoreLabel(result.formative)}")
-                    if (numeric) {
-                        Text("Formativa 70 %  ${scoreLabel(result.formativeWeighted)}   ·   Sumativa 30 %  ${scoreLabel(result.summativeWeighted)}")
-                        if (kind == NotebookContract.PROJECT) Text("Proyecto del curso  ${scoreLabel(notebook.courseProject(body, student.id))}")
-                    }
-                    val resultText = result.term?.let {
-                        if (numeric) "${scoreLabel(it)} · ${costaLetter(it)} · ${costaEquivalence(it)}"
-                        else costaLetter(it)
-                    } ?: "Pendiente"
-                    Text(if (numeric) "Resultado trimestral · $resultText" else "Valoración estimada · $resultText",
-                        style = MaterialTheme.typography.titleSmall)
-                }
+        else {
+            if (behavior && skillSelection.isEmpty()) item { Text("Configura primero las habilidades en Cívica.") }
+            if (visible.isEmpty() && partial != 4) item { Text("No hay actividades en esta selección.") }
+            if (visible.isNotEmpty()) item {
+                Text("Desliza para ver más actividades. Toca un estudiante para ver su resumen.",
+                    style = MaterialTheme.typography.bodySmall)
             }
-            if (partial != 4) items(visible, key = CostaActivity::id) { column ->
-                val raw = notebook.grade(body, student.id, column.id, defaultPartial) as? Int
-                val improvement = if (numeric && column.id != INDIVIDUAL_PROJECT_ID)
-                    costaImprovementCap(column.type, raw) else null
-                val label = when {
-                    raw == null -> "Pendiente"
-                    socio || kind == NotebookContract.GUIDANCE -> catalog.rows("frecuencias").firstOrNull {
-                        it.optInt("valor") == raw
-                    }?.getString("nombre").orEmpty()
-                    !numeric -> "${scoreLabel(raw)} · ${costaLetter(raw)}"
-                    else -> scoreLabel(raw)
-                }
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(column.title, style = MaterialTheme.typography.titleSmall)
-                        FlowRow(verticalArrangement = Arrangement.Center) {
-                            if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column) }) { Text(label) }
-                            else Text(label, Modifier.padding(vertical = 8.dp))
-                            if (improvement != null) {
-                                val extra = notebook.grade(body, student.id, column.id, defaultPartial, true) as? Int
-                                val text = if (extra != null && raw != null)
-                                    "Mejora ${scoreLabel(extra)} → ${scoreLabel(minOf(improvement, (raw + extra) / 2))}"
-                                else if (column.type == "aporte") "Refuerzo formativo" else "Mejora de nota"
-                                if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column, true) }) { Text(text) }
-                                else if (extra != null) Text(text, Modifier.padding(vertical = 8.dp))
-                            }
-                            if (editable && kind.usesCostaPartials && column.id != INDIVIDUAL_PROJECT_ID) {
-                                TextButton(onClick = { activityEditor = column }) { Text("Editar actividad") }
-                                if (column.type == "aporte" && !notebook.recorded(body, column.id)) {
-                                    TextButton(onClick = { deleteActivity = column }) { Text("Quitar") }
+            item(key = "costa_grid_header") {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Estudiante", Modifier.width(132.dp).padding(8.dp), style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).testTag("costa_activities_header")) {
+                        visible.forEach { activity ->
+                            val canManage = editable && kind.usesCostaPartials && activity.id != INDIVIDUAL_PROJECT_ID
+                            Box(Modifier.width(148.dp).height(104.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                    Text(activity.title, style = MaterialTheme.typography.labelLarge, maxLines = 2,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer, overflow = TextOverflow.Ellipsis)
+                                    if (canManage) TextButton(onClick = { openActivityMenu = activity.id }) { Text("Opciones") }
+                                }
+                                if (canManage) DropdownMenu(expanded = openActivityMenu == activity.id,
+                                    onDismissRequest = { openActivityMenu = null }) {
+                                    DropdownMenuItem(text = { Text("Editar actividad") }, onClick = {
+                                        openActivityMenu = null
+                                        activityEditor = activity
+                                    })
+                                    if (activity.type == "aporte" && !notebook.recorded(body, activity.id)) {
+                                        DropdownMenuItem(text = { Text("Quitar") }, onClick = {
+                                            openActivityMenu = null
+                                            deleteActivity = activity
+                                        })
+                                    }
                                 }
                             }
+                        }
+                        Box(Modifier.width(136.dp).height(104.dp).padding(8.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(if (partial == 4) "Consolidado" else "Resumen", style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }
             }
+            items(notebook.students, key = CostaStudent::id) { student ->
+                val canEditStudent = editable && student.editable
+                Row(Modifier.fillMaxWidth().height(96.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(132.dp).height(96.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable { showSummary = student }.padding(8.dp),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text(student.name, style = MaterialTheme.typography.labelLarge, maxLines = 3,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("costa_student_${student.id}"))
+                    }
+                    Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).testTag("costa_grades_${student.id}"),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        visible.forEach { column ->
+                            val raw = notebook.grade(body, student.id, column.id, defaultPartial) as? Int
+                            val improvement = if (numeric && column.id != INDIVIDUAL_PROJECT_ID)
+                                costaImprovementCap(column.type, raw) else null
+                            val label = when {
+                                raw == null -> if (canEditStudent) "Pendiente" else "—"
+                                socio || kind == NotebookContract.GUIDANCE -> catalog.rows("frecuencias").firstOrNull {
+                                    it.optInt("valor") == raw
+                                }?.getString("nombre").orEmpty()
+                                !numeric -> "${scoreLabel(raw)} · ${costaLetter(raw)}"
+                                else -> scoreLabel(raw)
+                            }
+                            Column(Modifier.width(148.dp).padding(horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column) },
+                                    modifier = Modifier.testTag("costa_cell_${student.id}_${column.id}")) { Text(label) }
+                                else Text(label, Modifier.padding(8.dp))
+                                if (improvement != null) {
+                                    val extra = notebook.grade(body, student.id, column.id, defaultPartial, true) as? Int
+                                    val text = if (extra != null && raw != null)
+                                        "${scoreLabel(extra)} → ${scoreLabel(minOf(improvement, (raw + extra) / 2))}"
+                                    else if (column.type == "aporte") "Refuerzo" else "Mejora"
+                                    if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column, true) }) { Text(text) }
+                                    else if (extra != null) Text(text, Modifier.padding(8.dp))
+                                }
+                            }
+                        }
+                        TextButton(onClick = { showSummary = student }, modifier = Modifier.width(136.dp)) {
+                            val grade = if (socio || kind == NotebookContract.GUIDANCE) null
+                                else notebook.result(body, student.id).let { result ->
+                                    when (partial) { 1 -> result.partial1; 2 -> result.partial2; else -> result.term }
+                                }
+                            Text(grade?.let { if (numeric) scoreLabel(it) else costaLetter(it) } ?: "Ver resumen")
+                        }
+                    }
+                }
+                HorizontalDivider()
+            }
         }
+    }
+
+    showSummary?.let { student ->
+        AlertDialog(onDismissRequest = { showSummary = null }, title = { Text(student.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (socio) {
+                        val score = if (partial == 4) {
+                            val confirmedSkills = notebook.activities(notebook.initial).filter { it.id in behaviorSkills }
+                            notebook.confirmedBehavior(student.id, confirmedSkills)
+                        } else notebook.behavior(body, student.id, skillSelection, partial)?.toDouble()
+                        if (partial == 4) Text("Consolidado de los dos parciales sincronizados.")
+                        val label = catalog.rows(if (behavior) "comportamiento" else "civica").lastOrNull {
+                            score != null && score >= it.getDouble("minimo")
+                        }?.text("descripcion") ?: "Valoración pendiente"
+                        Text(if (score == null) label else "$score · $label", style = MaterialTheme.typography.titleSmall)
+                        if (behavior && skillSelection.isEmpty()) Text("Configura primero las habilidades en Cívica.")
+                    } else if (kind == NotebookContract.GUIDANCE) {
+                        val frequencies = items.mapNotNull { notebook.grade(body, student.id, it.id, 1) as? Int }
+                        val total = frequencies.sumOf { it / 100 - 1 }
+                        val label = when {
+                            frequencies.size != 5 -> "Pendiente"
+                            total >= 14 -> "A+"
+                            total >= 10 -> "A-"
+                            else -> "B+"
+                        }
+                        Text("Valoración · $label")
+                    } else {
+                        val result = notebook.result(body, student.id)
+                        Text("Parcial 1  ${scoreLabel(result.partial1)}   ·   Parcial 2  ${scoreLabel(result.partial2)}")
+                        Text("Formativa global  ${scoreLabel(result.formative)}")
+                        if (numeric) {
+                            Text("Formativa 70 %  ${scoreLabel(result.formativeWeighted)}   ·   Sumativa 30 %  ${scoreLabel(result.summativeWeighted)}")
+                            if (kind == NotebookContract.PROJECT) Text("Proyecto del curso  ${scoreLabel(notebook.courseProject(body, student.id))}")
+                        }
+                        val resultText = result.term?.let {
+                            if (numeric) "${scoreLabel(it)} · ${costaLetter(it)} · ${costaEquivalence(it)}"
+                            else costaLetter(it)
+                        } ?: "Pendiente"
+                        Text(if (numeric) "Resultado trimestral · $resultText" else "Valoración estimada · $resultText",
+                            style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSummary = null }) { Text("Cerrar") } })
     }
 
     activityEditor?.let { item ->

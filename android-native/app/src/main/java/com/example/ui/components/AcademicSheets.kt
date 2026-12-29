@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.LocalAcademicData
 import com.example.model.SyncMode
+import com.example.model.ScheduleSlot
 import com.example.ui.theme.academicColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -386,7 +388,9 @@ fun WorkloadSummarySheet(onDismiss: () -> Unit) {
 fun CourseStudentsSheet(
     selectedCourseId: String,
     onSelectCourse: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    attendanceSlot: ScheduleSlot? = null,
+    onOpenAttendance: (ScheduleSlot) -> Unit = {},
 ) {
     val academicData = LocalAcademicData.current
     val ac = MaterialTheme.academicColors
@@ -431,11 +435,12 @@ fun CourseStudentsSheet(
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Consulta rápida (datos ficticios · 5 cursos · 20 por curso)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ac.textSecondary
-                )
+                if (attendanceSlot != null && attendanceSlot.assignment?.courseId == selectedCourse.id) {
+                    Button(onClick = { onOpenAttendance(attendanceSlot) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("roster_class_attendance")) {
+                        Text(if (attendanceSlot.enabled) "Registrar asistencia de la clase" else "Consultar asistencia de la clase")
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

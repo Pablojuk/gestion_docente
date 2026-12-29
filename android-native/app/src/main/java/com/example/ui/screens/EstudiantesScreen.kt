@@ -70,7 +70,7 @@ fun EstudiantesScreen(
     onSearchChange: (String) -> Unit,
     onSelectStudent: (String?) -> Unit,
     onOpenDetalleNotas: (String, String) -> Unit,
-    onOpenBoletines: (String, String) -> Unit,
+    onOpenCertificates: (String, String) -> Unit,
     onOpenGrades: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -85,7 +85,7 @@ fun EstudiantesScreen(
     }
 
     val selectedStudent = selectedStudentId?.let { id ->
-        academicData.courses.flatMap { it.students }.firstOrNull { it.id == id }
+        course.students.firstOrNull { it.id == id }
     }
 
     if (selectedStudent != null) {
@@ -98,15 +98,14 @@ fun EstudiantesScreen(
             savedAttendance = savedAttendance,
             onBack = { onSelectStudent(null) },
             onOpenDetalleNotas = { onOpenDetalleNotas(course.id, selectedStudent.id) },
-            onOpenBoletines = { onOpenBoletines(course.id, selectedStudent.id) },
+            onOpenCertificates = if (academicData.attendanceGroups.any { it.key == course.id && it.tutor }) {
+                { onOpenCertificates(course.id, selectedStudent.id) }
+            } else null,
             onOpenGrades = {
                 val aid = academicData.assignments.firstOrNull { it.courseId == course.id }?.id ?: ""
                 onOpenGrades(aid)
             },
-            onOpenAttendance = {
-                val aid = academicData.assignments.firstOrNull { it.courseId == course.id }?.id ?: ""
-                onOpenAttendance(aid)
-            }
+            onOpenAttendance = { onOpenAttendance(course.id) },
         )
         return
     }
@@ -242,7 +241,7 @@ private fun StudentAcademicDossier(
     savedAttendance: Map<String, AttendanceRecord>,
     onBack: () -> Unit,
     onOpenDetalleNotas: () -> Unit,
-    onOpenBoletines: () -> Unit,
+    onOpenCertificates: (() -> Unit)?,
     onOpenGrades: () -> Unit,
     onOpenAttendance: () -> Unit
 ) {
@@ -263,7 +262,8 @@ private fun StudentAcademicDossier(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 820.dp),
+                .widthIn(max = 820.dp)
+                .testTag("student_dossier"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -376,7 +376,7 @@ private fun StudentAcademicDossier(
                 }
             }
 
-            item(key = "dossier_docs") {
+            if (onOpenCertificates != null) item(key = "dossier_docs") {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(16.dp),
@@ -388,13 +388,13 @@ private fun StudentAcademicDossier(
                     ) {
                         Text("Documentos disponibles", style = MaterialTheme.typography.titleSmall, color = ac.textPrimary)
                         OutlinedButton(
-                            onClick = onOpenBoletines,
+                            onClick = onOpenCertificates,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Previsualizar boletín PDF (no oficial)")
+                            Text("Certificados del estudiante")
                         }
                     }
                 }

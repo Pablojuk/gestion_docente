@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -36,7 +37,6 @@ import com.example.data.DayAbsenceSelection
 import com.example.data.DayAttendanceMark
 import com.example.data.ecuador
 import com.example.data.remote.SupabaseFailure
-import com.example.data.todayInEcuador
 import com.example.model.PrototypeAttendanceStatus
 import com.example.model.Student
 import com.example.ui.components.InstitutionalChipRow
@@ -52,27 +52,24 @@ import kotlinx.coroutines.launch
 internal fun AusenciaJornadaScreen(
     data: AcademicData,
     initialGroup: String?,
-    initialDate: String?,
+    date: LocalDate,
     loadRoster: suspend (AttendanceGroup, LocalDate) -> List<Student>,
     loadDetails: suspend (DayAbsenceSelection) -> DayAbsenceDetails,
     confirm: suspend (DayAbsencePreview, DayAttendanceMark, Boolean) -> Int,
     reverse: suspend (DayAbsenceSelection, DayAbsenceEvent) -> Int,
+    onBusyChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val first = data.firstDate
-    val last = data.lastDate?.let { minOf(it, todayInEcuador()) }
-    val allowed = data.period?.admitsChanges == true && first != null && last != null && first <= last
     val groups = data.attendanceGroups
-    if (groups.isEmpty() || !allowed) {
-        Text(if (groups.isEmpty()) "No hay grupos asignados para consultar la jornada."
-            else "Este período no admite registros de ausencia por jornada.", style = MaterialTheme.typography.bodyMedium)
+    val notice = data.attendanceDateNotice(date, forJourney = true)
+        ?: if (groups.isEmpty()) "No hay grupos asignados para consultar la jornada." else null
+    if (notice != null) {
+        Column(Modifier.padding(16.dp)) { AttendanceNotice(notice) }
         return
     }
 
     var groupKey by remember(data.periodId) { mutableStateOf(initialGroup ?: groups.first().key) }
     val group = groups.firstOrNull { it.key == groupKey } ?: groups.first()
-    var dateText by remember(data.periodId) { mutableStateOf(initialDate ?: last.toString()) }
-    val date = runCatching { LocalDate.parse(dateText) }.getOrNull()?.takeIf { it in first..last }
     var roster by remember { mutableStateOf<List<Student>>(emptyList()) }
     var studentId by remember { mutableStateOf<String?>(null) }
     var selectedStatus by remember { mutableStateOf(PrototypeAttendanceStatus.UNJUSTIFIED_ABSENT) }
@@ -81,12 +78,13 @@ internal fun AusenciaJornadaScreen(
     var acknowledgesReplacement by remember { mutableStateOf(false) }
     var pendingReverse by remember { mutableStateOf<DayAbsenceEvent?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var loadingRoster by remember { mutableStateOf(false) }
     var rosterAttempt by remember { mutableStateOf(0) }
     var chooseStudent by remember { mutableStateOf(false) }
     val mark = DayAttendanceMark(selectedStatus.code, note.trim())
-    val selection = if (date != null && roster.any { it.id == studentId })
+    val selection = if (roster.any { it.id == studentId })
         DayAbsenceSelection(group, checkNotNull(studentId), date) else null
     val preview = details?.preview?.takeIf { it.selection == selection }
     val replacements = preview?.replacements(mark) ?: 0
@@ -94,7 +92,6 @@ internal fun AusenciaJornadaScreen(
     LaunchedEffect(group, date, rosterAttempt) {
         roster = emptyList()
         studentId = null
-        if (date == null) return@LaunchedEffect
         loadingRoster = true
         try {
             roster = loadRoster(group, date)
@@ -102,6 +99,7 @@ internal fun AusenciaJornadaScreen(
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
+            messageIsError = true
             message = jornadaMessage(failure)
         } finally {
             loadingRoster = false
@@ -119,7 +117,9 @@ internal fun AusenciaJornadaScreen(
     fun operate(change: (suspend () -> Pair<Int, String>)? = null) {
         if (selection == null || busy) return
         busy = true
+        onBusyChange(true)
         message = null
+        messageIsError = false
         scope.launch {
             var committed: Pair<Int, String>? = null
             try {
@@ -132,12 +132,14 @@ internal fun AusenciaJornadaScreen(
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
+                messageIsError = true
                 details = null
                 acknowledgesReplacement = false
                 message = if (committed != null) "Cambio confirmado. Vuelve a consultar el historial."
                     else jornadaMessage(failure, change != null)
             } finally {
                 busy = false
+                onBusyChange(false)
             }
         }
     }
@@ -155,20 +157,10 @@ internal fun AusenciaJornadaScreen(
             }, keyPrefix = "absence_group")
         }
         item {
-            OutlinedTextField(dateText, {
-                if (it.length <= 10) {
-                    clearPreview()
-                    dateText = it
-                }
-            }, enabled = !busy, singleLine = true, isError = date == null, modifier = Modifier.fillMaxWidth(),
-                label = { Text("Fecha (AAAA-MM-DD)") },
-                supportingText = { Text("Entre $first y $last") })
-        }
-        item {
             TextButton(enabled = !busy && !loadingRoster && roster.isNotEmpty(), onClick = { chooseStudent = true }) {
                 Text(roster.firstOrNull { it.id == studentId }?.fullName ?: "Seleccionar estudiante")
             }
-            if (date != null && roster.isEmpty()) {
+            if (roster.isEmpty()) {
                 if (loadingRoster) Text("Consultando matrículas…")
                 else {
                     Text("No hay matrículas disponibles para esta selección.")
@@ -188,7 +180,7 @@ internal fun AusenciaJornadaScreen(
         item {
             Button(enabled = selection != null && !busy, onClick = { operate() }) { Text("Ver sesiones afectadas") }
             if (busy) Text("Consultando el servidor…")
-            message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            message?.let { AttendanceNotice(it, isError = messageIsError) }
         }
         if (preview != null) {
             item {

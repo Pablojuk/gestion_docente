@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,15 +55,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.AcademicPeriod
 import com.example.data.LocalAcademicData
+import com.example.data.todayInEcuador
 import com.example.model.AppScreen
 import com.example.model.NavTab
 import com.example.ui.components.AcademicTopBar
 import com.example.ui.components.CourseStudentsSheet
+import com.example.ui.components.InstitutionalChipRow
 import com.example.ui.components.AcademicSyncSheet
 import com.example.ui.components.TeacherProfileSheet
 import com.example.ui.components.WorkloadSummarySheet
 import com.example.ui.screens.AcercaDeScreen
 import com.example.ui.screens.AsistenciaScreen
+import com.example.ui.screens.AttendanceDateSelector
+import com.example.ui.screens.AttendanceNotice
 import com.example.ui.screens.AusenciaJornadaScreen
 import com.example.ui.screens.BoletinesScreen
 import com.example.ui.screens.DocumentosScreen
@@ -125,7 +131,6 @@ internal fun AcademicApp(
         AppScreen.INICIO -> "Gestión Docente"
         AppScreen.HORARIO -> "Horario de clases"
         AppScreen.ASISTENCIA -> "Asistencia"
-        AppScreen.AUSENCIA_JORNADA -> "Ausencia por jornada"
         AppScreen.CALIFICACIONES -> "Calificaciones"
         AppScreen.ESTUDIANTES -> "Estudiantes"
         AppScreen.DETALLE_NOTAS -> "Detalle de notas"
@@ -265,49 +270,69 @@ internal fun AcademicApp(
                             )
                         }
                         AppScreen.ASISTENCIA -> {
+                            val date = state.attendanceDate ?: todayInEcuador()
                             val activeSlot = state.activeAttendanceSlot
-                                ?: academicData.currentPendingSlot
-                            if (activeSlot == null) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Text("No hay una clase habilitada en el horario descargado.")
-                                    if (academicData.attendanceGroups.isNotEmpty()) {
-                                        Button(onClick = { viewModel.openDayAbsence() }) { Text("Ausencia por jornada") }
+                            var journeyBusy by remember { mutableStateOf(false) }
+                            Column(Modifier.fillMaxSize()) {
+                                if (!state.attendanceOpenedFromSchedule) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        if (academicData.attendanceGroups.isNotEmpty() && !journeyBusy) {
+                                            InstitutionalChipRow(listOf(false, true), state.attendanceByJourney,
+                                                { if (it) "Ausencia por jornada" else "Por clase" }, { byJourney ->
+                                                    if (byJourney && !state.attendanceByJourney) {
+                                                        viewModel.openDayAbsence(activeSlot?.assignment?.courseId
+                                                            ?: state.attendanceCourseId, date.toString())
+                                                    } else if (!byJourney) viewModel.showClassAttendance()
+                                                }, keyPrefix = "attendance_mode")
+                                        }
+                                        AttendanceDateSelector(date, !state.isScheduleLoading && !journeyBusy,
+                                            viewModel::selectAttendanceDate)
+                                        state.attendanceLookupError?.let { AttendanceNotice(it, isError = true) }
                                     }
                                 }
-                                return@Box
+                                if (state.attendanceByJourney) {
+                                    key(academicData.periodId, date) {
+                                        AusenciaJornadaScreen(academicData, state.absenceGroup, date,
+                                            loadRoster = viewModel::journeyRoster, loadDetails = viewModel::dayAbsenceDetails,
+                                            confirm = viewModel::confirmDayAbsence, reverse = viewModel::reverseDayAbsence,
+                                            onBusyChange = { journeyBusy = it })
+                                    }
+                                } else if (activeSlot == null) {
+                                    val notice = when {
+                                        state.isScheduleLoading -> "Consultando clases…"
+                                        state.attendanceLookupError != null -> null
+                                        else -> academicData.attendanceDateNotice(date)
+                                            ?: "No hay clases propias en el horario vigente para esta fecha."
+                                    }
+                                    if (notice != null) Column(Modifier.padding(16.dp)) { AttendanceNotice(notice) }
+                                } else AsistenciaScreen(
+                                    slot = activeSlot,
+                                    week = academicData.weeks.firstOrNull { it.id == activeSlot.weekId } ?: currentWeek,
+                                    dateClasses = academicData.attendanceClasses(date, state.attendanceCourseId),
+                                    openedFromSchedule = state.attendanceOpenedFromSchedule,
+                                    viewTab = state.attendanceViewTab,
+                                    trimester = state.attendanceTrimester,
+                                    searchQuery = state.attendanceSearchQuery,
+                                    draftStatuses = viewModel.displayAttendanceStatuses(activeSlot),
+                                    draftNotes = viewModel.displayAttendanceNotes(activeSlot),
+                                    savedAttendance = state.savedAttendance,
+                                    isAlreadyRegistered = state.savedAttendance.containsKey(activeSlot.sessionKey),
+                                    onBack = viewModel::navigateBack,
+                                    onViewTabChange = viewModel::selectAttendanceViewTab,
+                                    onSelectAssignment = viewModel::selectAttendanceAssignment,
+                                    onSelectSlot = viewModel::selectAttendanceSlot,
+                                    onSelectTrimester = viewModel::selectAttendanceTrimester,
+                                    onSearchChange = viewModel::updateAttendanceSearch,
+                                    onSetStudentStatus = viewModel::setStudentAttendance,
+                                    onSetStudentNote = viewModel::setStudentAttendanceNote,
+                                    onMarkAllPresent = viewModel::markAllPresent,
+                                    onSaveAttendance = viewModel::saveAttendance,
+                                    hasPendingSave = viewModel.hasPendingAttendance(activeSlot),
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
-                            val slotWeek = academicData.weeks.firstOrNull { it.id == activeSlot.weekId }
-                                ?: currentWeek
-                            AsistenciaScreen(
-                                slot = activeSlot,
-                                week = slotWeek,
-                                openedFromSchedule = state.attendanceOpenedFromSchedule,
-                                viewTab = state.attendanceViewTab,
-                                trimester = state.attendanceTrimester,
-                                searchQuery = state.attendanceSearchQuery,
-                                draftStatuses = viewModel.displayAttendanceStatuses(activeSlot),
-                                draftNotes = viewModel.displayAttendanceNotes(activeSlot),
-                                savedAttendance = state.savedAttendance,
-                                isAlreadyRegistered = state.savedAttendance.containsKey(activeSlot.sessionKey),
-                                onBack = viewModel::navigateBack,
-                                onViewTabChange = viewModel::selectAttendanceViewTab,
-                                onSelectAssignment = viewModel::selectAttendanceAssignment,
-                                onSelectSlot = viewModel::selectAttendanceSlot,
-                                onSelectTrimester = viewModel::selectAttendanceTrimester,
-                                onSearchChange = viewModel::updateAttendanceSearch,
-                                onSetStudentStatus = viewModel::setStudentAttendance,
-                                onSetStudentNote = viewModel::setStudentAttendanceNote,
-                                onMarkAllPresent = viewModel::markAllPresent,
-                                onSaveAttendance = viewModel::saveAttendance,
-                                hasPendingSave = viewModel.hasPendingAttendance(activeSlot),
-                                onOpenDayAbsence = { viewModel.openDayAbsence(activeSlot.assignment?.courseId, activeSlot.date) }
-                            )
                         }
-                        AppScreen.AUSENCIA_JORNADA -> AusenciaJornadaScreen(
-                            data = academicData, initialGroup = state.absenceGroup, initialDate = state.absenceDate,
-                            loadRoster = viewModel::journeyRoster, loadDetails = viewModel::dayAbsenceDetails,
-                            confirm = viewModel::confirmDayAbsence, reverse = viewModel::reverseDayAbsence,
-                        )
                         AppScreen.CALIFICACIONES -> {
                             if (academicData.gradeAssignments.isEmpty()) {
                                 ModuleNotice("No hay asignaciones docentes activas.")
@@ -355,18 +380,12 @@ internal fun AcademicApp(
                                 onSearchChange = viewModel::updateStudentSearch,
                                 onSelectStudent = viewModel::selectStudentDossier,
                                 onOpenDetalleNotas = viewModel::openDetailNotesForStudent,
-                                onOpenBoletines = { cId, sId ->
-                                    viewModel.selectCourseFilter(cId)
-                                    viewModel.selectDetailStudent(sId)
-                                    viewModel.openScreen(AppScreen.BOLETINES_PDF, NavTab.MAS)
-                                },
+                                onOpenCertificates = viewModel::openStudentCertificates,
                                 onOpenGrades = { aId ->
                                     viewModel.selectGradeAssignment(aId)
                                     viewModel.selectNavTab(NavTab.CALIFICACIONES)
                                 },
-                                onOpenAttendance = { aId ->
-                                    viewModel.selectAttendanceAssignment(aId)
-                                }
+                                onOpenAttendance = viewModel::openAttendanceStandalone,
                             )
                         }
                         AppScreen.DETALLE_NOTAS -> {
@@ -515,7 +534,9 @@ internal fun AcademicApp(
         CourseStudentsSheet(
             selectedCourseId = state.selectedCourseFilterId,
             onSelectCourse = viewModel::selectCourseFilter,
-            onDismiss = viewModel::dismissStudentsSheet
+            onDismiss = viewModel::dismissStudentsSheet,
+            attendanceSlot = state.studentsSheetAttendanceSlot,
+            onOpenAttendance = viewModel::openAttendanceForSlot,
         )
     }
 

@@ -62,8 +62,8 @@ android {
         applicationId = "ec.edu.ueeh.gestiondocente"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.4"
+        versionCode = 7
+        versionName = "0.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DOCUMENT_WEB_ROOT", "\"${documentRoot.get()}\"")
         buildConfigField("boolean", "DOCUMENT_QA_LINKS", (supabaseUrl.get() == qaOrigin).toString())

@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.AcademicData
 import com.example.data.GradeWrite
@@ -50,6 +52,8 @@ class CostaNotebookScreenTest {
             }
         }
         compose.onNodeWithText("Aporte 1").assertIsDisplayed()
+        compose.onNodeWithTag("costa_grades_estudiante").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("costa_student_estudiante").assertIsDisplayed()
         compose.onNodeWithText("Pendiente", substring = false).performClick()
         compose.onNodeWithTag("costa_note_field").performTextInput("8,75")
         compose.onNodeWithText("Aplicar").performClick()

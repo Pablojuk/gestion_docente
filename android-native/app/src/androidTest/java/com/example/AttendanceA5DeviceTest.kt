@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.data.AcademicData
+import java.time.LocalDate
 import com.example.data.DayAbsenceDetails
 import com.example.data.DayAbsenceEvent
 import com.example.data.DayAbsencePreview
@@ -45,6 +46,7 @@ class DayAbsenceScreenTest {
           "identity":{"owner":"teacher","name":"Tutor QA","email":"tutor@example.test"},"updated":1,
           "period":{"id_periodo":"p","anio_inicio":2026,"anio_fin":2027,"modelo_evaluacion":"vigente","estado":"activo",
             "fecha_inicio":"2026-05-01","fecha_fin":"2027-02-28"},
+          "terms":[{"id_trimestre":"t1","numero":1,"fecha_inicio":"2026-05-01","fecha_fin":"2026-08-01"}],
           "attendanceTutors":[{"curso_id":"CUR-001","paralelo_id":"A","curso_nombre":"5.º EGB","paralelo_nombre":"A"}]
         }"""))
         val present = DayAttendanceMark("P", "Marca original")
@@ -54,7 +56,7 @@ class DayAbsenceScreenTest {
         var reversions = 0
         compose.setContent {
             GestionDocenteTheme {
-                AusenciaJornadaScreen(data, "CUR-001/A", "2026-05-04", loadRoster = { _, _ ->
+                AusenciaJornadaScreen(data, "CUR-001/A", LocalDate.parse("2026-05-04"), loadRoster = { _, _ ->
                     listOf(Student("m1", "Estudiante de prueba"))
                 }, loadDetails = {
                     DayAbsenceDetails(DayAbsencePreview(it, "revision-$applications", "Tutoría",

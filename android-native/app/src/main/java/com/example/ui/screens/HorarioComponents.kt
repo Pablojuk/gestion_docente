@@ -403,8 +403,8 @@ fun ClassDetailBody(
                         .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
                 if (!slot.ownClass) Text("Consulta de tutoría", style = MaterialTheme.typography.bodySmall)
-                else if (!slot.suspended && slot.sessionId == null && slot.trimesterNumber != null) {
-                    Text("Rectorado debe preparar la sesión de asistencia.", style = MaterialTheme.typography.bodySmall)
+                else if (!slot.suspended && !slot.enabled) {
+                    slot.attendanceBlockReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
@@ -437,7 +437,7 @@ fun ClassDetailBody(
             }
         }
 
-        if (slot.ownClass && (slot.enabled || slot.sessionId != null || record != null)) Button(
+        if (slot.ownClass) Button(
             onClick = onTakeAttendance,
             modifier = Modifier
                 .fillMaxWidth()

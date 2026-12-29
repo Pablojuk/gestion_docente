@@ -123,21 +123,34 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         val ordinal = row.getInt("ordinal")
         val suspended = row.optBoolean("suspendida")
         val now = LocalTime.now(ecuador).let { it.hour * 60 + it.minute }
+        val trimester = row.text("trimestre_id")?.let(termsById::get)?.optInt("numero")
+        val sessionId = row.text("sesion_id")
+        val blockReason = when {
+            own == null -> "Solo el docente asignado puede registrar asistencia de esta clase."
+            suspended -> "Clase suspendida${row.text("motivo")?.let { ": $it" }.orEmpty()}."
+            date > today -> "La fecha de la clase es futura."
+            date == today && now < starts -> "Aún no ha comenzado la clase en hora de Ecuador."
+            period?.admitsChanges != true -> "El período lectivo solo admite consulta."
+            trimester == null -> "La fecha de clase no pertenece a un trimestre habilitado."
+            !row.optBoolean("habilitada") -> "El horario o la asignación no habilita el registro de esta clase."
+            sessionId == null -> "Rectorado debe habilitar la sesión de asistencia de esta clase."
+            else -> null
+        }
         ScheduleSlot(
             weekId = date.monday().toString(), dayIndex = day, periodNumber = ordinal, assignment = assignment,
             isCurrentSession = date == today && now in starts until ends && !suspended,
             date = date.toString(), blockId = row.getString("bloque_id"),
-            enabled = own != null && row.optBoolean("habilitada") && row.text("sesion_id") != null && !suspended &&
-                (date < today || (date == today && now >= starts)),
+            enabled = blockReason == null,
             periodDefinition = PeriodDefinition(ordinal, "Hora $ordinal", scheduleTime(starts), scheduleTime(ends)),
-            trimesterNumber = row.text("trimestre_id")?.let(termsById::get)?.optInt("numero"),
+            trimesterNumber = trimester,
             ownClass = own != null || !authoritative, tutorClass = tutor, teacherName = row.text("docente_nombre").orEmpty(),
             shiftId = row.text("jornada_id").orEmpty(), shiftName = row.text("jornada_nombre").orEmpty(), startMinute = starts,
             pauses = if (suspended) emptyList() else row.rows("pausas").map {
                 SchedulePause(it.text("nombre") ?: "Pausa", it.getInt("inicio"), it.getInt("fin"))
             },
-            suspended = suspended, exceptionReason = row.text("motivo"), sessionId = row.text("sesion_id"),
+            suspended = suspended, exceptionReason = row.text("motivo"), sessionId = sessionId,
             officialHasMarks = row.text("estado_asistencia") == "con_marcas",
+            attendanceBlockReason = blockReason,
         )
     }.sortedWith(compareBy(ScheduleSlot::date, ScheduleSlot::startMinute, ScheduleSlot::blockId))
     val scheduleSlotsByWeek = slots.groupBy(ScheduleSlot::weekId)
@@ -184,8 +197,23 @@ internal class AcademicData(val raw: JSONObject, val offline: Boolean = false) {
         val status = applicability(it, slot.date)
         Student(it.getString("id"), it.getString("nombre"), status == AttendanceApplicability.ACTIVE && it.optBoolean("editable"), status)
     }
-    fun attendanceSlots(assignment: String) = slots.filter { it.ownClass && it.assignment?.id == assignment && it.date <= today.toString() }.asReversed()
-    fun slotForAssignment(assignment: String) = slots.lastOrNull { it.assignment?.id == assignment && it.enabled }
+    fun attendanceClasses(date: LocalDate, course: String? = null) = slots.filter {
+        it.ownClass && it.date == date.toString() && (course == null || it.assignment?.courseId == course)
+    }
+
+    fun attendanceDateNotice(date: LocalDate, forJourney: Boolean = false): String? = when {
+        date > todayInEcuador() -> "La fecha es futura. Solo se puede registrar asistencia hasta hoy, hora de Ecuador."
+        period == null -> "Selecciona un período lectivo."
+        firstDate?.let { date < it } == true -> "El período ${period.schoolYear} empieza el ${humanDate(firstDate.toString())}."
+        lastDate?.let { date > it } == true -> "La fecha es posterior al cierre del período ${period.schoolYear}."
+        forJourney && !period.admitsChanges -> "Este período solo admite consulta de asistencia por clase."
+        forJourney && trimesters.none { term ->
+            val start = term.text("fecha_inicio")?.let(LocalDate::parse)
+            val end = term.text("fecha_fin")?.let(LocalDate::parse)
+            start != null && end != null && date in start..end
+        } -> "La fecha no pertenece a un trimestre habilitado."
+        else -> null
+    }
     fun session(slot: ScheduleSlot): JSONObject? = sessions[slot.assignment?.id]?.singleOrNull {
         if (raw.optBoolean("scopedAgenda")) slot.sessionId != null && it.text("id") == slot.sessionId
         else if (slot.sessionId != null) it.text("id") == slot.sessionId

@@ -32,7 +32,6 @@ enum class AppScreen {
     INICIO,
     HORARIO,
     ASISTENCIA,
-    AUSENCIA_JORNADA,
     CALIFICACIONES,
     ESTUDIANTES,
     DETALLE_NOTAS,
@@ -232,7 +231,8 @@ data class ScheduleSlot(
     val suspended: Boolean = false,
     val exceptionReason: String? = null,
     val sessionId: String? = null,
-    val officialHasMarks: Boolean = false
+    val officialHasMarks: Boolean = false,
+    val attendanceBlockReason: String? = null,
 ) {
     val sessionKey: String
         get() = if (blockId != null) "$blockId/$date" else "${weekId}_d${dayIndex}_p${periodNumber}"
@@ -324,7 +324,10 @@ data class AcademicUiState(
     val syncOperations: List<SyncOperationLog> = emptyList(),
     // Asistencia
     val absenceGroup: String? = null,
-    val absenceDate: String? = null,
+    val attendanceByJourney: Boolean = false,
+    val attendanceDate: java.time.LocalDate? = null,
+    val attendanceCourseId: String? = null,
+    val attendanceLookupError: String? = null,
     val attendanceViewTab: AttendanceViewTab = AttendanceViewTab.REGISTER,
     val attendanceOpenedFromSchedule: Boolean = false,
     val attendanceTrimester: Trimester = Trimester.T1,
@@ -367,6 +370,7 @@ data class AcademicUiState(
     val showProfileSheet: Boolean = false,
     val showWorkloadSheet: Boolean = false,
     val showStudentsSheet: Boolean = false,
+    val studentsSheetAttendanceSlot: ScheduleSlot? = null,
     val showUnsavedGradesDialog: Boolean = false,
     val pendingNavTarget: Pair<AppScreen, NavTab>? = null,
     val snackbarMessage: String? = null
