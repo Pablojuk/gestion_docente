@@ -73,14 +73,12 @@ internal fun DocumentosScreen(
     loadSnapshot: suspend (DocumentSelection) -> DocumentSnapshot,
     loadParents: suspend (DocumentSnapshot) -> List<DocumentParent>,
     operateLink: suspend (DocumentSnapshot, DocumentLinkAction, DocumentParent?) -> DocumentLink,
-) = key(data.owner, data.periodId, types) {
+) = if (data.periodId == null) {
+    Text("Selecciona un período lectivo.", Modifier.padding(16.dp))
+} else key(data.owner, data.periodId, types) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val period = data.periodId
-    if (period == null) {
-        Text("Selecciona un período lectivo.", Modifier.padding(16.dp))
-        return@key
-    }
+    val period = checkNotNull(data.periodId)
     var type by remember { mutableStateOf(types.first()) }
     val groupOptions = data.attendanceGroups.filter { group ->
         if (type.tutoringOnly) group.tutor else data.documentSubjects(group, type).isNotEmpty()
