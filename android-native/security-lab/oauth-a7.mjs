@@ -1,6 +1,6 @@
 // Ejecutar exclusivamente contra el Supabase desechable de A7.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -8,8 +8,8 @@ const { A7_SERVICE_KEY: serviceKey, A7_PUBLIC_KEY: publicKey, A7_OAUTH_CLIENT: c
 const base = 'http://127.0.0.1:54321'
 const portal = 'http://127.0.0.1:4191'
 const callback = 'ec.edu.ueeh.gestiondocente.pruebas://auth/callback'
-const tutor = { id: '00000000-0000-4000-8000-000000002701', email: 'docente.costa@example.test' }
-const subject = { id: '00000000-0000-4000-8000-000000002702', email: 'docente.otro@example.test' }
+const tutor = { teacher: 'costa-qa-doc', email: 'android-tutor-a7@example.test', dual: true }
+const subject = { teacher: 'costa-qa-otro', email: 'android-asignatura-a7@example.test' }
 assert.ok(serviceKey && publicKey)
 assert.match(client, /^[0-9a-f-]{36}$/)
 const nonce = () => randomBytes(32).toString('base64url')
@@ -59,8 +59,15 @@ async function authorize({ email, password }) {
 
 for (const person of [tutor, subject]) {
   person.password = nonce()
-  await api(`/auth/v1/admin/users/${person.id}`, {
-    token: serviceKey, method: 'PUT', body: { password: person.password },
+  const created = await api('/auth/v1/admin/users', {
+    token: serviceKey, statuses: [200, 201],
+    body: { email: person.email, password: person.password, email_confirm: true },
+  })
+  assert.match(created.id, /^[0-9a-f-]{36}$/)
+  const admin = person.dual ? `,('${created.id}','admin_institucional')` : ''
+  execFileSync('docker', ['exec', '-i', 'supabase_db_gd-android-a7', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres'], {
+    input: `insert into private.user_roles(user_id,role) values ('${created.id}','docente')${admin};
+      update public.docentes set user_id='${created.id}' where id_docente='${person.teacher}';`,
   })
 }
 const child = spawn(process.execPath, ['android-native/security-lab/portal/worker-loopback-adapter.mjs'], {

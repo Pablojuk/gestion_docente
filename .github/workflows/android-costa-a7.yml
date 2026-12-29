@@ -227,12 +227,8 @@ jobs:
             "${db[@]}" -v "client_id=$client_id"
           "${db[@]}" -v "client_id=$client_id" <<'SQL'
           insert into private.android_oauth_client(client_id) values (:'client_id');
-          insert into private.user_roles(user_id,role) values ('00000000-0000-4000-8000-000000002701','admin_institucional');
           insert into public.tutores_curso(periodo_id,curso_id,paralelo_id,docente_id)
             values ('costa-qa','CUR-001','costa-qa-a','costa-qa-doc');
-          update auth.users set confirmation_token='', recovery_token='', email_change_token_new='',
-            email_change_token_current='', email_change='', phone_change_token='', reauthentication_token=''
-            where email in ('docente.costa@example.test','docente.otro@example.test');
           SQL
           npm test --prefix android-native/security-lab/portal
           A7_OAUTH_CLIENT="$client_id" node android-native/security-lab/oauth-a7.mjs
