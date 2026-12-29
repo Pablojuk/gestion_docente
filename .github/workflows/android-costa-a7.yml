@@ -178,28 +178,32 @@ jobs:
           enabled = true
           authorization_url_path = "/android-consent"
           allow_dynamic_registration = false
+
+          [auth.hook.custom_access_token]
+          enabled = true
+          uri = "pg-functions://postgres/public/android_access_token_hook"
           TOML
           supabase=(npx --yes supabase@3.5.0 --workdir "$stack")
           trap '"${supabase[@]}" stop --no-backup' EXIT
           "${supabase[@]}" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy > "$stack/start.log" 2>&1 ||
             { tail -n 25 "$stack/start.log"; exit 1; }
           cfg=$("${supabase[@]}" status -o json)
-          export A6_SERVICE_KEY
-          A6_SERVICE_KEY=$(jq -er '.SERVICE_ROLE_KEY' <<< "$cfg")
-          printf '::add-mask::%s\n' "$A6_SERVICE_KEY"
-          export A6_AUTH_URL
-          A6_AUTH_URL=$(jq -er '.API_URL' <<< "$cfg")
+          export A7_SERVICE_KEY A7_PUBLIC_KEY A7_AUTH_URL
+          A7_SERVICE_KEY=$(jq -er '.SERVICE_ROLE_KEY' <<< "$cfg")
+          A7_PUBLIC_KEY=$(jq -er '.ANON_KEY' <<< "$cfg")
+          A7_AUTH_URL=$(jq -er '.API_URL' <<< "$cfg")
+          printf '::add-mask::%s\n' "$A7_SERVICE_KEY"
           client_id=$(python3 - <<'PY'
           import json
           import os
           import uuid
           from urllib.request import Request, urlopen
 
-          url = os.environ["A6_AUTH_URL"]
+          url = os.environ["A7_AUTH_URL"]
           assert url == "http://127.0.0.1:54321"
-          key = os.environ["A6_SERVICE_KEY"]
+          key = os.environ["A7_SERVICE_KEY"]
           body = json.dumps({
-              "client_name": "Android Costa A6 QA",
+              "client_name": "Android Costa A7 QA",
               "client_type": "public",
               "token_endpoint_auth_method": "none",
               "redirect_uris": ["ec.edu.ueeh.gestiondocente.pruebas://auth/callback"],
@@ -213,7 +217,7 @@ jobs:
           print(uuid.UUID(client.get("client_id") or client["id"]))
           PY
           )
-          unset A6_SERVICE_KEY cfg
+          unset cfg
           db=(docker exec -i supabase_db_gd-android-a7 psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres)
           "${db[@]}" < web-approved/tests/regression/costa-fixture.sql
           "${db[@]}" -v "client_id=$client_id" < android-native/security-lab/costa-a4.sql
@@ -221,6 +225,17 @@ jobs:
           { printf 'begin;\n'; cat web-approved/tests/regression/costa-documentos-fixture.sql \
               web-approved/tests/regression/costa-informes-fixture.sql android-native/security-lab/documentos-a6.sql; } |
             "${db[@]}" -v "client_id=$client_id"
+          "${db[@]}" -v "client_id=$client_id" <<'SQL'
+          insert into private.android_oauth_client(client_id) values (:'client_id');
+          insert into private.user_roles(user_id,role) values ('00000000-0000-4000-8000-000000002701','admin_institucional');
+          insert into public.tutores_curso(periodo_id,curso_id,paralelo_id,docente_id)
+            values ('costa-qa','CUR-001','costa-qa-a','costa-qa-doc');
+          update auth.users set confirmation_token='', recovery_token='', email_change_token_new='',
+            email_change_token_current='', email_change='', phone_change_token='', reauthentication_token=''
+            where email in ('docente.costa@example.test','docente.otro@example.test');
+          SQL
+          npm test --prefix android-native/security-lab/portal
+          A7_OAUTH_CLIENT="$client_id" node android-native/security-lab/oauth-a7.mjs
 
   pdf:
     runs-on: ubuntu-24.04
