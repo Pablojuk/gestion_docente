@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -53,18 +54,18 @@ class CostaNotebookScreenTest {
             }
         }
         compose.onNodeWithText("Aporte 1").assertIsDisplayed()
+        compose.onNodeWithTag("costa_cell_estudiante_aporte-1").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("costa_note_field").performTextInput("8,75")
+        compose.onNodeWithText("Aplicar").performClick()
         val frozenName = compose.onNodeWithTag("costa_student_estudiante").assertIsDisplayed()
         val start = frozenName.getUnclippedBoundsInRoot().left
         compose.onNodeWithTag("costa_grades_estudiante").performTouchInput { swipeLeft() }
         assertEquals(start, frozenName.assertIsDisplayed().getUnclippedBoundsInRoot().left)
-        compose.onNodeWithText("Pendiente", substring = false).performClick()
-        compose.onNodeWithTag("costa_note_field").performTextInput("8,75")
-        compose.onNodeWithText("Aplicar").performClick()
         compose.onNodeWithText("Parcial 2", substring = false).performClick()
         compose.onNodeWithText("Añadir actividad").performClick()
         compose.onNodeWithTag("costa_activity_title").performTextInput("Ejercicio de cálculo")
         compose.onNodeWithText("Aplicar").performClick()
-        compose.onNodeWithText("Pendiente", substring = false).performClick()
+        compose.onNodeWithText("Pendiente", substring = false).performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("costa_note_field").performTextInput("9,25")
         compose.onNodeWithText("Aplicar").performClick()
         compose.onNodeWithTag("save_grades_button").performClick()
