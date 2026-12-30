@@ -127,13 +127,7 @@ internal fun DetalleNotasScreen(
                             onSelect = onSelectTrimester,
                             keyPrefix = "det_tri"
                         )
-                        if (student != null) InstitutionalChipRow(
-                            items = students,
-                            selectedItem = student,
-                            labelProvider = { it.fullName.substringBefore(",") },
-                            onSelect = { onSelectStudent(it.id) },
-                            keyPrefix = "det_student"
-                        )
+                        DocumentStudentField(students, student?.id) { onSelectStudent(it.id) }
                     }
                 }
             }

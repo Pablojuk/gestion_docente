@@ -98,6 +98,10 @@ const cases = [
   ['aprendizaje-en-certificados','aprendizaje-certificados',{...base,clase:'trimestral',definitivo:true}],
   ['boletin-asistencia','boletin',attendanceData],
   ['boletin-asistencia-anual','boletin',{...attendanceData,anual:true,trimestres}],
+  ['boletin-asistencia-firmantes','boletin',{...attendanceData, firmantesAndroid: {
+    docente: {nombres:'Ana',apellidos:'Firma Docente',titulo:'Magíster'},
+    rector: {nombres:'Eva',apellidos:'Firma Rectora',titulo:'Ingeniera'},
+  }}],
   ['boletin-calificaciones','boletin',{...attendanceData,tipo:'notas',
     datos:{ ...attendanceData.datos, cuadernos:[{ trimestre_id:'t1', insumos, notas:{alumno:grades.notas}, mejoras:{alumno:grades.mejoras} }] }}],
   ['boletin-desarrollo','desarrollo',{ ...prep, asignaciones:[{...asig,curso_id:'CUR-PREP',asignatura_id:'ASIG-CIA',
@@ -156,14 +160,23 @@ try {
       } else {
         const { generarReporte } = await import('/src/features/boletines/reporte.ts')
         doc = await generarReporte({...payload, logos, firmas:{ tutor:firmaDocente(payload.tutor),
-          rector:firmaRectorado(payload.institucion.rector), docente:firmaDocente(payload.asignacion.docente) }})
+          rector:firmaRectorado(payload.institucion.rector), docente:firmaDocente(payload.asignacion.docente),
+          ...Object.fromEntries(Object.entries(payload.firmantesAndroid ?? {}).map(([role,s])=>[role,firmaDocente(s)])),
+        }})
       }
       return doc
     }, [kind,model])
     assert.equal(native.titulo, expected.titulo, name)
     assert.equal(native.nombrePdf, expected.nombrePdf, name)
     assert.ok(native.nombrePdf.trim().length > 0, name + ' nombre de archivo')
-    const htmlBody = html => pdfPage.evaluate(html => new DOMParser().parseFromString(html,'text/html').body.innerHTML,html)
+    const htmlBody = html => pdfPage.evaluate(html => {
+      const body = new DOMParser().parseFromString(html,'text/html').body
+      for (const node of body.querySelectorAll('.android-wide-heading,.android-scroll-columns')) {
+        node.classList.remove('android-wide-heading','android-scroll-columns')
+        if (!node.classList.length) node.removeAttribute('class')
+      }
+      return body.innerHTML
+    },html)
     assert.equal(await htmlBody(native.html), await htmlBody(expected.html), name + ' contenido y firmas')
     if (kind === 'certificado' || kind === 'aprendizaje-certificados') {
       assert.doesNotMatch(native.html, /Observación pedagógica sintética reservada|Recomendación sintética de acompañamiento|Observaciones y recomendaciones de aprendizaje/, name)
@@ -177,6 +190,13 @@ try {
       await pdfPage.setContent(doc.html.replace(/<meta[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/gi,''), {waitUntil:'load'})
       await pdfPage.evaluate(() => document.fonts.ready)
       const png = await pdfPage.locator('header img, .logo-img, .encabezado img').count()
+      if (target === 'android' && (name === 'certificado-superior' || name.startsWith('boletin-asistencia'))) {
+        const headings = await pdfPage.locator('.android-wide-heading').evaluateAll(nodes => nodes.map(node => ({
+          width: node.clientWidth, line: parseFloat(getComputedStyle(node).lineHeight),
+        })))
+        assert.equal(headings.length, name === 'certificado-superior' ? 3 : 4, name + ' columnas del visor')
+        assert.ok(headings.every(heading => heading.width >= heading.line * 4), name + ' ancho de columnas')
+      }
       if (png > 0) {
         const loaded = await pdfPage.locator('header img, .logo-img, .encabezado img').evaluateAll(images => images.every(i=>i.complete && i.naturalWidth>0))
         assert.ok(loaded, name + ' logotipos')
@@ -187,6 +207,10 @@ try {
     const w = resolve(output,`${name}-web.pdf`)
     const readText = path => execFileSync('pdftotext',['-layout',path,'-'],{encoding:'utf8'}).replace(/\r/g,'')
     assert.equal(readText(a), readText(w), name + ' paginación y texto del PDF')
+    if (name === 'boletin-asistencia-firmantes') {
+      assert.match(readText(a), /MGS\. ANA FIRMA DOCENTE/)
+      assert.match(readText(a), /ING\. EVA FIRMA RECTORA/)
+    }
     const info = path => execFileSync('pdfinfo',[path],{encoding:'utf8'}).split('\n').filter(l=>/^Pages:|^Page size:/.test(l))
     assert.deepEqual(info(a), info(w), name)
     const raster = path => execFileSync('pdftoppm',['-r','80','-png','-f','1','-l','1',path],{maxBuffer:3*1024*1024})

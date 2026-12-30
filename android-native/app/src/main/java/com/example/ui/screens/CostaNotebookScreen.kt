@@ -74,7 +74,7 @@ private var costaCatalog: JSONObject? = null
 @Composable
 internal fun CostaNotebookScreen(
     data: AcademicData, assignment: String, term: Trimester, draft: GradeWrite?,
-    queue: Map<String, JSONObject>, onChange: (CostaNotebook, JSONObject) -> Unit, onSave: () -> Unit,
+    queue: Map<String, JSONObject>, onChange: (CostaNotebook, JSONObject) -> Unit,
     refreshing: Boolean = false, onRetry: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -116,13 +116,7 @@ internal fun CostaNotebookScreen(
             } else {
                 CostaActivities(notebook, body, catalog, editable, change, Modifier.weight(1f), refreshing, onRetry)
             }
-            if (editable) {
-                HorizontalDivider()
-                PrimaryActionButton(onClick = onSave, enabled = changes != null,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("save_grades_button")) {
-                    Text("Guardar cuaderno")
-                }
-            }
+
         }
     }
 }
@@ -195,7 +189,7 @@ private fun CostaActivities(
             OutlinedButton(enabled = !refreshing, onClick = onRetry) { Text(if (refreshing) "Actualizando…" else "Reintentar") }
         }
         if (editable && kind.usesCostaPartials && partial != 4 && items.size < 40) item {
-            TextButton(onClick = {
+            PrimaryActionButton(onClick = {
                 activityEditor = CostaActivity(UUID.randomUUID().toString(), "",
                     if (partial == 3) "evaluacion" else "aporte", defaultPartial.takeIf { partial != 3 })
             }) { Text("Añadir actividad") }

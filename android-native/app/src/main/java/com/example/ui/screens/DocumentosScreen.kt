@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +46,9 @@ import com.example.data.DocumentLinkAction
 import com.example.data.DocumentParent
 import com.example.data.DocumentSelection
 import com.example.data.DocumentSnapshot
+import com.example.data.DocumentSignature
+import com.example.data.DocumentSignatures
+import com.example.data.documentSignatures
 import com.example.data.DocumentSubject
 import com.example.data.DocumentType
 import com.example.data.documentCuts
@@ -53,6 +56,7 @@ import com.example.data.documentLinkRoot
 import com.example.data.documentQaLinks
 import com.example.data.documentSubjects
 import com.example.data.ecuador
+import com.example.data.pdfShareChooser
 import com.example.data.remote.SupabaseFailure
 import com.example.model.Student
 import com.example.ui.components.InstitutionalChipRow
@@ -70,8 +74,10 @@ internal fun DocumentosScreen(
     initialAssignment: String?,
     initialStudent: String?,
     studentCourse: String? = null,
+    related: List<Pair<String, () -> Unit>> = emptyList(),
     loadRoster: suspend (DocumentType, AttendanceGroup, DocumentSubject?) -> List<Student>,
     loadSnapshot: suspend (DocumentSelection) -> DocumentSnapshot,
+    loadSignatures: suspend (DocumentType, AttendanceGroup, DocumentSubject?) -> DocumentSignatures,
     loadParents: suspend (DocumentSnapshot) -> List<DocumentParent>,
     operateLink: suspend (DocumentSnapshot, DocumentLinkAction, DocumentParent?) -> DocumentLink,
 ) = if (data.periodId == null) {
@@ -100,7 +106,12 @@ internal fun DocumentosScreen(
     var rosterRevision by remember { mutableStateOf(0) }
     var rosterLoading by remember { mutableStateOf(false) }
     var rosterError by remember { mutableStateOf<String?>(null) }
-    var studentPicker by remember { mutableStateOf(false) }
+    val roles = group?.let { documentSignatures(type, it, subject) }.orEmpty()
+    var signers by remember(type, group, subject) { mutableStateOf<DocumentSignatures?>(null) }
+    var signerChoice by remember(type, group, subject) { mutableStateOf<Map<DocumentSignature, String>>(emptyMap()) }
+    var signerPicker by remember(type, group, subject) { mutableStateOf<DocumentSignature?>(null) }
+    var signatureError by remember(type, group, subject) { mutableStateOf<String?>(null) }
+    var signatureRetry by remember { mutableStateOf(0) }
     var choose by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -109,7 +120,7 @@ internal fun DocumentosScreen(
     var shareDialog by remember { mutableStateOf(false) }
     var pickedFor by remember { mutableStateOf<DocumentSelection?>(null) }
     val selection = if (group != null && cut != null && (!type.roster || students.any { it.id == studentId }))
-        DocumentSelection(period, type, group, subject?.id, subject?.code, studentId.takeIf { type.roster }, cut) else null
+        DocumentSelection(period, type, group, subject?.id, subject?.code, studentId.takeIf { type.roster }, cut, signerChoice) else null
     val visible = snapshot?.takeIf { it.selection == selection }
 
     LaunchedEffect(type, group, subject, rosterRevision) {
@@ -129,6 +140,18 @@ internal fun DocumentosScreen(
             rosterError = documentError(failure)
         } finally {
             rosterLoading = false
+        }
+    }
+
+    LaunchedEffect(type, group, subject, signatureRetry) {
+        if (group == null || roles.isEmpty()) return@LaunchedEffect
+        signatureError = null
+        try {
+            signers = loadSignatures(type, group, subject)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            signatureError = documentError(failure)
         }
     }
 
@@ -153,7 +176,7 @@ internal fun DocumentosScreen(
         val expected = pickedFor
         pickedFor = null
         if (uri != null && expected != null && visible?.selection == expected) {
-            runCatching { openWhatsapp(context, uri = uri) }.onFailure {
+            runCatching { context.startActivity(pdfShareChooser(uri)) }.onFailure {
                 status = "No se pudo abrir una aplicación para compartir el PDF."
             }
         }
@@ -177,7 +200,7 @@ internal fun DocumentosScreen(
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Text(data.period?.label.orEmpty(), style = MaterialTheme.typography.labelMedium)
+                    ReadOnlyDocumentField("Período lectivo", data.period?.label.orEmpty())
                     if (types.size > 1) InstitutionalChipRow(types, type, { it.label }, {
                         if (!busy) type = it
                     }, keyPrefix = "document_kind")
@@ -186,21 +209,25 @@ internal fun DocumentosScreen(
                     item { Text("No hay grupos autorizados para este documento.") }
                 } else if (group != null) {
                     item {
-                        Text("Curso y paralelo", style = MaterialTheme.typography.labelMedium)
-                        InstitutionalChipRow(groupOptions, group, { it.label }, {
-                            if (!busy) groupId = it.key
-                        }, keyPrefix = "document_group")
+                        if (groupOptions.size == 1) ReadOnlyDocumentField("Curso y paralelo", group.label)
+                        else {
+                            Text("Curso y paralelo", style = MaterialTheme.typography.labelMedium)
+                            InstitutionalChipRow(groupOptions, group, { it.label }, {
+                                if (!busy) groupId = it.key
+                            }, keyPrefix = "document_group")
+                        }
                         if (subject != null) {
-                            Text("Asignatura", style = MaterialTheme.typography.labelMedium)
-                            InstitutionalChipRow(subjects, subject, { it.name }, {
-                                if (!busy) subjectId = it.id
-                            }, keyPrefix = "document_subject")
+                            if (subjects.size == 1) ReadOnlyDocumentField("Asignatura", subject.name)
+                            else {
+                                Text("Asignatura", style = MaterialTheme.typography.labelMedium)
+                                InstitutionalChipRow(subjects, subject, { it.name }, {
+                                    if (!busy) subjectId = it.id
+                                }, keyPrefix = "document_subject")
+                            }
                         }
                     }
                     if (type.roster) item {
-                        TextButton(enabled = !busy && students.isNotEmpty(), onClick = { studentPicker = true }) {
-                            Text(students.firstOrNull { it.id == studentId }?.fullName ?: "Seleccionar estudiante")
-                        }
+                        DocumentStudentField(students, studentId, enabled = !busy) { studentId = it.id }
                         if (rosterLoading) Text("Consultando matrículas…")
                         else if (rosterError != null) {
                             Text(checkNotNull(rosterError))
@@ -213,6 +240,21 @@ internal fun DocumentosScreen(
                         }, keyPrefix = "document_cut")
                         else Text("No hay trimestres configurados para este período.")
                     }
+                    if (roles.isNotEmpty()) item {
+                        Text("Firmantes", style = MaterialTheme.typography.titleSmall)
+                        for (role in roles) {
+                            val current = signers?.options?.firstOrNull { it.id == signerChoice[role] }?.name
+                                ?: signers?.defaults?.get(role) ?: "Firma predeterminada"
+                            if (signers?.options.isNullOrEmpty()) ReadOnlyDocumentField(role.label, current)
+                            else OutlinedButton(enabled = !busy, onClick = { signerPicker = role }, modifier = Modifier.fillMaxWidth()) {
+                                Text("${role.label} · $current  ▾")
+                            }
+                        }
+                        if (signatureError != null) {
+                            Text(checkNotNull(signatureError))
+                            OutlinedButton(onClick = { signatureRetry++ }) { Text("Actualizar firmantes") }
+                        } else if (signers == null) Text("Consultando firmantes…")
+                    }
                     item {
                         PrimaryActionButton(enabled = selection != null && !busy && !rosterLoading,
                             modifier = Modifier.testTag("document_preview"), onClick = {
@@ -223,6 +265,9 @@ internal fun DocumentosScreen(
                                 }
                             }) { Text(if (busy) "Preparando…" else "Ver documento") }
                     }
+                }
+                if (studentCourse == null) related.forEach { (label, open) ->
+                    item { OutlinedButton(onClick = open, enabled = !busy) { Text(label) } }
                 }
                 status?.let { item { Text(it) } }
             }
@@ -260,11 +305,36 @@ internal fun DocumentosScreen(
         }
     }
 
-    if (studentPicker) {
-        StudentDocumentDialog(students, { studentPicker = false }) {
-            studentId = it.id
-            studentPicker = false
-        }
+    signerPicker?.let { role ->
+        AlertDialog(onDismissRequest = { signerPicker = null }, title = { Text(role.label) }, text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item {
+                    TextButton(onClick = { signerChoice = signerChoice - role; signerPicker = null }) {
+                        Text(signers?.defaults?.get(role) ?: "Firma predeterminada")
+                    }
+                }
+                items(signers?.options.orEmpty(), key = { it.id }) { signer ->
+                    TextButton(onClick = { signerChoice = signerChoice + (role to signer.id); signerPicker = null }) {
+                        Text(signer.name)
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { signerPicker = null }) { Text("Cerrar") } })
+    }
+
+}
+
+@Composable
+internal fun DocumentStudentField(students: List<Student>, selected: String?, enabled: Boolean = true, onSelect: (Student) -> Unit) {
+    var picker by remember { mutableStateOf(false) }
+    val name = students.firstOrNull { it.id == selected }?.fullName
+    if (students.size == 1 && name != null) ReadOnlyDocumentField("Estudiante", name)
+    else OutlinedButton(enabled = enabled && students.isNotEmpty(), onClick = { picker = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(name?.let { "Estudiante · $it  ▾" } ?: "Seleccionar estudiante  ▾")
+    }
+    if (picker) StudentDocumentDialog(students, { picker = false }) { student ->
+        picker = false
+        onSelect(student)
     }
 }
 
@@ -375,15 +445,21 @@ private fun DocumentLinkDialog(
     })
 }
 
-private fun openWhatsapp(context: Context, uri: Uri? = null, text: String? = null) {
-    val send = Intent(Intent.ACTION_SEND).apply {
-        type = if (uri == null) "text/plain" else "application/pdf"
-        text?.let { putExtra(Intent.EXTRA_TEXT, it) }
-        uri?.let {
-            putExtra(Intent.EXTRA_STREAM, it)
-            clipData = ClipData.newUri(context.contentResolver, "Documento PDF", it)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+@Composable
+internal fun ReadOnlyDocumentField(label: String, value: String) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+private fun openWhatsapp(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
     }
     for (app in listOf("com.whatsapp", "com.whatsapp.w4b")) {
         try {

@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,6 +108,7 @@ internal fun AcademicApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val report by viewModel.gradeReport.collectAsStateWithLifecycle()
     val annual by viewModel.annualGrades.collectAsStateWithLifecycle()
+    val annualSaving by viewModel.annualSaving.collectAsStateWithLifecycle()
     val costaDraft by viewModel.costaGradeDraft.collectAsStateWithLifecycle()
     val costaQueued by viewModel.costaQueuedGrades.collectAsStateWithLifecycle()
     val academicData = LocalAcademicData.current
@@ -155,6 +160,7 @@ internal fun AcademicApp(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .background(MaterialTheme.colorScheme.background)
     ) {
         val isExpandedTablet = maxWidth >= 840.dp
@@ -172,7 +178,7 @@ internal fun AcademicApp(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
@@ -208,6 +214,7 @@ internal fun AcademicApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 if (showNavRail) {
                     AcademicNavigationRail(
@@ -347,6 +354,8 @@ internal fun AcademicApp(
                                 selectedTrimester = state.selectedGradeTrimester,
                                 showAnnualSummary = state.showAnnualGradeSummary,
                                 annualGrades = annual,
+                                annualSaving = annualSaving,
+                                onSaveRemedial = viewModel::saveRemedialGrade,
                                 gradeNotice = state.gradeNotice,
                                 annualError = state.annualGradeError,
                                 refreshing = state.isScheduleLoading,
@@ -386,7 +395,6 @@ internal fun AcademicApp(
                                 onSelectCourse = viewModel::selectCourseFilter,
                                 onSearchChange = viewModel::updateStudentSearch,
                                 onSelectStudent = viewModel::selectStudentDossier,
-                                onOpenDetalleNotas = viewModel::openDetailNotesForStudent,
                                 onOpenDocument = viewModel::openStudentDocument,
                                 onOpenGrades = { aId ->
                                     viewModel.selectGradeAssignment(aId)
@@ -432,13 +440,22 @@ internal fun AcademicApp(
                                 AppScreen.CERTIFICADOS -> listOf(DocumentType.CERTIFICATE, DocumentType.CERTIFICATE_LEARNING)
                                 AppScreen.INFORMES_APRENDIZAJE -> listOf(DocumentType.LEARNING)
                                 AppScreen.REPORTE_NOTAS -> listOf(DocumentType.SUBJECT)
-                                else -> listOf(DocumentType.GRADES, DocumentType.ATTENDANCE, DocumentType.DEVELOPMENT)
+                                else -> listOf(DocumentType.GRADES, DocumentType.ATTENDANCE, DocumentType.DEVELOPMENT, DocumentType.LEARNING)
+                            },
+                            related = when (state.currentScreen) {
+                                AppScreen.BOLETINES_PDF -> listOf(
+                                    "Consulta local de boletines" to { viewModel.openScreen(AppScreen.CONSULTA_BOLETIN_LOCAL) },
+                                    "Historial documental" to { viewModel.openScreen(AppScreen.HISTORIAL_DOCUMENTAL) },
+                                )
+                                AppScreen.REPORTE_NOTAS -> listOf("Detalle de notas" to { viewModel.openScreen(AppScreen.DETALLE_NOTAS) })
+                                else -> emptyList()
                             },
                             initialAssignment = state.detailAssignmentId,
                             initialStudent = state.detailStudentId,
                             studentCourse = state.studentDocumentCourseId,
                             loadRoster = viewModel::documentRoster,
                             loadSnapshot = viewModel::documentSnapshot,
+                            loadSignatures = viewModel::documentSignatures,
                             loadParents = viewModel::documentParents,
                             operateLink = viewModel::documentLink,
                         )

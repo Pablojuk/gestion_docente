@@ -16,6 +16,40 @@ const asLogos = (custom: boolean[]) => ({
   mineduc: custom[1] ? base + 'logo-mineduc' : logosBase.mineduc,
 })
 
+function withSelectedSignatures(defaults: ReturnType<typeof defaultSignatures>, rows: any = {}) {
+  return Object.assign(defaults, Object.fromEntries(Object.entries(rows).map(([role, person]) => [role, firmaDocente(person as Parameters<typeof firmaDocente>[0])])))
+}
+
+function defaultSignatures(tutor: any, rector: string, docente: string) {
+  return { tutor: firmaDocente(tutor), rector: firmaRectorado(rector), docente }
+}
+
+function adaptScreenColumns(parsed: Document, kind: string, attendance: boolean) {
+  if (kind !== 'certificado' && !attendance) return
+  const certificateHead = /^(?:promedio(?: anual)?|supletorio|nota definitiva|definitiva)$/
+  for (const table of parsed.querySelectorAll('table')) {
+    for (const cell of table.querySelectorAll('th')) {
+      const label = (cell.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+      const isCertificateColumn = kind === 'certificado' && certificateHead.test(label)
+      const col = cell.parentElement?.parentElement?.querySelectorAll('tr').length === 1
+        ? table.querySelectorAll('col')[cell.cellIndex] : null
+      const isAttendanceColumn = attendance && col?.matches('.c-dias,.c-pres,.c-finj,.c-fjus,.c-p,.c-f,.c-j')
+      if (!isCertificateColumn && !isAttendanceColumn) continue
+      cell.classList.add('android-wide-heading')
+      table.classList.add('android-scroll-columns')
+    }
+  }
+  const style = parsed.createElement('style')
+  style.textContent = `@media screen {
+    table.android-scroll-columns { table-layout: auto !important; min-width: max-content; }
+    table.android-scroll-columns th.android-wide-heading {
+      min-width: 6.5em; white-space: normal !important; overflow-wrap: normal;
+      line-height: 1.2; padding-inline: 0.45em;
+    }
+  }`
+  parsed.head.append(style)
+}
+
 export async function render(kind: string, data: any, customLogos: boolean[] = []) {
   const logos = asLogos(customLogos)
   let document: { html: string, titulo: string, nombrePdf: string }
@@ -36,22 +70,23 @@ export async function render(kind: string, data: any, customLogos: boolean[] = [
       break
     }
     case 'boletin': {
-      const { tutor, asignacion, institucion, ...rest } = data
-      const firmas = { tutor: firmaDocente(tutor), rector: firmaRectorado(institucion.rector), docente: firmaDocente(asignacion.docente) }
+      const { tutor, asignacion, institucion, firmantesAndroid, ...rest } = data
+      const firmas = withSelectedSignatures(defaultSignatures(tutor, institucion.rector, firmaDocente(asignacion.docente)), firmantesAndroid)
       document = await generarReporte({ ...rest, asignacion, institucion, firmas, logos })
       break
     }
     case 'desarrollo': {
-      const { tutor, asignaciones, institucion, periodo, trimestres, anual, datos, alumno } = data
+      const { tutor, asignaciones, institucion, periodo, trimestres, anual, datos, alumno, firmantesAndroid } = data
       const docente = [...new Set(asignaciones.map(a => firmaDocente(a.docente)).filter(Boolean))].join(' · ')
       document = await generarBoletinDesarrollo(asignaciones, institucion, periodo, trimestres, anual, datos, alumno,
-        { tutor: firmaDocente(tutor), rector: firmaRectorado(institucion.rector), docente }, logos)
+        withSelectedSignatures(defaultSignatures(tutor, institucion.rector, docente), firmantesAndroid), logos)
       break
     }
     default: throw new Error('Tipo de documento no disponible.')
   }
   const parsed = new DOMParser().parseFromString(document.html, 'text/html')
   if (kind === 'certificado' || kind === 'aprendizaje-certificados') quitarObservacionesDeAprendizaje(parsed)
+  adaptScreenColumns(parsed, kind, kind === 'boletin' && data.tipo === 'asistencia')
   parsed.querySelectorAll('script,iframe,object,embed,form,base,meta[http-equiv]').forEach(node => node.remove())
   const csp = parsed.createElement('meta')
   csp.httpEquiv = 'Content-Security-Policy'

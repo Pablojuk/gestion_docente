@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +63,9 @@ import com.example.data.contract
 import com.example.data.editableSheet
 import com.example.data.gradeChoices
 import com.example.data.rows
-import com.example.data.remote.AnnualGrade
+import com.example.data.remote.AnnualGradebook
+import com.example.data.admitsAnnualClosure
+import com.example.data.costaNotebook
 import com.example.model.AssessmentCategory
 import com.example.model.GradeCalculator
 import com.example.model.GradeColumn
@@ -72,13 +76,16 @@ import com.example.ui.components.InstitutionalChipRow
 import com.example.ui.components.SemanticBadge
 import com.example.ui.theme.academicColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CalificacionesScreen(
     schoolYear: String,
     selectedAssignmentId: String,
     selectedTrimester: Trimester,
     showAnnualSummary: Boolean,
-    annualGrades: List<AnnualGrade>?,
+    annualGrades: AnnualGradebook?,
+    annualSaving: Boolean,
+    onSaveRemedial: (String, String, (String?) -> Unit) -> Unit,
     gradeNotice: String?,
     annualError: String?,
     refreshing: Boolean,
@@ -181,26 +188,26 @@ internal fun CalificacionesScreen(
                     { "${it.courseShortCode} · ${it.gridCode}" }, { onSelectAssignment(it.id) }, keyPrefix = "grade_assign")
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                InstitutionalChipRow(
-                    items = listOf("T1", "T2", "T3", "Anual"),
-                    selectedItem = if (showAnnualSummary) "Anual" else selectedTrimester.shortLabel,
-                    labelProvider = { it },
-                    onSelect = { label ->
-                        when (label) {
-                            "T1" -> onSelectTrimester(Trimester.T1)
-                            "T2" -> onSelectTrimester(Trimester.T2)
-                            "T3" -> onSelectTrimester(Trimester.T3)
-                            else -> onToggleAnnualSummary(true)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    keyPrefix = "grade_tri"
-                )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for ((index, term) in listOf(Trimester.T1, Trimester.T2, Trimester.T3).withIndex()) {
+                    androidx.compose.material3.FilterChip(selected = !showAnnualSummary && term == selectedTrimester,
+                        enabled = !annualSaving, onClick = { onSelectTrimester(term) }, label = { Text(term.shortLabel) },
+                        modifier = Modifier.testTag("grade_tri_$index"))
+                }
+                val costaNotebook = if (costa) remember(academicData, assignment.id, selectedTrimester) {
+                    academicData.costaNotebook(assignment.id, selectedTrimester)
+                } else null
+                val canSave = !showAnnualSummary && (editable ||
+                    (costaNotebook?.editable == true && costaNotebook.target !in costaQueued))
+                val hasAnnual = academicData.admitsAnnualClosure(assignment.id)
+                if (hasAnnual || canSave) Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (hasAnnual) androidx.compose.material3.FilterChip(selected = showAnnualSummary, enabled = !annualSaving,
+                        onClick = { onToggleAnnualSummary(true) }, label = { Text("Anual") },
+                        modifier = Modifier.testTag("grade_tri_3"))
+                    if (canSave) PrimaryActionButton(onClick = onSaveGrades, enabled = hasUnsavedChanges,
+                        modifier = Modifier.testTag("save_grades_button")) { Text("Guardar cuaderno") }
+                }
             }
             Text(contract.profile.fullLabel, style = MaterialTheme.typography.labelMedium, color = ac.textSecondary)
         }
@@ -216,38 +223,10 @@ internal fun CalificacionesScreen(
         // Contenido principal según selección (Anual / Numérico / Cualitativo)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
-                showAnnualSummary -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when {
-                        annualError != null -> item {
-                            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(annualError)
-                                    OutlinedButton(onClick = { onToggleAnnualSummary(true) }) { Text("Reintentar") }
-                                }
-                            }
-                        }
-                        annualGrades == null -> item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LinearProgressIndicator(Modifier.fillMaxWidth())
-                                Text("Consultando el cierre anual…")
-                            }
-                        }
-                        annualGrades.isEmpty() -> item { Text("No hay resultados anuales para esta selección.") }
-                    }
-                    items(annualGrades.orEmpty()) { row ->
-                        Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ac.cardBorder)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(row.name, style = MaterialTheme.typography.titleSmall)
-                                fun formatted(value: Int?) = GradeCalculator.formatScore(value?.div(100.0))
-                                Text("T1 ${formatted(row.trimester1)} · T2 ${formatted(row.trimester2)} · T3 ${formatted(row.trimester3)}")
-                                Text("Promedio ${formatted(row.average)} · Definitiva ${formatted(row.final)}", color = ac.textSecondary)
-                            }
-                        }
-                    }
-                }
+                showAnnualSummary -> AnnualNotebook(annualGrades, annualError, annualSaving,
+                    onRefresh = { onToggleAnnualSummary(true) }, onSave = onSaveRemedial)
                 costa -> CostaNotebookScreen(academicData, assignment.id, selectedTrimester, costaDraft, costaQueued,
-                    onCostaChange, onSaveGrades, refreshing, onRetry)
+                    onCostaChange, refreshing, onRetry)
                 selectedProfile.isNumeric -> {
                     QuantitativeSpreadsheetContent(
                         courseId = assignment.courseId,
@@ -289,54 +268,7 @@ internal fun CalificacionesScreen(
             }
         }
 
-        // Barra inferior fija: GUARDAR CALIFICACIONES
-        if (!showAnnualSummary && editable) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                ) {
-                    HorizontalDivider(color = ac.cardBorder)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (hasUnsavedChanges) "Borrador sin guardar" else "Sin cambios pendientes",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (hasUnsavedChanges) ac.pendingText else ac.textSecondary
-                            )
-                            Text(
-                                text = "Se conserva en el dispositivo hasta sincronizar",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ac.textTertiary
-                            )
-                        }
-                        PrimaryActionButton(
-                            onClick = onSaveGrades,
-                            enabled = hasUnsavedChanges,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("save_grades_button")
-                        ) {
-                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("GUARDAR", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-        }
+
     }
 
     qualitativeCell?.let { (student, indicator) ->

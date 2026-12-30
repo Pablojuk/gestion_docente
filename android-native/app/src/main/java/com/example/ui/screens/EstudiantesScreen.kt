@@ -71,7 +71,6 @@ internal fun EstudiantesScreen(
     onSelectCourse: (String) -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectStudent: (String?) -> Unit,
-    onOpenDetalleNotas: (String, String) -> Unit,
     onOpenDocument: (String, String, DocumentType) -> Unit,
     onOpenGrades: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
@@ -99,7 +98,6 @@ internal fun EstudiantesScreen(
             savedNumericGrades = savedNumericGrades,
             savedAttendance = savedAttendance,
             onBack = { onSelectStudent(null) },
-            onOpenDetalleNotas = { onOpenDetalleNotas(course.id, selectedStudent.id) },
             onOpenDocument = { onOpenDocument(course.id, selectedStudent.id, it) },
             onOpenGrades = {
                 val aid = academicData.assignments.firstOrNull { it.courseId == course.id }?.id ?: ""
@@ -240,7 +238,6 @@ private fun StudentAcademicDossier(
     savedNumericGrades: Map<String, Map<String, Double?>>,
     savedAttendance: Map<String, AttendanceRecord>,
     onBack: () -> Unit,
-    onOpenDetalleNotas: () -> Unit,
     onOpenDocument: (DocumentType) -> Unit,
     onOpenGrades: () -> Unit,
     onOpenAttendance: () -> Unit
@@ -362,45 +359,36 @@ private fun StudentAcademicDossier(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Cuaderno", style = MaterialTheme.typography.labelMedium)
                             }
+                            val reportIssue = academicData.studentDocumentIssue(courseId, student.id, DocumentType.SUBJECT)
                             PrimaryActionButton(
-                                onClick = onOpenDetalleNotas,
+                                onClick = { onOpenDocument(DocumentType.SUBJECT) },
+                                enabled = reportIssue == null,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) {
                                 Icon(Icons.Rounded.Assessment, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Detalle notas", style = MaterialTheme.typography.labelMedium)
+                                Text("Reporte individual de notas", style = MaterialTheme.typography.labelMedium)
                             }
+                        }
+                        academicData.studentDocumentIssue(courseId, student.id, DocumentType.SUBJECT)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
                         }
                     }
                 }
             }
 
-            item(key = "dossier_docs") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, ac.cardBorder)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Documentos disponibles", style = MaterialTheme.typography.titleSmall, color = ac.textPrimary)
-                        val documents = listOf(
-                            DocumentType.CERTIFICATE to "Certificados del estudiante",
-                            DocumentType.SUBJECT to "Reportes individuales de notas",
-                        )
-                        for ((type, label) in documents) {
-                            val issue = academicData.studentDocumentIssue(courseId, student.id, type)
-                            OutlinedButton(enabled = issue == null, onClick = { onOpenDocument(type) },
-                                shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(label)
-                            }
-                            if (issue != null) Text(issue, style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
+            if (academicData.attendanceGroups.any { it.key == courseId && it.tutor }) {
+                item(key = "dossier_docs") {
+                    val issue = academicData.studentDocumentIssue(courseId, student.id, DocumentType.CERTIFICATE)
+                    Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(enabled = issue == null, onClick = { onOpenDocument(DocumentType.CERTIFICATE) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Certificados del estudiante")
                         }
+                        if (issue != null) Text(issue, style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
                     }
                 }
             }

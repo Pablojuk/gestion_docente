@@ -205,13 +205,7 @@ fun BoletinesScreen(
                             onSelect = { onSelectCourse(it.id) },
                             keyPrefix = "rep_course"
                         )
-                        if (student != null) InstitutionalChipRow(
-                            items = course.students,
-                            selectedItem = student,
-                            labelProvider = { it.fullName.substringBefore(",") },
-                            onSelect = { onSelectStudent(it.id) },
-                            keyPrefix = "rep_student"
-                        )
+                        DocumentStudentField(course.students, student?.id) { onSelectStudent(it.id) }
                     }
                 }
             }

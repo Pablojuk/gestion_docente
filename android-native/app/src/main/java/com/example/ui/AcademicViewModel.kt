@@ -34,7 +34,7 @@ import com.example.data.trimesterFor
 import com.example.data.remote.text
 import java.io.IOException
 import com.example.data.remote.GradeReport
-import com.example.data.remote.AnnualGrade
+import com.example.data.remote.AnnualGradebook
 import com.example.data.remote.SupabaseFailure
 import java.time.Instant
 import java.time.LocalDate
@@ -777,11 +777,14 @@ internal class AcademicViewModel(
         if (!_uiState.value.showAnnualGradeSummary) annualJob?.cancel()
     }
 
-    private val annual = MutableStateFlow<List<AnnualGrade>?>(null)
+    private val annual = MutableStateFlow<AnnualGradebook?>(null)
+    private val savingAnnual = MutableStateFlow(false)
+    val annualSaving = savingAnnual.asStateFlow()
     val annualGrades = annual.asStateFlow()
     private var annualJob: kotlinx.coroutines.Job? = null
 
     fun toggleAnnualGradeSummary(show: Boolean) {
+        if (savingAnnual.value) return
         if (_uiState.value.hasUnsavedGradeChanges) {
             _uiState.update { it.copy(gradeNotice = "Guarda el borrador antes de consultar el cierre anual.") }
             return
@@ -802,6 +805,37 @@ internal class AcademicViewModel(
             } catch (_: Exception) {
                 _uiState.update { it.copy(annualGradeError = "No se pudo cargar el cierre anual. Comprueba tu conexión y vuelve a intentarlo.") }
             }
+        }
+    }
+
+    fun saveRemedialGrade(student: String, value: String, onResult: (String?) -> Unit) {
+        val book = annual.value ?: return
+        val state = _uiState.value
+        if (savingAnnual.value || !state.showAnnualGradeSummary || !book.allowsRemedial ||
+            book.grades.none { it.id == student && it.eligible }) return
+        val data = academic
+        savingAnnual.value = true
+        viewModelScope.launch {
+            val message = try {
+                val result = repository.saveRemedialGrade(data, state.selectedGradeAssignmentId, book.revision, student, value)
+                if (academic.owner == data.owner && academic.periodId == data.periodId && _uiState.value.showAnnualGradeSummary &&
+                    _uiState.value.selectedGradeAssignmentId == state.selectedGradeAssignmentId) annual.value = result
+                null
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: SupabaseFailure) {
+                when (failure.code) {
+                    "40001" -> "El cierre cambió. Cierra este cuadro y actualiza el cuaderno antes de volver a editar."
+                    "42501" -> "Tu cuenta ya no puede guardar supletorios para esta asignatura."
+                    "P0001" -> "El período, el cierre o el estudiante ya no permite esta operación. Actualiza el cuaderno."
+                    else -> "El servidor no confirmó el guardado. Actualiza el cuaderno antes de volver a intentarlo."
+                }
+            } catch (_: Exception) {
+                "No se pudo confirmar el guardado. Comprueba tu conexión y actualiza el cuaderno."
+            } finally {
+                savingAnnual.value = false
+            }
+            onResult(message)
         }
     }
 
@@ -1101,6 +1135,13 @@ internal class AcademicViewModel(
         val access = documentAccess(data)
         return repository.documentos.roster(access.token, period, group, type.tutoringOnly, subject?.code)
     }
+
+    suspend fun documentSignatures(type: DocumentType, group: AttendanceGroup, subject: DocumentSubject?) =
+        academic.let { data ->
+            val period = data.periodId ?: throw AccessDenied("Selecciona el período lectivo.")
+            val access = documentAccess(data)
+            repository.documentos.signatures(access.token, period, type, group, subject?.code)
+        }
 
     suspend fun documentSnapshot(selection: DocumentSelection): DocumentSnapshot {
         val data = academic

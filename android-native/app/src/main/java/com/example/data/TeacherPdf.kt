@@ -175,19 +175,24 @@ object TeacherPdf {
                 "${context.packageName}.fileprovider",
                 file
             )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/pdf"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "$subject")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            intent.clipData = android.content.ClipData.newRawUri("PDF", uri)
-            val chooser = Intent.createChooser(intent, "Compartir PDF")
-            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val chooser = pdfShareChooser(uri, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
             true
         } catch (_: Exception) {
             false
         }
     }
+}
+
+
+internal fun pdfShareChooser(uri: android.net.Uri, subject: String? = null): Intent {
+    require(uri.scheme == "content")
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = android.content.ClipData.newRawUri("Documento PDF", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return Intent.createChooser(send, "Compartir PDF").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }

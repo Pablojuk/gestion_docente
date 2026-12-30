@@ -45,12 +45,7 @@ class CostaNotebookScreenTest {
         compose.setContent {
             GestionDocenteTheme {
                 CostaNotebookScreen(data, "materia", Trimester.T3, draft.value, queued.value,
-                    onChange = { notebook, body -> draft.value = GradeWrite(notebook.target, notebook.rpc, body) },
-                    onSave = {
-                        val write = checkNotNull(draft.value)
-                        queued.value = mapOf(write.target to write.arguments)
-                        draft.value = null
-                    })
+                    onChange = { notebook, body -> draft.value = GradeWrite(notebook.target, notebook.rpc, body) })
             }
         }
         compose.onNodeWithText("Aporte 1").assertIsDisplayed()
@@ -68,7 +63,11 @@ class CostaNotebookScreenTest {
         compose.onNodeWithText("Pendiente", substring = false).performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithTag("costa_note_field").performTextInput("9,25")
         compose.onNodeWithText("Aplicar").performClick()
-        compose.onNodeWithTag("save_grades_button").performClick()
+        compose.runOnIdle {
+            val write = checkNotNull(draft.value)
+            queued.value = mapOf(write.target to write.arguments)
+            draft.value = null
+        }
         compose.onNodeWithText("Guardado en el dispositivo. Consulta el estado en Sincronización.").assertIsDisplayed()
         compose.runOnIdle {
             val body = queued.value.values.single()
@@ -101,7 +100,7 @@ class CostaNotebookScreenTest {
         }"""))
         compose.setContent {
             GestionDocenteTheme {
-                CostaNotebookScreen(data, "materia", Trimester.T1, null, emptyMap(), { _, _ -> }, {})
+                CostaNotebookScreen(data, "materia", Trimester.T1, null, emptyMap(), { _, _ -> })
             }
         }
         compose.onNodeWithText("Sumativa", substring = false).performScrollTo().performClick()

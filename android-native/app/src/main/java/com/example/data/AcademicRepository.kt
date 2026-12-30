@@ -30,7 +30,9 @@ import com.example.data.remote.AcademicRemote
 import com.example.data.remote.attendanceWasSaved
 import com.example.data.remote.notebookWasSaved
 import com.example.data.remote.GradeReport
-import com.example.data.remote.AnnualGrade
+import com.example.data.remote.AnnualGradebook
+import com.example.data.remote.annualGradebook
+import com.example.data.remote.remedialValue
 import com.example.data.remote.objects
 import com.example.model.Trimester
 import com.example.data.remote.SupabaseApi
@@ -179,19 +181,24 @@ internal class AcademicRepository(private val context: Application) {
         }
     }
 
-    suspend fun annualGrades(data: AcademicData, assignment: String): List<AnnualGrade> {
-        val group = data.groupContext(assignment) ?: return emptyList()
-        val access = auth.access(data.owner) ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
-        val body = jsonObject("p_periodo" to data.periodId, "p_curso" to group.getString("curso_id"),
+    suspend fun annualGrades(data: AcademicData, assignment: String): AnnualGradebook =
+        annualOperation(data, assignment)
+
+    suspend fun saveRemedialGrade(data: AcademicData, assignment: String, revision: Int, student: String, score: String): AnnualGradebook =
+        annualOperation(data, assignment, revision, jsonObject(student to remedialValue(score)))
+
+    private suspend fun annualOperation(data: AcademicData, assignment: String, revision: Int? = null, grades: JSONObject? = null): AnnualGradebook {
+        val group = data.groupContext(assignment) ?: throw AccessDenied("Selecciona una asignatura.")
+        val course = group.getString("curso_id")
+        val access = auth.access(data.owner, recheck = grades != null) ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+        val body = jsonObject("p_periodo" to data.periodId, "p_curso" to course,
             "p_paralelo" to group.getString("paralelo_id"), "p_asignatura" to group.getString("asignatura_id"))
-        val rpc = if (access.scoped) "consultar_cierre_android" else "gestionar_cierre_anual".also {
-            body.put("p_accion", "consultar")
-        }
+        if (grades != null) body.put("p_revision", revision).put("p_notas", grades)
+        val rpc = if (access.scoped) {
+            if (grades == null) "consultar_cierre_android" else "guardar_supletorios_android"
+        } else "gestionar_cierre_anual".also { body.put("p_accion", if (grades == null) "consultar" else "guardar") }
         val result = api.rpc(rpc, body, access.token) as JSONObject
-        return result.rows("filas").map { row ->
-            fun score(key: String) = (row.opt(key) as? Number)?.toInt()
-            AnnualGrade(row.getString("nombre"), score("t1"), score("t2"), score("t3"), score("promedio"), score("definitiva"))
-        }
+        return result.annualGradebook(course, data.usesCostaNotebook(assignment))
     }
 
     suspend fun gradeReport(data: AcademicData, assignment: String, student: String, term: Trimester): GradeReport {

@@ -292,3 +292,12 @@ internal fun jsonScore(input: String): Int? {
     val hundredths = parts.first().toInt() * 100 + parts.getOrElse(1) { "" }.padEnd(2, '0').toInt()
     return hundredths.takeIf { it in 100..1000 }
 }
+
+
+internal fun AcademicData.admitsAnnualClosure(assignment: String): Boolean {
+    val group = groupContext(assignment) ?: return false
+    return group.optString("curso_id") in setOf("CUR-001", "CUR-002", "CUR-003", "CUR-004", "CUR-005",
+        "CUR-006", "CUR-007", "CUR-008", "CUR-009") &&
+        Regex("^ASIG-(00[1-9]|01[0-3]|EPC)$").matches(group.optString("asignatura_id")) &&
+        contract(assignment) in setOf(NotebookContract.NUMERIC, NotebookContract.PROJECT)
+}

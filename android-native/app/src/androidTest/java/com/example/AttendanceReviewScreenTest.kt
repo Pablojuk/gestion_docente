@@ -3,8 +3,8 @@ package com.example
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +24,7 @@ import com.example.ui.AcademicViewModel
 import com.example.ui.theme.GestionDocenteTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,13 +57,13 @@ class AttendanceReviewScreenTest {
         }
     }
 
-    @Test fun showsTheTutoringReasonAndKeepsReportsAndAttendanceForNinthGrade() {
+    @Test fun hidesCertificatesAndKeepsReportsAndAttendanceForNinthGrade() {
         val viewModel = setContent(tutor = false, course = "CUR-005", name = "9.º EGB")
         val dossier = compose.onNodeWithTag("student_dossier")
-        dossier.performScrollToNode(hasText("Reportes individuales de notas"))
-        compose.onNodeWithText("Certificados del estudiante").assertIsNotEnabled()
-        compose.onNodeWithText("La emisión de certificados corresponde al tutor de este curso y paralelo.").assertIsDisplayed()
-        compose.onNodeWithText("Reportes individuales de notas").performClick()
+        dossier.performScrollToNode(hasText("Reporte individual de notas"))
+        compose.onNodeWithText("Certificados del estudiante").assertDoesNotExist()
+        compose.onNodeWithText("Detalle notas").assertDoesNotExist()
+        compose.onNodeWithText("Reporte individual de notas").performClick()
         compose.runOnIdle {
             assertEquals(AppScreen.REPORTE_NOTAS, viewModel.uiState.value.currentScreen)
             assertEquals("matricula-seleccionada", viewModel.uiState.value.detailStudentId)
@@ -89,6 +90,16 @@ class AttendanceReviewScreenTest {
             assertEquals(null, viewModel.uiState.value.snackbarMessage)
             assertEquals(Trimester.T1, viewModel.uiState.value.selectedGradeTrimester)
         }
+    }
+
+    @Test fun keepsNotebookSaveNextToAnnualAndAboveTheContent() {
+        val viewModel = setContent(tutor = true, course = "CUR-005", name = "9.º EGB")
+        compose.runOnIdle { viewModel.openScreen(AppScreen.CALIFICACIONES) }
+        val annual = compose.onNodeWithText("Anual").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val save = compose.onNodeWithTag("save_grades_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val partial = compose.onNodeWithText("Parcial 1", substring = false).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(save.left > annual.left)
+        assertTrue(save.bottom < partial.bottom)
     }
 
     private fun setContent(tutor: Boolean, course: String = "CUR-007", name: String = "8.º EGB"): AcademicViewModel {

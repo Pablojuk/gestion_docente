@@ -30,7 +30,36 @@ internal data class DocumentCut(val term: String?, val label: String, val partia
 internal data class DocumentSelection(
     val period: String, val type: DocumentType, val group: AttendanceGroup,
     val assignment: String?, val subject: String?, val student: String?, val cut: DocumentCut,
+    val signers: Map<DocumentSignature, String> = emptyMap(),
 )
+
+internal enum class DocumentSignature(val key: String, val label: String) {
+    TEACHER("docente", "Docente responsable"),
+    COORDINATOR("coordinador", "Coordinación de área"),
+    TUTOR("tutor", "Tutoría del curso"),
+    RECTOR("rector", "Rectorado o Dirección"),
+}
+
+internal data class DocumentSigner(val id: String, val details: JSONObject) {
+    val name: String get() = listOfNotNull(details.text("titulo"), details.text("nombres"), details.text("apellidos"))
+        .joinToString(" ")
+}
+
+internal data class DocumentSignatures(val defaults: Map<DocumentSignature, String>, val options: List<DocumentSigner>)
+
+internal fun documentSignatures(type: DocumentType, group: AttendanceGroup, subject: DocumentSubject?): List<DocumentSignature> {
+    val teacher = DocumentSignature.TEACHER
+    val tutor = DocumentSignature.TUTOR
+    val rector = DocumentSignature.RECTOR
+    return when (type) {
+        DocumentType.CERTIFICATE -> listOf(tutor, rector)
+        DocumentType.ATTENDANCE -> listOf(teacher, tutor, rector)
+        DocumentType.DEVELOPMENT -> listOf(teacher, rector)
+        DocumentType.GRADES -> if (NotebookContract.from(group.course, subject?.code.orEmpty()).usesCostaPartials)
+            listOf(teacher, DocumentSignature.COORDINATOR, tutor, rector) else listOf(teacher, rector)
+        else -> emptyList()
+    }
+}
 
 internal data class DocumentSubject(val id: String, val code: String, val name: String, val group: AttendanceGroup)
 internal data class DocumentLogo(val mime: String, val bytes: ByteArray)
@@ -124,9 +153,37 @@ internal class Documentos(private val api: SupabaseApi) {
         return rows.map { Student(it.getString("id"), it.getString("nombre")) }
     }
 
+    suspend fun signatures(token: String, period: String, type: DocumentType, group: AttendanceGroup, subject: String?): DocumentSignatures {
+        val result = request("firmantes_documento_android", jsonObject(
+            "p_periodo" to period, "p_curso" to group.course, "p_paralelo" to group.parallel,
+            "p_asignatura" to subject, "p_certificado" to (type == DocumentType.CERTIFICATE),
+        ), token)
+        val defaults = buildMap {
+            for (role in listOf(DocumentSignature.TEACHER, DocumentSignature.TUTOR)) {
+                result.optJSONObject(role.key)?.let { put(role, DocumentSigner("", it).name) }
+            }
+            result.text("rector")?.let { put(DocumentSignature.RECTOR, it) }
+        }
+        return DocumentSignatures(defaults, result.rows("opciones").map { DocumentSigner(it.getString("id"), it) })
+    }
+
     suspend fun snapshot(token: String, selection: DocumentSelection, terms: List<String>): DocumentSnapshot = coroutineScope {
         val logos = async { logos(token) }
         val type = selection.type
+        val signatures = selection.signers.takeIf { it.isNotEmpty() }?.let { choices ->
+            if (type !in setOf(DocumentType.GRADES, DocumentType.ATTENDANCE, DocumentType.DEVELOPMENT))
+                throw AccessDenied("Tu sesión no permite cambiar firmantes en este documento.")
+            async {
+                val options = signatures(token, selection.period, type, selection.group, selection.subject).options
+                val subject = selection.subject?.let { DocumentSubject("", it, "", selection.group) }
+                val authorized = documentSignatures(type, selection.group, subject)
+                choices.entries.fold(JSONObject()) { result, (role, id) ->
+                    val signer = options.firstOrNull { it.id == id }
+                    if (role !in authorized || signer == null) throw AccessDenied("Actualiza la selección de firmantes.")
+                    result.put(role.key, signer.details)
+                }
+            }
+        }
         var kind = type.kind
         var mayPrint = true
         var revision: String? = null
@@ -166,6 +223,7 @@ internal class Documentos(private val api: SupabaseApi) {
                 },
             ), token)
         }
+        signatures?.await()?.let { payload.put("firmantesAndroid", it) }
         DocumentSnapshot(selection, kind, payload, mayPrint, revision, logos.await(), gradeVersions)
     }
 
