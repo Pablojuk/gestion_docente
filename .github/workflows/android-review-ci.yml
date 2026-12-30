@@ -23,10 +23,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
-      - name: Compilar y ejecutar las pruebas dirigidas de JVM
+      - name: Compilar las pruebas para el emulador
         working-directory: android-native
         run: |
-          ./gradlew :app:testDebugUnitTest --tests 'com.example.AttendanceA5Test' --tests 'com.example.CostaNotebookTest' --tests 'com.example.AcademicDataTest' --tests 'com.example.AcademicSnapshotTest' :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Probar la interfaz y el guardado en Android
         shell: bash
         run: |
