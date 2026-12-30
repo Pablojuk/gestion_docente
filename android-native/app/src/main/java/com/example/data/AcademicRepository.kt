@@ -199,6 +199,14 @@ internal class AcademicRepository(private val context: Application) {
         val report = result.getJSONObject("informe")
         val scores = report.optJSONObject("notas") ?: JSONObject()
         val columns = report.optJSONArray("insumos")?.objects().orEmpty()
+        val expires = if (!documentQaLinks) result.text("vence_en") else try {
+            publicDetailOperation(data, assignment, student, term, DocumentLinkAction.STATUS).text("vence_en")
+        } catch (failure: SupabaseFailure) {
+            if (failure.status !in setOf(403,404,412)) throw failure
+            null
+        } catch (_: IOException) {
+            null
+        }
         return GradeReport(result.getString("version"), columns.map { column ->
             val value = scores.opt(column.getString("id"))
             column.getString("titulo") to when (value) {
@@ -206,17 +214,32 @@ internal class AcademicRepository(private val context: Application) {
                 is String -> value
                 else -> "—"
             }
-        }, report.text("valoracion"), result.text("vence_en"))
+        }, report.text("valoracion"), expires)
     }
 
     suspend fun shareGradeReport(data: AcademicData, assignment: String, student: String, term: Trimester, version: String): Pair<String, String> {
         val origin = documentLinkRoot ?: throw AccessDenied("El portal autorizado del período no está configurado.")
-        val result = reportOperation(data, assignment, student, term, "crear", version)
-        return DocumentRoute.DETAIL.uri(origin, result.getString("token")) to result.getString("vence_en")
+        val result = if (documentQaLinks) publicDetailOperation(data, assignment, student, term, DocumentLinkAction.CREATE, version)
+            else reportOperation(data, assignment, student, term, "crear", version)
+        val route = if (documentQaLinks) DocumentRoute.NOTES_QA else DocumentRoute.DETAIL
+        return route.uri(origin, result.getString("token")) to result.getString("vence_en")
     }
 
     suspend fun revokeGradeReport(data: AcademicData, assignment: String, student: String, term: Trimester) {
-        reportOperation(data, assignment, student, term, "revocar", null)
+        if (documentQaLinks) publicDetailOperation(data, assignment, student, term, DocumentLinkAction.REVOKE)
+        else reportOperation(data, assignment, student, term, "revocar", null)
+    }
+
+    private suspend fun publicDetailOperation(
+        data: AcademicData, assignment: String, student: String, term: Trimester,
+        action: DocumentLinkAction, version: String? = null,
+    ): JSONObject {
+        val access = auth.access(data.owner, recheck = action != DocumentLinkAction.STATUS)
+            ?: throw AccessDenied("Verifica nuevamente tu cuenta docente.")
+        val subject = data.groupContext(assignment)?.text("asignatura_id") ?: throw AccessDenied("Selecciona una asignatura.")
+        val trimester = data.termId(term) ?: throw AccessDenied("El trimestre seleccionado no está disponible.")
+        val body = publicNotesArguments(student, subject, trimester, "detalle", action, listOfNotNull(version))
+        return api.rpc("gestionar_enlace_notas_qa", body, access.token) as? JSONObject ?: JSONObject()
     }
 
     private suspend fun reportOperation(data: AcademicData, assignment: String, student: String, term: Trimester, action: String, version: String?): JSONObject {

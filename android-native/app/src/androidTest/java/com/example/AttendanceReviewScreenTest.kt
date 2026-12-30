@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,6 +56,25 @@ class AttendanceReviewScreenTest {
         }
     }
 
+    @Test fun showsTheTutoringReasonAndKeepsReportsAndAttendanceForNinthGrade() {
+        val viewModel = setContent(tutor = false, course = "CUR-005", name = "9.º EGB")
+        val dossier = compose.onNodeWithTag("student_dossier")
+        dossier.performScrollToNode(hasText("Reportes individuales de notas"))
+        compose.onNodeWithText("Certificados del estudiante").assertIsNotEnabled()
+        compose.onNodeWithText("La emisión de certificados corresponde al tutor de este curso y paralelo.").assertIsDisplayed()
+        compose.onNodeWithText("Reportes individuales de notas").performClick()
+        compose.runOnIdle {
+            assertEquals(AppScreen.REPORTE_NOTAS, viewModel.uiState.value.currentScreen)
+            assertEquals("matricula-seleccionada", viewModel.uiState.value.detailStudentId)
+            assertEquals("CUR-005/A", viewModel.uiState.value.studentDocumentCourseId)
+            viewModel.navigateBack()
+        }
+        dossier.performScrollToNode(hasText("Ir al módulo de asistencia"))
+        compose.onNodeWithText("Ir al módulo de asistencia").performClick()
+        compose.onNodeWithTag("attendance_calendar").assertIsDisplayed()
+        assertEquals("CUR-005/A", viewModel.uiState.value.attendanceCourseId)
+    }
+
     @Test fun keepsAnUnsavedGradeWhenChangingTermAndShowsTheNoticeInTheNotebook() {
         val viewModel = setContent(tutor = true)
         compose.runOnIdle {
@@ -71,18 +91,18 @@ class AttendanceReviewScreenTest {
         }
     }
 
-    private fun setContent(tutor: Boolean): AcademicViewModel {
+    private fun setContent(tutor: Boolean, course: String = "CUR-007", name: String = "8.º EGB"): AcademicViewModel {
         val start = todayInEcuador().plusDays(10)
         val data = AcademicData(JSONObject("""{
           "identity":{"owner":"costa-ui-pruebas","name":"Tutor QA","email":"tutor@example.test"},"updated":1,
           "period":{"id_periodo":"costa-ui-pruebas","anio_inicio":2027,"anio_fin":2028,"estado":"planificado",
             "modelo_evaluacion":"costa_2027","fecha_inicio":"$start","fecha_fin":"${start.plusYears(1)}"},
-          "assignments":[{"id_asignacion":"asignacion-tutor","curso_id":"CUR-007","paralelo_id":"A",
-            "asignatura_id":"ASIG-001","curso":{"nombre":"8.º EGB","nivel":"EGB"},
+          "assignments":[{"id_asignacion":"asignacion-tutor","curso_id":"$course","paralelo_id":"A",
+            "asignatura_id":"ASIG-001","curso":{"nombre":"$name","nivel":"EGB"},
             "paralelo":{"nombre":"A"},"materia":{"nombre":"Matemática"}}],
           "rosters":{"asignacion-tutor":[{"id":"matricula-seleccionada","nombre":"Estudiante de prueba","editable":true}]},
           "terms":[{"id_trimestre":"t1","numero":1,"nombre":"Primer trimestre"}],
-          "attendanceTutors":${if (tutor) """[{"curso_id":"CUR-007","paralelo_id":"A","curso_nombre":"8.º EGB","paralelo_nombre":"A"}]""" else "[]"}
+          "attendanceTutors":${if (tutor) """[{"curso_id":"$course","paralelo_id":"A","curso_nombre":"$name","paralelo_nombre":"A"}]""" else "[]"}
         }"""))
         val repository = AcademicRepository(ApplicationProvider.getApplicationContext<Application>())
         val viewModel = AcademicViewModel(data, repository, {}, {})

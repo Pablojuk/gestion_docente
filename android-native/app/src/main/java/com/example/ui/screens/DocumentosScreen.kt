@@ -69,22 +69,24 @@ internal fun DocumentosScreen(
     types: List<DocumentType>,
     initialAssignment: String?,
     initialStudent: String?,
+    studentCourse: String? = null,
     loadRoster: suspend (DocumentType, AttendanceGroup, DocumentSubject?) -> List<Student>,
     loadSnapshot: suspend (DocumentSelection) -> DocumentSnapshot,
     loadParents: suspend (DocumentSnapshot) -> List<DocumentParent>,
     operateLink: suspend (DocumentSnapshot, DocumentLinkAction, DocumentParent?) -> DocumentLink,
 ) = if (data.periodId == null) {
     Text("Selecciona un período lectivo.", Modifier.padding(16.dp))
-} else key(data.owner, data.periodId, types) {
+} else key(data.owner, data.periodId, types, studentCourse, initialStudent.takeIf { studentCourse != null }) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val period = checkNotNull(data.periodId)
     var type by remember { mutableStateOf(types.first()) }
     val groupOptions = data.attendanceGroups.filter { group ->
-        if (type.tutoringOnly) group.tutor else data.documentSubjects(group, type).isNotEmpty()
+        (studentCourse == null || group.key == studentCourse) &&
+            if (type.tutoringOnly) group.tutor else data.documentSubjects(group, type).isNotEmpty()
     }
     var groupId by remember(type) {
-        mutableStateOf(data.assignments.firstOrNull { it.id == initialAssignment }?.courseId)
+        mutableStateOf(studentCourse ?: data.assignments.firstOrNull { it.id == initialAssignment }?.courseId)
     }
     val group = groupOptions.firstOrNull { it.key == groupId } ?: groupOptions.firstOrNull()
     val subjects = group?.takeUnless { type.tutoringOnly }?.let { data.documentSubjects(it, type) }.orEmpty()
@@ -116,7 +118,11 @@ internal fun DocumentosScreen(
         rosterError = null
         try {
             students = loadRoster(type, group, subject)
-            if (students.none { it.id == studentId }) studentId = students.singleOrNull()?.id
+            if (studentCourse != null && students.none { it.id == initialStudent }) {
+                rosterError = "El estudiante seleccionado no figura en la nómina autorizada para este documento."
+                students = emptyList()
+                studentId = null
+            } else if (students.none { it.id == studentId }) studentId = students.singleOrNull()?.id
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
@@ -222,8 +228,7 @@ internal fun DocumentosScreen(
             }
         } else {
             val canLink = documentLinkRoot != null && (visible.selection.type.isLearning ||
-                (documentQaLinks && (visible.selection.type == DocumentType.CERTIFICATE ||
-                    (visible.selection.type == DocumentType.SUBJECT && visible.selection.cut.partial != 0))))
+                (documentQaLinks && visible.selection.type in setOf(DocumentType.CERTIFICATE, DocumentType.SUBJECT)))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(enabled = !busy, onClick = { choose = true; printable = null }) { Text("Cambiar selección") }
@@ -286,7 +291,7 @@ private fun DocumentLinkDialog(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val type = snapshot.selection.type
-    var usePublic by remember { mutableStateOf(documentQaLinks) }
+    val usePublic = documentQaLinks
     var roster by remember { mutableStateOf<List<DocumentParent>>(emptyList()) }
     var chosen by remember { mutableStateOf<DocumentParent?>(null) }
     var link by remember { mutableStateOf<DocumentLink?>(null) }
@@ -334,10 +339,7 @@ private fun DocumentLinkDialog(
     AlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Enlace del documento") }, text = {
         LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             item {
-                if (type.isLearning && documentQaLinks) TextButton(enabled = !busy, onClick = { usePublic = !usePublic }) {
-                    Text(if (usePublic) "Elegir representante verificado" else "Usar enlace temporal de QA")
-                }
-                if (usePublic) Text("El enlace permite consultar el documento a quien lo reciba durante su vigencia. Elige el destinatario antes de enviarlo.")
+                if (usePublic) Text("Quien tenga el enlace podrá consultar este documento durante siete días. Envíalo solo a la persona a quien corresponda.")
                 else Text("El destinatario deberá iniciar sesión con su cuenta autorizada.")
             }
             if (!usePublic) {
@@ -404,6 +406,7 @@ private fun documentError(failure: Exception) = when (failure) {
     is IOException -> "Conéctate a Internet para consultar o emitir el documento."
     is SupabaseFailure -> when (failure.code) {
         "42501" -> "Tu cuenta o este período no permite la operación solicitada."
+        "PT412" -> "Los enlaces públicos aún no están habilitados para este período de QA."
         "40001", "PT409" -> "El documento cambió o tiene un enlace vigente. Actualiza la vista o revoca el enlace."
         "55000" -> "El servidor considera provisional este corte."
         "22023" -> "Revisa el nivel, el corte y la matrícula seleccionados."

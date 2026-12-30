@@ -358,6 +358,7 @@ data class AcademicUiState(
     val detailAssignmentId: String = "",
     val detailTrimester: Trimester = Trimester.T1,
     val detailStudentId: String? = null,
+    val studentDocumentCourseId: String? = null,
     val shareLinkState: ShareLinkState = ShareLinkState(),
     val selectedReportType: ReportType = ReportType.ASISTENCIA_TRIMESTRAL,
     val selectedReportPeriod: ReportPeriod = ReportPeriod.T1,

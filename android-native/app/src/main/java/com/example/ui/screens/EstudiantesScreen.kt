@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.LocalAcademicData
+import com.example.data.DocumentType
+import com.example.data.studentDocumentIssue
 import com.example.data.NotebookKeys
 import com.example.model.AttendanceRecord
 import com.example.model.GradeCalculator
@@ -59,7 +61,7 @@ import com.example.ui.components.SemanticBadge
 import com.example.ui.theme.academicColors
 
 @Composable
-fun EstudiantesScreen(
+internal fun EstudiantesScreen(
     selectedCourseId: String,
     searchQuery: String,
     selectedStudentId: String?,
@@ -70,7 +72,7 @@ fun EstudiantesScreen(
     onSearchChange: (String) -> Unit,
     onSelectStudent: (String?) -> Unit,
     onOpenDetalleNotas: (String, String) -> Unit,
-    onOpenCertificates: (String, String) -> Unit,
+    onOpenDocument: (String, String, DocumentType) -> Unit,
     onOpenGrades: (String) -> Unit,
     onOpenAttendance: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -98,9 +100,7 @@ fun EstudiantesScreen(
             savedAttendance = savedAttendance,
             onBack = { onSelectStudent(null) },
             onOpenDetalleNotas = { onOpenDetalleNotas(course.id, selectedStudent.id) },
-            onOpenCertificates = if (academicData.attendanceGroups.any { it.key == course.id && it.tutor }) {
-                { onOpenCertificates(course.id, selectedStudent.id) }
-            } else null,
+            onOpenDocument = { onOpenDocument(course.id, selectedStudent.id, it) },
             onOpenGrades = {
                 val aid = academicData.assignments.firstOrNull { it.courseId == course.id }?.id ?: ""
                 onOpenGrades(aid)
@@ -241,7 +241,7 @@ private fun StudentAcademicDossier(
     savedAttendance: Map<String, AttendanceRecord>,
     onBack: () -> Unit,
     onOpenDetalleNotas: () -> Unit,
-    onOpenCertificates: (() -> Unit)?,
+    onOpenDocument: (DocumentType) -> Unit,
     onOpenGrades: () -> Unit,
     onOpenAttendance: () -> Unit
 ) {
@@ -376,7 +376,7 @@ private fun StudentAcademicDossier(
                 }
             }
 
-            if (onOpenCertificates != null) item(key = "dossier_docs") {
+            item(key = "dossier_docs") {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(16.dp),
@@ -387,14 +387,19 @@ private fun StudentAcademicDossier(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("Documentos disponibles", style = MaterialTheme.typography.titleSmall, color = ac.textPrimary)
-                        OutlinedButton(
-                            onClick = onOpenCertificates,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Certificados del estudiante")
+                        val documents = listOf(
+                            DocumentType.CERTIFICATE to "Certificados del estudiante",
+                            DocumentType.SUBJECT to "Reportes individuales de notas",
+                        )
+                        for ((type, label) in documents) {
+                            val issue = academicData.studentDocumentIssue(courseId, student.id, type)
+                            OutlinedButton(enabled = issue == null, onClick = { onOpenDocument(type) },
+                                shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(label)
+                            }
+                            if (issue != null) Text(issue, style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
                         }
                     }
                 }

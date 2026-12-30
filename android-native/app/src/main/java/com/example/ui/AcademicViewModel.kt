@@ -18,6 +18,7 @@ import com.example.data.DocumentSubject
 import com.example.data.DocumentType
 import com.example.data.documentCuts
 import com.example.data.documentSubjects
+import com.example.data.studentDocumentIssue
 import com.example.data.DayAttendanceMark
 import com.example.data.classAttendanceIdentity
 import com.example.data.humanDate
@@ -226,6 +227,8 @@ internal class AcademicViewModel(
 
     fun openScreen(screen: AppScreen, tabOverride: NavTab? = null) {
         val targetTab = tabOverride ?: defaultTabForScreen(screen)
+        if (screen in setOf(AppScreen.CERTIFICADOS, AppScreen.REPORTE_NOTAS, AppScreen.INFORMES_APRENDIZAJE, AppScreen.BOLETINES_PDF))
+            _uiState.update { it.copy(studentDocumentCourseId = null) }
         requestNavigation(screen, targetTab)
     }
 
@@ -945,12 +948,17 @@ internal class AcademicViewModel(
         _uiState.update { it.copy(selectedStudentId = studentId) }
     }
 
-    fun openStudentCertificates(courseId: String, studentId: String) {
-        if (academic.attendanceGroups.none { it.key == courseId && it.tutor } ||
-            academic.studentsForCourse(courseId).none { it.id == studentId }) return
-        val assignment = academic.assignments.firstOrNull { it.courseId == courseId } ?: return
-        _uiState.update { it.copy(detailAssignmentId = assignment.id, detailStudentId = studentId) }
-        openScreen(AppScreen.CERTIFICADOS, NavTab.MAS)
+    fun openStudentDocument(courseId: String, studentId: String, type: DocumentType) {
+        academic.studentDocumentIssue(courseId, studentId, type)?.let { return showMessage(it) }
+        val group = academic.attendanceGroups.first { it.key == courseId }
+        val assignment = if (type.tutoringOnly) academic.assignments.firstOrNull { it.courseId == courseId }?.id
+            else academic.documentSubjects(group, type).firstOrNull()?.id
+        val screen = if (type.tutoringOnly) AppScreen.CERTIFICADOS else AppScreen.REPORTE_NOTAS
+        requestNavigation(screen, NavTab.MAS) {
+            _uiState.update { it.copy(detailAssignmentId = assignment.orEmpty(), detailStudentId = studentId,
+                studentDocumentCourseId = courseId) }
+            pushScreen(screen, NavTab.MAS)
+        }
     }
 
     fun openDetailNotesForStudent(courseId: String, studentId: String) {
@@ -1015,7 +1023,12 @@ internal class AcademicViewModel(
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: SupabaseFailure) {
-                showMessage(if (failure.code == "40001") "Las notas cambiaron. Actualiza la vista previa." else "No se pudo crear el enlace.")
+                showMessage(when (failure.code) {
+                    "40001", "PT409" -> "Las notas cambiaron. Actualiza la vista previa."
+                    "PT412" -> "Los enlaces públicos de notas aún no están habilitados para este período de QA."
+                    "42501" -> "Tu cuenta no puede compartir las notas de esta matrícula y asignatura."
+                    else -> "No se pudo crear el enlace."
+                })
             } catch (_: Exception) {
                 showMessage("No se pudo crear el enlace.")
             }

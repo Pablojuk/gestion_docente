@@ -37,6 +37,7 @@ internal data class DocumentLogo(val mime: String, val bytes: ByteArray)
 internal data class DocumentSnapshot(
     val selection: DocumentSelection, val kind: String, val data: JSONObject,
     val mayPrint: Boolean, val revision: String?, val logos: List<DocumentLogo?>,
+    val gradeVersions: List<String> = emptyList(),
 ) {
     val selectionRevision = data.toString()
 }
@@ -52,7 +53,7 @@ internal val documentQaLinks get() = BuildConfig.DOCUMENT_QA_LINKS && documentLi
 
 internal enum class DocumentRoute(val fragment: String) {
     CERTIFICATE("certificado-publico"), LEARNING_QA("informe-publico"), LEARNING_AUTHENTICATED("informe"),
-    SUBJECT_QA("reporte"), DETAIL("notas");
+    SUBJECT_QA("reporte"), DETAIL("notas"), NOTES_QA("notas-publicas");
 
     fun uri(root: String, token: String): String {
         require(token.matches(Regex("[a-f0-9]{64}")))
@@ -91,6 +92,26 @@ internal fun AcademicData.documentCuts(type: DocumentType, group: AttendanceGrou
     }
 }
 
+internal fun AcademicData.studentDocumentIssue(courseId: String, studentId: String, type: DocumentType): String? {
+    if (periodId == null) return "Selecciona un período lectivo."
+    val group = attendanceGroups.firstOrNull { it.key == courseId }
+        ?: return "Este curso no está dentro de tus asignaciones."
+    if (studentsForCourse(courseId).none { it.id == studentId })
+        return "La matrícula ya no está en el listado de este curso."
+    if (type.tutoringOnly && !group.tutor)
+        return "La emisión de certificados corresponde al tutor de este curso y paralelo."
+    if (!type.tutoringOnly && documentSubjects(group, type).isEmpty())
+        return "Ninguna de tus asignaturas en este curso admite este reporte individual."
+    if (documentCuts(type, group).isEmpty()) return "El período no tiene trimestres configurados para este documento."
+    return null
+}
+
+internal fun publicNotesArguments(
+    student: String?, subject: String?, term: String?, type: String, action: DocumentLinkAction,
+    versions: List<String> = emptyList(),
+) = jsonObject("p_matricula" to student, "p_asignatura" to subject, "p_trimestre" to term,
+    "p_tipo" to type, "p_accion" to action.wire, "p_revisiones" to versions.takeIf { it.isNotEmpty() }?.let(::JSONArray))
+
 internal class Documentos(private val api: SupabaseApi) {
     suspend fun roster(token: String, period: String, group: AttendanceGroup, tutor: Boolean, subject: String?): List<Student> {
         val args = jsonObject("p_periodo" to period, "p_curso" to group.course, "p_paralelo" to group.parallel)
@@ -109,6 +130,7 @@ internal class Documentos(private val api: SupabaseApi) {
         var kind = type.kind
         var mayPrint = true
         var revision: String? = null
+        var gradeVersions = emptyList<String>()
         val cut = selection.cut
         val payload = when {
             type == DocumentType.CERTIFICATE -> request("consultar_certificado_tutoria",
@@ -127,11 +149,12 @@ internal class Documentos(private val api: SupabaseApi) {
             type == DocumentType.SUBJECT -> {
                 val cuts = cut.term?.let(::listOf) ?: terms
                 if (cut.term == null && cuts.size != 3) throw AccessDenied("El consolidado requiere los tres trimestres.")
-                val reports = cuts.map { term ->
+                val views = cuts.map { term ->
                     async { request("gestionar_detalle_notas", selection.subjectArgs("vista", term).apply { remove("p_parcial") }, token)
-                        .getJSONObject("informe") }
+                    }
                 }.map { it.await() }
-                jsonObject("informes" to JSONArray(reports), "anual" to (cut.term == null))
+                gradeVersions = views.map { it.getString("version") }
+                jsonObject("informes" to JSONArray(views.map { it.getJSONObject("informe") }), "anual" to (cut.term == null))
             }
             else -> request("datos_boletin_android", jsonObject(
                 "p_periodo" to selection.period, "p_curso" to selection.group.course, "p_paralelo" to selection.group.parallel,
@@ -143,7 +166,7 @@ internal class Documentos(private val api: SupabaseApi) {
                 },
             ), token)
         }
-        DocumentSnapshot(selection, kind, payload, mayPrint, revision, logos.await())
+        DocumentSnapshot(selection, kind, payload, mayPrint, revision, logos.await(), gradeVersions)
     }
 
     suspend fun parents(token: String, student: String): List<DocumentParent> =
@@ -172,9 +195,13 @@ internal class Documentos(private val api: SupabaseApi) {
             selection.type == DocumentType.SUBJECT && cut.partial != 0 && qa ->
                 Triple("gestionar_enlace_reporte", DocumentRoute.SUBJECT_QA,
                     selection.subjectArgs(action.wire).put("p_revision", snapshot.revision ?: JSONObject.NULL))
+            selection.type == DocumentType.SUBJECT && qa ->
+                Triple("gestionar_enlace_notas_qa", DocumentRoute.NOTES_QA,
+                    publicNotesArguments(selection.student, selection.subject, cut.term, "reporte", action, snapshot.gradeVersions))
             else -> throw AccessDenied("Este corte se comparte mediante su PDF.")
         }
-        if (action == DocumentLinkAction.CREATE && selection.type != DocumentType.CERTIFICATE && snapshot.revision == null)
+        if (action == DocumentLinkAction.CREATE && selection.type != DocumentType.CERTIFICATE &&
+            snapshot.revision == null && snapshot.gradeVersions.isEmpty())
             throw AccessDenied("Actualiza la vista antes de generar el enlace.")
         val reply = api.rpc(rpc, body, token)
         val response = reply as? JSONObject

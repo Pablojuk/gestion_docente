@@ -387,7 +387,7 @@ internal fun AcademicApp(
                                 onSearchChange = viewModel::updateStudentSearch,
                                 onSelectStudent = viewModel::selectStudentDossier,
                                 onOpenDetalleNotas = viewModel::openDetailNotesForStudent,
-                                onOpenCertificates = viewModel::openStudentCertificates,
+                                onOpenDocument = viewModel::openStudentDocument,
                                 onOpenGrades = { aId ->
                                     viewModel.selectGradeAssignment(aId)
                                     viewModel.selectNavTab(NavTab.CALIFICACIONES)
@@ -436,6 +436,7 @@ internal fun AcademicApp(
                             },
                             initialAssignment = state.detailAssignmentId,
                             initialStudent = state.detailStudentId,
+                            studentCourse = state.studentDocumentCourseId,
                             loadRoster = viewModel::documentRoster,
                             loadSnapshot = viewModel::documentSnapshot,
                             loadParents = viewModel::documentParents,
