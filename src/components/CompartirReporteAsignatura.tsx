@@ -71,7 +71,7 @@ export function CompartirReporteAsignatura({ contexto, revision, cerrar }: {
       <h2 id="reporte-compartir-titulo">Compartir reporte</h2>
       <button type="button" className="grades-secondary-button" disabled={ocupado} onClick={cerrar} aria-label="Cerrar"><X size={18} /></button>
     </div>
-    <p className="reporte-advertencia">Cualquier persona que reciba este enlace podrá consultar el reporte durante su vigencia. Compártalo exclusivamente con el representante autorizado.</p>
+    <p className="reporte-advertencia">Quien tenga el enlace podrá consultar este reporte durante siete días. Envíalo solo a la persona a quien corresponda.</p>
     {emision && <p>Vence el {fecha.format(new Date(emision.vence_en))} (hora de Ecuador continental).</p>}
     {emision && !enlace && <p>Para copiar un enlace nuevo, revoque el enlace vigente y genere otro.</p>}
     {enlace && <label className="reporte-enlace">Enlace temporal<input readOnly value={enlace} onFocus={e => e.target.select()} /></label>}

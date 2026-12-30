@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, Copy, RefreshCw } from 'lucide-react'
 import {
-  cargarDetalleNotas, generarEnlaceNotas, revocarEnlaceNotas,
+  cargarDetalleNotas, generarEnlaceNotas, revocarEnlaceNotas, notasPublicasQa,
 } from '../features/detalle-notas/datos'
 import { ErrorDeCarga } from './FiltrosDocumento'
 import { fechaEnlaceNotas, InformeDetalleNotas } from './InformeDetalleNotas'
@@ -32,7 +32,7 @@ function useConsulta<T>(consultar: (signal: AbortSignal) => Promise<T>) {
 export default function VistaDetalle({ estudiante, trimestre, materia }: { estudiante: string; trimestre: string; materia: string }) {
   const [carga, actualizar] = useConsulta(useCallback(signal => cargarDetalleNotas({
     p_matricula: estudiante, p_trimestre: trimestre, p_asignatura: materia,
-  }, signal), [estudiante, trimestre, materia]))
+  }, signal, true), [estudiante, trimestre, materia]))
   if (carga.estado === 'cargando') return <p className="grades-message" role="status">Cargando notas del estudiante…</p>
   if (carga.estado === 'error') return <ErrorDeCarga mensaje={carga.mensaje} reintentar={actualizar} />
   return <>
@@ -88,7 +88,9 @@ function CompartirDetalleNotas({ vista, seleccion, actualizar }: {
 
   return <section className="grades-directory detalle-notas-compartir">
     <header className="grades-directory-header boletines-cabecera">
-      <div><h2>Compartir con el representante</h2><p>El representante vinculado debe ingresar con su cuenta verificada. El enlace vence en siete días.</p></div>
+      <div><h2>{notasPublicasQa ? 'Compartir detalle de notas' : 'Compartir con el representante'}</h2>
+        <p>{notasPublicasQa ? 'Quien tenga el enlace podrá consultar este detalle durante siete días. Envíalo solo a la persona a quien corresponda.'
+          : 'El representante vinculado debe ingresar con su cuenta verificada. El enlace vence en siete días.'}</p></div>
       <button type="button" className="grades-secondary-button" disabled={ocupado} onClick={actualizar}><RefreshCw size={16} /> Actualizar notas</button>
     </header>
     <div className="detalle-notas-acciones">
@@ -99,7 +101,8 @@ function CompartirDetalleNotas({ vista, seleccion, actualizar }: {
         onClick={() => void cambiar('desactivar')}>Desactivar enlace</button>}
     </div>
     {enlace && <div className="detalle-notas-acciones">
-      <input ref={campo} aria-label="Enlace para el representante" value={enlace} readOnly onFocus={e => e.currentTarget.select()} />
+      <input ref={campo} aria-label={notasPublicasQa ? 'Enlace del detalle de notas' : 'Enlace para el representante'}
+        value={enlace} readOnly onFocus={e => e.currentTarget.select()} />
       <button type="button" className="grades-secondary-button" onClick={() => void copiar()}><Copy size={16} /> Copiar enlace</button>
     </div>}
     {vence && <p className="grades-message">Vigente hasta el {fechaEnlaceNotas(vence)} (hora de Ecuador continental). Un enlace nuevo desactiva el anterior.</p>}

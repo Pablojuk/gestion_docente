@@ -7,7 +7,7 @@ import './reporte-notas.css'
 type Enlace = { url: string; venceEn: string }
 
 export function CompartirDocumentoPublico({ documento, disponible, crear, revocar, consultar }: {
-  documento: 'informe' | 'certificado'
+  documento: 'informe' | 'certificado' | 'reporte'
   disponible: boolean
   crear: () => Promise<Enlace | null>
   revocar: () => Promise<unknown>
@@ -82,7 +82,7 @@ function Dialogo({ documento, crear, revocar, consultar, cerrar }: {
       <h2 id="compartir-documento-titulo">Compartir {documento}</h2>
       <button type="button" className="grades-secondary-button" disabled={ocupado} onClick={cerrar} aria-label="Cerrar"><X size={18} /></button>
     </div>
-    <p className="reporte-advertencia">Cualquier persona que reciba este enlace podrá consultar el {documento} durante siete días. Compártelo solo con el representante autorizado.</p>
+    <p className="reporte-advertencia">Quien tenga el enlace podrá consultar este {documento} durante siete días. Envíalo solo a la persona a quien corresponda.</p>
     {enlace && <p>Vence el {vence} (hora de Ecuador continental).</p>}
     {enlace && !enlace.url && <p>Ya existe un enlace vigente. Puedes revocarlo para generar otro.</p>}
     {enlace?.url && <label className="reporte-enlace">Enlace temporal<input readOnly value={enlace.url} onFocus={e => e.target.select()} /></label>}

@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { perfilDelCuaderno, type Parcial } from '../lib/cuaderno-insumos'
 import { Share2 } from 'lucide-react'
 import { CompartirReporteAsignatura } from './CompartirReporteAsignatura'
+import { CompartirDocumentoPublico } from './CompartirDocumentoPublico'
 import { cargarNominaAsistencia, type AlumnoAsistencia } from '../features/asistencia/repository'
 import { renderizarReporteAsignatura, resumirReporte, type ReporteAsignatura } from '../features/informes/reporte-asignatura'
 import { renderizarConsolidadoAsignatura } from '../features/informes/consolidado-asignatura'
-import { cargarDetalleNotas } from '../features/detalle-notas/datos'
+import { cargarDetalleNotas, notasPublicasQa } from '../features/detalle-notas/datos'
+import { gestionarNotasPublicas } from '../features/detalle-notas/enlaces-qa'
 import { PanelDocumento, type Carga } from './PanelDocumento'
 import { useLogos } from './LogosProvider'
 import './calificaciones.css'
@@ -184,12 +186,28 @@ function VistaConsolidada({ matricula, asignatura, cortes, perfil, anual }: {
   }, [matricula, asignatura, cortes, version])
   const documento = carga.estado === 'lista'
     ? renderizarConsolidadoAsignatura(carga.datos.map(v => v.informe), perfil, anual, logos) : null
+  const trimestre = anual ? null : cortes[0].id_trimestre
+  const contexto = useMemo(() => ({ p_matricula: matricula, p_asignatura: asignatura,
+    p_trimestre: trimestre, p_tipo: 'reporte' as const }), [matricula, asignatura, trimestre])
+  const consultar = useCallback(async () => {
+    const enlace = await gestionarNotasPublicas(contexto, 'estado')
+    return enlace && { url: enlace.url, venceEn: enlace.vence_en }
+  }, [contexto])
   return <PanelDocumento titulo="Vista previa" detalle="Reporte individual por asignatura" tipo="informe"
     estado={documento?.completo ? 'Resultados de los cortes guardados' : 'Registro pendiente de completar'}
     actualizar={() => setVersion(v => v + 1)}
     carga={documento ? { estado: 'lista', datos: documento } : carga.estado === 'error' ? carga : { estado: 'cargando' }}
-    acciones={documento && <a className="grades-secondary-button" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer"
-      title="Guarda el PDF y adjúntalo al chat elegido">Abrir WhatsApp para adjuntar PDF</a>} />
+    acciones={documento && <>
+      {notasPublicasQa && carga.estado === 'lista' && <CompartirDocumentoPublico documento="reporte" disponible
+        consultar={consultar}
+        crear={async () => {
+          const enlace = await gestionarNotasPublicas(contexto, 'crear', carga.datos.map(v => v.version))
+          return enlace && { url: enlace.url, venceEn: enlace.vence_en }
+        }}
+        revocar={() => gestionarNotasPublicas(contexto, 'revocar')} />}
+      <a className="grades-secondary-button" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer"
+        title="Guarda el PDF y adjúntalo al chat elegido">Abrir WhatsApp para adjuntar PDF</a>
+    </>} />
 }
 
 type Contexto = { matricula: string; asignatura: string; trimestre: string; parcial: Parcial }

@@ -53,7 +53,7 @@ export function CompartirCertificado({ matricula, corte, firmas }: { matricula: 
     <summary>Compartir enlace del certificado</summary>
     <div className="certificado-compartir-cuerpo">
       <p>{publico
-        ? 'Cualquier persona que reciba el enlace podrá consultar el certificado durante siete días. Compártelo directamente con el representante legal autorizado.'
+        ? 'Quien tenga el enlace podrá consultar este certificado durante siete días. Envíalo solo a la persona a quien corresponda.'
         : 'El representante debe ingresar con su cuenta verificada y vinculada a la matrícula. El enlace dura siete días.'}
         {' '}Cada enlace nuevo reemplaza el anterior para este estudiante y corte.</p>
       <div className="boletines-acciones">

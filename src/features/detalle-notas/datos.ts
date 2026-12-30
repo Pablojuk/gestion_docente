@@ -3,8 +3,10 @@ import { supabase } from '../../lib/supabase'
 import { type DestrezaAgregada } from '../../lib/cuaderno-desarrollo'
 import { type Insumo } from '../../lib/cuaderno-insumos'
 import { alumnosDeNomina, consultarNomina, cargarAsignaciones, type Asignacion } from '../boletines/datos'
+import { gestionarNotasPublicas } from './enlaces-qa'
 
 const tokenValido = (token: string) => /^[a-f0-9]{64}$/.test(token)
+export const notasPublicasQa = import.meta.env.VITE_PREPRODUCCION === 'true'
 
 export type InformeNotas = {
   estudiante: string
@@ -40,15 +42,25 @@ export async function cargarNominaNotas(periodo: string, grupo: Grupo, signal: A
   return alumnosDeNomina(data ?? [])
 }
 
-export async function cargarDetalleNotas(seleccion: Seleccion, signal: AbortSignal) {
+export async function cargarDetalleNotas(seleccion: Seleccion, signal: AbortSignal, consultarEnlace = false) {
   if (!supabase) throw new Error('Conexión sin configurar.')
   const { data, error } = await supabase.rpc('gestionar_detalle_notas', { ...seleccion, p_accion: 'vista' }).abortSignal(signal)
   if (error || !data) throw new Error(error?.code === '42501'
     ? 'Ya no tienes acceso a esta materia y estudiante.' : 'No se pudo cargar el detalle de notas.')
-  return data as Vista
+  const vista = data as Vista
+  if (notasPublicasQa && consultarEnlace) {
+    const estado = await gestionarNotasPublicas({ ...seleccion, p_tipo: 'detalle' }, 'estado').catch(() => null)
+    return { ...vista, vence_en: estado?.vence_en ?? null }
+  }
+  return vista
 }
 
 export async function generarEnlaceNotas(seleccion: Seleccion, version: string) {
+  if (notasPublicasQa) {
+    const enlace = await gestionarNotasPublicas({ ...seleccion, p_tipo: 'detalle' }, 'crear', [version])
+    if (!enlace?.url) throw new Error('El servidor no confirmó el enlace.')
+    return enlace
+  }
   if (!supabase) throw new Error('Conexión sin configurar.')
   const { data, error } = await supabase.rpc('gestionar_detalle_notas', {
     ...seleccion, p_accion: 'crear', p_version: version,
@@ -62,6 +74,10 @@ export async function generarEnlaceNotas(seleccion: Seleccion, version: string) 
 }
 
 export async function revocarEnlaceNotas(seleccion: Seleccion) {
+  if (notasPublicasQa) {
+    await gestionarNotasPublicas({ ...seleccion, p_tipo: 'detalle' }, 'revocar')
+    return
+  }
   if (!supabase) throw new Error('Conexión sin configurar.')
   const { error } = await supabase.rpc('gestionar_detalle_notas', { ...seleccion, p_accion: 'revocar' })
   if (error) throw new Error('No se pudo desactivar el enlace.')

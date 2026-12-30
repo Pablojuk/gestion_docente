@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import InstitutionalApp from './components/InstitutionalApp'
-import { prefijoCertificado, prefijoCertificadoPublico, prefijoDetalleNotas, prefijoInformeAprendizaje, prefijoInformePublico, prefijoReporteAsignatura } from './lib/rutas-compartidas'
+import { prefijoCertificado, prefijoCertificadoPublico, prefijoDetalleNotas, prefijoInformeAprendizaje, prefijoInformePublico, prefijoNotasPublicas, prefijoReporteAsignatura } from './lib/rutas-compartidas'
 
 const CertificadoCompartido = lazy(() => import('./components/CertificadoCompartidoPage'))
 const DetalleNotasCompartido = lazy(() => import('./components/DetalleNotasCompartidoPage'))
 const AccesoDocumentoCompartido = lazy(() => import('./components/AccesoDocumentoCompartido'))
 const InformeCompartido = lazy(() => import('./components/InformeCompartidoPage'))
 const ReporteAsignaturaCompartido = lazy(() => import('./components/ReporteAsignaturaCompartidoPage'))
+const NotasPublicas = lazy(() => import('./components/NotasPublicasPage'))
 const hashActual = () => window.location.hash
 
 export default function App() {
@@ -17,6 +18,11 @@ export default function App() {
     return () => window.removeEventListener('hashchange', actualizar)
   }, [])
 
+  if (import.meta.env.VITE_PREPRODUCCION === 'true' && token.startsWith(prefijoNotasPublicas)) {
+    return <Suspense fallback={<p role="status">Abriendo notas…</p>}>
+      <NotasPublicas key={token} token={token.slice(prefijoNotasPublicas.length)} />
+    </Suspense>
+  }
   if (import.meta.env.VITE_PREPRODUCCION === 'true' && token.startsWith(prefijoReporteAsignatura)) {
     return <Suspense fallback={<p role="status">Abriendo reporte…</p>}>
       <ReporteAsignaturaCompartido key={token} token={token.slice(prefijoReporteAsignatura.length)} />

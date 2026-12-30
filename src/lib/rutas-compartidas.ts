@@ -1,5 +1,6 @@
 export const prefijoCertificado = '#certificado='
 export const prefijoDetalleNotas = '#notas='
+export const prefijoNotasPublicas = '#notas-publicas='
 export const prefijoInformeAprendizaje = '#informe='
 export const prefijoReporteAsignatura = '#reporte='
 export const prefijoCertificadoPublico = '#certificado-publico='
