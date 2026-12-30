@@ -14,8 +14,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.AcademicData
 import com.example.data.AcademicRepository
 import com.example.data.LocalAcademicData
+import com.example.data.costaNotebook
 import com.example.data.todayInEcuador
 import com.example.model.AppScreen
+import com.example.model.Trimester
 import com.example.ui.AcademicApp
 import com.example.ui.AcademicViewModel
 import com.example.ui.theme.GestionDocenteTheme
@@ -53,6 +55,22 @@ class AttendanceReviewScreenTest {
         }
     }
 
+    @Test fun keepsAnUnsavedGradeWhenChangingTermAndShowsTheNoticeInTheNotebook() {
+        val viewModel = setContent(tutor = true)
+        compose.runOnIdle {
+            viewModel.openScreen(AppScreen.CALIFICACIONES)
+            val notebook = checkNotNull(viewModel.academicData.value.costaNotebook("asignacion-tutor", Trimester.T1))
+            val draft = notebook.withGrade(notebook.initial, "matricula-seleccionada", "aporte-1", 1, 875)
+            viewModel.updateCostaGrade(notebook, draft)
+        }
+        compose.onNodeWithText("T2", substring = false).performClick()
+        compose.onNodeWithTag("grade_notice").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(null, viewModel.uiState.value.snackbarMessage)
+            assertEquals(Trimester.T1, viewModel.uiState.value.selectedGradeTrimester)
+        }
+    }
+
     private fun setContent(tutor: Boolean): AcademicViewModel {
         val start = todayInEcuador().plusDays(10)
         val data = AcademicData(JSONObject("""{
@@ -63,6 +81,7 @@ class AttendanceReviewScreenTest {
             "asignatura_id":"ASIG-001","curso":{"nombre":"8.º EGB","nivel":"EGB"},
             "paralelo":{"nombre":"A"},"materia":{"nombre":"Matemática"}}],
           "rosters":{"asignacion-tutor":[{"id":"matricula-seleccionada","nombre":"Estudiante de prueba","editable":true}]},
+          "terms":[{"id_trimestre":"t1","numero":1}],
           "attendanceTutors":${if (tutor) """[{"curso_id":"CUR-007","paralelo_id":"A","curso_nombre":"8.º EGB","paralelo_nombre":"A"}]""" else "[]"}
         }"""))
         val repository = AcademicRepository(ApplicationProvider.getApplicationContext<Application>())

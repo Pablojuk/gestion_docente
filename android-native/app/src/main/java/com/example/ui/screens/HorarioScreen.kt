@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.AgendaEvent
 import com.example.data.LocalAcademicData
 import com.example.data.agendaEvents
@@ -798,7 +798,7 @@ private fun HolidayEmptyState(
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Button(
+                PrimaryActionButton(
                     onClick = onBackToMonday,
                     modifier = Modifier
                         .fillMaxWidth()

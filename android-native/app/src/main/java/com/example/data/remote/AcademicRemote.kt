@@ -8,15 +8,26 @@ import com.example.data.BEHAVIOR_SUBJECT
 import com.example.data.CIVICS_SUBJECT
 import com.example.data.NotebookContract
 import com.example.data.monday
+import com.example.data.qaSimulationPeriod
 import com.example.data.rows
 import java.time.LocalDate
 import com.example.data.todayInEcuador
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
-internal class AcademicRemote(private val api: SupabaseApi) {
+internal class AcademicRemote(
+    private val api: AcademicSnapshotApi,
+    private val simulationPeriod: String? = qaSimulationPeriod,
+) {
+    private val requests = Semaphore(6)
+
+    private suspend fun <T> fetch(read: suspend () -> T) = requests.withPermit { read() }
+
     suspend fun periods(token: String) = api.read("periodos_lectivos", token, mapOf(
         "select" to "id_periodo,anio_inicio,anio_fin,fecha_inicio,fecha_fin,estado,porcentaje_proyecto,modelo_evaluacion",
         "order" to "fecha_inicio.desc,id_periodo.asc",
@@ -25,21 +36,19 @@ internal class AcademicRemote(private val api: SupabaseApi) {
     suspend fun snapshot(access: TeacherAccess, periodId: String? = null, focus: LocalDate? = null): JSONObject = coroutineScope {
         val token = access.token
         val identity = access.identity
-        val catalog = async { periods(token) }
+        val catalog = async { fetch { periods(token) } }
         val institution = async {
-            api.read("institucion", token, mapOf("select" to "nombre,codigo_amie,jornada,canton,parroquia,provincia",
-                "singleton" to "eq.true", "order" to "id_institucion.asc")).singleOrNull()
+            fetch {
+                api.read("institucion", token, mapOf("select" to "nombre,codigo_amie,jornada,canton,parroquia,provincia",
+                    "singleton" to "eq.true", "order" to "id_institucion.asc")).singleOrNull()
+            }
         }
         val snapshot = jsonObject("identity" to jsonObject("owner" to identity.accountId, "teacher" to identity.teacherId,
-            "email" to identity.email, "name" to identity.name), "institution" to institution.await(),
-            "updated" to System.currentTimeMillis())
+            "email" to identity.email, "name" to identity.name), "updated" to System.currentTimeMillis())
         val options = catalog.await()
         snapshot.put("periods", JSONArray(options))
-        val selected = if (periodId == null) defaultAcademicPeriod(options) else {
-            options.singleOrNull { it.text("id_periodo") == periodId }
-                ?: throw AccessDenied("El período seleccionado no está disponible para esta sesión.")
-        }
-        if (selected == null) return@coroutineScope snapshot
+        val selected = selectSnapshotPeriod(options, periodId, simulationPeriod)
+        if (selected == null) return@coroutineScope snapshot.put("institution", institution.await())
         val termPeriod = AcademicPeriod.from(selected)
         val selectedId = termPeriod.id
         val first = selected.text("fecha_inicio")?.let(LocalDate::parse)
@@ -52,114 +61,154 @@ internal class AcademicRemote(private val api: SupabaseApi) {
         }.monday()
         val start = monday.minusWeeks(2)
         val end = monday.plusWeeks(2).minusDays(1)
-        val assignments = api.read("asignaciones_docente", token, mapOf(
-            "select" to "id_asignacion,curso_id,paralelo_id,asignatura_id,periodo_id,curso:cursos(nombre,nivel),paralelo:paralelos(nombre),materia:asignaturas(nombre,codigo)",
-            "docente_id" to "eq.${identity.teacherId}", "periodo_id" to "eq.$selectedId", "activo" to "eq.true", "order" to "id_asignacion.asc",
-        ))
         val costa = termPeriod.model == AssessmentModel.COSTA_2027
-        val gradeAssignments = if (costa) costaAssignments(token, selectedId, assignments) else assignments
-        val trimesters = async { api.read("trimestres", token, mapOf("select" to "id_trimestre,numero,nombre,fecha_inicio,fecha_fin",
-            "periodo_id" to "eq.$selectedId", "order" to "numero.asc,id_trimestre.asc")) }
-        val history = async { api.read("historial_documental", token, mapOf("select" to "id,creado_en,tipo,accion,documento",
-            "usuario_id" to "eq.${identity.accountId}", "tipo" to "eq.boletin", "order" to "creado_en.desc,id.desc")) }
+        val ownAssignments = async {
+            fetch {
+                api.read("asignaciones_docente", token, mapOf(
+                    "select" to "id_asignacion,curso_id,paralelo_id,asignatura_id,periodo_id,curso:cursos(nombre,nivel),paralelo:paralelos(nombre),materia:asignaturas(nombre,codigo)",
+                    "docente_id" to "eq.${identity.teacherId}", "periodo_id" to "eq.$selectedId", "activo" to "eq.true",
+                    "order" to "id_asignacion.asc",
+                ))
+            }
+        }
+        val gradeAssignments = async {
+            if (costa) {
+                val tutors = fetch {
+                    api.read("tutores_curso", token, mapOf(
+                        "select" to "curso_id,paralelo_id,curso:cursos(nombre,nivel),paralelo:paralelos(nombre)",
+                        "periodo_id" to "eq.$selectedId", "order" to "curso_id.asc,paralelo_id.asc"))
+                }
+                costaAssignments(selectedId, ownAssignments.await(), tutors)
+            } else ownAssignments.await()
+        }
+        val trimesters = async {
+            fetch { api.read("trimestres", token, mapOf("select" to "id_trimestre,numero,nombre,fecha_inicio,fecha_fin",
+                "periodo_id" to "eq.$selectedId", "order" to "numero.asc,id_trimestre.asc")) }
+        }
+        val history = async {
+            fetch { api.read("historial_documental", token, mapOf("select" to "id,creado_en,tipo,accion,documento",
+                "usuario_id" to "eq.${identity.accountId}", "tipo" to "eq.boletin", "order" to "creado_en.desc,id.desc")) }
+        }
         val weeks = async {
             val rpc = if (access.scoped) "consultar_agenda_android" else "consultar_horario"
-            api.rpcRows(rpc, jsonObject("p_periodo" to selectedId, "p_desde" to start.toString(),
-                "p_hasta" to end.toString()), token)
+            fetch { api.rpcRows(rpc, jsonObject("p_periodo" to selectedId, "p_desde" to start.toString(),
+                "p_hasta" to end.toString()), token) }
         }
         val attendanceTutors = async {
-            if (access.scoped) api.rpcRows("tutorias_asistencia_android", jsonObject("p_periodo" to selectedId), token)
+            if (access.scoped) fetch { api.rpcRows("tutorias_asistencia_android", jsonObject("p_periodo" to selectedId), token) }
             else emptyList()
         }
         val rosters = async {
-            val result = JSONObject()
-            val civics = mutableMapOf<Pair<String, String>, List<JSONObject>>()
-            gradeAssignments.forEach { a ->
-                val course = a.getString("curso_id")
-                val parallel = a.getString("paralelo_id")
-                val subject = a.getString("asignatura_id")
-                val args = jsonObject("p_periodo" to selectedId, "p_curso" to course, "p_paralelo" to parallel)
-                val rows = if (a.optBoolean("solo_cuaderno")) {
-                    civics.getOrPut(course to parallel) {
-                        api.rpcRows("nomina_civica_costa", args, token).mapNotNull { student ->
+            val distinct = gradeAssignments.await().groupBy { row ->
+                val context = AssignmentContext.from(row)
+                if (row.optBoolean("solo_cuaderno")) context.copy(subject = null) else context
+            }
+            val rows = distinct.keys.map { context ->
+                async {
+                    val args = context.arguments(selectedId)
+                    val roster = fetch {
+                        if (context.subject == null) api.rpcRows("nomina_civica_costa", args, token).mapNotNull { student ->
                             val id = student.rows("matriculas").firstOrNull()?.text("id_matricula") ?: return@mapNotNull null
                             jsonObject("id" to id, "nombre" to "${student.getString("apellidos")}, ${student.getString("nombres")}",
                                 "editable" to true)
-                        }
+                        } else api.rpcRows("listar_nomina_asistencia", args, token)
                     }
-                } else api.rpcRows("listar_nomina_asistencia", args.put("p_asignatura", subject), token)
-                result.put(a.getString("id_asignacion"), JSONArray(rows))
+                    context to JSONArray(roster)
+                }
+            }.awaitAll().toMap()
+            JSONObject().apply {
+                distinct.forEach { (context, grouped) ->
+                    grouped.forEach { put(it.getString("id_asignacion"), rows.getValue(context)) }
+                }
             }
-            result
         }
         val stored = async {
-            val result = JSONObject()
-            assignments.forEach { a ->
-                val context = mapOf("periodo_id" to "eq.$selectedId", "curso_id" to "eq.${a.getString("curso_id")}",
-                    "paralelo_id" to "eq.${a.getString("paralelo_id")}", "asignatura_id" to "eq.${a.getString("asignatura_id")}")
-                result.put(a.getString("id_asignacion"), JSONArray(api.read("sesiones_asistencia", token, context + mapOf(
-                    "select" to "id,fecha,hora,trimestre_id,revision,tema,marcas_asistencia(matricula_id,estado,observacion)",
-                    "order" to "fecha.asc,hora.asc,id.asc",
-                ))))
-            }
-            result
+            val contexts = ownAssignments.await().associate { it.getString("id_asignacion") to AssignmentContext.from(it) }
+            loadByAssignment("sesiones_asistencia", token, selectedId, contexts,
+                "id,fecha,hora,trimestre_id,revision,tema,marcas_asistencia(matricula_id,estado,observacion)", "fecha.asc,hora.asc,id.asc")
         }
         val sheets = async {
-            val result = JSONObject()
             val columns = "trimestre_id,insumos,notas,revision,mejoras,proyecto_individual" +
-                if (termPeriod.model == AssessmentModel.COSTA_2027) ",parciales_formativos,observaciones_parciales" else ""
-            val byContext = mutableMapOf<List<String>, List<JSONObject>>()
-            gradeAssignments.forEach { a ->
-                val subject = a.getString("asignatura_id")
-                val course = a.getString("curso_id")
-                val parallel = a.getString("paralelo_id")
-                if (costa && subject == BEHAVIOR_SUBJECT && !a.optBoolean("civica_acceso")) return@forEach
-                val canonicalSubject = if (costa && subject == BEHAVIOR_SUBJECT) CIVICS_SUBJECT else subject
-                val rows = byContext.getOrPut(listOf(course, parallel, canonicalSubject)) {
-                    api.read("cuadernos_por_insumos", token, mapOf(
-                        "select" to columns, "periodo_id" to "eq.$selectedId",
-                        "curso_id" to "eq.$course", "paralelo_id" to "eq.$parallel",
-                        "asignatura_id" to "eq.$canonicalSubject", "order" to "trimestre_id.asc",
-                    ))
-                }
-                result.put(a.getString("id_asignacion"), JSONArray(rows))
-            }
-            result
+                if (costa) ",parciales_formativos,observaciones_parciales" else ""
+            val contexts = gradeAssignments.await().mapNotNull { row ->
+                val context = AssignmentContext.from(row)
+                val behavior = costa && context.subject == BEHAVIOR_SUBJECT
+                if (behavior && !row.optBoolean("civica_acceso")) null
+                else row.getString("id_asignacion") to if (behavior) context.copy(subject = CIVICS_SUBJECT) else context
+            }.toMap()
+            loadByAssignment("cuadernos_por_insumos", token, selectedId, contexts, columns,
+                "curso_id.asc,paralelo_id.asc,asignatura_id.asc,trimestre_id.asc")
         }
         val projects = async {
-            val result = JSONObject()
-            if (costa) for (a in gradeAssignments) {
-                val course = a.getString("curso_id")
-                val subject = a.getString("asignatura_id")
-                if (NotebookContract.from(course, subject) != NotebookContract.PROJECT) continue
-                val byTerm = JSONObject()
-                for (term in trimesters.await()) {
-                    val termId = term.getString("id_trimestre")
-                    try {
-                        byTerm.put(termId, api.rpc("consultar_proyecto_interdisciplinar", jsonObject(
-                            "p_periodo" to selectedId, "p_trimestre" to termId, "p_curso" to course,
-                            "p_paralelo" to a.getString("paralelo_id"), "p_asignatura" to subject), token))
-                    } catch (failure: SupabaseFailure) {
-                        if (failure.status == 401) throw failure
-                        byTerm.put(termId, jsonObject("unavailable" to true))
-                    }
+            if (!costa) return@async JSONObject()
+            val terms = trimesters.await()
+            val rows = gradeAssignments.await().filter { a ->
+                NotebookContract.from(a.getString("curso_id"), a.getString("asignatura_id")) == NotebookContract.PROJECT
+            }.map { a ->
+                async {
+                    val context = AssignmentContext.from(a)
+                    val projectsByTerm = terms.map { term ->
+                        async {
+                            val termId = term.getString("id_trimestre")
+                            val project = try {
+                                fetch { api.rpc("consultar_proyecto_interdisciplinar",
+                                    context.arguments(selectedId).put("p_trimestre", termId), token) }
+                            } catch (failure: SupabaseFailure) {
+                                if (failure.status == 401) throw failure
+                                jsonObject("unavailable" to true)
+                            }
+                            termId to project
+                        }
+                    }.awaitAll().toMap()
+                    a.getString("id_asignacion") to JSONObject(projectsByTerm)
                 }
-                result.put(a.getString("id_asignacion"), byTerm)
-            }
-            result
+            }.awaitAll().toMap()
+            JSONObject(rows)
         }
-        snapshot.put("period", selected).put("firstWeek", start.toString()).put("assignments", JSONArray(gradeAssignments))
+        snapshot.put("institution", institution.await()).put("period", selected).put("firstWeek", start.toString())
+            .put("assignments", JSONArray(gradeAssignments.await()))
             .put("terms", JSONArray(trimesters.await())).put("classes", JSONArray(weeks.await()))
             .put("rosters", rosters.await()).put("attendance", stored.await()).put("sheets", sheets.await())
             .put("history", JSONArray(history.await())).put("projects", projects.await())
             .put("scopedAgenda", access.scoped).put("attendanceTutors", JSONArray(attendanceTutors.await()))
     }
 
-    private suspend fun costaAssignments(token: String, period: String, assignments: List<JSONObject>): List<JSONObject> {
-        val tutors = api.read("tutores_curso", token, mapOf("select" to "curso_id,paralelo_id,curso:cursos(nombre,nivel),paralelo:paralelos(nombre)",
-            "periodo_id" to "eq.$period", "order" to "curso_id.asc,paralelo_id.asc")).filter {
-            it.optJSONObject("curso") != null && it.optJSONObject("paralelo") != null
+    private suspend fun loadByAssignment(
+        table: String, token: String, period: String, contexts: Map<String, AssignmentContext>,
+        columns: String, order: String,
+    ): JSONObject = coroutineScope {
+        val rows = contexts.values.distinct().chunked(12).map { batch ->
+            async {
+                fetch {
+                    api.read(table, token, mapOf(
+                        "select" to "curso_id,paralelo_id,asignatura_id,$columns", "periodo_id" to "eq.$period",
+                        "or" to batch.joinToString(",", "(", ")") { it.filter() }, "order" to order,
+                    ))
+                }
+            }
+        }.awaitAll().flatten().groupBy(AssignmentContext::from)
+        JSONObject().apply {
+            contexts.forEach { (id, context) -> put(id, JSONArray(rows[context].orEmpty())) }
         }
+    }
+
+    private data class AssignmentContext(val course: String, val parallel: String, val subject: String?) {
+        fun arguments(period: String) = jsonObject("p_periodo" to period, "p_curso" to course, "p_paralelo" to parallel).apply {
+            subject?.let { put("p_asignatura", it) }
+        }
+
+        fun filter() = "and(curso_id.eq.${literal(course)},paralelo_id.eq.${literal(parallel)},asignatura_id.eq.${literal(checkNotNull(subject))})"
+
+        private fun literal(value: String) = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+        companion object {
+            fun from(row: JSONObject) = AssignmentContext(row.getString("curso_id"), row.getString("paralelo_id"),
+                row.getString("asignatura_id"))
+        }
+    }
+
+    private fun costaAssignments(period: String, assignments: List<JSONObject>, tutorRows: List<JSONObject>): List<JSONObject> {
+        val tutors = tutorRows.filter { it.optJSONObject("curso") != null && it.optJSONObject("paralelo") != null }
         fun group(a: JSONObject) = a.getString("curso_id") to a.getString("paralelo_id")
         val civics = (assignments.filter { it.text("asignatura_id") == CIVICS_SUBJECT } + tutors).distinctBy(::group)
         val allowed = civics.map(::group).toSet()
@@ -183,3 +232,12 @@ internal class AcademicRemote(private val api: SupabaseApi) {
 
 internal fun defaultAcademicPeriod(options: List<JSONObject>): JSONObject? =
     options.firstOrNull { it.text("estado") == "activo" } ?: options.firstOrNull()
+
+
+internal fun selectSnapshotPeriod(options: List<JSONObject>, requested: String?, simulation: String?): JSONObject? {
+    if (requested != null) return options.singleOrNull { it.text("id_periodo") == requested }
+        ?: throw AccessDenied("El período seleccionado no está disponible para esta sesión.")
+    return if (simulation == null) defaultAcademicPeriod(options) else options.singleOrNull {
+        it.text("id_periodo") == simulation && it.text("modelo_evaluacion") == AssessmentModel.COSTA_2027.wire
+    }
+}

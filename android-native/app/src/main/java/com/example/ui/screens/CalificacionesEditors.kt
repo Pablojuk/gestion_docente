@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -51,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.model.AssessmentCategory
 import com.example.model.GradeCalculator
 import com.example.model.GradeColumn
@@ -158,10 +158,10 @@ fun GradeCellEditorDialog(
                 ) {
                     Text("Aplicar")
                 }
-                Button(
+                PrimaryActionButton(
                     onClick = {
                         val parsed = parseValue()
-                        if (parsed != null && parsed.isNaN()) return@Button
+                        if (parsed != null && parsed.isNaN()) return@PrimaryActionButton
                         onSaveAndNext(parsed)
                     },
                     shape = RoundedCornerShape(10.dp)
@@ -235,7 +235,7 @@ fun ManageColumnsSheet(
                     )
                 }
             }
-            Button(
+            PrimaryActionButton(
                 onClick = {
                     if (newTitle.isNotBlank()) {
                         onAddColumn(newTitle, selectedCategory)
@@ -308,7 +308,7 @@ fun ManageColumnsSheet(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                PrimaryActionButton(onClick = {
                     if (editText.isNotBlank()) onRenameColumn(col.id, editText)
                     renamingCol = null
                 }) { Text("Guardar") }
@@ -494,7 +494,7 @@ fun QualitativeGradebookContent(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                PrimaryActionButton(onClick = {
                     onUpdateEntry(student.id, existing.code.ifBlank { options.first().code }, skill, obs)
                     editingObservationStudent = null
                 }) { Text("Aplicar") }

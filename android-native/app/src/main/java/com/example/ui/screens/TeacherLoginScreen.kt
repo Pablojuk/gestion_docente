@@ -19,8 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.ui.components.UeehShieldBadge
 import com.example.ui.theme.academicColors
 
@@ -49,6 +50,7 @@ internal fun TeacherLoginScreen(
     onRecover: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onBrowserSignIn: (() -> Unit)? = null,
+    progress: String = "Verificando acceso…",
 ) {
     val ac = MaterialTheme.academicColors
     var email by remember { mutableStateOf("") }
@@ -117,7 +119,7 @@ internal fun TeacherLoginScreen(
                     )
                 }
 
-                Button(
+                PrimaryActionButton(
                     onClick = {
                         if (onBrowserSignIn != null) onBrowserSignIn()
                         else {
@@ -129,7 +131,12 @@ internal fun TeacherLoginScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("teacher_login_button")
                 ) {
-                    Text(if (busy) "Verificando acceso…" else "Ingresar", style = MaterialTheme.typography.labelLarge)
+                    Text("Ingresar", style = MaterialTheme.typography.labelLarge)
+                }
+                if (busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(progress, style = MaterialTheme.typography.bodySmall, color = ac.textPrimary,
+                        modifier = Modifier.testTag("login_progress"))
                 }
 
                 if (onRecover != null) OutlinedButton(

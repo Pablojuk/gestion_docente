@@ -19,8 +19,14 @@ internal fun jsonObject(vararg fields: Pair<String, Any?>) = JSONObject().apply 
 internal fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
 internal fun JSONObject.text(name: String): String? = if (isNull(name)) null else getString(name)
 
+internal interface AcademicSnapshotApi {
+    suspend fun read(table: String, token: String, parameters: Map<String, String>): List<JSONObject>
+    suspend fun rpcRows(name: String, body: JSONObject, token: String): List<JSONObject>
+    suspend fun rpc(name: String, body: JSONObject, token: String): Any?
+}
+
 /** Cliente de Auth y PostgREST con una sola conexión de origen y sin redirecciones. */
-internal class SupabaseApi(baseUrl: String, private val key: String) {
+internal class SupabaseApi(baseUrl: String, private val key: String) : AcademicSnapshotApi {
     private val endpoint = URL(baseUrl.trimEnd('/')).also {
         require(it.protocol == "https" && it.userInfo == null && it.query == null && it.ref == null)
         require(it.path.isEmpty() || it.path == "/")
@@ -32,13 +38,13 @@ internal class SupabaseApi(baseUrl: String, private val key: String) {
     suspend fun oauth(fields: Map<String, String>): Any? =
         request("/auth/v1/oauth/token", emptyMap(), null, null, fields)
 
-    suspend fun rpc(name: String, body: JSONObject, token: String): Any? =
+    override suspend fun rpc(name: String, body: JSONObject, token: String): Any? =
         request("/rest/v1/rpc/$name", emptyMap(), body, token)
 
-    suspend fun rpcRows(name: String, body: JSONObject, token: String): List<JSONObject> =
+    override suspend fun rpcRows(name: String, body: JSONObject, token: String): List<JSONObject> =
         pages { page -> request("/rest/v1/rpc/$name", page, body, token) }
 
-    suspend fun read(table: String, token: String, parameters: Map<String, String>): List<JSONObject> =
+    override suspend fun read(table: String, token: String, parameters: Map<String, String>): List<JSONObject> =
         pages { page -> request("/rest/v1/$table", parameters + page, null, token) }
 
     suspend fun documentLogo(path: String): DocumentLogo? = withContext(Dispatchers.IO) {

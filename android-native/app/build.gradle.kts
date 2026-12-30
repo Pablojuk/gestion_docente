@@ -62,8 +62,8 @@ android {
         applicationId = "ec.edu.ueeh.gestiondocente"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.1.5"
+        versionCode = 8
+        versionName = "0.1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DOCUMENT_WEB_ROOT", "\"${documentRoot.get()}\"")
         buildConfigField("boolean", "DOCUMENT_QA_LINKS", (supabaseUrl.get() == qaOrigin).toString())
@@ -77,9 +77,11 @@ android {
         debug {
             applicationIdSuffix = ".pruebas"
             if (supabaseUrl.get() == qaOrigin) versionNameSuffix = "-qa"
+            buildConfigField("String", "QA_SIMULATION_PERIOD", if (supabaseUrl.get() == qaOrigin) "\"PER-2027-2028\"" else "\"\"")
             buildConfigField("String", "LEGACY_SUPABASE_URL", "\"${debugLegacyOrigin.get()}\"")
         }
         release {
+            buildConfigField("String", "QA_SIMULATION_PERIOD", "\"\"")
             buildConfigField("String", "LEGACY_SUPABASE_URL", "\"$institutionalOrigin\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

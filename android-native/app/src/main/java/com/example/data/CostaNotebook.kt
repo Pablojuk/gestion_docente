@@ -12,6 +12,7 @@ internal const val DEVELOPMENT_RPC = "guardar_cuaderno_desarrollo"
 internal const val CIVICS_SUBJECT = "ASIG-00A"
 internal const val BEHAVIOR_SUBJECT = "ASIG-00C"
 internal const val INDIVIDUAL_PROJECT_ID = "@proyecto-individual"
+internal const val CONSOLIDATED_PROJECT_ID = "@proyecto-consolidado"
 
 internal val NotebookContract.isSocioemotional get() = this == NotebookContract.CIVICS || this == NotebookContract.BEHAVIOR
 
@@ -58,6 +59,8 @@ internal class CostaNotebook(
     private val consolidatedProject: JSONObject?,
     private val projectWeight: Int?,
     val editable: Boolean,
+    val projectParticipants: Int,
+    val projectUnavailable: Boolean,
 ) {
     val rpc = when {
         kind.usesCostaPartials -> COSTA_GRADES_RPC
@@ -134,8 +137,10 @@ internal class CostaNotebook(
         return if (earlier.isEmpty()) null else earlier.sum() / earlier.size
     }
 
-    fun result(body: JSONObject, student: String): CostaGradeResult {
-        val items = activities(body)
+    fun projectDeliveries(student: String) = consolidatedProject?.optJSONObject(student)
+        ?.optInt("entregadas", -1)?.takeIf { it >= 0 }
+
+    fun result(body: JSONObject, student: String, items: List<CostaActivity> = activities(body)): CostaGradeResult {
         val notes = items.mapNotNull { item ->
             val base = grade(body, student, item.id, 1) as? Int ?: return@mapNotNull null
             val cap = costaImprovementCap(item.type, base)
@@ -221,7 +226,8 @@ internal fun AcademicData.costaNotebook(
     val editable = period.admitsChanges && !incompleteMapping &&
         (!kind.isSocioemotional || group.optBoolean("civica_acceso"))
     return CostaNotebook(kind, target, groupCourse, students, body, assets,
-        project?.optJSONObject("estudiantes"), weight?.toInt(), editable)
+        project?.optJSONObject("estudiantes"), weight?.toInt(), editable,
+        project?.optJSONArray("asignaturas")?.length() ?: 0, project?.optBoolean("unavailable") == true)
 }
 
 internal data class CostaGradeResult(

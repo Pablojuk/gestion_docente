@@ -18,13 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,8 +42,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.AcademicData
 import com.example.data.CostaActivity
+import com.example.data.CostaGradeResult
+import com.example.data.CONSOLIDATED_PROJECT_ID
 import com.example.data.CostaNotebook
 import com.example.data.CostaStudent
 import com.example.data.GradeWrite
@@ -66,14 +69,18 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+private var costaCatalog: JSONObject? = null
+
 @Composable
 internal fun CostaNotebookScreen(
     data: AcademicData, assignment: String, term: Trimester, draft: GradeWrite?,
     queue: Map<String, JSONObject>, onChange: (CostaNotebook, JSONObject) -> Unit, onSave: () -> Unit,
+    refreshing: Boolean = false, onRetry: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val catalog = remember(context) {
-        context.assets.open("costa_notebooks.json").bufferedReader().use { JSONObject(it.readText()) }
+        costaCatalog ?: context.assets.open("costa_notebooks.json").bufferedReader()
+            .use { JSONObject(it.readText()) }.also { costaCatalog = it }
     }
     val group = data.groupContext(assignment)
     val course = group?.text("curso_id").orEmpty()
@@ -107,11 +114,11 @@ internal fun CostaNotebookScreen(
                 val bands = catalog.getJSONObject("desarrollo").rows("$course/${subject.removePrefix("ASIG-")}")
                 CostaDevelopment(notebook, body, bands, catalog, editable, change, Modifier.weight(1f))
             } else {
-                CostaActivities(notebook, body, catalog, editable, change, Modifier.weight(1f))
+                CostaActivities(notebook, body, catalog, editable, change, Modifier.weight(1f), refreshing, onRetry)
             }
             if (editable) {
                 HorizontalDivider()
-                Button(onClick = onSave, enabled = changes != null,
+                PrimaryActionButton(onClick = onSave, enabled = changes != null,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("save_grades_button")) {
                     Text("Guardar cuaderno")
                 }
@@ -126,13 +133,13 @@ private data class CostaCell(val student: CostaStudent, val item: CostaActivity,
 @Composable
 private fun CostaActivities(
     notebook: CostaNotebook, body: JSONObject, catalog: JSONObject, editable: Boolean,
-    onChange: (JSONObject) -> Unit, modifier: Modifier,
+    onChange: (JSONObject) -> Unit, modifier: Modifier, refreshing: Boolean, onRetry: () -> Unit,
 ) {
     val kind = notebook.kind
     val socio = kind.isSocioemotional
     val behavior = kind == NotebookContract.BEHAVIOR
     val numeric = kind.profile.isNumeric
-    val items = notebook.activities(body)
+    val items = remember(notebook, body) { notebook.activities(body) }
     var partial by remember { mutableStateOf(1) }
     var showSummary by remember { mutableStateOf<CostaStudent?>(null) }
     var openActivityMenu by remember(partial) { mutableStateOf<String?>(null) }
@@ -142,20 +149,32 @@ private fun CostaActivities(
     var deleteActivity by remember { mutableStateOf<CostaActivity?>(null) }
     var selectSkills by remember { mutableStateOf(false) }
     val groups = remember(catalog) { catalog.rows("gruposHabilidades") }
-    val behaviorSkills = groups.filter { it.text("id") != "cognitivas" }.flatMap { it.rows("habilidades") }
-        .filterNot { it.optBoolean("obligatoria") }.map { it.getString("id") }.toSet()
+    val behaviorSkills = remember(groups) {
+        groups.filter { it.text("id") != "cognitivas" }.flatMap { it.rows("habilidades") }
+            .filterNot { it.optBoolean("obligatoria") }.map { it.getString("id") }.toSet()
+    }
+    val frequencies = remember(catalog) {
+        catalog.rows("frecuencias").associate { it.getInt("valor") to it.getString("nombre") }
+    }
     val skillSelection = if (behavior) items.filter { it.id in behaviorSkills } else items
     val visible = when {
         socio -> skillSelection
         kind.usesCostaPartials && partial in 1..2 -> items.filter { it.type == "aporte" && it.partial == partial }
         kind == NotebookContract.PROJECT && partial == 3 -> listOf(
             CostaActivity(INDIVIDUAL_PROJECT_ID, "Proyecto interdisciplinar individual", "proyecto"),
+            CostaActivity(CONSOLIDATED_PROJECT_ID, "Promedio del curso", "proyecto"),
         ) + items.filter { it.type == "evaluacion" }
         kind == NotebookContract.NUMERIC && partial == 3 -> items.filter { it.type != "aporte" }
         kind.usesCostaPartials && partial == 4 -> emptyList()
         else -> items
     }
     val defaultPartial = if (partial in 1..2) partial else 1
+    val closingColumns = partial == 4 && kind.usesCostaPartials
+    val closingTitles = if (closingColumns) {
+        listOf("Promedio Parcial 1", "Promedio Parcial 2", "Promedio formativo global") +
+            if (numeric) listOf("Formativa 70 %", "Sumativa 30 %", "Promedio trimestral", "Cualitativo", "Equivalencia")
+            else listOf("Valoración estimada")
+    } else emptyList()
     LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (socio || kind.usesCostaPartials) item {
@@ -171,6 +190,10 @@ private fun CostaActivities(
         if (editable && !behavior && socio) item {
             TextButton(onClick = { selectSkills = true }) { Text("Configurar habilidades de Cívica") }
         }
+        if (partial == 3 && notebook.projectUnavailable) item {
+            AttendanceNotice("No se pudo cargar el promedio del proyecto del curso.", isError = true)
+            OutlinedButton(enabled = !refreshing, onClick = onRetry) { Text(if (refreshing) "Actualizando…" else "Reintentar") }
+        }
         if (editable && kind.usesCostaPartials && partial != 4 && items.size < 40) item {
             TextButton(onClick = {
                 activityEditor = CostaActivity(UUID.randomUUID().toString(), "",
@@ -181,7 +204,7 @@ private fun CostaActivities(
         else {
             if (behavior && skillSelection.isEmpty()) item { Text("Configura primero las habilidades en Cívica.") }
             if (visible.isEmpty() && partial != 4) item { Text("No hay actividades en esta selección.") }
-            if (visible.isNotEmpty()) item {
+            if (visible.isNotEmpty() || closingColumns) item {
                 Text("Desliza para ver más actividades. Toca un estudiante para ver su resumen.",
                     style = MaterialTheme.typography.bodySmall)
             }
@@ -192,7 +215,8 @@ private fun CostaActivities(
                         color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).testTag("costa_activities_header")) {
                         visible.forEach { activity ->
-                            val canManage = editable && kind.usesCostaPartials && activity.id != INDIVIDUAL_PROJECT_ID
+                            val canManage = editable && kind.usesCostaPartials &&
+                                activity.id !in setOf(INDIVIDUAL_PROJECT_ID, CONSOLIDATED_PROJECT_ID)
                             Box(Modifier.width(148.dp).height(104.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                                     Text(activity.title, style = MaterialTheme.typography.labelLarge, maxLines = 2,
@@ -214,14 +238,21 @@ private fun CostaActivities(
                                 }
                             }
                         }
-                        Box(Modifier.width(136.dp).height(104.dp).padding(8.dp), contentAlignment = Alignment.CenterStart) {
-                            Text(if (partial == 4) "Consolidado" else "Resumen", style = MaterialTheme.typography.titleSmall)
+                        val titles = if (closingColumns) closingTitles
+                            else listOf(when (partial) { 3 -> "Sumativa 30 %"; 4 -> "Consolidado"; else -> "Resumen" })
+                        for (title in titles) {
+                            Box(Modifier.width(136.dp).height(104.dp).padding(8.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(title, style = MaterialTheme.typography.titleSmall)
+                            }
                         }
                     }
                 }
             }
             items(notebook.students, key = CostaStudent::id) { student ->
-                val canEditStudent = editable && student.editable
+                val canEditStudent = editable && student.editable && partial != 4
+                val result = remember(notebook, body, student.id) {
+                    if (socio || kind == NotebookContract.GUIDANCE) null else notebook.result(body, student.id, items)
+                }
                 Row(Modifier.fillMaxWidth().height(96.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(132.dp).height(96.dp)
@@ -235,14 +266,23 @@ private fun CostaActivities(
                     Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).testTag("costa_grades_${student.id}"),
                         verticalAlignment = Alignment.CenterVertically) {
                         visible.forEach { column ->
+                            if (column.id == CONSOLIDATED_PROJECT_ID) {
+                                val score = remember(notebook, body, student.id) { notebook.courseProject(body, student.id) }
+                                Column(Modifier.width(148.dp).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(scoreLabel(score), style = MaterialTheme.typography.titleSmall)
+                                    val deliveries = notebook.projectDeliveries(student.id)
+                                    if (deliveries != null && notebook.projectParticipants > 0)
+                                        Text("$deliveries/${notebook.projectParticipants} materias", style = MaterialTheme.typography.bodySmall)
+                                    else if (score != null) Text("Proyecto histórico", style = MaterialTheme.typography.bodySmall)
+                                }
+                                return@forEach
+                            }
                             val raw = notebook.grade(body, student.id, column.id, defaultPartial) as? Int
                             val improvement = if (numeric && column.id != INDIVIDUAL_PROJECT_ID)
                                 costaImprovementCap(column.type, raw) else null
                             val label = when {
                                 raw == null -> if (canEditStudent) "Pendiente" else "—"
-                                socio || kind == NotebookContract.GUIDANCE -> catalog.rows("frecuencias").firstOrNull {
-                                    it.optInt("valor") == raw
-                                }?.getString("nombre").orEmpty()
+                                socio || kind == NotebookContract.GUIDANCE -> frequencies[raw].orEmpty()
                                 !numeric -> "${scoreLabel(raw)} · ${costaLetter(raw)}"
                                 else -> scoreLabel(raw)
                             }
@@ -261,12 +301,20 @@ private fun CostaActivities(
                                 }
                             }
                         }
-                        TextButton(onClick = { showSummary = student }, modifier = Modifier.width(136.dp)) {
-                            val grade = if (socio || kind == NotebookContract.GUIDANCE) null
-                                else notebook.result(body, student.id).let { result ->
-                                    when (partial) { 1 -> result.partial1; 2 -> result.partial2; else -> result.term }
+                        if (closingColumns && result != null) {
+                            closingValues(result, numeric).forEach { label ->
+                                Text(label, Modifier.width(136.dp).padding(8.dp), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        } else {
+                            TextButton(onClick = { showSummary = student }, modifier = Modifier.width(136.dp)) {
+                                val grade = when (partial) {
+                                    1 -> result?.partial1
+                                    2 -> result?.partial2
+                                    3 -> result?.summativeWeighted
+                                    else -> result?.term
                                 }
-                            Text(grade?.let { if (numeric) scoreLabel(it) else costaLetter(it) } ?: "Ver resumen")
+                                Text(grade?.let { if (numeric) scoreLabel(it) else costaLetter(it) } ?: "Ver resumen")
+                            }
                         }
                     }
                 }
@@ -469,6 +517,16 @@ private fun CostaScoreDialog(
 }
 
 private fun scoreLabel(value: Int?) = value?.let { String.format(Locale.forLanguageTag("es-EC"), "%.2f", it / 100.0) } ?: "—"
+
+private fun closingValues(result: CostaGradeResult, numeric: Boolean): List<String> {
+    val formative = listOf(scoreLabel(result.partial1), scoreLabel(result.partial2), scoreLabel(result.formative))
+    val term = result.term
+    val score = term?.let(::scoreLabel) ?: "Pendiente"
+    val letter = term?.let(::costaLetter)
+    return if (numeric) formative + listOf(scoreLabel(result.formativeWeighted), scoreLabel(result.summativeWeighted),
+        score, letter ?: "—", term?.let(::costaEquivalence)?.ifBlank { "—" } ?: "—")
+    else formative + listOf(if (letter == null) score else "$letter · $score / 10")
+}
 
 @Composable
 private fun CostaDevelopment(

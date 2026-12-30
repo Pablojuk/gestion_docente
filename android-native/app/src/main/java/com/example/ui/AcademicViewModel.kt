@@ -23,12 +23,11 @@ import com.example.data.classAttendanceIdentity
 import com.example.data.humanDate
 import com.example.data.monday
 import com.example.data.todayInEcuador
+import com.example.data.selectablePeriods
 import com.example.data.contract
 import com.example.data.CostaNotebook
 import com.example.data.GradeWrite
-import com.example.data.gradeColumns
 import org.json.JSONObject
-import com.example.data.gradeValues
 import com.example.data.prepareGradeWrite
 import com.example.data.trimesterFor
 import com.example.data.remote.text
@@ -157,9 +156,9 @@ internal class AcademicViewModel(
             selectedCourseFilterId = state.selectedCourseFilterId.takeIf { it in data.coursesById }
                 ?: data.courses.firstOrNull()?.id.orEmpty(),
             savedAttendance = data.attendance,
-            gradeColumnsByKey = data.gradeColumns(),
-            savedNumericGrades = data.gradeValues(),
-            draftNumericGrades = if (state.hasUnsavedGradeChanges) state.draftNumericGrades else data.gradeValues(),
+            gradeColumnsByKey = data.notebookColumns,
+            savedNumericGrades = data.notebookGrades,
+            draftNumericGrades = if (state.hasUnsavedGradeChanges) state.draftNumericGrades else data.notebookGrades,
             lastSyncLabel = formatSyncTime(data.updatedAt),
         ) }
     }
@@ -168,24 +167,27 @@ internal class AcademicViewModel(
         .withZone(ZoneId.of("America/Guayaquil")).format(Instant.ofEpochMilli(milliseconds))
 
 
-    private fun initialState(data: AcademicData) = AcademicUiState(
-        schoolYear = data.schoolYear,
-        syncMode = if (data.offline) SyncMode.OFFLINE else SyncMode.SYNCED,
-        selectedWeekIndex = data.todayWeekIndex,
-        selectedDayIndex = data.todayDayIndex,
-        selectedGradeAssignmentId = data.gradeAssignments.firstOrNull()?.id.orEmpty(),
-        detailAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
-        selectedCourseFilterId = data.courses.firstOrNull()?.id.orEmpty(),
-        attendanceDate = todayInEcuador(),
-        savedAttendance = data.attendance,
-        documentHistory = data.history(),
-        selectedDetailSlot = data.currentPendingSlot,
-        gradeColumnsByKey = data.gradeColumns(),
-        savedNumericGrades = data.gradeValues(),
-        draftNumericGrades = data.gradeValues(),
-        selectedGradeProfile = data.contract(data.gradeAssignments.firstOrNull()?.id.orEmpty()).profile,
-        lastSyncLabel = formatSyncTime(data.updatedAt),
-    )
+    private fun initialState(data: AcademicData): AcademicUiState {
+        val grades = data.notebookGrades
+        return AcademicUiState(
+            schoolYear = data.schoolYear,
+            syncMode = if (data.offline) SyncMode.OFFLINE else SyncMode.SYNCED,
+            selectedWeekIndex = data.todayWeekIndex,
+            selectedDayIndex = data.todayDayIndex,
+            selectedGradeAssignmentId = data.gradeAssignments.firstOrNull()?.id.orEmpty(),
+            detailAssignmentId = data.assignments.firstOrNull()?.id.orEmpty(),
+            selectedCourseFilterId = data.courses.firstOrNull()?.id.orEmpty(),
+            attendanceDate = todayInEcuador(),
+            savedAttendance = data.attendance,
+            documentHistory = data.history(),
+            selectedDetailSlot = data.currentPendingSlot,
+            gradeColumnsByKey = data.notebookColumns,
+            savedNumericGrades = grades,
+            draftNumericGrades = grades,
+            selectedGradeProfile = data.contract(data.gradeAssignments.firstOrNull()?.id.orEmpty()).profile,
+            lastSyncLabel = formatSyncTime(data.updatedAt),
+        )
+    }
     private val _uiState = MutableStateFlow(initialState(data))
     val uiState: StateFlow<AcademicUiState> = _uiState.asStateFlow()
 
@@ -399,7 +401,7 @@ internal class AcademicViewModel(
     fun selectAcademicPeriod(id: String) {
         val state = _uiState.value
         if (state.isPeriodLoading || state.isScheduleLoading || id == academic.periodId ||
-            academic.availablePeriods.none { it.id == id }) return
+            academic.availablePeriods.selectablePeriods().none { it.id == id }) return
         if (state.hasUnsavedGradeChanges) {
             showMessage("Guarda o descarta el borrador de calificaciones antes de cambiar de período.")
             return
@@ -753,18 +755,23 @@ internal class AcademicViewModel(
     // Calificaciones (numérico + perfiles cualitativos)
     // --------------------------------------------------------
     fun selectGradeAssignment(assignmentId: String) {
+        if (_uiState.value.let { it.selectedGradeAssignmentId == assignmentId && !it.showAnnualGradeSummary }) return
         _uiState.update { state ->
-            if (state.hasUnsavedGradeChanges) state.copy(snackbarMessage = "Guarda el borrador antes de cambiar de asignatura.")
+            if (state.hasUnsavedGradeChanges) state.copy(gradeNotice = "Guarda el borrador antes de cambiar de curso o asignatura.")
             else state.copy(selectedGradeAssignmentId = assignmentId, showAnnualGradeSummary = false,
-                selectedGradeProfile = academic.contract(assignmentId).profile)
+                gradeNotice = null, annualGradeError = null, selectedGradeProfile = academic.contract(assignmentId).profile)
         }
+        if (!_uiState.value.showAnnualGradeSummary) annualJob?.cancel()
     }
 
     fun selectGradeTrimester(trimester: Trimester) {
+        val state = _uiState.value
+        if (state.selectedGradeTrimester == trimester && !state.showAnnualGradeSummary) return
         _uiState.update {
-            if (it.hasUnsavedGradeChanges) it.copy(snackbarMessage = "Guarda el borrador antes de cambiar de trimestre.")
-            else it.copy(selectedGradeTrimester = trimester, showAnnualGradeSummary = false)
+            if (it.hasUnsavedGradeChanges) it.copy(gradeNotice = "Guarda el borrador antes de cambiar de trimestre.")
+            else it.copy(selectedGradeTrimester = trimester, showAnnualGradeSummary = false, gradeNotice = null, annualGradeError = null)
         }
+        if (!_uiState.value.showAnnualGradeSummary) annualJob?.cancel()
     }
 
     private val annual = MutableStateFlow<List<AnnualGrade>?>(null)
@@ -773,10 +780,11 @@ internal class AcademicViewModel(
 
     fun toggleAnnualGradeSummary(show: Boolean) {
         if (_uiState.value.hasUnsavedGradeChanges) {
-            showMessage("Guarda el borrador antes de consultar el cierre anual.")
+            _uiState.update { it.copy(gradeNotice = "Guarda el borrador antes de consultar el cierre anual.") }
             return
         }
-        _uiState.update { it.copy(showAnnualGradeSummary = show) }
+        if (_uiState.value.showAnnualGradeSummary == show && annualJob?.isActive == true) return
+        _uiState.update { it.copy(showAnnualGradeSummary = show, annualGradeError = null, gradeNotice = null) }
         annualJob?.cancel()
         annual.value = null
         if (!show) return
@@ -786,9 +794,10 @@ internal class AcademicViewModel(
                 annual.value = repository.annualGrades(academic, assignment)
             } catch (failure: CancellationException) {
                 throw failure
+            } catch (failure: AccessDenied) {
+                _uiState.update { it.copy(annualGradeError = failure.message ?: "Tu sesión no tiene acceso al cierre anual.") }
             } catch (_: Exception) {
-                annual.value = emptyList()
-                showMessage("El resumen anual no está disponible para esta selección.")
+                _uiState.update { it.copy(annualGradeError = "No se pudo cargar el cierre anual. Comprueba tu conexión y vuelve a intentarlo.") }
             }
         }
     }
@@ -898,17 +907,17 @@ internal class AcademicViewModel(
                 repository.enqueue(academic.owner, "calificaciones", write.target, write.rpc, write.arguments)
                 gradeBase = null
                 if (modern != null) costaDraft.value = null
-                _uiState.update { it.copy(hasUnsavedGradeChanges = false) }
-                showMessage("Calificaciones guardadas en el dispositivo, pendientes de sincronizar.")
+                _uiState.update { it.copy(hasUnsavedGradeChanges = false,
+                    gradeNotice = if (modern == null) "Calificaciones guardadas en el dispositivo, pendientes de sincronizar." else null) }
                 onSaved()
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: AccessDenied) {
-                showMessage(failure.message.orEmpty())
+                _uiState.update { it.copy(gradeNotice = failure.message) }
             } catch (failure: IllegalArgumentException) {
-                showMessage(failure.message.orEmpty())
+                _uiState.update { it.copy(gradeNotice = failure.message) }
             } catch (_: Exception) {
-                showMessage("No se pudieron guardar las calificaciones en el dispositivo.")
+                _uiState.update { it.copy(gradeNotice = "No se pudieron guardar las calificaciones en el dispositivo.") }
             } finally {
                 savingGrade = false
             }

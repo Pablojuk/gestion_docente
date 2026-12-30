@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.humanDate
 import java.time.LocalDate
 
@@ -38,7 +38,7 @@ internal fun AttendanceDateSelector(date: LocalDate, enabled: Boolean, onGo: (Lo
         }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("attendance_calendar")) {
             Text("Fecha · ${humanDate(pending)}")
         }
-        Button(enabled = enabled, onClick = { onGo(LocalDate.parse(pending)) },
+        PrimaryActionButton(enabled = enabled, onClick = { onGo(LocalDate.parse(pending)) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("attendance_date_go")) { Text("Ir") }
     }
 }

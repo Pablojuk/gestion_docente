@@ -17,6 +17,7 @@ import com.example.data.AcademicData
 import com.example.data.DocenteApplication
 import com.example.data.LocalAcademicData
 import com.example.data.documentLinkRoot
+import com.example.data.qaSimulationPeriod
 import com.example.data.local.LegacyOriginRequired
 import com.example.data.local.LocalStorageUnavailable
 import com.example.data.remote.SupabaseFailure
@@ -29,7 +30,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal data class EntryState(val busy: Boolean = true, val data: AcademicData? = null, val message: String? = null)
+internal data class EntryState(
+    val busy: Boolean = true, val data: AcademicData? = null, val message: String? = null,
+    val progress: String = "Verificando acceso…",
+)
 
 internal class TeacherEntryModel(application: Application) : AndroidViewModel(application) {
     private val repository = (application as DocenteApplication).academic
@@ -58,7 +62,7 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
         state.value = EntryState(busy = true)
         try {
             val access = repository.completeOAuth(callback)
-            val data = access?.let { repository.refresh(it) }
+            val data = access?.let { loadAcademicData(it) }
             state.value = EntryState(busy = false, data = data)
             if (data != null) repository.schedule(data.owner)
         } catch (failure: CancellationException) {
@@ -77,12 +81,12 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
             }
             val data = try {
                 val access = repository.auth.access(owner, recheck = true)
-                access?.let { repository.refresh(it) }
+                access?.let { loadAcademicData(it) }
             } catch (_: IOException) {
-                repository.cached(owner)
+                repository.cached(owner, qaSimulationPeriod)
             } catch (failure: SupabaseFailure) {
                 if (failure.status < 500) throw failure
-                repository.cached(owner)
+                repository.cached(owner, qaSimulationPeriod)
             }
             state.value = EntryState(busy = false, data = data, message = if (data == null)
                 "Conéctate a internet para verificar tu cuenta docente y descargar los datos." else null)
@@ -100,7 +104,7 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
         viewModelScope.launch {
             try {
                 val access = repository.signIn(email, password)
-                val data = repository.refresh(access)
+                val data = loadAcademicData(access)
                 state.value = EntryState(busy = false, data = data)
                 repository.schedule(data.owner)
             } catch (failure: CancellationException) {
@@ -109,6 +113,11 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
                 state.value = EntryState(busy = false, message = message(failure))
             }
         }
+    }
+
+    private suspend fun loadAcademicData(access: TeacherAccess): AcademicData {
+        state.value = state.value.copy(progress = "Cargando horario, estudiantes y calificaciones…")
+        return repository.refresh(access)
     }
 
     fun signOut(owner: String) {
@@ -151,6 +160,7 @@ internal fun TeacherEntry(callback: Intent? = null, model: TeacherEntryModel = v
     if (data == null) {
         TeacherLoginScreen(
             busy = state.busy,
+            progress = state.progress,
             error = state.message,
             onSignIn = model::signIn,
             onBrowserSignIn = if (model.scoped) {

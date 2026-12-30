@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.auth.AccessDenied
 import com.example.data.AcademicData
 import com.example.data.AttendanceGroup
@@ -208,7 +208,7 @@ internal fun DocumentosScreen(
                         else Text("No hay trimestres configurados para este período.")
                     }
                     item {
-                        Button(enabled = selection != null && !busy && !rosterLoading,
+                        PrimaryActionButton(enabled = selection != null && !busy && !rosterLoading,
                             modifier = Modifier.testTag("document_preview"), onClick = {
                                 perform {
                                     printable = null

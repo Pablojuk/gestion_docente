@@ -28,10 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.CostaNotebook
 import com.example.data.GradeWrite
 import com.example.data.usesCostaNotebook
@@ -78,6 +79,10 @@ internal fun CalificacionesScreen(
     selectedTrimester: Trimester,
     showAnnualSummary: Boolean,
     annualGrades: List<AnnualGrade>?,
+    gradeNotice: String?,
+    annualError: String?,
+    refreshing: Boolean,
+    onRetry: () -> Unit,
     costaDraft: GradeWrite?,
     costaQueued: Map<String, JSONObject>,
     onCostaChange: (CostaNotebook, JSONObject) -> Unit,
@@ -161,7 +166,7 @@ internal fun CalificacionesScreen(
             }
 
             if (academicData.period?.model == com.example.data.AssessmentModel.COSTA_2027) {
-                val byCourse = academicData.gradeAssignments.groupBy { it.courseId }
+                val byCourse = academicData.gradeAssignmentsByCourse
                 val courseAssignments = byCourse.getValue(assignment.courseId)
                 Text("Curso", style = MaterialTheme.typography.labelMedium)
                 InstitutionalChipRow(byCourse.keys.toList(), assignment.courseId,
@@ -200,13 +205,35 @@ internal fun CalificacionesScreen(
             Text(contract.profile.fullLabel, style = MaterialTheme.typography.labelMedium, color = ac.textSecondary)
         }
         HorizontalDivider(color = ac.cardBorder)
+        gradeNotice?.let { message ->
+            Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                Text(message, Modifier.padding(12.dp).testTag("grade_notice"), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
 
         // Contenido principal según selección (Anual / Numérico / Cualitativo)
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 showAnnualSummary -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (annualGrades.isNullOrEmpty()) item {
-                        Text(if (annualGrades == null) "Consultando el cierre anual…" else "No hay resultados anuales para esta selección.")
+                    when {
+                        annualError != null -> item {
+                            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(annualError)
+                                    OutlinedButton(onClick = { onToggleAnnualSummary(true) }) { Text("Reintentar") }
+                                }
+                            }
+                        }
+                        annualGrades == null -> item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text("Consultando el cierre anual…")
+                            }
+                        }
+                        annualGrades.isEmpty() -> item { Text("No hay resultados anuales para esta selección.") }
                     }
                     items(annualGrades.orEmpty()) { row ->
                         Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ac.cardBorder)) {
@@ -220,7 +247,7 @@ internal fun CalificacionesScreen(
                     }
                 }
                 costa -> CostaNotebookScreen(academicData, assignment.id, selectedTrimester, costaDraft, costaQueued,
-                    onCostaChange, onSaveGrades)
+                    onCostaChange, onSaveGrades, refreshing, onRetry)
                 selectedProfile.isNumeric -> {
                     QuantitativeSpreadsheetContent(
                         courseId = assignment.courseId,
@@ -294,7 +321,7 @@ internal fun CalificacionesScreen(
                                 color = ac.textTertiary
                             )
                         }
-                        Button(
+                        PrimaryActionButton(
                             onClick = onSaveGrades,
                             enabled = hasUnsavedChanges,
                             shape = RoundedCornerShape(12.dp),

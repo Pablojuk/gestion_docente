@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.remote.GradeReport
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -212,7 +212,7 @@ internal fun DetalleNotasScreen(
                         }
 
                         if (!shareLinkState.isActive) {
-                            Button(
+                            PrimaryActionButton(
                                 onClick = { onGenerateShareLink(assignment.id, student.id, trimester) },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("generate_share_link_button")
@@ -262,7 +262,7 @@ internal fun DetalleNotasScreen(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Copiar")
                                 }
-                                Button(
+                                PrimaryActionButton(
                                     onClick = {
                                         val shareText = shareLinkState.url
                                         val intent = Intent(Intent.ACTION_SEND).apply {

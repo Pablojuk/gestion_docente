@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.TeacherPdf
 import com.example.data.LocalAcademicData
 import com.example.data.NotebookKeys
@@ -301,7 +301,7 @@ fun BoletinesScreen(
             // Acciones PDF local real
             item(key = "pdf_actions") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    PrimaryActionButton(
                         enabled = student != null && tableRows.isNotEmpty(),
                         onClick = {
                             val file = generateLocalPdf("PDF local generado")

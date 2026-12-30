@@ -341,6 +341,8 @@ data class AcademicUiState(
     val selectedGradeAssignmentId: String = "",
     val selectedGradeTrimester: Trimester = Trimester.T1,
     val showAnnualGradeSummary: Boolean = false,
+    val gradeNotice: String? = null,
+    val annualGradeError: String? = null,
     val selectedGradeProfile: GradebookProfileType = GradebookProfileType.QUANTITATIVE,
     val gradeColumnsByKey: Map<String, List<GradeColumn>> = emptyMap(),
     val savedNumericGrades: Map<String, Map<String, Double?>> = emptyMap(), // notebookKey -> (studentId|colId -> score)

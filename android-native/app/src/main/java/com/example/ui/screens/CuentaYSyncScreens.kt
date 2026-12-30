@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.LocalAcademicData
 import com.example.model.PersonalPreferences
 import com.example.model.SyncMode
@@ -209,7 +209,7 @@ fun CentroSincronizacionScreen(
                             SemanticBadge("Pendientes: $pendingOps", ac.pendingBg, ac.pendingText, ac.pendingBorder)
                             SemanticBadge("Conflicto: $conflictOps", ac.conflictBg, ac.conflictText, ac.conflictBorder)
                         }
-                        Button(
+                        PrimaryActionButton(
                             onClick = onRetrySync,
                             enabled = syncMode != SyncMode.SYNCING,
                             shape = RoundedCornerShape(12.dp),

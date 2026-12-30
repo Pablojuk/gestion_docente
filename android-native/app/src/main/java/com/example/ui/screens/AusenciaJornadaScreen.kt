@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.auth.AccessDenied
 import com.example.data.AcademicData
 import com.example.data.AttendanceGroup
@@ -178,7 +178,7 @@ internal fun AusenciaJornadaScreen(
             }, enabled = !busy, label = { Text("Justificación u observación") }, modifier = Modifier.fillMaxWidth())
         }
         item {
-            Button(enabled = selection != null && !busy, onClick = { operate() }) { Text("Ver sesiones afectadas") }
+            PrimaryActionButton(enabled = selection != null && !busy, onClick = { operate() }) { Text("Ver sesiones afectadas") }
             if (busy) Text("Consultando el servidor…")
             message?.let { AttendanceNotice(it, isError = messageIsError) }
         }
@@ -200,7 +200,7 @@ internal fun AusenciaJornadaScreen(
                         modifier = Modifier.testTag("absence_replace"), enabled = !busy)
                     Text("Confirmo el reemplazo de $replacements marcas existentes.")
                 }
-                Button(enabled = !busy && preview.changes(mark) && (replacements == 0 || acknowledgesReplacement),
+                PrimaryActionButton(enabled = !busy && preview.changes(mark) && (replacements == 0 || acknowledgesReplacement),
                     onClick = { operate { confirm(preview, mark, acknowledgesReplacement) to "Ausencia registrada" } }) {
                     Text("Confirmar ausencia")
                 }

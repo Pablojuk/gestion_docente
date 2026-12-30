@@ -13,6 +13,9 @@ import com.example.data.remote.attendanceWasSaved
 import com.example.data.scheduleTime
 import com.example.model.PrototypeAttendanceStatus
 import java.time.LocalDate
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -119,6 +122,27 @@ class AttendanceA5Test {
         val historical = AcademicData(data)
         assertFalse(historical.attendanceClasses(date, "CUR-001/A").first().enabled)
         assertNotNull(historical.attendance[classes.first().sessionKey])
+    }
+
+    @Test fun respectsTheCostaStartDateAndUsesTheOfficialSessionForAllFourMarks() {
+        val raw = JSONObject(snapshot().raw.toString().replace("2026-05-04", "2027-05-03")
+            .replace("2027-02-28", "2028-02-15"))
+        raw.getJSONObject("period").put("anio_inicio", 2027).put("anio_fin", 2028)
+            .put("estado", "planificado").put("modelo_evaluacion", "costa_2027")
+        val date = LocalDate.parse("2027-05-03")
+        fun at(time: String) = AcademicData(raw, clock = Clock.fixed(Instant.parse(time), ZoneId.of("America/Guayaquil")))
+        assertTrue(at("2026-12-30T17:00:00Z").attendanceClasses(date).first()
+            .attendanceBlockReason.orEmpty().contains("futura"))
+        val current = at("2027-05-03T16:00:00Z")
+        val classWithSession = current.attendanceClasses(date).first()
+        assertTrue(classWithSession.enabled)
+        assertTrue(current.attendanceClasses(date).last().attendanceBlockReason.orEmpty().contains("Rectorado"))
+        PrototypeAttendanceStatus.entries.forEach { mark ->
+            val write = current.classAttendanceWrite(classWithSession, mapOf("m1" to mark), mapOf("m1" to "QA"))
+            assertEquals("oficial", write.getString("p_id"))
+            assertEquals(2, write.getInt("p_revision"))
+            assertEquals(mark.code, write.getJSONObject("p_marcas").getJSONObject("m1").getString("estado"))
+        }
     }
 
     private fun snapshot(): AcademicData {

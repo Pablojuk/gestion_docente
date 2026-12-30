@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.AgendaEvent
 import com.example.data.LocalAcademicData
 import com.example.data.scheduleTime
@@ -248,18 +248,14 @@ fun DayClassCard(
                     .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             }
             if (isCurrent && slot.enabled) {
-                Button(
+                PrimaryActionButton(
                     onClick = onTakeAttendanceClick,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .testTag("current_class_attendance_button"),
                     shape = RoundedCornerShape(14.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.5.dp, pressedElevation = 0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.5.dp, pressedElevation = 0.dp)
                 ) {
                     Text(
                         text = when {
@@ -437,7 +433,7 @@ fun ClassDetailBody(
             }
         }
 
-        if (slot.ownClass) Button(
+        if (slot.ownClass) PrimaryActionButton(
             onClick = onTakeAttendance,
             modifier = Modifier
                 .fillMaxWidth()

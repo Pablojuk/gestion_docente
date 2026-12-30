@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -52,10 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.PrimaryActionButton
 import com.example.R
 import com.example.data.AcademicPeriod
 import com.example.data.LocalAcademicData
 import com.example.data.todayInEcuador
+import com.example.data.selectablePeriods
 import com.example.model.AppScreen
 import com.example.model.NavTab
 import com.example.ui.components.AcademicTopBar
@@ -106,6 +107,7 @@ internal fun AcademicApp(
     val costaDraft by viewModel.costaGradeDraft.collectAsStateWithLifecycle()
     val costaQueued by viewModel.costaQueuedGrades.collectAsStateWithLifecycle()
     val academicData = LocalAcademicData.current
+    val periodOptions = remember(academicData) { academicData.availablePeriods.selectablePeriods() }
     val snackbarHostState = remember { SnackbarHostState() }
     val ac = MaterialTheme.academicColors
 
@@ -187,8 +189,8 @@ internal fun AcademicApp(
                         onSyncChipClick = { viewModel.toggleSyncSheet(true) },
                         onProfileClick = { viewModel.toggleProfileSheet(true) }
                     )
-                    if (state.currentScreen == AppScreen.INICIO && academicData.availablePeriods.isNotEmpty()) {
-                        AcademicPeriodPicker(academicData.period, academicData.availablePeriods,
+                    if (state.currentScreen == AppScreen.INICIO && periodOptions.isNotEmpty()) {
+                        AcademicPeriodPicker(academicData.period, periodOptions,
                             state.isPeriodLoading, viewModel::selectAcademicPeriod)
                     }
                 }
@@ -345,6 +347,10 @@ internal fun AcademicApp(
                                 selectedTrimester = state.selectedGradeTrimester,
                                 showAnnualSummary = state.showAnnualGradeSummary,
                                 annualGrades = annual,
+                                gradeNotice = state.gradeNotice,
+                                annualError = state.annualGradeError,
+                                refreshing = state.isScheduleLoading,
+                                onRetry = viewModel::refreshSchedule,
                                 costaDraft = costaDraft,
                                 costaQueued = costaQueued,
                                 onCostaChange = viewModel::updateCostaGrade,
@@ -501,7 +507,7 @@ internal fun AcademicApp(
             title = { Text("Cambios sin guardar") },
             text = { Text("Tienes modificaciones en borrador dentro del cuaderno de calificaciones. ¿Deseas guardarlas antes de salir?") },
             confirmButton = {
-                Button(onClick = viewModel::saveGradesAndNavigate) {
+                PrimaryActionButton(onClick = viewModel::saveGradesAndNavigate) {
                     Text("Guardar y salir")
                 }
             },
@@ -669,6 +675,12 @@ private fun ModuleNotice(message: String) {
 @Composable
 private fun AcademicPeriodPicker(current: AcademicPeriod?, periods: List<AcademicPeriod>,
                                  loading: Boolean, onSelect: (String) -> Unit) {
+    if (periods.size == 1) {
+        Text(periods.single().label, Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("academic_period_picker"), style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface)
+        return
+    }
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = 12.dp)) {
         TextButton(onClick = { open = true }, enabled = !loading && periods.size > 1,

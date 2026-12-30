@@ -82,4 +82,36 @@ class CostaNotebookScreenTest {
             assertEquals(925, grades.getInt(second.getString("id")))
         }
     }
+
+    @Test fun showsTheReadOnlyCourseProjectAndWebClosingColumns() {
+        val data = AcademicData(JSONObject("""{
+          "identity":{"owner":"person","name":"Docente de prueba","email":"docente@example.test"},"updated":1,
+          "period":{"id_periodo":"costa","anio_inicio":2027,"anio_fin":2028,"modelo_evaluacion":"costa_2027","estado":"planificado"},
+          "assignments":[{"id_asignacion":"materia","curso_id":"CUR-007","paralelo_id":"A","asignatura_id":"ASIG-006",
+            "curso":{"nombre":"8.º EGB","nivel":"EGB"},"paralelo":{"nombre":"A"},"materia":{"nombre":"Asignatura QA"}}],
+          "terms":[{"id_trimestre":"t1","numero":1}],
+          "rosters":{"materia":[{"id":"estudiante","nombre":"Estudiante de prueba","editable":true}]},
+          "projects":{"materia":{"t1":{"estudiantes":{"estudiante":{"nota":900,"entregadas":2}},"asignaturas":[{},{},{}]}}},
+          "sheets":{"materia":[{
+            "trimestre_id":"t1","parciales_formativos":{"a1":1,"a2":2},
+            "insumos":[{"id":"a1","titulo":"Tarea P1","tipo":"aporte"},{"id":"a2","titulo":"Lección P2","tipo":"aporte"},
+              {"id":"e1","titulo":"Evaluación de unidad","tipo":"evaluacion"}],
+            "notas":{"estudiante":{"a1":800,"a2":900,"e1":800}},"proyecto_individual":{"estudiante":750}
+          }]}
+        }"""))
+        compose.setContent {
+            GestionDocenteTheme {
+                CostaNotebookScreen(data, "materia", Trimester.T1, null, emptyMap(), { _, _ -> }, {})
+            }
+        }
+        compose.onNodeWithText("Sumativa", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Promedio del curso").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2/3 materias").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("costa_cell_estudiante_@proyecto-consolidado").assertDoesNotExist()
+        compose.onNodeWithText("Evaluación de unidad").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Trimestral", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Formativa 70 %").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Equivalencia", substring = false).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("AA", substring = false).performScrollTo().assertIsDisplayed()
+    }
 }

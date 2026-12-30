@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.LocalAcademicData
 import com.example.model.AttendanceApplicability
 import com.example.model.AttendanceRecord
@@ -100,7 +100,7 @@ fun AsistenciaScreen(
     val assignment = slot.assignment ?: return
     val period = slot.periodDefinition ?: academicData.periodByNumber(slot.periodNumber)
     val dayHeader = week.days.getOrNull(slot.dayIndex)
-    val allStudents = academicData.studentsForSlot(slot)
+    val allStudents = remember(academicData, slot) { academicData.studentsForSlot(slot) }
     val canEdit = slot.enabled && !hasPendingSave
     val ac = MaterialTheme.academicColors
 
@@ -579,7 +579,7 @@ fun AsistenciaScreen(
                                     color = ac.textPrimary
                                 )
                             }
-                            Button(
+                            PrimaryActionButton(
                                 onClick = onSaveAttendance,
                                 enabled = canEdit && draftStatuses.isNotEmpty(),
                                 modifier = Modifier
@@ -618,7 +618,7 @@ fun AsistenciaScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                PrimaryActionButton(onClick = {
                     onSetStudentNote(studentId, text)
                     noteEditingStudent = null
                 }) {

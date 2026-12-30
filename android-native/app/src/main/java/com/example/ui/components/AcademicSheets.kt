@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -436,7 +435,7 @@ fun CourseStudentsSheet(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 if (attendanceSlot != null && attendanceSlot.assignment?.courseId == selectedCourse.id) {
-                    Button(onClick = { onOpenAttendance(attendanceSlot) },
+                    PrimaryActionButton(onClick = { onOpenAttendance(attendanceSlot) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("roster_class_attendance")) {
                         Text(if (attendanceSlot.enabled) "Registrar asistencia de la clase" else "Consultar asistencia de la clase")
                     }

@@ -94,14 +94,19 @@ internal class AcademicRepository(private val context: Application) {
 
     suspend fun refresh(access: TeacherAccess, periodId: String? = null, focus: LocalDate? = null): AcademicData {
         val owner = access.identity.accountId
-        val snapshot = remote.snapshot(access, periodId, focus).put("storage_format", 2)
-        val data = AcademicData(snapshot)
+        val data = withContext(Dispatchers.Default) {
+            AcademicData(remote.snapshot(access, periodId, focus).put("storage_format", 2)).also {
+                it.notebookColumns
+                it.notebookGrades
+            }
+        }
         check(periodId == null || data.periodId == periodId)
         cacheWrites.withLock {
             if (auth.savedOwner() != owner || data.owner != owner) throw AccessDenied("La sesión docente cambió.")
             val store = openStore()
             val dao = store.academic()
             withContext(Dispatchers.IO) {
+                val serialized = data.raw.toString()
                 store.withTransaction {
                     val key = storageOwner(owner)
                     if (periodId == null) {
@@ -113,11 +118,11 @@ internal class AcademicRepository(private val context: Application) {
                                     vault.seal(owner, snapshotPurpose(previousPeriod), old.raw.toString())))
                             }
                         }
-                        dao.snapshot(SnapshotRow(key, vault.seal(owner, snapshotPurpose(null), snapshot.toString())))
+                        dao.snapshot(SnapshotRow(key, vault.seal(owner, snapshotPurpose(null), serialized)))
                     }
                     data.periodId?.let { period ->
                         dao.periodSnapshot(PeriodSnapshotRow(key, period,
-                            vault.seal(owner, snapshotPurpose(period), snapshot.toString())))
+                            vault.seal(owner, snapshotPurpose(period), serialized)))
                     }
                 }
             }

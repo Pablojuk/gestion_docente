@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.PrimaryActionButton
 import com.example.data.LocalAcademicData
 import com.example.data.NotebookKeys
 import com.example.model.AttendanceRecord
@@ -362,7 +362,7 @@ private fun StudentAcademicDossier(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Cuaderno", style = MaterialTheme.typography.labelMedium)
                             }
-                            Button(
+                            PrimaryActionButton(
                                 onClick = onOpenDetalleNotas,
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)

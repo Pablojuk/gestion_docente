@@ -1,7 +1,13 @@
 package com.example.data
 
+import com.example.BuildConfig
 import com.example.data.remote.text
 import org.json.JSONObject
+
+internal val qaSimulationPeriod = BuildConfig.QA_SIMULATION_PERIOD.ifBlank { null }
+
+internal fun List<AcademicPeriod>.selectablePeriods(only: String? = qaSimulationPeriod) =
+    if (only == null) this else filter { it.id == only && it.model == AssessmentModel.COSTA_2027 }
 
 internal enum class AssessmentModel(val wire: String?, val label: String) {
     TRADITIONAL("vigente", "Modelo anterior"),
