@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsEnabled
@@ -20,15 +21,20 @@ class PrimaryActionContrastTest {
 
     @Test fun enabledBlueActionProvidesWhiteToTextAndIcons() {
         var content = Color.Unspecified
+        var text = Color.Unspecified
         compose.setContent {
             GestionDocenteTheme {
                 PrimaryActionButton(onClick = {}) {
                     content = LocalContentColor.current
+                    text = LocalTextStyle.current.color
                     Text("Acción")
                 }
             }
         }
         compose.onNodeWithText("Acción").assertIsEnabled()
-        compose.runOnIdle { assertEquals(Color.White, content) }
+        compose.runOnIdle {
+            assertEquals(Color.White, content)
+            assertEquals(Color.White, text)
+        }
     }
 }
