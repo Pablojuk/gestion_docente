@@ -81,7 +81,7 @@ class AttendanceReviewScreenTest {
             "asignatura_id":"ASIG-001","curso":{"nombre":"8.º EGB","nivel":"EGB"},
             "paralelo":{"nombre":"A"},"materia":{"nombre":"Matemática"}}],
           "rosters":{"asignacion-tutor":[{"id":"matricula-seleccionada","nombre":"Estudiante de prueba","editable":true}]},
-          "terms":[{"id_trimestre":"t1","numero":1}],
+          "terms":[{"id_trimestre":"t1","numero":1,"nombre":"Primer trimestre"}],
           "attendanceTutors":${if (tutor) """[{"curso_id":"CUR-007","paralelo_id":"A","curso_nombre":"8.º EGB","paralelo_nombre":"A"}]""" else "[]"}
         }"""))
         val repository = AcademicRepository(ApplicationProvider.getApplicationContext<Application>())
