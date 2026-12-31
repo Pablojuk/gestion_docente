@@ -167,7 +167,7 @@ class InstitutionalVisualTest {
             val courseRow = compose.onNodeWithTag("grade_course_row").assertIsDisplayed().getUnclippedBoundsInRoot()
             val subjectRow = compose.onNodeWithTag("grade_subject_row").assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue(courseRow.bottom <= subjectRow.top)
-            assertEquals(courseRow.width, subjectRow.width)
+            assertEquals(courseRow.right - courseRow.left, subjectRow.right - subjectRow.left)
         }
         capture("08-calificaciones")
         compose.runOnIdle { vm.openScreen(AppScreen.ESTUDIANTES) }
