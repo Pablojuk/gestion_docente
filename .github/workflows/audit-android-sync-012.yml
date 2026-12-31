@@ -1,0 +1,123 @@
+name: Android QA · sincronización y reautenticación 0.1.12
+on:
+  push:
+    branches: [audit/android-sync-012]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 26
+    env:
+      GESTION_SUPABASE_URL: https://fkogpzvwmvgaidgbwgwq.supabase.co
+      GESTION_ANDROID_AUTH_ORIGIN: https://gestion-docente-qa.pinkredwood32.chatgpt.site
+      GESTION_ANDROID_OAUTH_CLIENT_ID: 90d9bacf-f2ed-4027-8483-2cd1ff33f889
+      GESTION_ANDROID_QA_CANDIDATE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Crear clave efímera del emulador
+        run: |
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$RUNNER_TEMP/relay-private.pem" 2>/dev/null
+          openssl pkey -in "$RUNNER_TEMP/relay-private.pem" -pubout -out "$RUNNER_TEMP/relay-public.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-relay-public
+          path: ${{ runner.temp }}/relay-public.pem
+          retention-days: 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
+      - name: Recibir en privado los datos sintéticos de QA
+        run: |
+          set -euo pipefail
+          umask 077
+          ciphertext="$RUNNER_TEMP/qa-fixture.enc"
+          for attempt in {1..120}; do
+            if curl -fsS --max-time 8 "https://raw.githubusercontent.com/Pablojuk/gestion_docente/audit/android-sync-relay/${GITHUB_RUN_ID}.enc?attempt=$attempt" -o "$ciphertext"; then
+              break
+            fi
+            sleep 5
+          done
+          test -s "$ciphertext"
+          openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/relay-private.pem" -in "$ciphertext" \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | gzip -d > "$RUNNER_TEMP/qa-fixture.json"
+          rm "$RUNNER_TEMP/relay-private.pem"
+          key=$(jq -er .key "$RUNNER_TEMP/qa-fixture.json")
+          echo "::add-mask::$key"
+          printf 'GESTION_SUPABASE_PUBLISHABLE_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+      - name: Verificar árbol aprobado y compilar auditoría
+        run: |
+          git diff --exit-code HEAD^ -- android-native/app/src/main android-native/app/build.gradle.kts
+          cd android-native
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+      - name: Prueba real en emulador contra Supabase QA
+        run: |
+          set -euo pipefail
+          umask 077
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-gd-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/gd-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name gd-sync --package 'system-images;android-36;google_apis_ps16k;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd gd-sync -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          boot() { timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'; }
+          boot
+          test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 1080x2400
+          adb shell wm density 420
+          adb install -r android-native/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r android-native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          package=ec.edu.ueeh.gestiondocente.pruebas
+          runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
+          adb shell run-as "$package" mkdir -p files
+          adb shell -T "run-as '$package' sh -c 'umask 077; cat > files/sync-audit.json'" < "$RUNNER_TEMP/qa-fixture.json"
+          staged=$(adb shell -T "run-as '$package' wc -c files/sync-audit.json" | awk '{print $1}')
+          test "$staged" = "$(wc -c < "$RUNNER_TEMP/qa-fixture.json")"
+          mkdir -p evidencia
+          run_live() {
+            local test="$1"
+            adb shell am instrument -w -e class "com.example.SyncCorrectionsQaTest#$test" "$runner" | tee "evidencia/$test.txt"
+            grep -Eq '^OK \(1 test\)' "evidencia/$test.txt"
+          }
+          oauth() {
+            run_live beginInstitutionalOAuth
+            adb exec-out run-as "$package" cat files/sync-entry.txt > "$RUNNER_TEMP/qa-entry.txt"
+            node qa-audit/portal.mjs "$RUNNER_TEMP/qa-entry.txt" "$RUNNER_TEMP/qa-fixture.json" "$RUNNER_TEMP/qa-callback.txt"
+            adb shell -T "run-as '$package' sh -c 'umask 077; cat > files/sync-callback.txt'" < "$RUNNER_TEMP/qa-callback.txt"
+            adb shell run-as "$package" rm -f files/sync-entry.txt
+            rm -f "$RUNNER_TEMP/qa-entry.txt" "$RUNNER_TEMP/qa-callback.txt"
+            run_live authenticateAndDownload
+          }
+          oauth
+          run_live liveIncomingWhileBothViewsStayOpen
+          adb exec-out run-as "$package" cat files/sync-inbound.json > evidencia/actualizacion-entrante.json
+          run_live saveAfterRevokingNativeSession
+          adb exec-out run-as "$package" cat files/sync-recovery.json > evidencia/cola-tras-revocacion.json
+          adb shell am force-stop "$package"
+          oauth
+          run_live checkRecoveryAfterOAuthWithoutManualSync
+          adb exec-out run-as "$package" cat files/sync-recovered.json > evidencia/cola-recuperada.json
+          adb shell run-as "$package" rm -f files/sync-audit.json
+      - name: Evidencia sintética
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-shared-qa
+          path: evidencia/
+          if-no-files-found: warn
