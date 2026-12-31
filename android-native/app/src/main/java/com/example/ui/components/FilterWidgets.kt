@@ -55,17 +55,18 @@ fun <T> InstitutionalChipRow(
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     labelColor = ac.textPrimary
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = selected,
                     borderColor = ac.cardBorder,
-                    selectedBorderColor = MaterialTheme.colorScheme.primary
+                    selectedBorderColor = ac.buttonOutlineBlue
                 ),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("${keyPrefix}_$idx")
@@ -117,12 +118,12 @@ fun InstitutionalSearchField(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.small,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = ac.cardBorder,
             focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     )
 }

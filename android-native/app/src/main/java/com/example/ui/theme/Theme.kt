@@ -63,6 +63,7 @@ data class AcademicColors(
     val absentRowTint: Color = AbsentRowTint,
     val upcomingBg: Color = StatusUpcomingBg,
     val upcomingText: Color = StatusUpcomingText,
+    val upcomingBorder: Color = StatusUpcomingBorder,
     val upcomingDot: Color = StatusUpcomingDot,
     val shimmerBase: Color = ShimmerBase,
     val shimmerHighlight: Color = ShimmerHighlight
@@ -75,14 +76,14 @@ private val UeehLightColorScheme = lightColorScheme(
     onPrimary = OnInstitutionalBlue,
     primaryContainer = InstitutionalBluePastel,
     onPrimaryContainer = OnInstitutionalBluePastel,
-    secondary = SteelBlue,
-    onSecondary = OnSteelBlue,
-    secondaryContainer = ModuleScheduleBg,
-    onSecondaryContainer = OnInstitutionalBluePastel,
-    tertiary = SubjectLogicAccent,
+    secondary = InstitutionalTeal,
+    onSecondary = OnInstitutionalTeal,
+    secondaryContainer = InstitutionalTealPastel,
+    onSecondaryContainer = OnInstitutionalTealPastel,
+    tertiary = StatusUpcomingDot,
     onTertiary = Color.White,
-    tertiaryContainer = SubjectLogicTint,
-    onTertiaryContainer = Color(0xFF0E3F50),
+    tertiaryContainer = StatusUpcomingBg,
+    onTertiaryContainer = StatusUpcomingText,
     background = AcademicBackground,
     onBackground = TextPrimary,
     surface = AcademicSurface,
@@ -90,10 +91,10 @@ private val UeehLightColorScheme = lightColorScheme(
     surfaceVariant = AcademicSurfaceVariant,
     onSurfaceVariant = TextSecondary,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF9FBFE),
-    surfaceContainer = Color(0xFFF1F5FB),
-    surfaceContainerHigh = Color(0xFFEAEFF8),
-    surfaceContainerHighest = Color(0xFFE2EAF5),
+    surfaceContainerLow = SheetMetaBg,
+    surfaceContainer = AcademicSurfaceVariant,
+    surfaceContainerHigh = AcademicSurfaceVariant,
+    surfaceContainerHighest = AcademicTopBottomBorder,
     outline = AcademicCardBorder,
     outlineVariant = AcademicSubtleDivider,
     error = StatusConflictDot,
@@ -103,10 +104,11 @@ private val UeehLightColorScheme = lightColorScheme(
 )
 
 val AcademicShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable
