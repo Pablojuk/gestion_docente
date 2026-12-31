@@ -63,7 +63,7 @@ fun AcademicSyncSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = AcademicSheetShape,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(
@@ -212,7 +212,7 @@ fun TeacherProfileSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = AcademicSheetShape,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(
@@ -263,7 +263,7 @@ fun TeacherProfileSheet(onDismiss: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     SemanticBadge(
-                        text = "${profile.amie} · Prototipo en memoria",
+                        text = "AMIE ${profile.amie}",
                         backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -346,7 +346,7 @@ fun WorkloadSummarySheet(onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = AcademicSheetShape,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(
@@ -399,7 +399,7 @@ fun CourseStudentsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = AcademicSheetShape,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(

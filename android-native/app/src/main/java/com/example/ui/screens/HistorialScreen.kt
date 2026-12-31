@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -142,17 +143,19 @@ fun HistorialScreen(
                                 modifier = Modifier.fillMaxWidth().padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val colors = MaterialTheme.colorScheme
+                                val tint = if (rec.isCertificateQuery) colors.secondary else colors.primary
                                 Box(
                                     modifier = Modifier
                                         .size(42.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                        .background(if (rec.isCertificateQuery) colors.secondaryContainer else colors.primaryContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (rec.isCertificateQuery) Icons.Rounded.Description else Icons.Rounded.PictureAsPdf,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = tint,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -162,17 +165,18 @@ fun HistorialScreen(
                                         text = rec.title,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = ac.textPrimary,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "${rec.targetLabel} · ${rec.periodLabel}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = ac.textSecondary,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(rec.dateLabel, style = MaterialTheme.typography.labelSmall, color = ac.textTertiary)
                                         SemanticBadge(
                                             text = rec.actionLabel,

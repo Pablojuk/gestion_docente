@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.InstitutionalCard
 import com.example.data.LocalAcademicData
 import com.example.model.PersonalPreferences
 import com.example.model.SyncMode
@@ -203,9 +205,12 @@ fun CentroSincronizacionScreen(
             item {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ac.cardBorder)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Estado actual: ${syncMode.sheetTitle}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ac.textPrimary)
-                        Text("Última sincronización: $lastSyncLabel", style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(syncMode.sheetTitle, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ac.textPrimary)
+                        Text("Cola local cifrada", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary)
+                        Text("Última sincronización: ${lastSyncLabel.ifBlank { "Sin registro" }}", style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                             SemanticBadge("Pendientes: $pendingOps", ac.pendingBg, ac.pendingText, ac.pendingBorder)
                             SemanticBadge("Conflicto: $conflictOps", ac.conflictBg, ac.conflictText, ac.conflictBorder)
                         }
@@ -229,21 +234,27 @@ fun CentroSincronizacionScreen(
                 }
             }
             item { Text("Operaciones pendientes ($pendingCount)", style = MaterialTheme.typography.titleSmall, color = ac.textPrimary) }
+            if (operations.isEmpty()) item {
+                InstitutionalCard { Text("No hay operaciones pendientes en el dispositivo.") }
+            }
             items(operations, key = { it.id }) { op ->
                 val (bg, fg, border) = when (op.status) {
                     SyncOperationStatus.SYNCED -> Triple(ac.successBg, ac.successText, ac.successBorder)
                     SyncOperationStatus.PENDING -> Triple(ac.pendingBg, ac.pendingText, ac.pendingBorder)
                     SyncOperationStatus.CONFLICT -> Triple(ac.conflictBg, ac.conflictText, ac.conflictBorder)
                 }
-                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ac.cardBorder)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = bg, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, border)) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(op.module, style = MaterialTheme.typography.labelSmall, color = ac.textSecondary)
                             Text(op.summary, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = ac.textPrimary)
+                            if (op.timestampLabel.isNotBlank()) Text(op.timestampLabel,
+                                style = MaterialTheme.typography.labelSmall, color = ac.textSecondary)
                             if (op.status == SyncOperationStatus.CONFLICT) {
                                 var confirm by remember { mutableStateOf(false) }
                                 TextButton(onClick = { confirm = true }) { Text("Conservar versión remota") }
-                                if (confirm) AlertDialog(
+                                if (confirm) InstitutionalDialog(
                                     onDismissRequest = { confirm = false },
                                     title = { Text("¿Descartar este cambio en el dispositivo?") },
                                     text = { Text("Se actualizará el registro con la versión del servidor.") },
@@ -340,7 +351,7 @@ fun AcercaDeScreen(modifier: Modifier = Modifier) {
                         }
                         Text("${profile.amie} · ${profile.location}", style = MaterialTheme.typography.bodySmall, color = ac.textSecondary)
                         Text(
-                            text = "Desarrollado exclusivamente en Kotlin, Jetpack Compose y Material Design 3 con datos ficticios en memoria. Sin conexión a Supabase, Firebase ni servicios externos.",
+                            text = "Aplicación institucional con almacenamiento local cifrado y sincronización con el sistema académico.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ac.textSecondary
                         )

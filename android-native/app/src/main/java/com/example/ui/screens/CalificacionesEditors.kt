@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -50,6 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.AcademicSheetShape
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.PrimaryActionButton
 import com.example.model.AssessmentCategory
 import com.example.model.GradeCalculator
@@ -87,9 +88,8 @@ fun GradeCellEditorDialog(
         return kotlin.math.round(parsed * 100.0) / 100.0
     }
 
-    AlertDialog(
+    InstitutionalDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(column.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
@@ -194,6 +194,7 @@ fun ManageColumnsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = AcademicSheetShape,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
@@ -295,7 +296,7 @@ fun ManageColumnsSheet(
 
     renamingCol?.let { col ->
         var editText by remember(col.id) { mutableStateOf(col.title) }
-        AlertDialog(
+        InstitutionalDialog(
             onDismissRequest = { renamingCol = null },
             title = { Text("Renombrar actividad") },
             text = {
@@ -471,7 +472,7 @@ fun QualitativeGradebookContent(
         val existing = entries[student.id] ?: QualitativeEntry()
         var skill by remember(student.id) { mutableStateOf(existing.skillNote) }
         var obs by remember(student.id) { mutableStateOf(existing.observation) }
-        AlertDialog(
+        InstitutionalDialog(
             onDismissRequest = { editingObservationStudent = null },
             title = { Text("Detalle cualitativo", style = MaterialTheme.typography.titleMedium) },
             text = {

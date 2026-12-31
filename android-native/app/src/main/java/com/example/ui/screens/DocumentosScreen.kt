@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,10 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,7 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.SecondaryTealButton
+import com.example.ui.components.InstitutionalCard
+import com.example.ui.components.InstitutionalField
+import com.example.ui.components.SemanticBadge
+import com.example.ui.theme.academicColors
 import com.example.auth.AccessDenied
 import com.example.data.AcademicData
 import com.example.data.AttendanceGroup
@@ -198,44 +202,46 @@ internal fun DocumentosScreen(
         return false
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (choose || visible == null) {
-            LazyColumn(Modifier.weight(1f).testTag("document_form"), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.widthIn(max = 800.dp).fillMaxWidth().weight(1f).testTag("document_form"), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    ReadOnlyDocumentField("Período lectivo", data.period?.label.orEmpty())
-                    if (types.size > 1) InstitutionalChipRow(types, type, { it.label }, {
+                if (types.size > 1) item {
+                    InstitutionalChipRow(types, type, { it.label }, {
                         if (!busy) type = it
                     }, keyPrefix = "document_kind")
                 }
+                item { ReadOnlyDocumentField("Período lectivo", data.period?.label.orEmpty()) }
                 if (groupOptions.isEmpty()) {
-                    item { Text("No hay grupos autorizados para este documento.") }
+                    item { AttendanceNotice("No hay grupos autorizados para este documento.") }
                 } else if (group != null) {
                     item {
-                        DocumentOptionsField("Curso y paralelo", group.label, groupOptions, { it.label }, !busy) {
-                            groupId = it.key
-                        }
-                        if (subject != null) {
-                            DocumentOptionsField("Asignatura", subject.name, subjects, { it.name }, !busy) {
-                                subjectId = it.id
+                        InstitutionalCard {
+                            DocumentOptionsField("Curso y paralelo", group.label, groupOptions, { it.label }, !busy) {
+                                groupId = it.key
                             }
+                            if (subject != null) {
+                                DocumentOptionsField("Asignatura", subject.name, subjects, { it.name }, !busy) {
+                                    subjectId = it.id
+                                }
+                            }
+                            if (type.roster) {
+                                DocumentStudentField(students, studentId, enabled = !busy) { studentId = it.id }
+                                if (rosterLoading) Text("Consultando matrículas…")
+                                else if (rosterError != null) {
+                                    AttendanceNotice(checkNotNull(rosterError), isError = true)
+                                    TextButton(onClick = { rosterRevision++ }) { Text("Actualizar nómina") }
+                                } else if (students.isEmpty()) Text("No hay matrículas activas.")
+                            }
+                            Text("Corte académico", style = MaterialTheme.typography.titleSmall)
+                            if (cut != null) InstitutionalChipRow(cuts, cut, { it.label }, {
+                                if (!busy) cutIndex = cuts.indexOf(it)
+                            }, keyPrefix = "document_cut")
+                            else Text("No hay trimestres configurados para este período.")
                         }
-                    }
-                    if (type.roster) item {
-                        DocumentStudentField(students, studentId, enabled = !busy) { studentId = it.id }
-                        if (rosterLoading) Text("Consultando matrículas…")
-                        else if (rosterError != null) {
-                            Text(checkNotNull(rosterError))
-                            TextButton(onClick = { rosterRevision++ }) { Text("Actualizar nómina") }
-                        } else if (students.isEmpty()) Text("No hay matrículas activas.")
-                    }
-                    item {
-                        if (cut != null) InstitutionalChipRow(cuts, cut, { it.label }, {
-                            if (!busy) cutIndex = cuts.indexOf(it)
-                        }, keyPrefix = "document_cut")
-                        else Text("No hay trimestres configurados para este período.")
                     }
                     if (roles.isNotEmpty()) item {
+                        InstitutionalCard {
                         Text("Firmantes", style = MaterialTheme.typography.titleSmall)
                         for (role in roles) {
                             val options = signers?.options.orEmpty()
@@ -254,10 +260,11 @@ internal fun DocumentosScreen(
                             Text(checkNotNull(signatureError))
                             OutlinedButton(onClick = { signatureRetry++ }) { Text("Actualizar firmantes") }
                         } else if (signers == null) Text("Consultando firmantes…")
+                        }
                     }
                     item {
                         PrimaryActionButton(enabled = selection != null && !busy && !rosterLoading,
-                            modifier = Modifier.testTag("document_preview"), onClick = {
+                            modifier = Modifier.fillMaxWidth().testTag("document_preview"), onClick = {
                                 perform {
                                     printable = null
                                     snapshot = loadSnapshot(checkNotNull(selection))
@@ -267,39 +274,51 @@ internal fun DocumentosScreen(
                     }
                 }
                 if (studentCourse == null) related.forEach { (label, open) ->
-                    item { OutlinedButton(onClick = open, enabled = !busy) { Text(label) } }
+                    item {
+                        OutlinedButton(onClick = open, enabled = !busy, shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label) }
+                    }
                 }
-                status?.let { item { Text(it) } }
+                status?.let { item { AttendanceNotice(it) } }
             }
         } else {
             val canLink = documentLinkRoot != null && (visible.selection.type.isLearning ||
                 (documentQaLinks && visible.selection.type in setOf(DocumentType.CERTIFICATE, DocumentType.SUBJECT)))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = { choose = true; printable = null }) { Text("Cambiar selección") }
-                TextButton(enabled = visible.mayPrint && printable != null && !busy, onClick = {
+            Column(Modifier.widthIn(max = 800.dp).fillMaxWidth().padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryActionButton(enabled = visible.mayPrint && printable != null && !busy, onClick = {
                     perform { if (revalidate(visible)) printable?.print(context) }
-                }) { Text("Imprimir / Guardar PDF") }
-                TextButton(enabled = visible.mayPrint && !busy, onClick = {
-                    perform {
-                        if (revalidate(visible)) {
-                            pickedFor = visible.selection
-                            filePicker.launch(arrayOf("application/pdf"))
-                        }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Imprimir / Guardar PDF") }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !busy, onClick = { choose = true; printable = null },
+                        shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Cambiar selección")
                     }
-                }) { Text("Compartir PDF guardado") }
-                if (canLink) TextButton(enabled = visible.mayPrint && !busy, onClick = {
-                    perform { if (revalidate(visible)) shareDialog = true }
-                }) {
-                    Text("Enlace compartido")
+                    OutlinedButton(enabled = visible.mayPrint && !busy, onClick = {
+                        perform {
+                            if (revalidate(visible)) {
+                                pickedFor = visible.selection
+                                filePicker.launch(arrayOf("application/pdf"))
+                            }
+                        }
+                    }, shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Compartir PDF guardado")
+                    }
+                    if (canLink) SecondaryTealButton(enabled = visible.mayPrint && !busy, onClick = {
+                        perform { if (revalidate(visible)) shareDialog = true }
+                    }) { Text("Enlace compartido") }
                 }
+                if (!visible.mayPrint) AttendanceNotice("Vista provisional. El corte aún no permite emitir.")
+                status?.let { AttendanceNotice(it) }
             }
-            if (!visible.mayPrint) Text("Vista provisional. El corte aún no permite emitir.",
-                Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
-            status?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             key(visible) {
-                DocumentPreview(visible, { printable = it }, Modifier.weight(1f).fillMaxWidth())
+                Surface(
+                    modifier = Modifier.weight(1f).widthIn(max = 900.dp).fillMaxWidth().padding(12.dp),
+                    shape = MaterialTheme.shapes.small,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) { DocumentPreview(visible, { printable = it }, Modifier.fillMaxSize()) }
             }
             if (shareDialog) DocumentLinkDialog(visible, loadParents, operateLink) { shareDialog = false }
         }
@@ -323,23 +342,16 @@ private fun <T> DocumentOptionsField(
         ReadOnlyDocumentField(label, value)
         return
     }
-    OutlinedButton(
-        enabled = enabled, onClick = { open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelMedium)
-                Text(value, style = MaterialTheme.typography.bodyMedium)
-            }
-            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
-        }
-    }
+    InstitutionalField(
+        label = label,
+        value = value,
+        modifier = Modifier.padding(vertical = 2.dp),
+        onClick = if (enabled) ({ open = true }) else null,
+    )
     if (open) {
         var query by remember { mutableStateOf("") }
         val matches = options.filter { optionLabel(it).contains(query.trim(), ignoreCase = true) }
-        AlertDialog(onDismissRequest = { open = false }, title = { Text(label) }, text = {
+        InstitutionalDialog(onDismissRequest = { open = false }, title = { Text(label) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (searchable) OutlinedTextField(
                     query, { query = it }, label = { Text("Buscar") }, singleLine = true,
@@ -348,7 +360,10 @@ private fun <T> DocumentOptionsField(
                 if (matches.isEmpty()) Text("No hay resultados.")
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(matches) { option ->
-                        TextButton(onClick = { open = false; onSelect(option) }) { Text(optionLabel(option)) }
+                        TextButton(onClick = { open = false; onSelect(option) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
+                        Text(optionLabel(option))
+                    }
                     }
                 }
             }
@@ -409,11 +424,19 @@ private fun DocumentLinkDialog(
         }
     }
 
-    AlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Enlace del documento") }, text = {
-        LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    InstitutionalDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text("Enlace del documento") }, text = {
+        LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                if (usePublic) Text("Quien tenga el enlace podrá consultar este documento durante siete días. Envíalo solo a la persona a quien corresponda.")
-                else Text("El destinatario deberá iniciar sesión con su cuenta autorizada.")
+                val ac = MaterialTheme.academicColors
+                if (usePublic) {
+                    SemanticBadge("Enlace público · 7 días", ac.upcomingBg, ac.upcomingText, ac.upcomingBorder)
+                    Text("Quien tenga el enlace podrá consultar este documento. Envíalo solo a la persona a quien corresponda.",
+                        modifier = Modifier.padding(top = 8.dp))
+                } else {
+                    SemanticBadge("Representante autorizado", ac.upcomingBg, ac.upcomingText, ac.upcomingBorder)
+                    Text("El destinatario deberá iniciar sesión con su cuenta autorizada.",
+                        modifier = Modifier.padding(top = 8.dp))
+                }
                 if (snapshot.selection.signers.isNotEmpty()) {
                     Text("El enlace usa las firmas institucionales predeterminadas. Para compartir las firmas seleccionadas, guarda y comparte el PDF.")
                 }
@@ -428,13 +451,14 @@ private fun DocumentLinkDialog(
             }
             item {
                 link?.expires?.let { value ->
-                    Text("Vence ${linkDate(value)}")
+                    ReadOnlyDocumentField("Vencimiento · Ecuador", linkDate(value))
                     if (link?.url == null) Text("Para generar otro enlace, revoca primero el vigente.")
                 }
                 link?.url?.let { url ->
-                    TextButton(enabled = !busy, onClick = {
+                    SelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall) }
+                    SecondaryTealButton(enabled = !busy, onClick = {
                         runCatching { openWhatsapp(context, text = url) }.onFailure { notice = "No se pudo abrir WhatsApp." }
-                    }) { Text("Compartir por WhatsApp") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Compartir por WhatsApp") }
                 }
                 notice?.let { Text(it) }
                 if (busy) Text("Comprobando con el servidor…")
@@ -443,7 +467,7 @@ private fun DocumentLinkDialog(
     }, dismissButton = { TextButton(enabled = !busy, onClick = dismiss) { Text("Cerrar") } }, confirmButton = {
         Row {
             val available = !busy && (usePublic || chosen != null)
-            TextButton(enabled = available && link?.expires == null, onClick = { execute(DocumentLinkAction.CREATE) }) {
+            PrimaryActionButton(enabled = available && link?.expires == null, onClick = { execute(DocumentLinkAction.CREATE) }) {
                 Text("Generar")
             }
             TextButton(enabled = available, onClick = { execute(DocumentLinkAction.REVOKE) }) { Text("Revocar") }
@@ -453,13 +477,7 @@ private fun DocumentLinkDialog(
 
 @Composable
 internal fun ReadOnlyDocumentField(label: String, value: String) {
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
+    InstitutionalField(label, value, modifier = Modifier.padding(vertical = 2.dp))
 }
 
 private fun openWhatsapp(context: Context, text: String) {

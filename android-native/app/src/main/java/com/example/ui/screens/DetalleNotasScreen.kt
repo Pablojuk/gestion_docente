@@ -34,6 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.SecondaryTealButton
+import com.example.ui.components.InstitutionalField
 import com.example.data.remote.GradeReport
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -219,27 +221,10 @@ internal fun DetalleNotasScreen(
                                 Text("Revocar el enlace existente")
                             }
                         } else {
-                            Surface(
-                                color = ac.freeSlotBg,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, ac.cardBorder)
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = shareLinkState.url,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = shareLinkState.createdAtLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ac.textSecondary
-                                    )
-                                }
-                            }
+                            InstitutionalField(
+                                label = shareLinkState.createdAtLabel,
+                                value = shareLinkState.url,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -256,7 +241,7 @@ internal fun DetalleNotasScreen(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Copiar")
                                 }
-                                PrimaryActionButton(
+                                SecondaryTealButton(
                                     onClick = {
                                         val shareText = shareLinkState.url
                                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -265,7 +250,6 @@ internal fun DetalleNotasScreen(
                                         }
                                         context.startActivity(Intent.createChooser(intent, "Compartir detalle de notas"))
                                     },
-                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))

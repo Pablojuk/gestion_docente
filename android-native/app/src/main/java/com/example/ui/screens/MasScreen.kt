@@ -47,6 +47,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.BuildConfig
+import com.example.data.LocalAcademicData
 import com.example.model.AppScreen
 import com.example.model.SyncMode
 import com.example.ui.theme.academicColors
@@ -69,16 +71,16 @@ fun MasScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val ac = MaterialTheme.academicColors
+    val academicData = LocalAcademicData.current
 
     val academicItems = listOf(
         MenuItemData("Estudiantes", "Consulta de nómina y resumen por curso", iconRes = R.drawable.ic_module_students, tag = "mas_estudiantes") {
             onNavigate(AppScreen.ESTUDIANTES)
         },
-        MenuItemData("Mis asignaturas", "Matemática, Física y Razonamiento Lógico", icon = Icons.Rounded.MenuBook, tag = "mas_asignaturas") {
+        MenuItemData("Mis asignaturas", "${academicData.assignments.size} asignaciones activas", icon = Icons.Rounded.MenuBook, tag = "mas_asignaturas") {
             onNavigate(AppScreen.MIS_ASIGNATURAS)
         },
-        MenuItemData("Mis cursos", "5 paralelos asignados · solo consulta", icon = Icons.Rounded.Class, tag = "mas_cursos") {
+        MenuItemData("Mis cursos", "${academicData.courses.size} cursos y paralelos", icon = Icons.Rounded.Class, tag = "mas_cursos") {
             onNavigate(AppScreen.MIS_CURSOS)
         }
     )
@@ -100,7 +102,7 @@ fun MasScreen(
         MenuItemData("Configuración personal", "Preferencias visuales y de interfaz", icon = Icons.Rounded.Settings, tag = "mas_config") {
             onNavigate(AppScreen.CONFIGURACION_PERSONAL)
         },
-        MenuItemData("Acerca de la aplicación", "Prototipo nativo U.E. Emiliano Hinostroza", icon = Icons.Rounded.Info, tag = "mas_acerca") {
+        MenuItemData("Acerca de la aplicación", "Gestión Docente · ${BuildConfig.VERSION_NAME}", icon = Icons.Rounded.Info, tag = "mas_acerca") {
             onNavigate(AppScreen.ACERCA_DE)
         },
         MenuItemData("Cerrar sesión", "Salir de Gestión Docente", icon = Icons.AutoMirrored.Rounded.Logout, tag = "mas_logout", isDestructive = true) {
@@ -169,6 +171,7 @@ private fun MenuSectionCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClick = item.onClick)
+                            .background(if (item.isDestructive) ac.conflictBg else Color.Transparent)
                             .padding(horizontal = 16.dp, vertical = 13.dp)
                             .testTag(item.tag),
                         verticalAlignment = Alignment.CenterVertically

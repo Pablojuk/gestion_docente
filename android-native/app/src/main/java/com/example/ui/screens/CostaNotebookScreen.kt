@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.GradeCellBox
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.AcademicData
@@ -339,7 +339,7 @@ private fun CostaActivities(
     }
 
     showSummary?.let { student ->
-        AlertDialog(onDismissRequest = { showSummary = null }, title = { Text(student.name) },
+        InstitutionalDialog(onDismissRequest = { showSummary = null }, title = { Text(student.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (socio) {
@@ -400,7 +400,7 @@ private fun CostaActivities(
         }
     }
     deleteActivity?.let { item ->
-        AlertDialog(onDismissRequest = { deleteActivity = null }, title = { Text("Quitar actividad") },
+        InstitutionalDialog(onDismissRequest = { deleteActivity = null }, title = { Text("Quitar actividad") },
             text = { Text(item.title) }, dismissButton = { TextButton(onClick = { deleteActivity = null }) { Text("Cancelar") } },
             confirmButton = { TextButton(onClick = {
                 onChange(notebook.replaceActivities(body, items.filterNot { it.id == item.id }))
@@ -438,7 +438,7 @@ private fun CostaStudentPicker(students: List<CostaStudent>, student: CostaStude
     TextButton(onClick = { open = true }) { Text(student?.name ?: "Seleccionar estudiante") }
     if (open) {
         var query by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { open = false }, title = { Text("Estudiantes") }, text = {
+        InstitutionalDialog(onDismissRequest = { open = false }, title = { Text("Estudiantes") }, text = {
             Column {
                 OutlinedTextField(query, { query = it }, label = { Text("Buscar estudiante") }, singleLine = true)
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
@@ -457,7 +457,7 @@ private fun ActivityDialog(
 ) {
     var title by remember(activity) { mutableStateOf(activity.title) }
     var type by remember(activity) { mutableStateOf(activity.type) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (activity.title.isEmpty()) "Añadir actividad" else "Editar actividad") },
+    InstitutionalDialog(onDismissRequest = onDismiss, title = { Text(if (activity.title.isEmpty()) "Añadir actividad" else "Editar actividad") },
         text = { Column {
             OutlinedTextField(title, { title = it.take(80) }, modifier = Modifier.testTag("costa_activity_title"), label = { Text("Nombre de la actividad") }, singleLine = true)
             types.forEach { (id, label) -> FilterChip(selected = type == id, onClick = { type = id }, label = { Text(label) }) }
@@ -472,7 +472,7 @@ private fun SkillsDialog(
 ) {
     val mandatory = groups.flatMap { it.rows("habilidades") }.filter { it.optBoolean("obligatoria") }.map { it.getString("id") }
     var selected by remember { mutableStateOf((items.map { it.id } + mandatory).toSet()) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Habilidades de Cívica") }, text = {
+    InstitutionalDialog(onDismissRequest = onDismiss, title = { Text("Habilidades de Cívica") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             groups.forEach { group ->
                 val skills = group.rows("habilidades")
@@ -503,7 +503,7 @@ private fun SkillsDialog(
 private fun <T> ChoiceDialog(
     title: String, choices: List<Pair<T, String>>, current: T?, onDismiss: () -> Unit, onApply: (T?) -> Unit,
 ) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+    InstitutionalDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             choices.forEach { (value, label) ->
                 FilterChip(selected = current == value, onClick = { onApply(value) }, label = { Text(label) })
@@ -522,7 +522,7 @@ private fun CostaScoreDialog(
     val parsed = jsonScore(input)
     val valid = input.isBlank() || parsed != null
     val permitted = valid && permits(parsed)
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
+    InstitutionalDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         OutlinedTextField(input, { input = it }, modifier = Modifier.testTag("costa_note_field"), label = { Text("Nota de 1,00 a 10,00") }, singleLine = true,
             isError = !permitted, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), supportingText = {
                 if (valid && !permitted) Text("Quita primero la mejora para cambiar la nota base.")
@@ -596,7 +596,7 @@ private fun CostaDevelopment(
     editSkill?.let { skill ->
         var name by remember(skill) { mutableStateOf(skill.optString("titulo")) }
         var code by remember(skill) { mutableStateOf(skill.optString("codigo")) }
-        AlertDialog(onDismissRequest = { editSkill = null }, title = { Text("Destreza") }, text = {
+        InstitutionalDialog(onDismissRequest = { editSkill = null }, title = { Text("Destreza") }, text = {
             Column {
                 OutlinedTextField(name, { name = it.take(260) }, label = { Text("Nombre de la destreza") })
                 OutlinedTextField(code, { code = it.take(30) }, label = { Text("Código curricular") })
@@ -624,7 +624,7 @@ private fun CostaDevelopment(
         if (editComment) {
             val cell = "$group:observacion"
             var comment by remember { mutableStateOf((notebook.grade(body, student.id, cell, 1) as? String).orEmpty()) }
-            AlertDialog(onDismissRequest = { editComment = false }, title = { Text("Observación del ámbito") }, text = {
+            InstitutionalDialog(onDismissRequest = { editComment = false }, title = { Text("Observación del ámbito") }, text = {
                 OutlinedTextField(comment, { comment = it.take(800) }, label = { Text("Observación") })
             }, dismissButton = { TextButton(onClick = { editComment = false }) { Text("Cancelar") } }, confirmButton = {
                 TextButton(onClick = {

@@ -5,6 +5,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">@color/ueeh_primary</item>
     </style>
     <style name="Theme.MyApplication.Inicio" parent="Theme.MyApplication">
         <item name="android:windowBackground">@drawable/fondo_inicio</item>

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.GradeCellBox
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.CostaNotebook
@@ -273,7 +274,7 @@ internal fun CalificacionesScreen(
     }
 
     qualitativeCell?.let { (student, indicator) ->
-        androidx.compose.material3.AlertDialog(
+        InstitutionalDialog(
             onDismissRequest = { qualitativeCell = null },
             title = { Text("Seleccionar valoración") },
             text = {

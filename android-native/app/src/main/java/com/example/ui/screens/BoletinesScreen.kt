@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.SecondaryTealButton
 import com.example.data.TeacherPdf
 import com.example.data.LocalAcademicData
 import com.example.data.NotebookKeys
@@ -315,7 +316,7 @@ fun BoletinesScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        SecondaryTealButton(
                             onClick = {
                                 val file = lastGeneratedFile ?: generateLocalPdf("PDF compartido")
                                 if (file != null) {
@@ -323,7 +324,6 @@ fun BoletinesScreen(
                                     if (!shared) onShowMessage("No hay una app disponible para compartir PDF.")
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))

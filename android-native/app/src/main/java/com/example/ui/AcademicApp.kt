@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.PrimaryActionButton
 import com.example.R
 import com.example.data.AcademicPeriod
@@ -525,7 +526,7 @@ internal fun AcademicApp(
     }
 
     if (state.showUnsavedGradesDialog) {
-        AlertDialog(
+        InstitutionalDialog(
             onDismissRequest = viewModel::dismissUnsavedGradesDialog,
             title = { Text("Cambios sin guardar") },
             text = { Text("Tienes modificaciones en borrador dentro del cuaderno de calificaciones. ¿Deseas guardarlas antes de salir?") },
@@ -535,7 +536,7 @@ internal fun AcademicApp(
                 }
             },
             dismissButton = {
-                Row {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = viewModel::dismissUnsavedGradesDialog) { Text("Quedarme") }
                     OutlinedButton(onClick = viewModel::discardGradesAndNavigate) { Text("Descartar") }
                 }

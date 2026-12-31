@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.PrimaryActionButton
 import com.example.ui.components.InstitutionalCard
 import com.example.ui.components.InstitutionalField
@@ -233,7 +233,7 @@ internal fun AusenciaJornadaScreen(
         }
     }
     pendingReverse?.let { event ->
-        AlertDialog(onDismissRequest = { pendingReverse = null }, title = { Text("Revertir ausencia") },
+        InstitutionalDialog(onDismissRequest = { pendingReverse = null }, title = { Text("Revertir ausencia") },
             text = { Text("Restaurar las marcas anteriores en ${event.sessions} sesiones.") },
             dismissButton = { TextButton(onClick = { pendingReverse = null }) { Text("Cancelar") } },
             confirmButton = { TextButton(onClick = {
@@ -246,7 +246,7 @@ internal fun AusenciaJornadaScreen(
 @Composable
 private fun JornadaStudentDialog(students: List<Student>, onDismiss: () -> Unit, onSelect: (Student) -> Unit) {
     var query by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Estudiantes") },
+    InstitutionalDialog(onDismissRequest = onDismiss, title = { Text("Estudiantes") },
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, label = { Text("Buscar estudiante") }, singleLine = true)

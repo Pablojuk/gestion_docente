@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.InstitutionalSegmentedControl
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.todayInEcuador
@@ -589,7 +589,7 @@ fun AsistenciaScreen(
 
     noteEditingStudent?.let { (studentId, fullName) ->
         var text by remember(studentId) { mutableStateOf(draftNotes[studentId].orEmpty()) }
-        AlertDialog(
+        InstitutionalDialog(
             onDismissRequest = { noteEditingStudent = null },
             title = { Text("Observación de asistencia", style = MaterialTheme.typography.titleMedium) },
             text = {

@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalDialog
 import com.example.data.costaEquivalence
 import com.example.data.remote.AnnualGrade
 import com.example.data.remote.AnnualGradebook
@@ -123,7 +123,7 @@ internal fun AnnualNotebook(
     editor?.let { row ->
         var value by remember(row) { mutableStateOf(if (row.absent) "NR" else row.remedial?.let(::annualScore).orEmpty()) }
         var feedback by remember(row) { mutableStateOf<String?>(null) }
-        AlertDialog(
+        InstitutionalDialog(
             onDismissRequest = { if (!saving) editor = null },
             title = { Text("Supletorio") },
             text = {

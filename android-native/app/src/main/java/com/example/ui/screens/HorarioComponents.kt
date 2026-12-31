@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.AcademicSheetShape
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.AgendaEvent
 import com.example.data.LocalAcademicData
@@ -528,7 +529,7 @@ fun ClassDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = AcademicSheetShape,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(
