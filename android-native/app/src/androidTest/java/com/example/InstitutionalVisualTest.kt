@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -44,6 +45,7 @@ import com.example.ui.theme.GestionDocenteTheme
 import com.example.ui.theme.academicColors
 import java.io.File
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -160,7 +162,13 @@ class InstitutionalVisualTest {
 
         compose.runOnIdle { vm.selectNavTab(NavTab.CALIFICACIONES) }
         compose.onNodeWithTag("save_grades_button").assertIsDisplayed()
-        if (revised) compose.onNodeWithTag("academic_navigate_up").assertIsDisplayed()
+        if (revised) {
+            compose.onNodeWithTag("academic_navigate_up").assertIsDisplayed()
+            val courseRow = compose.onNodeWithTag("grade_course_row").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val subjectRow = compose.onNodeWithTag("grade_subject_row").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(courseRow.bottom <= subjectRow.top)
+            assertEquals(courseRow.width, subjectRow.width)
+        }
         capture("08-calificaciones")
         compose.runOnIdle { vm.openScreen(AppScreen.ESTUDIANTES) }
         capture("09-estudiantes")

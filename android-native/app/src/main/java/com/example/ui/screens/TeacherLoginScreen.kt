@@ -58,6 +58,8 @@ internal fun TeacherLoginScreen(
     modifier: Modifier = Modifier,
     onBrowserSignIn: (() -> Unit)? = null,
     progress: String = "Verificando acceso…",
+    onBiometricUnlock: (() -> Unit)? = null,
+    biometricBusy: Boolean = false,
 ) {
     val ac = MaterialTheme.academicColors
     var email by remember { mutableStateOf("") }
@@ -142,6 +144,13 @@ internal fun TeacherLoginScreen(
                     )
                 }
 
+                if (onBiometricUnlock != null) {
+                    PrimaryActionButton(onClick = onBiometricUnlock, enabled = !busy && !biometricBusy,
+                        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                            .testTag("teacher_biometric_unlock")) {
+                        Text("Desbloquear con huella digital")
+                    }
+                }
                 PrimaryActionButton(
                     onClick = {
                         if (onBrowserSignIn != null) onBrowserSignIn()
@@ -150,7 +159,7 @@ internal fun TeacherLoginScreen(
                             password = ""
                         }
                     },
-                    enabled = !busy && (onBrowserSignIn != null || email.isNotBlank() && password.isNotEmpty()),
+                    enabled = !busy && !biometricBusy && (onBrowserSignIn != null || email.isNotBlank() && password.isNotEmpty()),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("teacher_login_button")
                 ) {

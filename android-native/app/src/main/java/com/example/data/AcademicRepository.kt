@@ -66,12 +66,18 @@ internal class AcademicRepository(private val context: Application) {
         BuildConfig.LEGACY_SUPABASE_URL.ifBlank { null })
     private val vault = DeviceVault(context, scope)
     val auth = TeacherAuth(api, vault)
+    val biometrics by lazy { com.example.auth.DeviceBiometrics(context, scope.id) }
     private val remote = AcademicRemote(api)
     val documentos = Documentos(api)
     private val encryptedStore by lazy { CipherAcademicStore.open(context, scope, vault) }
     private suspend fun openStore() = withContext(Dispatchers.IO) { encryptedStore.database }
     private val operations = Mutex()
     private val cacheWrites = Mutex()
+    private val remoteReads = Mutex()
+    private val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+
+    fun hasValidatedNetwork() = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+        ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     private val preferences = TeacherPreferences(context)
 
     fun preferences(owner: String) = preferences.flow(preferenceKey(owner))
@@ -85,7 +91,7 @@ internal class AcademicRepository(private val context: Application) {
 
     private suspend fun changeSession(signIn: suspend (String?) -> TeacherAccess?): TeacherAccess? = operations.withLock {
         val store = openStore()
-        val former = auth.savedOwner()
+        val former = auth.reauthenticationOwner() ?: auth.savedOwner()
         val retain = former != null && store.academic().operations(storageOwner(former)).isNotEmpty()
         cacheWrites.withLock cache@{
             val access = signIn(former.takeIf { retain }) ?: return@cache null
@@ -94,8 +100,7 @@ internal class AcademicRepository(private val context: Application) {
         }
     }
 
-    suspend fun refresh(access: TeacherAccess, periodId: String? = null, focus: LocalDate? = null): AcademicData {
-        val owner = access.identity.accountId
+    suspend fun refresh(access: TeacherAccess, periodId: String? = null, focus: LocalDate? = null): AcademicData = remoteReads.withLock {
         val data = withContext(Dispatchers.Default) {
             AcademicData(remote.snapshot(access, periodId, focus).put("storage_format", 2)).also {
                 it.notebookColumns
@@ -103,6 +108,25 @@ internal class AcademicRepository(private val context: Application) {
             }
         }
         check(periodId == null || data.periodId == periodId)
+        persistSnapshot(access.identity.accountId, data, saveDefault = periodId == null)
+        data
+    }
+
+    suspend fun refreshNotebook(view: AcademicData, assignment: String, term: Trimester): AcademicData? = remoteReads.withLock {
+        val access = auth.access(view.owner) ?: return@withLock null
+        val base = cached(view.owner, view.periodId)?.takeIf { it.updatedAt >= view.updatedAt } ?: view
+        val changed = remote.changedNotebook(access, base, assignment, term)
+        if (changed == null) {
+            val cachedRevision = base.sheet(assignment, term)?.optInt("revision")
+            val visibleRevision = view.sheet(assignment, term)?.optInt("revision")
+            return@withLock if (visibleRevision != cachedRevision) AcademicData(base.raw, offline = view.offline) else null
+        }
+        val data = AcademicData(changed, offline = view.offline)
+        persistSnapshot(view.owner, data, saveDefault = false)
+        data
+    }
+
+    private suspend fun persistSnapshot(owner: String, data: AcademicData, saveDefault: Boolean) {
         cacheWrites.withLock {
             if (auth.savedOwner() != owner || data.owner != owner) throw AccessDenied("La sesión docente cambió.")
             val store = openStore()
@@ -111,7 +135,7 @@ internal class AcademicRepository(private val context: Application) {
                 val serialized = data.raw.toString()
                 store.withTransaction {
                     val key = storageOwner(owner)
-                    if (periodId == null) {
+                    if (saveDefault) {
                         // Preserve the v1 snapshot before replacing the account's default period.
                         dao.snapshot(key)?.let { previous ->
                             val old = decodeSnapshot(owner, previous.encrypted, null)
@@ -129,7 +153,6 @@ internal class AcademicRepository(private val context: Application) {
                 }
             }
         }
-        return data
     }
 
     suspend fun cached(owner: String, periodId: String? = null): AcademicData? = withContext(Dispatchers.IO) {
@@ -363,8 +386,9 @@ internal class AcademicRepository(private val context: Application) {
         val dao = openStore().academic()
         val pending = dao.operations(key).filter { it.status == "pending" || it.status == "confirming" }
         if (pending.isEmpty()) return@withLock true
-        val access = try { auth.access(owner, recheck = true) } catch (_: AccessDenied) { return@withLock true }
-            ?: return@withLock true
+        // Without a verified session the existing pending/confirming checkpoint must remain untouched.
+        if (auth.savedOwner() != owner) return@withLock true
+        val access = auth.access(owner, recheck = true) ?: return@withLock true
         var periods: Map<String, AcademicPeriod>? = null
         for (row in pending) {
             val operation = withContext(Dispatchers.IO) { unpack(owner, row) }
@@ -412,6 +436,11 @@ internal class AcademicRepository(private val context: Application) {
             when {
                 failure.code in setOf("40001", "23505", "PT409") -> confirmWrittenContent(access, rpc, body)
                 failure.code == "55000" -> return "model_review"
+                failure.status == 403 -> {
+                    // Distinguish a revoked session from a valid teacher who lost this specific assignment.
+                    auth.access(access.identity.accountId, recheck = true)
+                    return "error"
+                }
                 failure.status == 401 || failure.status == 429 ||
                     failure.status >= HttpURLConnection.HTTP_INTERNAL_ERROR -> throw failure
                 else -> return "error"
@@ -494,6 +523,9 @@ class AcademicSyncWorker(context: Context, parameters: WorkerParameters) : Corou
             if (repository.sync(owner)) Result.success() else Result.retry()
         } catch (failure: CancellationException) {
             throw failure
+        } catch (_: AccessDenied) {
+            // Re-authentication schedules a fresh run for the verified owner.
+            Result.success()
         } catch (_: IOException) {
             Result.retry()
         } catch (_: LocalStorageUnavailable) {

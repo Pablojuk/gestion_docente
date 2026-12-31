@@ -31,6 +31,7 @@ import org.json.JSONObject
 import com.example.data.prepareGradeWrite
 import com.example.data.trimesterFor
 import com.example.data.remote.text
+import android.os.SystemClock
 import java.io.IOException
 import com.example.data.remote.GradeReport
 import com.example.data.remote.AnnualGradebook
@@ -40,6 +41,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.data.NotebookKeys
 import com.example.model.AcademicUiState
 import com.example.model.AppScreen
@@ -142,6 +147,8 @@ internal class AcademicViewModel(
         if (active != null && !hasDraft) attendanceBase = data
         activeData.value = data
         val nextWeek = data.weeks.indexOfFirst { it.id == weekId }.takeIf { it >= 0 } ?: data.todayWeekIndex
+        val gradeAssignment = previous.selectedGradeAssignmentId.takeIf { id -> data.gradeAssignments.any { it.id == id } }
+            ?: data.gradeAssignments.firstOrNull()?.id.orEmpty()
         _uiState.update { state -> state.copy(
             schoolYear = data.schoolYear,
             selectedWeekIndex = nextWeek,
@@ -151,8 +158,8 @@ internal class AcademicViewModel(
             attendanceDraft = if (active == null || hasDraft) state.attendanceDraft else attendanceStatuses(data, active),
             attendanceNotesDraft = if (active == null || hasDraft) state.attendanceNotesDraft
                 else data.attendance[active.sessionKey]?.notes.orEmpty(),
-            selectedGradeAssignmentId = state.selectedGradeAssignmentId.takeIf { id -> data.gradeAssignments.any { it.id == id } }
-                ?: data.gradeAssignments.firstOrNull()?.id.orEmpty(),
+            selectedGradeAssignmentId = gradeAssignment,
+            selectedGradeProfile = data.contract(gradeAssignment).profile,
             selectedCourseFilterId = state.selectedCourseFilterId.takeIf { it in data.coursesById }
                 ?: data.courses.firstOrNull()?.id.orEmpty(),
             savedAttendance = data.attendance,
@@ -161,6 +168,81 @@ internal class AcademicViewModel(
             draftNumericGrades = if (state.hasUnsavedGradeChanges) state.draftNumericGrades else data.notebookGrades,
             lastSyncLabel = formatSyncTime(data.updatedAt),
         ) }
+    }
+
+    fun resumeWith(data: AcademicData) {
+        if (data.owner == academic.owner && data.periodId == academic.periodId && data.updatedAt > academic.updatedAt && !hasLocalEdits()) {
+            applySnapshot(data)
+        }
+    }
+
+    private fun hasLocalEdits() = _uiState.value.hasUnsavedGradeChanges || attendanceHasEdits(_uiState.value) || savingGrade || savingAnnual.value
+
+    private data class RefreshView(val screen: AppScreen, val assignment: String, val trimester: Trimester,
+        val course: String, val attendanceDate: LocalDate?, val annual: Boolean)
+
+    private var lastFullRead = SystemClock.elapsedRealtime()
+    private var lastNotebookRead = 0L
+    private var lastView: RefreshView? = null
+
+    suspend fun observeForeground() {
+        uiState.map { RefreshView(it.currentScreen, it.selectedGradeAssignmentId, it.selectedGradeTrimester,
+            it.selectedCourseFilterId, it.attendanceDate, it.showAnnualGradeSummary) }.distinctUntilChanged().collectLatest { view ->
+            if (view.screen == AppScreen.CONFIGURACION_PERSONAL || view.screen == AppScreen.ACERCA_DE) return@collectLatest
+            // Let fast selector changes settle. The lifecycle cancels all polling when the UI goes to background.
+            delay(400)
+            var triggered = true
+            val continuous = view.screen in setOf(AppScreen.CALIFICACIONES, AppScreen.ASISTENCIA, AppScreen.HORARIO,
+                AppScreen.ESTUDIANTES, AppScreen.MIS_ASIGNATURAS, AppScreen.MIS_CURSOS)
+            while (true) {
+                val now = SystemClock.elapsedRealtime()
+                val before = academic
+                val state = _uiState.value
+                val fullInterval = if (view.screen == AppScreen.CALIFICACIONES) 120_000L else 60_000L
+                try {
+                    if (repository.hasValidatedNetwork() && !hasLocalEdits() && !state.isPeriodLoading && !state.isScheduleLoading) {
+                        val full = now - lastFullRead >= fullInterval || (triggered && now - lastFullRead >= 15_000)
+                        val updated = when {
+                            full -> {
+                                val access = repository.auth.access(before.owner, recheck = true)
+                                    ?: throw AccessDenied(com.example.auth.REAUTHENTICATE)
+                                repository.refresh(access, before.periodId, LocalDate.parse(currentWeek.id)).also {
+                                    lastFullRead = SystemClock.elapsedRealtime()
+                                }
+                            }
+                            view.screen == AppScreen.CALIFICACIONES && (view != lastView || now - lastNotebookRead >= 8_000) -> {
+                                lastView = view
+                                lastNotebookRead = now
+                                repository.refreshNotebook(before, view.assignment, view.trimester)
+                            }
+                            else -> null
+                        }
+                        if (updated != null && academic.periodId == before.periodId && !hasLocalEdits() && !_uiState.value.isPeriodLoading) {
+                            applySnapshot(updated)
+                        }
+                        if (view.annual && view.screen == AppScreen.CALIFICACIONES && (full || updated != null) && !savingAnnual.value) {
+                            annual.value = repository.annualGrades(academic, view.assignment)
+                        }
+                    }
+                } catch (failure: AccessDenied) {
+                    onAccessLost(failure.message ?: com.example.auth.REAUTHENTICATE)
+                    return@collectLatest
+                } catch (_: IOException) {
+                    // Leave the previous snapshot available until the network recovers.
+                } catch (failure: SupabaseFailure) {
+                    if (failure.status == 401 || failure.status == 403) {
+                        try { repository.auth.access(before.owner, recheck = true) }
+                        catch (denied: AccessDenied) {
+                            onAccessLost(denied.message ?: com.example.auth.REAUTHENTICATE)
+                            return@collectLatest
+                        } catch (_: IOException) { } catch (_: SupabaseFailure) { }
+                    }
+                }
+                if (!continuous) return@collectLatest
+                triggered = false
+                delay(if (view.screen == AppScreen.CALIFICACIONES) 20_000 else 60_000)
+            }
+        }
     }
 
     private fun formatSyncTime(milliseconds: Long): String = DateTimeFormatter.ofPattern("dd/MM HH:mm")
@@ -1256,7 +1338,7 @@ internal class AcademicViewModel(
                     if (target.startsWith("costa:")) target to op.getJSONObject("payload") else null
                 }.toMap()
                 repository.cached(data.owner, academic.periodId)?.let { cached ->
-                    if (!_uiState.value.isPeriodLoading && cached.periodId == academic.periodId &&
+                    if (!_uiState.value.isPeriodLoading && !hasLocalEdits() && cached.periodId == academic.periodId &&
                         cached.updatedAt > academic.updatedAt) applySnapshot(cached)
                 }
                 refreshOutbox()

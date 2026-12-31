@@ -15,6 +15,7 @@ internal class DeviceVault(context: Context, scope: StorageScope? = null) {
     private val isolated = scope?.takeUnless { it.ownsLegacy }
     private val root = isolated?.directory ?: context.noBackupFilesDir
     private val session = AtomicFile(File(root, "docente-session"))
+    private val reauthentication = AtomicFile(File(root, "docente-reauthentication"))
     private val authorization = AtomicFile(File(root, "docente-authorization"))
     private val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -51,6 +52,10 @@ internal class DeviceVault(context: Context, scope: StorageScope? = null) {
         val bytes = seal("auth", purpose, text)
         file.persist(bytes)
     }
+
+    fun requireReauthentication(owner: String) = save(reauthentication, "reauthentication", owner)
+    fun reauthenticationOwner() = read(reauthentication, "reauthentication")
+    fun clearReauthentication() = reauthentication.delete()
 
     fun readSession(): String? = read(session, "session")
 

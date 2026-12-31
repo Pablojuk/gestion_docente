@@ -8,6 +8,8 @@ import com.example.data.remote.jsonObject
 import com.example.data.remote.objects
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -25,6 +27,10 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
     private data class Tokens(val access: String, val refresh: String, val user: String?, val expires: Long)
     private var session: Tokens? = null
     private var current: TeacherAccess? = null
+    private val blocked = MutableStateFlow<String?>(null)
+    val reauthentication = blocked.asStateFlow()
+
+    suspend fun reauthenticationOwner(): String? = withContext(Dispatchers.IO) { vault.reauthenticationOwner() }
 
     suspend fun beginOAuth(): Uri = lock.withLock { oauth.begin() }
 
@@ -52,6 +58,7 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
     }
 
     suspend fun access(expectedOwner: String? = null, recheck: Boolean = false): TeacherAccess? = lock.withLock {
+        if (reauthenticationOwner() != null) throw AccessDenied(REAUTHENTICATE)
         val active = session
         if (active != null && active.expires - secondsNow() > 60) {
             if (expectedOwner != null && expectedOwner != active.user) return@withLock null
@@ -68,8 +75,8 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
             )) else api.auth("token?grant_type=refresh_token", body = jsonObject("refresh_token" to refresh)))
         } catch (failure: SupabaseFailure) {
             if (failure.status == 400 || failure.status == 401 || failure.status == 403) {
-                invalidate()
-                throw AccessDenied("La sesión venció. Ingresa nuevamente con tu cuenta institucional.")
+                invalidate(owner)
+                throw AccessDenied(REAUTHENTICATE)
             }
             throw failure
         }
@@ -77,7 +84,7 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
         try {
             accept(refreshed, owner)
         } catch (failure: AccessDenied) {
-            invalidate()
+            invalidate(owner)
             throw failure
         }
     }
@@ -89,10 +96,14 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
         if (token != null) revoke(token)
     }
 
-    private suspend fun invalidate() {
+    private suspend fun invalidate(owner: String? = null) {
         session = null
         current = null
-        withContext(Dispatchers.IO) { vault.clearSession() }
+        withContext(Dispatchers.IO) {
+            if (owner != null) vault.requireReauthentication(owner)
+            vault.clearSession()
+        }
+        blocked.value = owner
     }
 
     private suspend fun revoke(token: String) {
@@ -118,6 +129,8 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
         save(tokens, owner)
         session = tokens.copy(user = owner)
         current = access
+        withContext(Dispatchers.IO) { vault.clearReauthentication() }
+        blocked.value = null
         return access
     }
 
@@ -127,7 +140,7 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
             current = it
         }
     } catch (failure: AccessDenied) {
-        invalidate()
+        invalidate(tokens.user)
         throw failure
     }
 
@@ -172,3 +185,5 @@ internal class TeacherAuth(private val api: SupabaseApi, private val vault: Devi
 
     private fun secondsNow() = System.currentTimeMillis() / 1_000
 }
+
+internal const val REAUTHENTICATE = "Vuelve a ingresar con tu cuenta institucional. Los cambios pendientes se conservan en este dispositivo."

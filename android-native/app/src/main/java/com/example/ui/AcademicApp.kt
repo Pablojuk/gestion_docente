@@ -57,7 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.components.InstitutionalDialog
 import com.example.ui.components.PrimaryActionButton
 import com.example.R
@@ -108,7 +111,13 @@ private fun navIconResFor(tab: NavTab, selected: Boolean): Int = when (tab) {
 internal fun AcademicApp(
     viewModel: AcademicViewModel,
     sessionMessage: String?,
+    biometricEnabled: Boolean = false,
+    onBiometricChange: ((Boolean) -> Unit)? = null,
 ) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.observeForeground() }
+    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val report by viewModel.gradeReport.collectAsStateWithLifecycle()
     val annual by viewModel.annualGrades.collectAsStateWithLifecycle()
@@ -507,7 +516,8 @@ internal fun AcademicApp(
                         AppScreen.CONFIGURACION_PERSONAL -> {
                             ConfiguracionPersonalScreen(
                                 prefs = state.personalPreferences,
-                                onUpdatePrefs = viewModel::updatePreferences
+                                onUpdatePrefs = viewModel::updatePreferences,
+                                biometricEnabled = biometricEnabled, onBiometricChange = onBiometricChange,
                             )
                         }
                         AppScreen.ACERCA_DE -> AcercaDeScreen()

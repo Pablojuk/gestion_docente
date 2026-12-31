@@ -2,6 +2,7 @@ package com.example
 
 import com.example.auth.TeacherAccess
 import com.example.auth.TeacherIdentity
+import com.example.data.AcademicData
 import com.example.data.AcademicPeriod
 import com.example.data.remote.AcademicRemote
 import com.example.data.remote.AcademicSnapshotApi
@@ -9,6 +10,7 @@ import com.example.data.remote.jsonObject
 import com.example.data.remote.selectSnapshotPeriod
 import com.example.data.rows
 import com.example.data.selectablePeriods
+import com.example.model.Trimester
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
@@ -32,6 +34,23 @@ class AcademicSnapshotTest {
         assertEquals(listOf("PER-2027-2028"), periods.map(AcademicPeriod::from)
             .selectablePeriods("PER-2027-2028").map(AcademicPeriod::id))
         assertEquals("planificado", costa.getString("estado"))
+    }
+
+    @Test fun focusedRefreshUsesOnlyTheVisibleNotebookAndKeepsTheOfflineDeadline() = runBlocking<Unit> {
+        val api = SnapshotFixture()
+        val remote = AcademicRemote(api, "PER-2027-2028")
+        val original = AcademicData(remote.snapshot(api.access))
+        val first = api.sheetReads.get()
+        assertNull(remote.changedNotebook(api.access, original, "asignacion-0", Trimester.T1))
+        assertEquals(first + 1, api.sheetReads.get())
+
+        api.mathRevision = 2
+        val updated = AcademicData(checkNotNull(remote.changedNotebook(api.access, original, "asignacion-0", Trimester.T1)))
+        assertEquals(first + 3, api.sheetReads.get())
+        assertEquals(2, updated.sheet("asignacion-0", Trimester.T1)?.getInt("revision"))
+        assertEquals(1, updated.sheet("asignacion-1", Trimester.T1)?.getInt("revision"))
+        assertEquals(1, original.sheet("asignacion-0", Trimester.T1)?.getInt("revision"))
+        assertEquals(original.updatedAt, updated.updatedAt)
     }
 
     @Test fun batchesReadsAndReassemblesTheCorrectAuthorizedContexts() = runBlocking<Unit> {
@@ -59,6 +78,7 @@ internal class SnapshotFixture(private val latency: Long = 0) : AcademicSnapshot
             "fecha_inicio" to "2027-05-03", "fecha_fin" to "2028-02-15", "estado" to "planificado", "modelo_evaluacion" to "costa_2027"),
     )
     val subjects = listOf("ASIG-001", "ASIG-002", "ASIG-003", "ASIG-004", "ASIG-006", "ASIG-MATS", "ASIG-PSI", "ASIG-CYT")
+    var mathRevision = 1
     val reads = AtomicInteger()
     val sheetReads = AtomicInteger()
     val attendanceReads = AtomicInteger()
@@ -91,7 +111,8 @@ internal class SnapshotFixture(private val latency: Long = 0) : AcademicSnapshot
                 subjects.filter { subject ->
                     parameters["asignatura_id"] == "eq.$subject" ||
                         parameters["or"].orEmpty().contains("asignatura_id.eq.\"$subject\"")
-                }.map { context(it).put("trimestre_id", "t1").put("fecha", LocalDate.parse("2027-05-03").toString()) }
+                }.map { subject -> context(subject).put("trimestre_id", "t1").put("fecha", LocalDate.parse("2027-05-03").toString())
+                    .put("revision", if (subject == subjects.first()) mathRevision else 1) }
             }
             else -> emptyList()
         }

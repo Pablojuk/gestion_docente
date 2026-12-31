@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import com.example.auth.AccessDenied
 import com.example.auth.TeacherAccess
+import com.example.data.AcademicData
 import com.example.data.AcademicPeriod
 import com.example.data.AssessmentModel
 import com.example.data.BEHAVIOR_SUBJECT
@@ -12,6 +13,7 @@ import com.example.data.qaSimulationPeriod
 import com.example.data.rows
 import java.time.LocalDate
 import com.example.data.todayInEcuador
+import com.example.model.Trimester
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.async
@@ -171,6 +173,45 @@ internal class AcademicRemote(
             .put("rosters", rosters.await()).put("attendance", stored.await()).put("sheets", sheets.await())
             .put("history", JSONArray(history.await())).put("projects", projects.await())
             .put("scopedAgenda", access.scoped).put("attendanceTutors", JSONArray(attendanceTutors.await()))
+    }
+
+    suspend fun changedNotebook(access: TeacherAccess, snapshot: AcademicData, assignment: String, term: Trimester): JSONObject? {
+        val period = snapshot.periodId ?: return null
+        val group = snapshot.groupContext(assignment) ?: return null
+        val termId = snapshot.termId(term) ?: return null
+        val context = AssignmentContext.from(group)
+        val subject = if (context.subject == BEHAVIOR_SUBJECT) CIVICS_SUBJECT else context.subject
+        val filters = mapOf("periodo_id" to "eq.$period", "curso_id" to "eq.${context.course}",
+            "paralelo_id" to "eq.${context.parallel}", "asignatura_id" to "eq.$subject", "trimestre_id" to "eq.$termId")
+        val token = access.token
+        val stored = snapshot.sheet(assignment, term)
+        val head = api.read("cuadernos_por_insumos", token, filters + ("select" to "revision")).singleOrNull()
+        if (head?.optInt("revision") == stored?.optInt("revision")) return null
+        val costa = snapshot.period?.model == AssessmentModel.COSTA_2027
+        val columns = "trimestre_id,insumos,notas,revision,mejoras,proyecto_individual" +
+            if (costa) ",parciales_formativos,observaciones_parciales" else ""
+        val remote = if (head == null) null else api.read("cuadernos_por_insumos", token, filters + ("select" to columns)).singleOrNull()
+        val next = JSONObject(snapshot.raw.toString())
+        val sheets = next.getJSONObject("sheets")
+        for (row in next.rows("assignments")) {
+            val sibling = AssignmentContext.from(row)
+            val subjectKey = if (sibling.subject == BEHAVIOR_SUBJECT) CIVICS_SUBJECT else sibling.subject
+            if (sibling.course != context.course || sibling.parallel != context.parallel || subjectKey != subject) continue
+            val key = row.getString("id_asignacion")
+            val retained = sheets.rows(key).filter { it.text("trimestre_id") != termId }
+            sheets.put(key, JSONArray(retained + listOfNotNull(remote)))
+        }
+        if (costa && NotebookContract.from(context.course, checkNotNull(subject)) == NotebookContract.PROJECT) {
+            val project = try {
+                api.rpc("consultar_proyecto_interdisciplinar", context.arguments(period).put("p_trimestre", termId), token)
+            } catch (failure: SupabaseFailure) {
+                if (failure.status != 403 && failure.status != 404) throw failure
+                jsonObject("unavailable" to true)
+            }
+            next.optJSONObject("projects")?.optJSONObject(assignment)?.put(termId, project ?: JSONObject.NULL)
+        }
+        // A focused read does not renew the offline validity of the entire snapshot.
+        return next
     }
 
     private suspend fun loadByAssignment(

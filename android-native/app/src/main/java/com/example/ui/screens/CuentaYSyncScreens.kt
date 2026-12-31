@@ -275,7 +275,9 @@ fun CentroSincronizacionScreen(
 fun ConfiguracionPersonalScreen(
     prefs: PersonalPreferences,
     onUpdatePrefs: ((PersonalPreferences) -> PersonalPreferences) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    biometricEnabled: Boolean = false,
+    onBiometricChange: ((Boolean) -> Unit)? = null,
 ) {
     val ac = MaterialTheme.academicColors
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
@@ -300,6 +302,10 @@ fun ConfiguracionPersonalScreen(
                         HorizontalDivider(color = ac.subtleDivider)
                         PrefRow("Confirmar al salir con borrador", "Aviso si existen calificaciones sin guardar", prefs.confirmBeforeExit) {
                             onUpdatePrefs { p -> p.copy(confirmBeforeExit = it) }
+                        }
+                        if (onBiometricChange != null) {
+                            HorizontalDivider(color = ac.subtleDivider)
+                            PrefRow("Acceso con huella digital", "Desbloquea tu sesión en este dispositivo", biometricEnabled, onBiometricChange)
                         }
                     }
                 }

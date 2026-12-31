@@ -3,7 +3,7 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.runtime.mutableStateOf
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,7 +11,7 @@ import android.graphics.Color as AndroidColor
 import com.example.auth.TeacherEntry
 import com.example.ui.theme.GestionDocenteTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val callback = mutableStateOf<Intent?>(null)
 
     override fun onNewIntent(intent: Intent) {
