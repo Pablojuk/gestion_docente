@@ -56,6 +56,7 @@ internal class DeviceBiometrics(private val context: Context, private val origin
             override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
                 val verified = runCatching {
                     val cipher = checkNotNull(auth.cryptoObject?.cipher)
+                    check(cipher === operation)
                     cipher.updateAAD(binding(owner).toByteArray(Charsets.UTF_8))
                     if (stored == null) {
                         val challenge = ByteArray(32).also(random::nextBytes)

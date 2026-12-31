@@ -176,7 +176,12 @@ internal class AcademicViewModel(
         }
     }
 
-    private fun hasLocalEdits() = _uiState.value.hasUnsavedGradeChanges || attendanceHasEdits(_uiState.value) || savingGrade || savingAnnual.value
+    private var academicWindowFocused = true
+
+    fun setAcademicWindowFocus(focused: Boolean) { academicWindowFocused = focused }
+
+    private fun hasLocalEdits() = !academicWindowFocused || _uiState.value.hasUnsavedGradeChanges ||
+        attendanceHasEdits(_uiState.value) || savingGrade || savingAnnual.value
 
     private data class RefreshView(val screen: AppScreen, val assignment: String, val trimester: Trimester,
         val course: String, val attendanceDate: LocalDate?, val annual: Boolean)
