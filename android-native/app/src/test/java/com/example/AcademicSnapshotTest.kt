@@ -119,7 +119,7 @@ internal class SnapshotFixture(private val latency: Long = 0) : AcademicSnapshot
     }
 
     override suspend fun rpcRows(name: String, body: JSONObject, token: String): List<JSONObject> = response {
-        if (name == "listar_nomina_asistencia") listOf(jsonObject("id" to body.getString("p_asignatura"))) else emptyList()
+        if (name == "listar_nomina_asistencia") listOf(jsonObject("id" to body.getString("p_asignatura"), "nombre" to "Estudiante sintético")) else emptyList()
     }
 
     override suspend fun rpc(name: String, body: JSONObject, token: String): Any? = response { JSONObject() }
