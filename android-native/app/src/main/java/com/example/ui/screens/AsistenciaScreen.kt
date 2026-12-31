@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.PrimaryActionButton
+import com.example.data.todayInEcuador
 import com.example.data.LocalAcademicData
 import com.example.model.AttendanceApplicability
 import com.example.model.AttendanceRecord
@@ -150,6 +151,8 @@ fun AsistenciaScreen(
             if (viewTab == AttendanceViewTab.REGISTER) {
                 val notice = when {
                     hasPendingSave -> "Hay un guardado pendiente para esta clase. Consulta Sincronización."
+                    !slot.enabled && slot.date > todayInEcuador().toString() ->
+                        "Fecha futura. El registro todavía no está habilitado."
                     !slot.enabled -> slot.attendanceBlockReason ?: "Clase disponible para consulta."
                     allStudents.none { it.enrolled } -> "No hay matrículas vigentes con permiso de edición para esta clase."
                     else -> null
