@@ -14,6 +14,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -93,13 +95,21 @@ fun InicioScreen(
                 .fillMaxSize()
                 .widthIn(max = 780.dp)
                 .testTag("home_sections"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Banner discreto solo cuando se simula Offline o Conflicto
+            if (academicData.teacherProfile.fullName.isNotBlank()) {
+                item(key = "teacher_summary") {
+                    Text(academicData.teacherProfile.fullName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ac.textSecondary)
+                }
+            }
+
+            // Estado de sincronización cuando requiere atención
             if (syncMode != SyncMode.SYNCED) {
                 item(key = "sync_banner") {
-                    SimulatedSyncBanner(
+                    HomeSyncBanner(
                         syncMode = syncMode,
                         pendingOfflineCount = pendingOfflineCount,
                         onClick = onOpenSyncSheet
@@ -346,7 +356,7 @@ private fun DailyModuleCard(
     val cardShape = RoundedCornerShape(18.dp)
     OutlinedCard(
         modifier = modifier
-            .height(150.dp)
+            .heightIn(min = 132.dp)
             .shadow(
                 elevation = 2.dp,
                 shape = cardShape,
@@ -365,18 +375,18 @@ private fun DailyModuleCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(iconContainerColor)
                         .border(1.dp, iconBorderColor, RoundedCornerShape(14.dp)),
@@ -404,15 +414,11 @@ private fun DailyModuleCard(
                     text = title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = ac.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = subtitleColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -420,7 +426,7 @@ private fun DailyModuleCard(
 }
 
 @Composable
-private fun SimulatedSyncBanner(
+private fun HomeSyncBanner(
     syncMode: SyncMode,
     pendingOfflineCount: Int,
     onClick: () -> Unit
@@ -445,8 +451,8 @@ private fun SimulatedSyncBanner(
     }
     val icon = if (syncMode == SyncMode.OFFLINE) Icons.Rounded.CloudOff else Icons.Rounded.WarningAmber
     val title = when (syncMode) {
-        SyncMode.OFFLINE -> if (pendingOfflineCount > 0) "Simulación sin conexión · $pendingOfflineCount registro(s) en memoria" else "Simulación sin conexión activa (cola local en memoria)"
-        SyncMode.PENDING_CHANGES -> "Cambios pendientes en memoria ($pendingOfflineCount)"
+        SyncMode.OFFLINE -> if (pendingOfflineCount > 0) "$pendingOfflineCount operaciones guardadas en el dispositivo" else "Sin conexión · puedes consultar los datos descargados"
+        SyncMode.PENDING_CHANGES -> "Operaciones pendientes de sincronizar ($pendingOfflineCount)"
         SyncMode.SYNCING -> "Sincronizando operaciones…"
         SyncMode.CONFLICT -> "Hay registros pendientes de revisión"
         SyncMode.ERROR -> "Error de sincronización · toca para reintentar"
@@ -482,7 +488,7 @@ private fun SimulatedSyncBanner(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "Cambiar",
+                text = "Ver estado",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = fg
             )

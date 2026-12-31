@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.GradeCellBox
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.CostaNotebook
 import com.example.data.GradeWrite
@@ -192,7 +193,7 @@ internal fun CalificacionesScreen(
                 for ((index, term) in listOf(Trimester.T1, Trimester.T2, Trimester.T3).withIndex()) {
                     androidx.compose.material3.FilterChip(selected = !showAnnualSummary && term == selectedTrimester,
                         enabled = !annualSaving, onClick = { onSelectTrimester(term) }, label = { Text(term.shortLabel) },
-                        modifier = Modifier.testTag("grade_tri_$index"))
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("grade_tri_$index"))
                 }
                 val costaNotebook = if (costa) remember(academicData, assignment.id, selectedTrimester) {
                     academicData.costaNotebook(assignment.id, selectedTrimester)
@@ -204,7 +205,7 @@ internal fun CalificacionesScreen(
                     verticalAlignment = Alignment.CenterVertically) {
                     if (hasAnnual) androidx.compose.material3.FilterChip(selected = showAnnualSummary, enabled = !annualSaving,
                         onClick = { onToggleAnnualSummary(true) }, label = { Text("Anual") },
-                        modifier = Modifier.testTag("grade_tri_3"))
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("grade_tri_3"))
                     if (canSave) PrimaryActionButton(onClick = onSaveGrades, enabled = hasUnsavedChanges,
                         modifier = Modifier.testTag("save_grades_button")) { Text("Guardar cuaderno") }
                 }
@@ -332,8 +333,7 @@ private fun QuantitativeSpreadsheetContent(
     val ac = MaterialTheme.academicColors
     val students = academicData.studentsForCourse(courseId)
     val hScroll = rememberScrollState()
-    val cellWidth = 68.dp
-    val avgWidth = 70.dp
+    val cellWidth = 88.dp
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -377,7 +377,7 @@ private fun QuantitativeSpreadsheetContent(
                     // Columna fija de estudiantes
                     Column(
                         modifier = Modifier
-                            .width(156.dp)
+                            .width(144.dp)
                             .background(MaterialTheme.colorScheme.surface)
                     ) {
                         Box(
@@ -463,38 +463,14 @@ private fun QuantitativeSpreadsheetContent(
                             ) {
                                 columns.forEachIndexed { cIdx, col ->
                                     val value = scores[GradeCalculator.cellKey(student.id, col.id)]
-                                    val cellBg = when {
-                                        value == null -> ac.freeSlotBg
-                                        value == 0.0 -> ac.conflictBg
-                                        value < 7.0 -> ac.pendingBg.copy(alpha = 0.65f)
-                                        else -> MaterialTheme.colorScheme.surface
-                                    }
-                                    val cellTextColor = when {
-                                        value == null -> ac.textTertiary
-                                        value == 0.0 -> ac.conflictText
-                                        value < 7.0 -> ac.pendingText
-                                        else -> ac.textPrimary
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .width(cellWidth)
-                                            .height(48.dp)
-                                            .padding(3.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(cellBg)
-                                            .clickable { onCellClick(sIdx, cIdx) }
+                                    GradeCellBox(
+                                        GradeCalculator.formatScore(value),
+                                        modifier = Modifier.width(cellWidth).padding(horizontal = 3.dp)
                                             .testTag("grade_cell_${sIdx}_${cIdx}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = GradeCalculator.formatScore(value),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (value != null) FontWeight.SemiBold else FontWeight.Normal
-                                            ),
-                                            color = cellTextColor,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
+                                        onClick = { onCellClick(sIdx, cIdx) },
+                                        missing = value == null,
+                                        needsReview = value != null && value < 7.0,
+                                    )
                                 }
 
 

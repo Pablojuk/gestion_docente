@@ -58,6 +58,7 @@ import com.example.model.Trimester
 import com.example.ui.components.InstitutionalChipRow
 import com.example.ui.components.InstitutionalSearchField
 import com.example.ui.components.SemanticBadge
+import com.example.ui.components.InstitutionalField
 import com.example.ui.theme.academicColors
 
 @Composable
@@ -127,7 +128,7 @@ internal fun EstudiantesScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Consulta de nómina (solo lectura · 5 cursos · 20 por curso)",
+                    text = "${course.students.count { it.enrolled }} matrículas vigentes · ${course.displayName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = ac.textSecondary
                 )
@@ -160,7 +161,7 @@ internal fun EstudiantesScreen(
                             border = BorderStroke(1.dp, ac.cardBorder)
                         ) {
                             Text(
-                                text = "Sin resultados para «$searchQuery».",
+                                text = if (searchQuery.isBlank()) "No hay estudiantes en esta nómina." else "Sin resultados para «$searchQuery».",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = ac.textSecondary,
                                 modifier = Modifier.fillMaxWidth().padding(20.dp)
@@ -283,16 +284,7 @@ private fun StudentAcademicDossier(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Volver a nómina")
                         }
-                        Text(
-                            text = student.fullName,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = ac.textPrimary
-                        )
-                        Text(
-                            text = "$courseDisplayName · Consulta académica individual (solo lectura)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ac.textSecondary
-                        )
+                        InstitutionalField(label = "Expediente académico · $courseDisplayName", value = student.fullName)
                     }
                 }
             }
@@ -307,7 +299,7 @@ private fun StudentAcademicDossier(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Resumen de asistencia (T1 · muestra)", style = MaterialTheme.typography.titleSmall, color = ac.textPrimary)
+                        Text("Resumen de asistencia · T1", style = MaterialTheme.typography.titleSmall, color = ac.textPrimary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             SemanticBadge("P: $pCount", ac.successBg, ac.successText, ac.successBorder)
                             SemanticBadge("AT: $atCount", ac.pendingBg, ac.pendingText, ac.pendingBorder)
@@ -349,22 +341,22 @@ private fun StudentAcademicDossier(
                                 Text("Ver detalle", style = MaterialTheme.typography.labelSmall, color = ac.textSecondary)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            PrimaryActionButton(
                                 onClick = onOpenGrades,
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
                                 Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Cuaderno", style = MaterialTheme.typography.labelMedium)
+                                Text("Ir al cuaderno", style = MaterialTheme.typography.labelMedium)
                             }
                             val reportIssue = academicData.studentDocumentIssue(courseId, student.id, DocumentType.SUBJECT)
-                            PrimaryActionButton(
+                            OutlinedButton(
                                 onClick = { onOpenDocument(DocumentType.SUBJECT) },
                                 enabled = reportIssue == null,
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             ) {
                                 Icon(Icons.Rounded.Assessment, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))

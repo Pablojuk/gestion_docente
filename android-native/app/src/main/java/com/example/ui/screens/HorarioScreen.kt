@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.InstitutionalSegmentedControl
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.AgendaEvent
 import com.example.data.LocalAcademicData
@@ -245,47 +246,14 @@ private fun ScheduleControlsHeader(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Cápsula segmentada Día / Semana
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("schedule_view_segmented"),
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, ac.cardBorder)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ScheduleViewMode.entries.forEach { mode ->
-                        val selected = viewMode == mode
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onViewModeChange(mode) }
-                                .testTag("segmented_${mode.name.lowercase()}"),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-                                    ),
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else ac.textSecondary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            InstitutionalSegmentedControl(
+                options = ScheduleViewMode.entries,
+                selected = viewMode,
+                label = ScheduleViewMode::label,
+                onSelect = onViewModeChange,
+                modifier = Modifier.testTag("schedule_view_segmented"),
+                tag = { "segmented_${it.name.lowercase()}" },
+            )
 
             // Navegador semanal en una sola línea + Hoy + recarga
             Row(
@@ -305,14 +273,11 @@ private fun ScheduleControlsHeader(
                 }
                 Text(
                     text = week.rangeLabel,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = ac.textPrimary,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(

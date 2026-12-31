@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -141,4 +142,38 @@ internal fun SecondaryTealButton(
         ),
         content = content,
     )
+}
+
+@Composable
+internal fun GradeCellBox(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    missing: Boolean = false,
+    needsReview: Boolean = false,
+    summary: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val academic = MaterialTheme.academicColors
+    val (background, foreground) = when {
+        needsReview -> academic.pendingBg to academic.pendingText
+        summary -> colors.primaryContainer to colors.onPrimaryContainer
+        missing -> colors.background to academic.textTertiary
+        else -> colors.surface to colors.onSurface
+    }
+    val shape = MaterialTheme.shapes.extraSmall
+    Surface(
+        modifier = modifier.clip(shape).then(
+            if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier,
+        ),
+        shape = shape,
+        color = background,
+        contentColor = foreground,
+        border = BorderStroke(1.dp, if (needsReview) academic.pendingBorder else colors.outlineVariant),
+    ) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        }
+    }
 }

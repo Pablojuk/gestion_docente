@@ -13,12 +13,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -27,11 +29,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,7 +82,8 @@ fun AcademicTopBar(
     pendingOfflineCount: Int,
     onSyncChipClick: () -> Unit,
     onProfileClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBackClick: (() -> Unit)? = null,
 ) {
     val academicData = LocalAcademicData.current
     val ac = MaterialTheme.academicColors
@@ -87,15 +93,25 @@ fun AcademicTopBar(
             .background(MaterialTheme.colorScheme.surface)
             .windowInsetsPadding(WindowInsets.statusBars)
     ) {
+        BoxWithConstraints {
+        val compactStatus = maxWidth < 390.dp || LocalDensity.current.fontScale >= 1.3f
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
-                .padding(start = 16.dp, end = 8.dp),
+                .heightIn(min = 64.dp)
+                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            UeehShieldBadge(size = 36.dp)
-            Spacer(modifier = Modifier.width(11.dp))
+            if (onBackClick != null) {
+                IconButton(onClick = onBackClick, modifier = Modifier.testTag("academic_navigate_up")) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                }
+            } else {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.small) {
+                    UeehShieldBadge(modifier = Modifier.padding(7.dp), size = 30.dp)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -104,7 +120,7 @@ fun AcademicTopBar(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     color = ac.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -119,7 +135,8 @@ fun AcademicTopBar(
             SyncStatusChip(
                 syncMode = syncMode,
                 pendingOfflineCount = pendingOfflineCount,
-                onClick = onSyncChipClick
+                onClick = onSyncChipClick,
+                compact = compactStatus,
             )
             Box(
                 modifier = Modifier
@@ -127,24 +144,27 @@ fun AcademicTopBar(
                     .clip(CircleShape)
                     .clickable(onClick = onProfileClick)
                     .testTag("profile_avatar_button")
-                    .semantics { contentDescription = "Abrir perfil docente Lic. Pablo Juca" },
+                    .semantics {
+                        val name = academicData.teacherProfile.fullName
+                        contentDescription = if (name.isBlank()) "Abrir perfil docente" else "Abrir perfil docente de $name"
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(ac.moduleScheduleBg)
-                        .border(1.dp, ac.moduleScheduleBorder, CircleShape),
+                        .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = academicData.teacherProfile.initials,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }
+        }
         }
         HorizontalDivider(thickness = 1.dp, color = ac.barDivider)
     }
@@ -155,7 +175,8 @@ fun SyncStatusChip(
     syncMode: SyncMode,
     pendingOfflineCount: Int,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val ac = MaterialTheme.academicColors
     val bg: Color
@@ -205,7 +226,7 @@ fun SyncStatusChip(
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .testTag("sync_status_chip")
-            .semantics { contentDescription = "Estado de sincronización: $label. Tocar para simular estado." },
+            .semantics { contentDescription = "Estado de sincronización: $label. Ver detalles." },
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -224,7 +245,7 @@ fun SyncStatusChip(
                     tint = fg,
                     modifier = Modifier.size(14.dp)
                 )
-                Text(
+                if (!compact) Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = fg,

@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ import com.example.data.remote.AnnualStatus
 import com.example.data.remote.validRemedial
 import com.example.model.GradeCalculator
 import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.InstitutionalCard
+import com.example.ui.components.SemanticBadge
+import com.example.ui.theme.academicColors
 
 @Composable
 internal fun AnnualNotebook(
@@ -47,6 +51,7 @@ internal fun AnnualNotebook(
     onSave: (String, String, (String?) -> Unit) -> Unit,
 ) {
     val horizontal = rememberScrollState()
+    val ac = MaterialTheme.academicColors
     var editor by remember { mutableStateOf<AnnualGrade?>(null) }
     val titles = listOf("Primer trimestre", "Segundo trimestre", "Tercer trimestre", "Promedio anual",
         "Supletorio", "Nota definitiva") + (if (book?.qualitativeScale == true) listOf("Equivalencia") else emptyList()) + "Estado académico"
@@ -63,17 +68,20 @@ internal fun AnnualNotebook(
         }
         if (book != null) {
             item {
-                Text(book.status.label, style = MaterialTheme.typography.titleMedium)
-                val pending = book.grades.count { it.eligible && it.remedial == null && !it.absent }
-                Text("Supletorios pendientes: $pending")
-                if (book.status == AnnualStatus.DRAFT) Text("Rectorado debe abrir el registro para ingresar los supletorios.")
-                if (book.status == AnnualStatus.REMEDIAL && !book.editable) Text("Este período permite consultar el cierre.")
-                if (book.grades.isEmpty()) Text("No hay estudiantes activos en la nómina.")
+                InstitutionalCard {
+                    Text(book.status.label, style = MaterialTheme.typography.titleMedium)
+                    val pending = book.grades.count { it.eligible && it.remedial == null && !it.absent }
+                    SemanticBadge("Supletorios pendientes: $pending", ac.pendingBg, ac.pendingText, ac.pendingBorder)
+                    if (book.status == AnnualStatus.DRAFT) Text("Rectorado debe abrir el registro para ingresar los supletorios.")
+                    if (book.status == AnnualStatus.REMEDIAL && !book.editable) Text("Este período permite consultar el cierre.")
+                    if (book.grades.isEmpty()) Text("No hay estudiantes activos en la nómina.")
+                }
             }
             if (book.grades.isNotEmpty()) {
                 item {
-                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer),
-                        verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Estudiante", Modifier.width(132.dp).padding(8.dp), style = MaterialTheme.typography.titleSmall)
                         Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
                             titles.forEachIndexed { index, title -> AnnualCell(widths[index]) {
@@ -81,15 +89,19 @@ internal fun AnnualNotebook(
                             } }
                         }
                     }
+                    }
                 }
                 items(book.grades, key = { it.id }) { row ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface), verticalAlignment = Alignment.CenterVertically) {
                         Text(row.name, Modifier.width(132.dp).padding(8.dp), style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
                             AnnualCell(widths[0]) { Text(annualScore(row.trimester1)) }
                             AnnualCell(widths[1]) { Text(annualScore(row.trimester2)) }
                             AnnualCell(widths[2]) { Text(annualScore(row.trimester3)) }
-                            AnnualCell(widths[3]) { Text(annualScore(row.average)) }
+                            AnnualCell(widths[3]) {
+                                Text(annualScore(row.average), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
                             AnnualCell(widths[4]) {
                                 val score = if (row.absent) "No rindió" else annualScore(row.remedial)
                                 if (book.allowsRemedial && row.eligible) {

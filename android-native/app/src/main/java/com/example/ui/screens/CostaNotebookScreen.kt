@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.GradeCellBox
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.AcademicData
 import com.example.data.CostaActivity
@@ -133,6 +134,9 @@ private fun CostaActivities(
     val socio = kind.isSocioemotional
     val behavior = kind == NotebookContract.BEHAVIOR
     val numeric = kind.profile.isNumeric
+    fun widthFor(item: CostaActivity) = if (numeric && item.type != "proyecto") 88.dp else 124.dp
+    val studentWidth = 144.dp
+    val summaryWidth = 124.dp
     val items = remember(notebook, body) { notebook.activities(body) }
     var partial by remember { mutableStateOf(1) }
     var showSummary by remember { mutableStateOf<CostaStudent?>(null) }
@@ -182,7 +186,12 @@ private fun CostaActivities(
                 keyPrefix = "costa_partial")
         }
         if (editable && !behavior && socio) item {
-            TextButton(onClick = { selectSkills = true }) { Text("Configurar habilidades de Cívica") }
+            OutlinedButton(onClick = { selectSkills = true }, shape = MaterialTheme.shapes.small) {
+                Text("Configurar habilidades de Cívica")
+            }
+        }
+        if (partial == 3 && kind == NotebookContract.PROJECT) item {
+            AttendanceNotice("Proyecto interdisciplinario · Evaluación sumativa")
         }
         if (partial == 3 && notebook.projectUnavailable) item {
             AttendanceNotice("No se pudo cargar el promedio del proyecto del curso.", isError = true)
@@ -203,19 +212,24 @@ private fun CostaActivities(
                     style = MaterialTheme.typography.bodySmall)
             }
             item(key = "costa_grid_header") {
-                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer),
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                Row(Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Estudiante", Modifier.width(132.dp).padding(8.dp), style = MaterialTheme.typography.titleSmall,
+                    Text("Estudiante", Modifier.width(studentWidth).padding(8.dp), style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Row(Modifier.weight(1f).horizontalScroll(horizontalScroll).testTag("costa_activities_header")) {
                         visible.forEach { activity ->
                             val canManage = editable && kind.usesCostaPartials &&
                                 activity.id !in setOf(INDIVIDUAL_PROJECT_ID, CONSOLIDATED_PROJECT_ID)
-                            Box(Modifier.width(148.dp).height(104.dp)) {
+                            Box(Modifier.width(widthFor(activity)).heightIn(min = 96.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    Text(activity.title, style = MaterialTheme.typography.labelLarge, maxLines = 2,
+                                    Text(activity.title, style = MaterialTheme.typography.labelMedium, maxLines = 3,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer, overflow = TextOverflow.Ellipsis)
-                                    if (canManage) TextButton(onClick = { openActivityMenu = activity.id }) { Text("Opciones") }
+                                    if (canManage) TextButton(onClick = { openActivityMenu = activity.id },
+                                        contentPadding = PaddingValues(horizontal = 2.dp)) {
+                                        Text("Opciones", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                                 if (canManage) DropdownMenu(expanded = openActivityMenu == activity.id,
                                     onDismissRequest = { openActivityMenu = null }) {
@@ -235,11 +249,12 @@ private fun CostaActivities(
                         val titles = if (closingColumns) closingTitles
                             else listOf(when (partial) { 3 -> "Sumativa 30 %"; 4 -> "Consolidado"; else -> "Resumen" })
                         for (title in titles) {
-                            Box(Modifier.width(136.dp).height(104.dp).padding(8.dp), contentAlignment = Alignment.CenterStart) {
+                            Box(Modifier.width(summaryWidth).heightIn(min = 96.dp).padding(8.dp), contentAlignment = Alignment.CenterStart) {
                                 Text(title, style = MaterialTheme.typography.titleSmall)
                             }
                         }
                     }
+                }
                 }
             }
             items(notebook.students, key = CostaStudent::id) { student ->
@@ -247,9 +262,9 @@ private fun CostaActivities(
                 val result = remember(notebook, body, student.id) {
                     if (socio || kind == NotebookContract.GUIDANCE) null else notebook.result(body, student.id, items)
                 }
-                Row(Modifier.fillMaxWidth().height(96.dp),
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).heightIn(min = 60.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(132.dp).height(96.dp)
+                    Box(Modifier.width(studentWidth).heightIn(min = 60.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .testTag("costa_student_${student.id}")
                         .clickable { showSummary = student }.padding(8.dp),
@@ -262,7 +277,7 @@ private fun CostaActivities(
                         visible.forEach { column ->
                             if (column.id == CONSOLIDATED_PROJECT_ID) {
                                 val score = remember(notebook, body, student.id) { notebook.courseProject(body, student.id) }
-                                Column(Modifier.width(148.dp).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.width(widthFor(column)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(scoreLabel(score), style = MaterialTheme.typography.titleSmall)
                                     val deliveries = notebook.projectDeliveries(student.id)
                                     if (deliveries != null && notebook.projectParticipants > 0)
@@ -280,35 +295,41 @@ private fun CostaActivities(
                                 !numeric -> "${scoreLabel(raw)} · ${costaLetter(raw)}"
                                 else -> scoreLabel(raw)
                             }
-                            Column(Modifier.width(148.dp).padding(horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column) },
-                                    modifier = Modifier.testTag("costa_cell_${student.id}_${column.id}")) { Text(label) }
-                                else Text(label, Modifier.padding(8.dp))
+                            Column(Modifier.width(widthFor(column)).padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                GradeCellBox(
+                                    label = label,
+                                    modifier = if (canEditStudent) Modifier.testTag("costa_cell_${student.id}_${column.id}") else Modifier,
+                                    onClick = if (canEditStudent) ({ editCell = CostaCell(student, column) }) else null,
+                                    missing = raw == null,
+                                    needsReview = improvement != null,
+                                )
                                 if (improvement != null) {
                                     val extra = notebook.grade(body, student.id, column.id, defaultPartial, true) as? Int
                                     val text = if (extra != null && raw != null)
                                         "${scoreLabel(extra)} → ${scoreLabel(minOf(improvement, (raw + extra) / 2))}"
                                     else if (column.type == "aporte") "Refuerzo" else "Mejora"
-                                    if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column, true) }) { Text(text) }
-                                    else if (extra != null) Text(text, Modifier.padding(8.dp))
+                                    if (canEditStudent) TextButton(onClick = { editCell = CostaCell(student, column, true) },
+                                        contentPadding = PaddingValues(horizontal = 2.dp)) {
+                                        Text(text, style = MaterialTheme.typography.labelMedium)
+                                    } else if (extra != null) Text(text, Modifier.padding(6.dp))
                                 }
                             }
                         }
                         if (closingColumns && result != null) {
                             closingValues(result, numeric).forEach { label ->
-                                Text(label, Modifier.width(136.dp).padding(8.dp), style = MaterialTheme.typography.bodyMedium)
+                                GradeCellBox(label, Modifier.width(summaryWidth).padding(4.dp), summary = true)
                             }
                         } else {
-                            TextButton(onClick = { showSummary = student }, modifier = Modifier.width(136.dp)) {
-                                val grade = when (partial) {
+                            val grade = when (partial) {
                                     1 -> result?.partial1
                                     2 -> result?.partial2
                                     3 -> result?.summativeWeighted
                                     else -> result?.term
                                 }
-                                Text(grade?.let { if (numeric) scoreLabel(it) else costaLetter(it) } ?: "Ver resumen")
-                            }
+                            GradeCellBox(grade?.let { if (numeric) scoreLabel(it) else costaLetter(it) } ?: "Ver resumen",
+                                Modifier.width(summaryWidth).padding(4.dp), onClick = { showSummary = student }, summary = true)
                         }
                     }
                 }

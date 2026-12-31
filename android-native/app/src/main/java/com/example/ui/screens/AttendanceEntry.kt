@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,8 +39,12 @@ internal fun AttendanceDateSelector(date: LocalDate, enabled: Boolean, onGo: (Lo
             DatePickerDialog(context, { _, year, month, day ->
                 pending = LocalDate.of(year, month + 1, day).toString()
             }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
-        }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("attendance_calendar")) {
-            Text("Fecha · ${humanDate(pending)}")
+        }, shape = MaterialTheme.shapes.small,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("attendance_calendar")) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Fecha · ${humanDate(pending)}")
+            }
         }
         PrimaryActionButton(enabled = enabled, onClick = { onGo(LocalDate.parse(pending)) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("attendance_date_go")) { Text("Ir") }
@@ -47,8 +55,8 @@ internal fun AttendanceDateSelector(date: LocalDate, enabled: Boolean, onGo: (Lo
 internal fun AttendanceNotice(message: String, isError: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
-        color = if (isError) colors.errorContainer else colors.secondaryContainer,
-        contentColor = if (isError) colors.onErrorContainer else colors.onSecondaryContainer) {
+        color = if (isError) colors.errorContainer else colors.tertiaryContainer,
+        contentColor = if (isError) colors.onErrorContainer else colors.onTertiaryContainer) {
         Text(message, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }

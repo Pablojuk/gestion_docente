@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -47,6 +48,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -64,7 +66,8 @@ import com.example.model.AppScreen
 import com.example.model.NavTab
 import com.example.ui.components.AcademicTopBar
 import com.example.ui.components.CourseStudentsSheet
-import com.example.ui.components.InstitutionalChipRow
+import com.example.ui.components.InstitutionalSegmentedControl
+import com.example.ui.components.InstitutionalField
 import com.example.ui.components.AcademicSyncSheet
 import com.example.ui.components.TeacherProfileSheet
 import com.example.ui.components.WorkloadSummarySheet
@@ -155,6 +158,18 @@ internal fun AcademicApp(
         AppScreen.CENTRO_SINCRONIZACION -> "Sincronización"
     }
     val isCurrentAttendanceSaved = academicData.pendingToday == 0
+    val isMainDestination = state.currentScreen in setOf(AppScreen.INICIO, AppScreen.HORARIO,
+        AppScreen.ASISTENCIA, AppScreen.CALIFICACIONES, AppScreen.MAS)
+    val headerSubtitle = when (state.currentScreen) {
+        AppScreen.INICIO -> academicData.teacherProfile.institution
+        AppScreen.CALIFICACIONES -> academicData.gradeAssignments.firstOrNull {
+            it.id == state.selectedGradeAssignmentId
+        }?.let { "${it.courseDisplayName} · ${it.subject.fullName}" }
+        AppScreen.ASISTENCIA -> state.activeAttendanceSlot?.assignment?.let {
+            "${it.courseDisplayName} · ${it.subject.fullName}"
+        }
+        else -> null
+    } ?: academicData.period?.label.orEmpty()
 
     BoxWithConstraints(
         modifier = Modifier
@@ -188,11 +203,12 @@ internal fun AcademicApp(
                 Column {
                     AcademicTopBar(
                         title = topBarTitle,
-                        subtitle = academicData.teacherProfile.institution,
+                        subtitle = headerSubtitle,
                         syncMode = state.syncMode,
                         pendingOfflineCount = state.pendingOfflineQueueCount,
                         onSyncChipClick = { viewModel.toggleSyncSheet(true) },
-                        onProfileClick = { viewModel.toggleProfileSheet(true) }
+                        onProfileClick = { viewModel.toggleProfileSheet(true) },
+                        onBackClick = if (hideNavForFullscreenEditor || !isMainDestination) viewModel::navigateBack else null,
                     )
                     if (state.currentScreen == AppScreen.INICIO && periodOptions.isNotEmpty()) {
                         AcademicPeriodPicker(academicData.period, periodOptions,
@@ -276,13 +292,13 @@ internal fun AcademicApp(
                                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if (academicData.attendanceGroups.isNotEmpty() && !journeyBusy) {
-                                            InstitutionalChipRow(listOf(false, true), state.attendanceByJourney,
+                                            InstitutionalSegmentedControl(listOf(false, true), state.attendanceByJourney,
                                                 { if (it) "Ausencia por jornada" else "Por clase" }, { byJourney ->
                                                     if (byJourney && !state.attendanceByJourney) {
                                                         viewModel.openDayAbsence(activeSlot?.assignment?.courseId
                                                             ?: state.attendanceCourseId, date.toString())
                                                     } else if (!byJourney) viewModel.showClassAttendance()
-                                                }, keyPrefix = "attendance_mode")
+                                                }, tag = { if (it) "attendance_mode_1" else "attendance_mode_0" })
                                         }
                                         AttendanceDateSelector(date, !state.isScheduleLoading && !journeyBusy,
                                             viewModel::selectAttendanceDate)
@@ -593,7 +609,7 @@ private fun AcademicBottomNavigationBar(
                     icon = {
                         Icon(
                             painter = painterResource(id = navIconResFor(tab, selected)),
-                            contentDescription = tab.label,
+                            contentDescription = null,
                             modifier = Modifier.size(24.dp)
                         )
                     },
@@ -604,7 +620,7 @@ private fun AcademicBottomNavigationBar(
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
@@ -644,7 +660,7 @@ private fun AcademicNavigationRail(
                 icon = {
                     Icon(
                         painter = painterResource(id = navIconResFor(tab, selected)),
-                        contentDescription = tab.label,
+                        contentDescription = null,
                         modifier = Modifier.size(24.dp)
                     )
                 },
@@ -655,7 +671,7 @@ private fun AcademicNavigationRail(
                             fontSize = 11.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                         ),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
@@ -682,18 +698,15 @@ private fun ModuleNotice(message: String) {
 @Composable
 private fun AcademicPeriodPicker(current: AcademicPeriod?, periods: List<AcademicPeriod>,
                                  loading: Boolean, onSelect: (String) -> Unit) {
-    if (periods.size == 1) {
-        Text(periods.single().label, Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("academic_period_picker"), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface)
-        return
-    }
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.padding(horizontal = 12.dp)) {
-        TextButton(onClick = { open = true }, enabled = !loading && periods.size > 1,
-            modifier = Modifier.testTag("academic_period_picker")) {
-            Text(current?.label ?: "Seleccionar período lectivo")
-        }
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp),
+        contentAlignment = Alignment.Center) {
+        InstitutionalField(
+            label = "Período lectivo",
+            value = current?.label ?: periods.singleOrNull()?.label ?: "Seleccionar período lectivo",
+            modifier = Modifier.widthIn(max = 780.dp).testTag("academic_period_picker"),
+            onClick = if (!loading && periods.size > 1) ({ open = true }) else null,
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (period in periods) {
                 DropdownMenuItem(text = { Text(period.label) }, onClick = {

@@ -100,7 +100,7 @@ fun AttendanceMonthlyMatrixView(
                 MatrixLegendChip("P", "Presente", ac.successBg, ac.successText, ac.successBorder)
                 MatrixLegendChip("AT", "Atraso", ac.pendingBg, ac.pendingText, ac.pendingBorder)
                 MatrixLegendChip("FI", "Falta inj.", ac.conflictBg, ac.conflictText, ac.conflictBorder)
-                MatrixLegendChip("FJ", "Falta just.", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, ac.cardBorder)
+                MatrixLegendChip("FJ", "Falta just.", ac.upcomingBg, ac.upcomingText, ac.upcomingBorder)
                 MatrixLegendChip("—", "Sin registrar", ac.freeSlotBg, ac.textTertiary, ac.freeSlotBorder)
                 MatrixLegendChip("?", "Sin verificar", ac.pendingBg, ac.pendingText, ac.pendingBorder)
                 MatrixLegendChip("NV", "Fuera vigencia", ac.recessBg, ac.recessText, ac.cardBorder)
@@ -117,13 +117,13 @@ fun AttendanceMonthlyMatrixView(
                     // Columna fija de estudiantes
                     Column(
                         modifier = Modifier
-                            .width(154.dp)
+                            .width(144.dp)
                             .background(MaterialTheme.colorScheme.surface)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp)
+                                .height(48.dp)
                                 .background(MaterialTheme.colorScheme.secondaryContainer)
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.CenterStart
@@ -138,7 +138,7 @@ fun AttendanceMonthlyMatrixView(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(38.dp)
+                                    .height(48.dp)
                                     .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -151,7 +151,7 @@ fun AttendanceMonthlyMatrixView(
                                     text = student.fullName.substringBefore(","),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                     color = ac.textPrimary,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -169,22 +169,22 @@ fun AttendanceMonthlyMatrixView(
                     ) {
                         Row(
                             modifier = Modifier
-                                .height(38.dp)
+                                .height(48.dp)
                                 .background(MaterialTheme.colorScheme.secondaryContainer),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             dates.forEach { dayNum ->
                                 Box(
-                                    modifier = Modifier.width(42.dp),
+                                    modifier = Modifier.width(62.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "$dayNum/12",
+                                        text = dayNum,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 10.sp
                                         ),
-                                        color = if (dayNum == "21") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 }
                             }
@@ -193,14 +193,14 @@ fun AttendanceMonthlyMatrixView(
                         students.forEachIndexed { idx, student ->
                             val rowCells = matrix[student.id].orEmpty()
                             Row(
-                                modifier = Modifier.height(38.dp),
+                                modifier = Modifier.height(48.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 rowCells.forEach { cell ->
                                     val (bg, fg) = matrixColors(cell)
                                     Box(
                                         modifier = Modifier
-                                            .width(42.dp)
+                                            .width(62.dp)
                                             .padding(horizontal = 3.dp, vertical = 4.dp)
                                             .height(28.dp)
                                             .clip(RoundedCornerShape(6.dp))
@@ -353,7 +353,7 @@ private fun matrixColors(cell: MatrixCellStatus): Pair<Color, Color> {
         MatrixCellStatus.PRESENT -> ac.successBg to ac.successText
         MatrixCellStatus.LATE -> ac.pendingBg to ac.pendingText
         MatrixCellStatus.UNJUSTIFIED_ABSENT -> ac.conflictBg to ac.conflictText
-        MatrixCellStatus.JUSTIFIED_ABSENT -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        MatrixCellStatus.JUSTIFIED_ABSENT -> ac.upcomingBg to ac.upcomingText
         MatrixCellStatus.UNREGISTERED -> ac.freeSlotBg to ac.textTertiary
         MatrixCellStatus.UNVERIFIED -> ac.pendingBg to ac.pendingText
         MatrixCellStatus.OUT_OF_ENROLLMENT -> ac.recessBg to ac.recessText

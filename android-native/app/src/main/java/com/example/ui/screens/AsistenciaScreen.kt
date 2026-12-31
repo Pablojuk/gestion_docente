@@ -36,9 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.InstitutionalSegmentedControl
 import com.example.ui.components.PrimaryActionButton
 import com.example.data.todayInEcuador
 import com.example.data.LocalAcademicData
@@ -159,28 +157,13 @@ fun AsistenciaScreen(
                 }
                 notice?.let { AttendanceNotice(it) }
             }
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                AttendanceViewTab.entries.forEachIndexed { idx, tab ->
-                    SegmentedButton(
-                        selected = viewTab == tab,
-                        onClick = { onViewTabChange(tab) },
-                        shape = SegmentedButtonDefaults.itemShape(idx, AttendanceViewTab.entries.size),
-                        colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            inactiveContainerColor = MaterialTheme.colorScheme.surface,
-                            inactiveContentColor = ac.textSecondary,
-                            activeBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                            inactiveBorderColor = ac.cardBorder
-                        ),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("attendance_tab_${tab.name.lowercase()}")
-                    ) {
-                        Text(tab.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                    }
-                }
-            }
+            InstitutionalSegmentedControl(
+                options = AttendanceViewTab.entries,
+                selected = viewTab,
+                label = AttendanceViewTab::label,
+                onSelect = onViewTabChange,
+                tag = { "attendance_tab_${it.name.lowercase()}" },
+            )
 
             if (viewTab != AttendanceViewTab.REGISTER) {
                 InstitutionalChipRow(

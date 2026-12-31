@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.PrimaryActionButton
+import com.example.ui.components.InstitutionalCard
+import com.example.ui.components.InstitutionalField
 import com.example.auth.AccessDenied
 import com.example.data.AcademicData
 import com.example.data.AttendanceGroup
@@ -146,7 +148,7 @@ internal fun AusenciaJornadaScreen(
 
     LazyColumn(Modifier.fillMaxSize().testTag("absence_form"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Afecta a las sesiones de clase existentes y habilitadas. Este registro requiere conexión.")
+            AttendanceNotice("Afecta a las sesiones de clase existentes y habilitadas. Este registro requiere conexión.")
         }
         item {
             InstitutionalChipRow(groups, group, { it.label }, {
@@ -157,9 +159,11 @@ internal fun AusenciaJornadaScreen(
             }, keyPrefix = "absence_group")
         }
         item {
-            TextButton(enabled = !busy && !loadingRoster && roster.isNotEmpty(), onClick = { chooseStudent = true }) {
-                Text(roster.firstOrNull { it.id == studentId }?.fullName ?: "Seleccionar estudiante")
-            }
+            InstitutionalField(
+                label = "Estudiante",
+                value = roster.firstOrNull { it.id == studentId }?.fullName ?: "Seleccionar estudiante",
+                onClick = if (!busy && !loadingRoster && roster.isNotEmpty()) ({ chooseStudent = true }) else null,
+            )
             if (roster.isEmpty()) {
                 if (loadingRoster) Text("Consultando matrículas…")
                 else {
@@ -190,9 +194,11 @@ internal fun AusenciaJornadaScreen(
                 else Text("Se incluyen sesiones del grupo de tutoría.")
             }
             items(preview.sessions, key = { it.id }) { session ->
-                Text("${session.ordinal}.ª hora · ${session.subject}", style = MaterialTheme.typography.titleSmall)
-                Text(session.previous?.let { listOf(it.label, it.note).filter(String::isNotBlank).joinToString(" · ") }
-                    ?: "Sin marca registrada", style = MaterialTheme.typography.bodySmall)
+                InstitutionalCard {
+                    Text("${session.ordinal}.ª hora · ${session.subject}", style = MaterialTheme.typography.titleSmall)
+                    Text(session.previous?.let { listOf(it.label, it.note).filter(String::isNotBlank).joinToString(" · ") }
+                        ?: "Sin marca registrada", style = MaterialTheme.typography.bodySmall)
+                }
             }
             item {
                 if (replacements > 0) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,9 +214,11 @@ internal fun AusenciaJornadaScreen(
             val history = details?.history.orEmpty()
             if (history.isNotEmpty()) item { Text("Historial de la jornada", style = MaterialTheme.typography.titleMedium) }
             items(history, key = { "history:${it.id}" }) { entry ->
-                Text("${jornadaDate(entry.registered)} · ${entry.role} · ${entry.sessions} sesiones")
-                if (entry.reverted) Text("Revertido")
-                else TextButton(enabled = !busy, onClick = { pendingReverse = entry }) { Text("Revertir") }
+                InstitutionalCard {
+                    Text("${jornadaDate(entry.registered)} · ${entry.role} · ${entry.sessions} sesiones")
+                    if (entry.reverted) Text("Revertido")
+                    else TextButton(enabled = !busy, onClick = { pendingReverse = entry }) { Text("Revertir") }
+                }
             }
         }
     }
