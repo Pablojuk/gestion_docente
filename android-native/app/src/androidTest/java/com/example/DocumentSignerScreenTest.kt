@@ -31,7 +31,7 @@ class DocumentSignerScreenTest {
     @Test fun tutoringCertificateUsesTheChosenActiveSignersAndStudent() {
         val data = AcademicData(JSONObject("""
             {
-              "identity":{"owner":"prueba","name":"Docente sintético","email":"docente@example.test"},
+              "identity":{"owner":"prueba","name":"Docente sintético","email":"docente@example.test"},"updated":1,
               "period":{"id_periodo":"costa-prueba","anio_inicio":2027,"anio_fin":2028,"estado":"planificado",
                 "modelo_evaluacion":"costa_2027","fecha_inicio":"2027-05-03","fecha_fin":"2028-02-15"},
               "terms":[{"id_trimestre":"t1","numero":1,"nombre":"Primer trimestre"}],
