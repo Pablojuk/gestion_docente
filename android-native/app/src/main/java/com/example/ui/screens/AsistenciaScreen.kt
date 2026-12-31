@@ -103,6 +103,7 @@ fun AsistenciaScreen(
     val dayHeader = week.days.getOrNull(slot.dayIndex)
     val allStudents = remember(academicData, slot) { academicData.studentsForSlot(slot) }
     val canEdit = slot.enabled && !hasPendingSave
+    val isFutureClass = slot.date > todayInEcuador().toString()
     val ac = MaterialTheme.academicColors
 
     var noteEditingStudent by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -151,8 +152,7 @@ fun AsistenciaScreen(
             if (viewTab == AttendanceViewTab.REGISTER) {
                 val notice = when {
                     hasPendingSave -> "Hay un guardado pendiente para esta clase. Consulta Sincronización."
-                    !slot.enabled && slot.date > todayInEcuador().toString() ->
-                        "Fecha futura. El registro todavía no está habilitado."
+                    isFutureClass -> "Fecha futura. El registro todavía no está habilitado."
                     !slot.enabled -> slot.attendanceBlockReason ?: "Clase disponible para consulta."
                     allStudents.none { it.enrolled } -> "No hay matrículas vigentes con permiso de edición para esta clase."
                     else -> null
@@ -228,7 +228,8 @@ fun AsistenciaScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 840.dp),
+                            .widthIn(max = 840.dp)
+                            .testTag("attendance_roster"),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -318,7 +319,7 @@ fun AsistenciaScreen(
                         }
 
                         // Aviso azul pastel
-                        item(key = "attendance_notice") {
+                        if (!isFutureClass) item(key = "attendance_notice") {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                                 shape = RoundedCornerShape(12.dp),
