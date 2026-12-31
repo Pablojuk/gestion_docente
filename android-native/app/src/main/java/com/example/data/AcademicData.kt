@@ -145,9 +145,7 @@ internal class AcademicData(
         val blockReason = when {
             own == null -> "Solo el docente asignado puede registrar asistencia de esta clase."
             suspended -> "Clase suspendida${row.text("motivo")?.let { ": $it" }.orEmpty()}."
-            firstDate?.let { date < it } == true -> "El período todavía no ha empezado."
-            lastDate?.let { date > it } == true -> "La fecha es posterior al cierre del período."
-            date > today -> "Fecha futura. El registro todavía no está habilitado."
+            date > today -> "La fecha de la clase es futura."
             date == today && now < starts -> "Aún no ha comenzado la clase en hora de Ecuador."
             period?.admitsChanges != true -> "El período lectivo solo admite consulta."
             trimester == null -> "La fecha de clase no pertenece a un trimestre habilitado."
