@@ -24,6 +24,31 @@ function defaultSignatures(tutor: any, rector: string, docente: string) {
   return { tutor: firmaDocente(tutor), rector: firmaRectorado(rector), docente }
 }
 
+function tutorAndRector(data: any) {
+  const { firmantesAndroid, ...original } = data
+  return {
+    ...original,
+    tutor: firmantesAndroid?.tutor ?? original.tutor,
+    rector: firmantesAndroid?.rector ?? original.rector,
+  }
+}
+
+function applySubjectSignatures(parsed: Document, data: any) {
+  const slots = parsed.querySelectorAll('footer .firmas > div')
+  const teachers = data.firmantesAndroid
+  const names = [
+    firmaDocente(teachers?.docente),
+    teachers?.rector ? firmaDocente(teachers.rector) : firmaRectorado(data.rectorPredeterminadoAndroid),
+  ]
+  for (const [index, name] of names.entries()) {
+    const slot = slots[index]
+    if (!slot || !name) continue
+    const signer = slot.querySelector('strong') ?? parsed.createElement('strong')
+    signer.textContent = name
+    if (!signer.parentElement) slot.prepend(signer)
+  }
+}
+
 function adaptScreenColumns(parsed: Document, kind: string, attendance: boolean) {
   if (kind !== 'certificado' && !attendance) return
   const certificateHead = /^(?:promedio(?: anual)?|supletorio|nota definitiva|definitiva)$/
@@ -54,9 +79,9 @@ export async function render(kind: string, data: any, customLogos: boolean[] = [
   const logos = asLogos(customLogos)
   let document: { html: string, titulo: string, nombrePdf: string }
   switch (kind) {
-    case 'certificado': document = await prepararInstantanea(data, logos); break
-    case 'aprendizaje-certificados': document = await renderizarInformeDeCertificados(data, logos); break
-    case 'aprendizaje': document = await renderizarInforme(data, logos); break
+    case 'certificado': document = await prepararInstantanea(tutorAndRector(data), logos); break
+    case 'aprendizaje-certificados': document = await renderizarInformeDeCertificados(tutorAndRector(data), logos); break
+    case 'aprendizaje': document = await renderizarInforme(tutorAndRector(data), logos); break
     case 'asignatura-parcial': {
       const report = renderizarReporteAsignatura(data, logos)
       document = { ...report, nombrePdf: report.archivo }
@@ -85,6 +110,7 @@ export async function render(kind: string, data: any, customLogos: boolean[] = [
     default: throw new Error('Tipo de documento no disponible.')
   }
   const parsed = new DOMParser().parseFromString(document.html, 'text/html')
+  if (kind === 'asignatura' || kind === 'asignatura-parcial') applySubjectSignatures(parsed, data)
   if (kind === 'certificado' || kind === 'aprendizaje-certificados') quitarObservacionesDeAprendizaje(parsed)
   adaptScreenColumns(parsed, kind, kind === 'boletin' && data.tipo === 'asistencia')
   parsed.querySelectorAll('script,iframe,object,embed,form,base,meta[http-equiv]').forEach(node => node.remove())

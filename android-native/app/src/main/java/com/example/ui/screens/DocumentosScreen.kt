@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -109,7 +113,6 @@ internal fun DocumentosScreen(
     val roles = group?.let { documentSignatures(type, it, subject) }.orEmpty()
     var signers by remember(type, group, subject) { mutableStateOf<DocumentSignatures?>(null) }
     var signerChoice by remember(type, group, subject) { mutableStateOf<Map<DocumentSignature, String>>(emptyMap()) }
-    var signerPicker by remember(type, group, subject) { mutableStateOf<DocumentSignature?>(null) }
     var signatureError by remember(type, group, subject) { mutableStateOf<String?>(null) }
     var signatureRetry by remember { mutableStateOf(0) }
     var choose by remember { mutableStateOf(true) }
@@ -197,7 +200,7 @@ internal fun DocumentosScreen(
 
     Column(Modifier.fillMaxSize()) {
         if (choose || visible == null) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
+            LazyColumn(Modifier.weight(1f).testTag("document_form"), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     ReadOnlyDocumentField("Período lectivo", data.period?.label.orEmpty())
@@ -209,20 +212,12 @@ internal fun DocumentosScreen(
                     item { Text("No hay grupos autorizados para este documento.") }
                 } else if (group != null) {
                     item {
-                        if (groupOptions.size == 1) ReadOnlyDocumentField("Curso y paralelo", group.label)
-                        else {
-                            Text("Curso y paralelo", style = MaterialTheme.typography.labelMedium)
-                            InstitutionalChipRow(groupOptions, group, { it.label }, {
-                                if (!busy) groupId = it.key
-                            }, keyPrefix = "document_group")
+                        DocumentOptionsField("Curso y paralelo", group.label, groupOptions, { it.label }, !busy) {
+                            groupId = it.key
                         }
                         if (subject != null) {
-                            if (subjects.size == 1) ReadOnlyDocumentField("Asignatura", subject.name)
-                            else {
-                                Text("Asignatura", style = MaterialTheme.typography.labelMedium)
-                                InstitutionalChipRow(subjects, subject, { it.name }, {
-                                    if (!busy) subjectId = it.id
-                                }, keyPrefix = "document_subject")
+                            DocumentOptionsField("Asignatura", subject.name, subjects, { it.name }, !busy) {
+                                subjectId = it.id
                             }
                         }
                     }
@@ -243,11 +238,16 @@ internal fun DocumentosScreen(
                     if (roles.isNotEmpty()) item {
                         Text("Firmantes", style = MaterialTheme.typography.titleSmall)
                         for (role in roles) {
-                            val current = signers?.options?.firstOrNull { it.id == signerChoice[role] }?.name
-                                ?: signers?.defaults?.get(role) ?: "Firma predeterminada"
-                            if (signers?.options.isNullOrEmpty()) ReadOnlyDocumentField(role.label, current)
-                            else OutlinedButton(enabled = !busy, onClick = { signerPicker = role }, modifier = Modifier.fillMaxWidth()) {
-                                Text("${role.label} · $current  ▾")
+                            val options = signers?.options.orEmpty()
+                            val default = signers?.defaults?.get(role)
+                            val current = options.firstOrNull { it.id == signerChoice[role] }?.name
+                                ?: default ?: "Sin firmante predeterminado"
+                            val choices = if (options.isEmpty()) emptyList() else {
+                                val reset = default?.let { "$it · Predeterminado" } ?: "Dejar sin firma"
+                                listOf(null to reset) + options.map { it.id to it.name }
+                            }
+                            DocumentOptionsField(role.label, current, choices, { it.second }, !busy, searchable = true) { (id, _) ->
+                                signerChoice = if (id == null) signerChoice - role else signerChoice + (role to id)
                             }
                         }
                         if (signatureError != null) {
@@ -305,52 +305,55 @@ internal fun DocumentosScreen(
         }
     }
 
-    signerPicker?.let { role ->
-        AlertDialog(onDismissRequest = { signerPicker = null }, title = { Text(role.label) }, text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                item {
-                    TextButton(onClick = { signerChoice = signerChoice - role; signerPicker = null }) {
-                        Text(signers?.defaults?.get(role) ?: "Firma predeterminada")
-                    }
-                }
-                items(signers?.options.orEmpty(), key = { it.id }) { signer ->
-                    TextButton(onClick = { signerChoice = signerChoice + (role to signer.id); signerPicker = null }) {
-                        Text(signer.name)
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { signerPicker = null }) { Text("Cerrar") } })
-    }
-
 }
 
 @Composable
 internal fun DocumentStudentField(students: List<Student>, selected: String?, enabled: Boolean = true, onSelect: (Student) -> Unit) {
-    var picker by remember { mutableStateOf(false) }
-    val name = students.firstOrNull { it.id == selected }?.fullName
-    if (students.size == 1 && name != null) ReadOnlyDocumentField("Estudiante", name)
-    else OutlinedButton(enabled = enabled && students.isNotEmpty(), onClick = { picker = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(name?.let { "Estudiante · $it  ▾" } ?: "Seleccionar estudiante  ▾")
-    }
-    if (picker) StudentDocumentDialog(students, { picker = false }) { student ->
-        picker = false
-        onSelect(student)
-    }
+    val name = students.firstOrNull { it.id == selected }?.fullName ?: "Selecciona un estudiante"
+    DocumentOptionsField("Estudiante", name, students, Student::fullName, enabled, searchable = true, onSelect = onSelect)
 }
 
 @Composable
-private fun StudentDocumentDialog(students: List<Student>, dismiss: () -> Unit, choose: (Student) -> Unit) {
-    var filter by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Estudiante") }, text = {
-        Column {
-            OutlinedTextField(filter, { filter = it }, label = { Text("Buscar estudiante") }, singleLine = true)
-            LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                items(students.filter { it.fullName.contains(filter.trim(), ignoreCase = true) }, key = Student::id) {
-                    TextButton(onClick = { choose(it) }) { Text(it.fullName) }
+private fun <T> DocumentOptionsField(
+    label: String, value: String, options: List<T>, optionLabel: (T) -> String,
+    enabled: Boolean, searchable: Boolean = false, onSelect: (T) -> Unit,
+) {
+    var open by remember(options) { mutableStateOf(false) }
+    if (options.size <= 1) {
+        ReadOnlyDocumentField(label, value)
+        return
+    }
+    OutlinedButton(
+        enabled = enabled, onClick = { open = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium)
+                Text(value, style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+        }
+    }
+    if (open) {
+        var query by remember { mutableStateOf("") }
+        val matches = options.filter { optionLabel(it).contains(query.trim(), ignoreCase = true) }
+        AlertDialog(onDismissRequest = { open = false }, title = { Text(label) }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (searchable) OutlinedTextField(
+                    query, { query = it }, label = { Text("Buscar") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (matches.isEmpty()) Text("No hay resultados.")
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(matches) { option ->
+                        TextButton(onClick = { open = false; onSelect(option) }) { Text(optionLabel(option)) }
+                    }
                 }
             }
-        }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Cerrar") } })
+        }, confirmButton = { TextButton(onClick = { open = false }) { Text("Cerrar") } })
+    }
 }
 
 @Composable
@@ -411,6 +414,9 @@ private fun DocumentLinkDialog(
             item {
                 if (usePublic) Text("Quien tenga el enlace podrá consultar este documento durante siete días. Envíalo solo a la persona a quien corresponda.")
                 else Text("El destinatario deberá iniciar sesión con su cuenta autorizada.")
+                if (snapshot.selection.signers.isNotEmpty()) {
+                    Text("El enlace usa las firmas institucionales predeterminadas. Para compartir las firmas seleccionadas, guarda y comparte el PDF.")
+                }
             }
             if (!usePublic) {
                 items(roster, key = DocumentParent::id) { person ->

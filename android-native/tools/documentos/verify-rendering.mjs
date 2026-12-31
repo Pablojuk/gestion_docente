@@ -81,6 +81,11 @@ const longActivities = Array.from({ length: 36 }, (_, ordinal) => ({
 const longGrades = { ...grades, insumos: [...longActivities, ...insumos.slice(2)], notas: {
   ...Object.fromEntries(longActivities.map((item, index) => [item.id, 750 + (index % 8) * 25])), p: 850, s: 925,
 }}
+const signers = {
+  tutor: { nombres: 'Ana', apellidos: 'Firma Tutora', titulo: 'Magíster' },
+  docente: { nombres: 'Ana', apellidos: 'Firma Docente', titulo: 'Magíster' },
+  rector: { nombres: 'Eva', apellidos: 'Firma Rectora', titulo: 'Ingeniera' },
+}
 const cases = [
   ['certificado-inicial1','certificado',development('CUR-INI1','Inicial 1','23-vinculo')],
   ['certificado-inicial2','certificado',development('CUR-INI2','Inicial 2','34-identidad')],
@@ -88,11 +93,13 @@ const cases = [
   ['certificado-preparatoria-anual','certificado',{...prep,corte:'anual'}],
   ['certificado-elemental','certificado',{...base,grupo:{...group,curso_id:'CUR-000',curso_nombre:'2.º EGB'}}],
   ['certificado-media','certificado',base],
+  ['certificado-media-firmantes','certificado',{...base,firmantesAndroid:{tutor:signers.tutor,rector:signers.rector}}],
   ['certificado-superior','certificado',{...base,grupo:{...group,curso_id:'CUR-004',curso_nombre:'8.º EGB'}}],
   ['certificado-bgu','certificado',{...base,grupo:{...group,curso_id:'CUR-007',curso_nombre:'1.º BGU'}}],
   ['certificado-tercero-bgu','certificado',{...base,corte:'t3',grupo:{...group,curso_id:'CUR-009',curso_nombre:'3.º BGU'}}],
   ['certificado-historico','certificado',{...base,periodo:historico}],
   ['aprendizaje-parcial','aprendizaje',aprendizajeParcial],
+  ['aprendizaje-parcial-firmantes','aprendizaje',{...aprendizajeParcial,firmantesAndroid:{tutor:signers.tutor,rector:signers.rector}}],
   ['aprendizaje-trimestral','aprendizaje',{...base,clase:'trimestral',definitivo:true}],
   ['aprendizaje-anual','aprendizaje',{...base,corte:'t3',clase:'anual',definitivo:false}],
   ['aprendizaje-en-certificados','aprendizaje-certificados',{...base,clase:'trimestral',definitivo:true}],
@@ -107,8 +114,11 @@ const cases = [
   ['boletin-desarrollo','desarrollo',{ ...prep, asignaciones:[{...asig,curso_id:'CUR-PREP',asignatura_id:'ASIG-CIA',
     asignatura:{nombre:'Desarrollo integral'}}], datos:{alumnos:[matricula],cuadernos:prep.insumosDesarrollo},anual:false }],
   ['reporte-parcial','asignatura-parcial',partialSubject],
+  ['reporte-parcial-firmantes','asignatura-parcial',{...partialSubject,firmantesAndroid:{docente:signers.docente,rector:signers.rector}}],
   ['reporte-trimestral','asignatura',{informes:[{...grades,trimestre:'Trimestre 1'}],anual:false}],
   ['reporte-anual','asignatura',{informes:trimestres.map(t => ({...grades,trimestre:t.nombre})),anual:true}],
+  ['reporte-anual-firmantes','asignatura',{informes:trimestres.map(t => ({...grades,trimestre:t.nombre})),anual:true,
+    firmantesAndroid:{docente:signers.docente},rectorPredeterminadoAndroid:'Ing. Eva Firma Rectora'}],
   ['reporte-anual-multipagina','asignatura',{informes:trimestres.map(t => ({...longGrades,trimestre:t.nombre})),anual:true}],
 ]
 
@@ -134,17 +144,19 @@ try {
       const logos = { institucional: 'https://appassets.androidplatform.net/a6/ueeh-logo.webp',
         mineduc:'https://appassets.androidplatform.net/a6/ministerio-logo.png' }
       const { firmaDocente, firmaRectorado } = await import('/src/features/documentos/firmas.ts')
+      const tutorAndRector = { ...payload, tutor:payload.firmantesAndroid?.tutor ?? payload.tutor,
+        rector:payload.firmantesAndroid?.rector ?? payload.rector }
       let doc
       if (kind === 'certificado') {
         const { prepararInstantanea } = await import('/src/features/certificados/instantanea.ts')
         const { quitarObservacionesDeAprendizaje } = await import('/src/features/certificados/sin-observaciones.ts')
-        doc = await prepararInstantanea(payload,logos)
+        doc = await prepararInstantanea(tutorAndRector,logos)
         const parsed = new DOMParser().parseFromString(doc.html,'text/html')
         quitarObservacionesDeAprendizaje(parsed)
         doc.html = '<!doctype html>' + parsed.documentElement.outerHTML
       } else if (kind.startsWith('aprendizaje')) {
         const { renderizarInforme, renderizarInformeDeCertificados } = await import('/src/features/informes/documentos.ts')
-        doc = await (kind === 'aprendizaje' ? renderizarInforme : renderizarInformeDeCertificados)(payload,logos)
+        doc = await (kind === 'aprendizaje' ? renderizarInforme : renderizarInformeDeCertificados)(tutorAndRector,logos)
       } else if (kind === 'asignatura-parcial') {
         const { renderizarReporteAsignatura } = await import('/src/features/informes/reporte-asignatura.ts')
         const report = renderizarReporteAsignatura(payload,logos)
@@ -163,6 +175,14 @@ try {
           rector:firmaRectorado(payload.institucion.rector), docente:firmaDocente(payload.asignacion.docente),
           ...Object.fromEntries(Object.entries(payload.firmantesAndroid ?? {}).map(([role,s])=>[role,firmaDocente(s)])),
         }})
+      }
+      if (kind.startsWith('asignatura') && payload.firmantesAndroid) {
+        const parsed = new DOMParser().parseFromString(doc.html, 'text/html')
+        const [teacher, director, guardian] = parsed.querySelectorAll('footer .firmas > div')
+        teacher.innerHTML = '<strong>MGS. ANA FIRMA DOCENTE</strong>Docente de la asignatura'
+        director.innerHTML = '<strong>ING. EVA FIRMA RECTORA</strong>Rectorado'
+        if (guardian.textContent !== 'Representante legal · Recibí conforme') throw new Error('Firma del representante')
+        doc.html = '<!doctype html>' + parsed.documentElement.outerHTML
       }
       return doc
     }, [kind,model])
@@ -207,9 +227,15 @@ try {
     const w = resolve(output,`${name}-web.pdf`)
     const readText = path => execFileSync('pdftotext',['-layout',path,'-'],{encoding:'utf8'}).replace(/\r/g,'')
     assert.equal(readText(a), readText(w), name + ' paginación y texto del PDF')
-    if (name === 'boletin-asistencia-firmantes') {
-      assert.match(readText(a), /MGS\. ANA FIRMA DOCENTE/)
-      assert.match(readText(a), /ING\. EVA FIRMA RECTORA/)
+    if (name.endsWith('-firmantes')) {
+      const docente = name.startsWith('certificado') || name.startsWith('aprendizaje') ? 'TUTORA' : 'DOCENTE'
+      const text = readText(a).replace(/\s+/g, ' ')
+      assert.ok(text.includes('MGS. ANA FIRMA ' + docente), name)
+      assert.ok(text.includes('ING. EVA FIRMA RECTORA'), name)
+    }
+    if (kind.startsWith('asignatura') && model.firmantesAndroid) {
+      const guardian = await pdfPage.locator('footer .firmas > div').last().innerHTML()
+      assert.equal(guardian, 'Representante legal · Recibí conforme', name)
     }
     const info = path => execFileSync('pdfinfo',[path],{encoding:'utf8'}).split('\n').filter(l=>/^Pages:|^Page size:/.test(l))
     assert.deepEqual(info(a), info(w), name)
