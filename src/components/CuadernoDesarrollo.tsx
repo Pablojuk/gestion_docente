@@ -1,9 +1,10 @@
 import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Download, Pencil, Plus, Save } from 'lucide-react'
 import { bandasDeDesarrollo, escalaDesarrollo, fuentesDesarrollo, type HojaDesarrollo as Hoja } from '../lib/cuaderno-desarrollo'
 import { csvCelda } from '../lib/cuaderno-insumos'
 import { supabase } from '../lib/supabase'
+import { useActualizacionVisible } from '../lib/use-actualizacion-visible'
 import type { EstudianteDelCuaderno } from './RegistroCualitativo'
 import './cuaderno-por-insumos.css'
 import './cuaderno-desarrollo.css'
@@ -44,20 +45,28 @@ export function CuadernoDesarrollo({ contexto, estudiantes, editable, onDraftCha
     return () => { onDraftChange(false) }
   }, [dirty, onDraftChange])
 
-  useEffect(() => {
-    const client = supabase
-    if (!client) { setCarga('error'); return }
-    let vigente = true
-    setCarga('cargando')
-    void client.from('cuadernos_por_insumos').select('insumos,notas,revision').eq('periodo_id', periodo)
+  const leerHoja = useCallback(async (signal: AbortSignal) => {
+    if (!supabase) throw new Error('Conexión sin configurar.')
+    const { data, error } = await supabase.from('cuadernos_por_insumos').select('insumos,notas,revision').eq('periodo_id', periodo)
       .eq('trimestre_id', trimestre).eq('curso_id', curso).eq('paralelo_id', paralelo).eq('asignatura_id', asignatura)
-      .maybeSingle().overrideTypes<Hoja, { merge: false }>().then(({ data, error }) => {
-        if (!vigente) return
-        if (error) { setCarga('error'); return }
-        setBase(data ?? vacia); setHoja(data ?? vacia); setCarga('lista')
-      }, () => { if (vigente) setCarga('error') })
-    return () => { vigente = false }
-  }, [periodo, trimestre, curso, paralelo, asignatura, version])
+      .abortSignal(signal).maybeSingle().overrideTypes<Hoja, { merge: false }>()
+    if (error) throw error
+    return data ?? vacia
+  }, [periodo, trimestre, curso, paralelo, asignatura])
+
+  useEffect(() => {
+    const solicitud = new AbortController()
+    setCarga('cargando')
+    void leerHoja(solicitud.signal).then(data => {
+      if (!solicitud.signal.aborted) { setBase(data); setHoja(data); setCarga('lista') }
+    }, () => { if (!solicitud.signal.aborted) setCarga('error') })
+    return () => solicitud.abort()
+  }, [leerHoja, version])
+
+  useActualizacionVisible(JSON.stringify(contexto), carga === 'lista' && !dirty && !guardando, async (signal, vigente) => {
+    const data = await leerHoja(signal)
+    if (vigente() && data.revision !== base.revision) { setBase(data); setHoja(data) }
+  }, 30_000)
 
   function cambiar(id: string, clave: string, valor: string) {
     setAviso(null)

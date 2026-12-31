@@ -1,11 +1,12 @@
 import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
 import { compararCursos } from '../lib/orden-cursos'
 import { etiquetaPeriodo } from '../lib/periodo-lectivo'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, Check, Clock, Download, FileText, StickyNote, Trash2, X } from 'lucide-react'
 import { csvCelda } from '../lib/cuaderno-insumos'
 import { aplicabilidadAsistencia, cuentaPresentePorDefecto, fechaLocal, fechasEntre, esDiaLaborable, rangoTrimestre } from '../lib/asistencia'
 import { supabase } from '../lib/supabase'
+import { useActualizacionVisible } from '../lib/use-actualizacion-visible'
 import {
   cargarMatrizAsistencia, cambiarAsistencia, guardarAsistenciaHorario, prepararMesAsistencia,
   type AlumnoAsistencia, type ContextoAsistencia, type MarcaAsistencia, type SesionAsistencia,
@@ -324,6 +325,16 @@ export function MatrizAsistencia({ periodo, grupo, trimestre, onBusy, clase, sel
     })
     return () => request.abort()
   }, [contexto, version, fechaClase, horaClase])
+
+  const libre = datos.estado === 'ok' && !guardando && modal === null
+  const puedeActualizar = useRef(libre)
+  useLayoutEffect(() => { puedeActualizar.current = libre }, [libre])
+  useActualizacionVisible(JSON.stringify([contexto, fechaClase, horaClase]), libre, async signal => {
+    const fechaHora = fechaClase && horaClase ? { fecha: fechaClase, hora: horaClase } : undefined
+    const valor = await cargarMatrizAsistencia(contexto, signal, fechaHora)
+    if (!signal.aborted && puedeActualizar.current) setDatos(prev => prev.estado === 'ok' &&
+      JSON.stringify(prev.valor) === JSON.stringify(valor) ? prev : { estado: 'ok', valor })
+  }, 30_000)
 
   function recargar() {
     setDatos({ estado: 'cargando' })

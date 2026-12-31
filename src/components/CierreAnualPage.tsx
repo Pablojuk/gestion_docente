@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { leerNota, notaVisible } from '../lib/cuaderno-insumos'
 import { supabase } from '../lib/supabase'
+import { useActualizacionVisible } from '../lib/use-actualizacion-visible'
 
 type Accion = 'abrir' | 'recalcular' | 'guardar' | 'cerrar' | 'reabrir'
 type Fila = {
@@ -64,6 +65,15 @@ export function CierreAnualPage({ periodo, curso, paralelo, asignatura, titulo, 
     })
     return () => { vigente = false }
   }, [periodo, curso, paralelo, asignatura, version])
+
+  useActualizacionVisible(JSON.stringify([periodo, curso, paralelo, asignatura]),
+    !!datos && !cargando && !sucio && !guardando && confirmar === null, async (signal, vigente) => {
+    const respuesta = await supabase?.rpc('gestionar_cierre_anual', {
+      p_periodo: periodo, p_curso: curso, p_paralelo: paralelo, p_asignatura: asignatura, p_accion: 'consultar',
+    }).abortSignal(signal)
+    if (!respuesta?.error && respuesta?.data && vigente()) setDatos(prev =>
+      JSON.stringify(prev) === JSON.stringify(respuesta.data) ? prev : respuesta.data as Cierre)
+  }, 45_000)
 
   const notas = Object.fromEntries(Object.entries(cambios).map(([id, valor]) => [id, valor === 'NR' ? valor : notaDeEntrada(valor)]))
   const hayInvalidas = Object.values(notas).some(n => n === undefined)

@@ -1,7 +1,8 @@
 import { conMotivo, solicitarMotivo } from '../lib/rectificaciones'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Download, Pencil, Plus, Save, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { useActualizacionVisible } from '../lib/use-actualizacion-visible'
 import { resultadoComportamientoTrimestral, type ObservacionesParciales } from '../lib/comportamiento'
 import { cargarProyectoInterdisciplinar, type ProyectoInterdisciplinar } from '../lib/proyecto-interdisciplinar'
 import {
@@ -158,35 +159,49 @@ export function CuadernoPorInsumos({ contexto, perfil, estudiantes, editable, on
     setParcialActivo(parcial)
   }
 
-  useEffect(() => {
-    const client = supabase
-    if (!client) { setCarga('error'); return }
-    let vigente = true
-    setCarga('cargando')
+  const leerHoja = useCallback(async (signal: AbortSignal) => {
+    if (!supabase) throw new Error('Conexión sin configurar.')
     const campos = 'insumos,notas,mejoras,revision' + (proyectoPorCurso ? ',proyecto_individual' : '')
       + (dosParciales ? ',parciales_formativos' : '') + (tieneParcialesSocioemocionales ? ',observaciones_parciales' : '')
-    void client.from('cuadernos_por_insumos').select(campos)
+    const { data, error } = await supabase.from('cuadernos_por_insumos').select(campos)
       .eq('periodo_id', periodo).eq('trimestre_id', trimestre).eq('curso_id', curso)
-      .eq('paralelo_id', paralelo).eq('asignatura_id', asignatura).maybeSingle()
-      .overrideTypes<HojaEditable & { parciales_formativos?: Record<string, Parcial> }, { merge: false }>().then(({ data, error }) => {
-        if (!vigente) return
-        if (error) { setCarga('error'); return }
-        let hoja = editable || rubricaFija(perfil, curso) ? plantilla(perfil, curso, dosParciales) : sinHoja
-        if (data) {
-          const { parciales_formativos, ...guardada } = data
-          if (dosParciales && guardada.insumos.some(i => i.tipo === 'aporte'
-              && parciales_formativos?.[i.id] !== 1 && parciales_formativos?.[i.id] !== 2)) {
-            setCarga('error')
-            return
-          }
-          hoja = { ...guardada, mejoras: guardada.mejoras ?? {},
-            insumos: dosParciales ? guardada.insumos.map(i => i.tipo === 'aporte'
-              ? { ...i, parcial: parciales_formativos?.[i.id] } : i) : guardada.insumos }
-        }
-        setBase(hoja); setBorrador(hoja); setCarga('lista')
-      }, () => { if (vigente) setCarga('error') })
-    return () => { vigente = false }
-  }, [periodo, trimestre, curso, paralelo, asignatura, perfil, editable, proyectoPorCurso, dosParciales, tieneParcialesSocioemocionales, version])
+      .eq('paralelo_id', paralelo).eq('asignatura_id', asignatura).abortSignal(signal).maybeSingle()
+      .overrideTypes<HojaEditable & { parciales_formativos?: Record<string, Parcial> }, { merge: false }>()
+    if (error) throw error
+    if (!data) return editable || rubricaFija(perfil, curso) ? plantilla(perfil, curso, dosParciales) : sinHoja
+    const { parciales_formativos, ...guardada } = data
+    if (dosParciales && guardada.insumos.some(i => i.tipo === 'aporte'
+        && parciales_formativos?.[i.id] !== 1 && parciales_formativos?.[i.id] !== 2)) throw new Error('El parcial guardado no es válido.')
+    return { ...guardada, mejoras: guardada.mejoras ?? {},
+      insumos: dosParciales ? guardada.insumos.map(i => i.tipo === 'aporte'
+        ? { ...i, parcial: parciales_formativos?.[i.id] } : i) : guardada.insumos }
+  }, [periodo, trimestre, curso, paralelo, asignatura, perfil, editable, proyectoPorCurso, dosParciales, tieneParcialesSocioemocionales])
+
+  useEffect(() => {
+    const solicitud = new AbortController()
+    setCarga('cargando')
+    void leerHoja(solicitud.signal).then(hoja => {
+      if (solicitud.signal.aborted) return
+      setBase(hoja); setBorrador(hoja); setCarga('lista')
+    }, () => { if (!solicitud.signal.aborted) setCarga('error') })
+    return () => solicitud.abort()
+  }, [leerHoja, version])
+
+  const ocupado = dirty || guardando || carga !== 'lista'
+  const estadoActual = useRef({ ocupado, revision: base.revision })
+  useLayoutEffect(() => { estadoActual.current = { ocupado, revision: base.revision } }, [ocupado, base.revision])
+  useActualizacionVisible(JSON.stringify(contexto), !ocupado, async signal => {
+    if (!supabase || grid.current?.contains(document.activeElement) && document.activeElement?.matches('input, select')) return
+    const revision = estadoActual.current.revision
+    const { data, error } = await supabase.from('cuadernos_por_insumos').select('revision')
+      .eq('periodo_id', periodo).eq('trimestre_id', trimestre).eq('curso_id', curso)
+      .eq('paralelo_id', paralelo).eq('asignatura_id', asignatura).abortSignal(signal).maybeSingle()
+    if (error || signal.aborted || (data?.revision ?? 0) === revision) return
+    const hoja = await leerHoja(signal)
+    if (signal.aborted || estadoActual.current.ocupado || estadoActual.current.revision !== revision) return
+    setBase(hoja); setBorrador(hoja); setEdicion({})
+    actualizarProyecto()
+  }, 20_000)
 
   const aplicadas = useMemo(() => Object.fromEntries(Object.entries(notasVisibles).map(([id, notas]) => [
     id, resumenCuantitativo ? notasAplicadas(borrador.insumos, notas, borrador.mejoras[id] ?? {}) : notas,
