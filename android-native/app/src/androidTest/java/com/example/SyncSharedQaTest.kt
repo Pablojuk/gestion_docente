@@ -3,6 +3,8 @@ package com.example
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -171,6 +173,70 @@ class SyncSharedQaTest {
         assertNotNull(result.term)
         println("QA_CACHE_CONFIRMADA parcial1=${result.partial1} parcial2=${result.partial2} trimestre=${result.term}")
         assertEquals(listOf("conflict"),labels)
+    }
+
+    @Test fun observeIncomingWithoutRestart() {
+        val data = runBlocking { checkNotNull(repository.cached(owner, costa)) }
+        val assignment = "sync-audit-mat9"
+        val student = "sync-audit-m29"
+        val activity = "aporte-1"
+        val expected = 675
+        val vm = AcademicViewModel(data, repository, {}, {})
+        fun incoming(): Any? {
+            val book = checkNotNull(vm.academicData.value.costaNotebook(assignment, Trimester.T1))
+            return book.grade(book.initial, student, activity, 1)
+        }
+        compose.runOnUiThread {
+            vm.openScreen(AppScreen.CALIFICACIONES)
+            vm.selectGradeAssignment(assignment)
+            vm.selectGradeTrimester(Trimester.T1)
+        }
+        compose.setContent {
+            GestionDocenteTheme {
+                val snapshot by vm.academicData.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalAcademicData provides snapshot) { AcademicApp(vm, null) }
+            }
+        }
+        compose.onNodeWithText("Parcial 1", substring = false).assertIsDisplayed()
+        val baseline = incoming()
+        assertNull(baseline)
+        val serverRevision = runBlocking {
+            val api = SupabaseApi(BuildConfig.SUPABASE_URL, config.getString("key"))
+            val credential = config.getJSONObject("doc")
+            val auth = api.auth("token?grant_type=password", body = credential) as JSONObject
+            val webToken = auth.getString("access_token")
+            val book = checkNotNull(data.costaNotebook(assignment, Trimester.T1))
+            val body = book.withGrade(book.initial, student, activity, 1, expected)
+            val revision = api.rpc(book.rpc, body, webToken) as Number
+            assertEquals(body.getInt("p_revision")+1,revision.toInt())
+            revision.toInt()
+        }
+        val started = System.currentTimeMillis()
+        var seen: Long? = null
+        for (index in 1..9) {
+            Thread.sleep(5000)
+            compose.runOnIdle {
+                vm.selectGradeTrimester(Trimester.T2)
+                vm.selectGradeTrimester(Trimester.T1)
+            }
+            if (incoming()==expected) {
+                seen=System.currentTimeMillis()-started
+                break
+            }
+        }
+        val elapsed=System.currentTimeMillis()-started
+        var manual:Long?=null
+        if (seen==null) {
+            val refreshBegin=System.currentTimeMillis()
+            compose.runOnIdle { vm.retrySync() }
+            compose.waitUntil(25000) { incoming()==expected }
+            manual=System.currentTimeMillis()-refreshBegin
+        }
+        assertEquals(expected,incoming())
+        val result=JSONObject().put("server_revision",serverRevision).put("esperado",expected)
+            .put("observacion_ms",elapsed).put("actualizacion_automatica_ms",seen?:JSONObject.NULL)
+            .put("actualizacion_manual_ms",manual?:JSONObject.NULL)
+        File(context.filesDir,"sync-inbound.json").writeText(result.toString())
     }
 
     private fun gradePack(book:CostaNotebook,source:JSONObject,slot:String):JSONObject {

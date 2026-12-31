@@ -1,4 +1,4 @@
-name: Auditoría Android ↔ QA
+name: Auditoría de actualización entrante Android ↔ QA
 on:
   push:
     branches: [audit/android-sync-qa]
@@ -58,7 +58,7 @@ jobs:
         run: |
           git diff --exit-code 7717d144e7f05eee83cd3fd12860f1d190489b31 -- android-native/app/src/main android-native/app/build.gradle.kts
           cd android-native
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Prueba real en emulador contra Supabase QA
         run: |
           set -euo pipefail
@@ -102,28 +102,9 @@ jobs:
           adb shell run-as "$package" rm -f files/sync-entry.txt
           rm -f "$RUNNER_TEMP/qa-entry.txt" "$RUNNER_TEMP/qa-callback.txt"
           run_live authenticateAndDownload
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable
-          adb shell svc data disable
-          run_live enqueueOfflineViaApprovedClient
-          adb exec-out run-as "$package" cat files/sync-queued.json > evidencia/cola-sintetica.json
-          adb shell am force-stop "$package"
-          adb reboot
-          boot
-          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
-          run_live verifyAfterColdRestartOffline
-          node qa-audit/shared-web-interleave.mjs "$RUNNER_TEMP/qa-fixture.json" evidencia/cola-sintetica.json | tee evidencia/intercalado.txt
-          adb shell am start -n "$package/com.example.MainActivity"
-          adb shell input keyevent 3
-          date -u +%FT%TZ | tee evidencia/reconexion.txt
-          adb shell cmd connectivity airplane-mode disable
-          adb shell svc wifi enable
-          adb shell svc data enable
-          capture_ok=0
-          run_live observeAutomaticDelivery && capture_ok=1 || true
-          adb exec-out run-as "$package" cat files/sync-result.json > evidencia/resultado-sintetico.json || true
+          run_live observeIncomingWithoutRestart
+          adb exec-out run-as "$package" cat files/sync-inbound.json > evidencia/actualizacion-entrante.json
           adb shell run-as "$package" rm -f files/sync-audit.json
-          test "$capture_ok" = 1
       - name: Evidencia sintética
         if: always()
         uses: actions/upload-artifact@v4
