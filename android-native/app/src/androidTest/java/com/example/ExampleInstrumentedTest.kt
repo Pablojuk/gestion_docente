@@ -28,7 +28,7 @@ class InstalledAppTest {
 
     @Test fun opensInstitutionalSignInWithoutStoredAccount() {
         app.waitUntil(timeoutMillis = 8_000) {
-            app.onAllNodes(androidx.compose.ui.test.hasText("Ingresar")).fetchSemanticsNodes().isNotEmpty()
+            app.onAllNodes(androidx.compose.ui.test.hasTestTag("teacher_login_button")).fetchSemanticsNodes().isNotEmpty()
         }
         app.onNodeWithTag("teacher_login_button").assertIsDisplayed()
         if (BuildConfig.ANDROID_OAUTH_CLIENT_ID.isEmpty()) {

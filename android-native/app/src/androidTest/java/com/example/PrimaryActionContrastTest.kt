@@ -1,7 +1,6 @@
 package com.example
 
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,8 +25,7 @@ class PrimaryActionContrastTest {
             GestionDocenteTheme {
                 PrimaryActionButton(onClick = {}) {
                     content = LocalContentColor.current
-                    text = LocalTextStyle.current.color
-                    Text("Acción")
+                    Text("Acción", onTextLayout = { text = it.layoutInput.style.color })
                 }
             }
         }
