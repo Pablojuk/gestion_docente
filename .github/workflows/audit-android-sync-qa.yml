@@ -17,6 +17,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Crear clave efímera del emulador
+        run: |
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out "$RUNNER_TEMP/relay-private.pem" 2>/dev/null
+          openssl pkey -in "$RUNNER_TEMP/relay-private.pem" -pubout -out "$RUNNER_TEMP/relay-public.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-relay-public
+          path: ${{ runner.temp }}/relay-public.pem
+          retention-days: 1
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,17 +35,30 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
+      - name: Recibir en privado los datos sintéticos de QA
+        run: |
+          set -euo pipefail
+          umask 077
+          ciphertext="$RUNNER_TEMP/qa-fixture.enc"
+          for attempt in {1..120}; do
+            if curl -fsS --max-time 8 "https://raw.githubusercontent.com/Pablojuk/gestion_docente/audit/android-sync-relay/${GITHUB_RUN_ID}.enc?attempt=$attempt" -o "$ciphertext"; then
+              break
+            fi
+            sleep 5
+          done
+          test -s "$ciphertext"
+          openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/relay-private.pem" -in "$ciphertext" \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | gzip -d > "$RUNNER_TEMP/qa-fixture.json"
+          rm "$RUNNER_TEMP/relay-private.pem"
+          key=$(jq -er .key "$RUNNER_TEMP/qa-fixture.json")
+          echo "::add-mask::$key"
+          printf 'GESTION_SUPABASE_PUBLISHABLE_KEY=%s\n' "$key" >> "$GITHUB_ENV"
       - name: Verificar árbol aprobado y compilar auditoría
-        env:
-          GESTION_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.GD_SYNC_AUDIT_PUBLIC }}
         run: |
           git diff --exit-code 7717d144e7f05eee83cd3fd12860f1d190489b31 -- android-native/app/src/main android-native/app/build.gradle.kts
           cd android-native
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
       - name: Prueba real en emulador contra Supabase QA
-        env:
-          QA_FIXTURE: ${{ secrets.GD_SYNC_AUDIT_CASE }}
-          GESTION_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.GD_SYNC_AUDIT_PUBLIC }}
         run: |
           set -euo pipefail
           umask 077
@@ -61,7 +84,6 @@ jobs:
           adb install -r android-native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           package=ec.edu.ueeh.gestiondocente.pruebas
           runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
-          printf '%s' "$QA_FIXTURE" > "$RUNNER_TEMP/qa-fixture.json"
           adb shell run-as "$package" mkdir -p files
           adb exec-in run-as "$package" sh -c "'cat > files/sync-audit.json'" < "$RUNNER_TEMP/qa-fixture.json"
           mkdir -p evidencia
