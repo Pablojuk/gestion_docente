@@ -163,7 +163,7 @@ internal fun AcademicApp(
     val isMainDestination = state.currentScreen in setOf(AppScreen.INICIO, AppScreen.HORARIO,
         AppScreen.ASISTENCIA, AppScreen.CALIFICACIONES, AppScreen.MAS)
     val headerSubtitle = when (state.currentScreen) {
-        AppScreen.INICIO -> academicData.teacherProfile.institution
+        AppScreen.INICIO -> academicData.teacherProfile.institution.replaceFirst("Unidad Educativa ", "U. E. ", ignoreCase = true)
         AppScreen.CALIFICACIONES -> academicData.gradeAssignments.firstOrNull {
             it.id == state.selectedGradeAssignmentId
         }?.let { "${it.courseDisplayName} · ${it.subject.fullName}" }
@@ -171,7 +171,7 @@ internal fun AcademicApp(
             "${it.courseDisplayName} · ${it.subject.fullName}"
         }
         else -> null
-    } ?: academicData.period?.label.orEmpty()
+    } ?: academicData.schoolYear
 
     BoxWithConstraints(
         modifier = Modifier

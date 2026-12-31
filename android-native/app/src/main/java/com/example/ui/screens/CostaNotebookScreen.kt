@@ -17,11 +17,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -226,9 +230,8 @@ private fun CostaActivities(
                                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                                     Text(activity.title, style = MaterialTheme.typography.labelMedium, maxLines = 3,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer, overflow = TextOverflow.Ellipsis)
-                                    if (canManage) TextButton(onClick = { openActivityMenu = activity.id },
-                                        contentPadding = PaddingValues(horizontal = 2.dp)) {
-                                        Text("Opciones", style = MaterialTheme.typography.labelMedium)
+                                    if (canManage) IconButton(onClick = { openActivityMenu = activity.id }) {
+                                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "Opciones de ${activity.title}")
                                     }
                                 }
                                 if (canManage) DropdownMenu(expanded = openActivityMenu == activity.id,
