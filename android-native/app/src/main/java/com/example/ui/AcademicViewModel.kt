@@ -24,7 +24,6 @@ import com.example.data.classAttendanceIdentity
 import com.example.data.humanDate
 import com.example.data.monday
 import com.example.data.todayInEcuador
-import com.example.data.selectablePeriods
 import com.example.data.contract
 import com.example.data.CostaNotebook
 import com.example.data.GradeWrite
@@ -404,7 +403,7 @@ internal class AcademicViewModel(
     fun selectAcademicPeriod(id: String) {
         val state = _uiState.value
         if (state.isPeriodLoading || state.isScheduleLoading || id == academic.periodId ||
-            academic.availablePeriods.selectablePeriods().none { it.id == id }) return
+            academic.selectablePeriods().none { it.id == id }) return
         if (state.hasUnsavedGradeChanges) {
             showMessage("Guarda o descarta el borrador de calificaciones antes de cambiar de período.")
             return

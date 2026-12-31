@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,6 +19,7 @@ import com.example.data.LocalAcademicData
 import com.example.data.costaNotebook
 import com.example.data.todayInEcuador
 import com.example.model.AppScreen
+import com.example.model.NavTab
 import com.example.model.Trimester
 import com.example.ui.AcademicApp
 import com.example.ui.AcademicViewModel
@@ -102,8 +104,62 @@ class AttendanceReviewScreenTest {
         assertTrue(save.bottom < partial.bottom)
     }
 
-    private fun setContent(tutor: Boolean, course: String = "CUR-007", name: String = "8.º EGB"): AcademicViewModel {
+    @Test fun tutorHasOnlyTheFourDocumentDestinations() = checkDocumentMenus(tutor = true)
+
+    @Test fun subjectTeacherHasOnlyTheFourDocumentDestinations() = checkDocumentMenus(tutor = false)
+
+    private fun checkDocumentMenus(tutor: Boolean) {
+        val viewModel = setContent(tutor = tutor)
+        compose.runOnIdle { viewModel.selectNavTab(NavTab.INICIO) }
+        val destinations = listOf(
+            "Boletines PDF" to "doc_boletines_pdf",
+            "Certificados" to "doc_certificados",
+            "Reporte de notas" to "doc_reporte_notas",
+            "Historial documental" to "doc_historial",
+        )
+        val home = compose.onNodeWithTag("home_sections")
+        destinations.forEach { (title, tag) ->
+            home.performScrollToNode(hasText(title))
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Detalle de notas").assertDoesNotExist()
+        compose.onNodeWithText("Informes de aprendizaje").assertDoesNotExist()
+        compose.onNodeWithTag("doc_historial").performClick()
+        compose.runOnIdle { assertEquals(AppScreen.HISTORIAL_DOCUMENTAL, viewModel.uiState.value.currentScreen) }
+        compose.runOnIdle { viewModel.selectNavTab(NavTab.MAS) }
+        val more = compose.onNodeWithTag("more_sections")
+        destinations.forEach { (title, _) ->
+            more.performScrollToNode(hasText(title))
+            compose.onNodeWithText(title).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Detalle de notas").assertDoesNotExist()
+        compose.onNodeWithText("Informes de aprendizaje").assertDoesNotExist()
+    }
+
+    @Test fun futureDayShowsItsCachedClassAndRosterWithoutAllowingMarks() {
+        val viewModel = setContent(tutor = true, withFutureClass = true)
+        val future = todayInEcuador().plusDays(12)
+        compose.runOnIdle {
+            viewModel.openDayAbsence(date = future.toString())
+            viewModel.showClassAttendance()
+        }
+        compose.onNodeWithText("Fecha futura. El registro todavía no está habilitado.").assertIsDisplayed()
+        compose.onNodeWithText("Estudiante de prueba").assertExists()
+        compose.onNodeWithTag("save_attendance_button").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(future, viewModel.uiState.value.attendanceDate)
+            assertEquals("prueba-futura", viewModel.uiState.value.activeAttendanceSlot?.blockId)
+            assertTrue(viewModel.uiState.value.attendanceDraft.isEmpty())
+        }
+    }
+
+    private fun setContent(tutor: Boolean, course: String = "CUR-007", name: String = "8.º EGB",
+        withFutureClass: Boolean = false): AcademicViewModel {
         val start = todayInEcuador().plusDays(10)
+        val planned = if (withFutureClass) """[
+            {"fecha":"${start.plusDays(2)}","bloque_id":"prueba-futura","inicio":495,"fin":540,
+              "ordinal":2,"trimestre_id":"t1","asignacion_id":"asignacion-tutor","propia":true,"habilitada":true}
+        ]""" else "[]"
         val data = AcademicData(JSONObject("""{
           "identity":{"owner":"costa-ui-pruebas","name":"Tutor QA","email":"tutor@example.test"},"updated":1,
           "period":{"id_periodo":"costa-ui-pruebas","anio_inicio":2027,"anio_fin":2028,"estado":"planificado",
@@ -111,7 +167,8 @@ class AttendanceReviewScreenTest {
           "assignments":[{"id_asignacion":"asignacion-tutor","curso_id":"$course","paralelo_id":"A",
             "asignatura_id":"ASIG-001","curso":{"nombre":"$name","nivel":"EGB"},
             "paralelo":{"nombre":"A"},"materia":{"nombre":"Matemática"}}],
-          "rosters":{"asignacion-tutor":[{"id":"matricula-seleccionada","nombre":"Estudiante de prueba","editable":true}]},
+          "classes":$planned,
+          "rosters":{"asignacion-tutor":[{"id":"matricula-seleccionada","nombre":"Estudiante de prueba","editable":true,"vigencias":[{"desde":"$start"}]}]},
           "terms":[{"id_trimestre":"t1","numero":1,"nombre":"Primer trimestre"}],
           "attendanceTutors":${if (tutor) """[{"curso_id":"$course","paralelo_id":"A","curso_nombre":"$name","paralelo_nombre":"A"}]""" else "[]"}
         }"""))

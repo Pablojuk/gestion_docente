@@ -6,8 +6,11 @@ import org.json.JSONObject
 
 internal val qaSimulationPeriod = BuildConfig.QA_SIMULATION_PERIOD.ifBlank { null }
 
-internal fun List<AcademicPeriod>.selectablePeriods(only: String? = qaSimulationPeriod) =
-    if (only == null) this else filter { it.id == only && it.model == AssessmentModel.COSTA_2027 }
+internal fun List<AcademicPeriod>.selectablePeriods(only: String? = qaSimulationPeriod, includeAttendanceQa: Boolean = false) =
+    if (only == null) this else filter {
+        (it.id == only && it.model == AssessmentModel.COSTA_2027) ||
+            (includeAttendanceQa && it.id == "PER-2026-2027" && it.status == "activo")
+    }
 
 internal enum class AssessmentModel(val wire: String?, val label: String) {
     TRADITIONAL("vigente", "Modelo anterior"),

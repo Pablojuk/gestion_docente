@@ -37,6 +37,9 @@ internal class AcademicData(
     private val institution = raw.optJSONObject("institution") ?: JSONObject()
     val period = raw.optJSONObject("period")?.let(AcademicPeriod::from)
     val availablePeriods = raw.rows("periods").map(AcademicPeriod::from).ifEmpty { listOfNotNull(period) }
+    fun selectablePeriods() = availablePeriods.selectablePeriods(
+        includeAttendanceQa = identity.text("teacher") == "qa-android-asistencia",
+    )
     val periodId = period?.id
     val schoolYear = period?.schoolYear.orEmpty()
     val updatedAt = raw.getLong("updated")
@@ -142,7 +145,9 @@ internal class AcademicData(
         val blockReason = when {
             own == null -> "Solo el docente asignado puede registrar asistencia de esta clase."
             suspended -> "Clase suspendida${row.text("motivo")?.let { ": $it" }.orEmpty()}."
-            date > today -> "La fecha de la clase es futura."
+            firstDate?.let { date < it } == true -> "El período todavía no ha empezado."
+            lastDate?.let { date > it } == true -> "La fecha es posterior al cierre del período."
+            date > today -> "Fecha futura. El registro todavía no está habilitado."
             date == today && now < starts -> "Aún no ha comenzado la clase en hora de Ecuador."
             period?.admitsChanges != true -> "El período lectivo solo admite consulta."
             trimester == null -> "La fecha de clase no pertenece a un trimestre habilitado."
@@ -216,10 +221,10 @@ internal class AcademicData(
     }
 
     fun attendanceDateNotice(date: LocalDate, forJourney: Boolean = false): String? = when {
-        date > LocalDate.now(clock) -> "La fecha es futura. Solo se puede registrar asistencia hasta hoy, hora de Ecuador."
         period == null -> "Selecciona un período lectivo."
         firstDate?.let { date < it } == true -> "El período ${period.schoolYear} empieza el ${humanDate(firstDate.toString())}."
         lastDate?.let { date > it } == true -> "La fecha es posterior al cierre del período ${period.schoolYear}."
+        forJourney && date > LocalDate.now(clock) -> "La fecha es futura. Solo se puede registrar asistencia hasta hoy, hora de Ecuador."
         forJourney && !period.admitsChanges -> "Este período solo admite consulta de asistencia por clase."
         forJourney && trimesters.none { term ->
             val start = term.text("fecha_inicio")?.let(LocalDate::parse)

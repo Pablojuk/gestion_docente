@@ -83,17 +83,11 @@ fun MasScreen(
         }
     )
 
-    val documentItems = listOf(
-        MenuItemData("Boletines PDF", "Calificaciones, desarrollo y asistencia", iconRes = R.drawable.ic_doc_report, tag = "mas_boletines") {
-            onNavigate(AppScreen.BOLETINES_PDF)
-        },
-        MenuItemData("Certificados", "Consulta y emisión institucional", iconRes = R.drawable.ic_doc_report, tag = "mas_certificados") {
-            onNavigate(AppScreen.CERTIFICADOS)
-        },
-        MenuItemData("Reporte de notas", "Por estudiante, asignatura y corte", iconRes = R.drawable.ic_doc_detail, tag = "mas_reporte_notas") {
-            onNavigate(AppScreen.REPORTE_NOTAS)
+    val documentItems = documentDestinations.map { destination ->
+        MenuItemData(destination.title, destination.description, iconRes = destination.icon, tag = destination.moreTag) {
+            onNavigate(destination.screen)
         }
-    )
+    }
 
     val syncSubtitle = if (pendingCount > 0) "${syncMode.sheetTitle} ($pendingCount pendientes)" else syncMode.sheetTitle
     val accountItems = listOf(
@@ -123,7 +117,8 @@ fun MasScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 780.dp),
+                .widthIn(max = 780.dp)
+                .testTag("more_sections"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

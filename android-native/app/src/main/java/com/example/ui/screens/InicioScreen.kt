@@ -54,40 +54,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.LocalAcademicData
+import com.example.model.AppScreen
 import com.example.model.SyncMode
 import com.example.ui.components.SemanticBadge
 import com.example.ui.theme.academicColors
-
-private data class DocumentRowItem(
-    val title: String,
-    val subtitle: String,
-    @DrawableRes val iconRes: Int,
-    val tag: String
-)
-
-private val documentRows = listOf(
-    DocumentRowItem(
-        title = "Detalle de notas",
-        subtitle = "Comparte notas del trimestre por estudiante",
-        iconRes = R.drawable.ic_doc_detail,
-        tag = "doc_detalle_notas"
-    ),
-    DocumentRowItem(
-        title = "Boletines PDF",
-        subtitle = "Boletines trimestrales y anuales",
-        iconRes = R.drawable.ic_doc_report,
-        tag = "doc_boletines_pdf"
-    ),
-    DocumentRowItem("Certificados", "Consulta y emisión institucional", R.drawable.ic_doc_report, "doc_certificados"),
-    DocumentRowItem("Informes de aprendizaje", "Parcial, trimestre y consolidado anual", R.drawable.ic_doc_report, "doc_informes"),
-    DocumentRowItem("Reporte de notas", "Por estudiante, asignatura y corte", R.drawable.ic_doc_detail, "doc_reporte_notas"),
-    DocumentRowItem(
-        title = "Historial documental",
-        subtitle = "Registro de documentos generados",
-        iconRes = R.drawable.ic_doc_history,
-        tag = "doc_historial"
-    )
-)
 
 @Composable
 fun InicioScreen(
@@ -100,7 +70,7 @@ fun InicioScreen(
     onOpenGrades: () -> Unit,
     onOpenStudents: () -> Unit,
     onToggleDocuments: () -> Unit,
-    onOpenDocument: (String, String) -> Unit,
+    onOpenDocument: (AppScreen) -> Unit,
     onOpenSyncSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -121,7 +91,8 @@ fun InicioScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 780.dp),
+                .widthIn(max = 780.dp)
+                .testTag("home_sections"),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
@@ -250,7 +221,7 @@ fun InicioScreen(
                                 border = BorderStroke(1.dp, ac.infoChipBorder)
                             ) {
                                 Text(
-                                    text = "${documentRows.size}",
+                                    text = "${documentDestinations.size}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -288,13 +259,13 @@ fun InicioScreen(
                             elevation = CardDefaults.outlinedCardElevation(defaultElevation = 0.dp)
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                documentRows.forEachIndexed { index, doc ->
+                                documentDestinations.forEachIndexed { index, doc ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onOpenDocument(doc.title, doc.subtitle) }
+                                            .clickable { onOpenDocument(doc.screen) }
                                             .padding(horizontal = 16.dp, vertical = 13.dp)
-                                            .testTag(doc.tag),
+                                            .testTag(doc.homeTag),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
@@ -306,7 +277,7 @@ fun InicioScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                painter = painterResource(id = doc.iconRes),
+                                                painter = painterResource(id = doc.icon),
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(23.dp)
@@ -323,7 +294,7 @@ fun InicioScreen(
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = doc.subtitle,
+                                                text = doc.description,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = ac.textSecondary,
                                                 maxLines = 2,
@@ -338,7 +309,7 @@ fun InicioScreen(
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
-                                    if (index < documentRows.lastIndex) {
+                                    if (index < documentDestinations.lastIndex) {
                                         HorizontalDivider(
                                             modifier = Modifier.padding(start = 72.dp, end = 16.dp),
                                             color = ac.subtleDivider

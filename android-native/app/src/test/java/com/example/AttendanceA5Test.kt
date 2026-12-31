@@ -12,6 +12,7 @@ import com.example.data.classAttendanceWrite
 import com.example.data.remote.attendanceWasSaved
 import com.example.data.scheduleTime
 import com.example.model.PrototypeAttendanceStatus
+import com.example.data.ecuador
 import java.time.LocalDate
 import java.time.Clock
 import java.time.Instant
@@ -116,7 +117,10 @@ class AttendanceA5Test {
         assertTrue(costa.slot("b1/2026-05-11")!!.attendanceBlockReason.orEmpty().contains("suspendida"))
         assertEquals(null, costa.attendanceDateNotice(date))
         assertTrue(costa.attendanceDateNotice(date.minusDays(1)).orEmpty().contains("empieza"))
-        assertTrue(costa.attendanceDateNotice(com.example.data.todayInEcuador().plusDays(1)).orEmpty().contains("futura"))
+        val earlier = AcademicData(data, clock = Clock.fixed(Instant.parse("2026-05-03T19:00:00Z"), ecuador))
+        assertNull(earlier.attendanceDateNotice(date))
+        assertTrue(earlier.attendanceDateNotice(date, forJourney = true).orEmpty().contains("futura"))
+        assertFalse(earlier.attendanceClasses(date, "CUR-001/A").first().enabled)
 
         data.getJSONObject("period").put("estado", "cerrado")
         val historical = AcademicData(data)

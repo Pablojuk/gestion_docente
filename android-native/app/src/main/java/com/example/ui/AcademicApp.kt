@@ -60,7 +60,6 @@ import com.example.R
 import com.example.data.AcademicPeriod
 import com.example.data.LocalAcademicData
 import com.example.data.todayInEcuador
-import com.example.data.selectablePeriods
 import com.example.model.AppScreen
 import com.example.model.NavTab
 import com.example.ui.components.AcademicTopBar
@@ -112,7 +111,7 @@ internal fun AcademicApp(
     val costaDraft by viewModel.costaGradeDraft.collectAsStateWithLifecycle()
     val costaQueued by viewModel.costaQueuedGrades.collectAsStateWithLifecycle()
     val academicData = LocalAcademicData.current
-    val periodOptions = remember(academicData) { academicData.availablePeriods.selectablePeriods() }
+    val periodOptions = remember(academicData) { academicData.selectablePeriods() }
     val snackbarHostState = remember { SnackbarHostState() }
     val ac = MaterialTheme.academicColors
 
@@ -242,17 +241,7 @@ internal fun AcademicApp(
                                 onOpenGrades = { viewModel.selectNavTab(NavTab.CALIFICACIONES) },
                                 onOpenStudents = { viewModel.openScreen(AppScreen.ESTUDIANTES, NavTab.MAS) },
                                 onToggleDocuments = viewModel::toggleDocumentsExpanded,
-                                onOpenDocument = { title, _ ->
-                                    val screen = when {
-                                        title.contains("Detalle", true) -> AppScreen.DETALLE_NOTAS
-                                        title.contains("Boletines", true) -> AppScreen.BOLETINES_PDF
-                                        title.contains("Certificados", true) -> AppScreen.CERTIFICADOS
-                                        title.contains("Informes", true) -> AppScreen.INFORMES_APRENDIZAJE
-                                        title.contains("Reporte de notas", true) -> AppScreen.REPORTE_NOTAS
-                                        else -> AppScreen.HISTORIAL_DOCUMENTAL
-                                    }
-                                    viewModel.openScreen(screen, NavTab.MAS)
-                                },
+                                onOpenDocument = { viewModel.openScreen(it, NavTab.MAS) },
                                 onOpenSyncSheet = { viewModel.toggleSyncSheet(true) }
                             )
                         }
