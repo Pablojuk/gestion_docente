@@ -27,14 +27,10 @@ import com.example.ui.AcademicApp
 import com.example.ui.AcademicViewModel
 import com.example.ui.theme.GestionDocenteTheme
 import java.io.File
-import java.net.URL
 import java.time.LocalDate
-import javax.net.ssl.HttpsURLConnection
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,35 +49,15 @@ class SyncSharedQaTest {
     private val costa = "PER-2027-2028"
     private val historic = "PER-2026-2027"
 
-    @Test fun authenticateAndDownload() = runBlocking<Unit> {
+    @Test fun beginInstitutionalOAuth() = runBlocking<Unit> {
         assertEquals("https://fkogpzvwmvgaidgbwgwq.supabase.co", BuildConfig.SUPABASE_URL)
-        val entry = repository.auth.beginOAuth()
-        val account = config.getJSONObject("doc")
-        val callback = withContext(Dispatchers.IO) {
-            val first = URL(entry.toString()).openConnection() as HttpsURLConnection
-            first.instanceFollowRedirects = false
-            first.connectTimeout = 15000
-            first.readTimeout = 15000
-            val cookie = try {
-                assertEquals(303, first.responseCode)
-                assertEquals("/consent", first.getHeaderField("location"))
-                checkNotNull(first.getHeaderField("set-cookie")).substringBefore(';')
-            } finally { first.disconnect() }
-            val post = URL(BuildConfig.ANDROID_AUTH_ORIGIN + "/consent").openConnection() as HttpsURLConnection
-            try {
-                post.instanceFollowRedirects = false
-                post.connectTimeout = 15000
-                post.readTimeout = 15000
-                post.requestMethod = "POST"
-                post.doOutput = true
-                post.setRequestProperty("Origin", BuildConfig.ANDROID_AUTH_ORIGIN)
-                post.setRequestProperty("Cookie", cookie)
-                post.setRequestProperty("Content-Type", "application/json")
-                post.outputStream.use { it.write(account.toString().toByteArray()) }
-                assertEquals(200, post.responseCode)
-                Uri.parse(JSONObject(post.inputStream.bufferedReader().use { it.readText() }).getString("redirect"))
-            } finally { post.disconnect() }
-        }
+        File(context.filesDir, "sync-entry.txt").writeText(repository.auth.beginOAuth().toString())
+    }
+
+    @Test fun authenticateAndDownload() = runBlocking<Unit> {
+        val callbackFile = File(context.filesDir, "sync-callback.txt")
+        val callback = Uri.parse(callbackFile.readText())
+        check(callbackFile.delete())
         val access = checkNotNull(repository.completeOAuth(callback))
         assertEquals(owner, access.identity.accountId)
         assertTrue(access.scoped)

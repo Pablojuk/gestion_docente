@@ -95,6 +95,12 @@ jobs:
             adb shell am instrument -w -e class "com.example.SyncSharedQaTest#$test" "$runner" | tee "evidencia/$test.txt"
             grep -Eq '^OK \(1 test\)' "evidencia/$test.txt"
           }
+          run_live beginInstitutionalOAuth
+          adb exec-out run-as "$package" cat files/sync-entry.txt > "$RUNNER_TEMP/qa-entry.txt"
+          node qa-audit/portal.mjs "$RUNNER_TEMP/qa-entry.txt" "$RUNNER_TEMP/qa-fixture.json" "$RUNNER_TEMP/qa-callback.txt" | tee evidencia/oauth-portal.txt
+          adb shell -T "run-as '$package' sh -c 'umask 077; cat > files/sync-callback.txt'" < "$RUNNER_TEMP/qa-callback.txt"
+          adb shell run-as "$package" rm -f files/sync-entry.txt
+          rm -f "$RUNNER_TEMP/qa-entry.txt" "$RUNNER_TEMP/qa-callback.txt"
           run_live authenticateAndDownload
           adb shell cmd connectivity airplane-mode enable
           adb shell svc wifi disable
