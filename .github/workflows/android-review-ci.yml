@@ -1,0 +1,64 @@
+name: Android QA · Menú y asistencia
+on:
+  push:
+    branches: [verify/android-qa-menu-asistencia]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 22
+    env:
+      GESTION_SUPABASE_URL: https://android-review.example.test
+      GESTION_SUPABASE_PUBLISHABLE_KEY: sb_publishable_revision_pruebas
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
+      - name: Compilar las pruebas para el emulador
+        working-directory: android-native
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Probar la interfaz y el guardado en Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-gd-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/gd-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name gd-review --package 'system-images;android-36;google_apis_ps16k;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd gd-review -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          if ! timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'; then
+            tail -n 40 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+          adb install -r android-native/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r android-native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          runner=ec.edu.ueeh.gestiondocente.pruebas.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell cmd connectivity airplane-mode enable
+          adb shell am instrument -w -e attendancePhase offline -e class com.example.AttendanceReviewScreenTest,com.example.ClassAttendanceOfflineTest#persistClassMarksOffline "$runner" | tee "$RUNNER_TEMP/consulta.txt"
+          grep -F 'OK (9 tests)' "$RUNNER_TEMP/consulta.txt"
+          adb shell cmd connectivity airplane-mode disable
+          adb shell am force-stop ec.edu.ueeh.gestiondocente.pruebas
+          adb shell am instrument -w -e attendancePhase online -e class com.example.ClassAttendanceOfflineTest#resumeClassMarksWithoutResendingAfterReceipt "$runner" | tee "$RUNNER_TEMP/sync.txt"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/sync.txt"
+      - name: Comprobar vigencias y contratos de asistencia
+        working-directory: android-native
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.AttendanceA5Test
