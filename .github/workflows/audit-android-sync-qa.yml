@@ -86,7 +86,9 @@ jobs:
           package=ec.edu.ueeh.gestiondocente.pruebas
           runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
           adb shell run-as "$package" mkdir -p files
-          adb exec-in run-as "$package" sh -c "'cat > files/sync-audit.json'" < "$RUNNER_TEMP/qa-fixture.json"
+          adb shell -T "run-as '$package' sh -c 'umask 077; cat > files/sync-audit.json'" < "$RUNNER_TEMP/qa-fixture.json"
+          staged=$(adb shell -T "run-as '$package' wc -c files/sync-audit.json" | awk '{print $1}')
+          test "$staged" = "$(wc -c < "$RUNNER_TEMP/qa-fixture.json")"
           mkdir -p evidencia
           run_live() {
             local test="$1"
