@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -221,7 +222,8 @@ internal fun AcademicApp(
                 if (showBottomNav) {
                     AcademicBottomNavigationBar(
                         activeTab = state.activeNavTab,
-                        onSelectTab = viewModel::selectNavTab
+                        onSelectTab = viewModel::selectNavTab,
+                        compactLabels = maxWidth < 390.dp || LocalDensity.current.fontScale >= 1.3f,
                     )
                 }
             }
@@ -592,7 +594,8 @@ internal fun AcademicApp(
 @Composable
 private fun AcademicBottomNavigationBar(
     activeTab: NavTab,
-    onSelectTab: (NavTab) -> Unit
+    onSelectTab: (NavTab) -> Unit,
+    compactLabels: Boolean,
 ) {
     val ac = MaterialTheme.academicColors
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -604,24 +607,25 @@ private fun AcademicBottomNavigationBar(
         ) {
             NavTab.entries.forEach { tab ->
                 val selected = activeTab == tab
+                val shortLabel = compactLabels && tab == NavTab.CALIFICACIONES
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onSelectTab(tab) },
                     icon = {
                         Icon(
                             painter = painterResource(id = navIconResFor(tab, selected)),
-                            contentDescription = null,
+                            contentDescription = if (shortLabel) tab.label else null,
                             modifier = Modifier.size(24.dp)
                         )
                     },
                     label = {
                         Text(
-                            text = tab.label,
+                            text = if (shortLabel) "Notas" else tab.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
+                                fontSize = if (compactLabels) 10.sp else 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     },

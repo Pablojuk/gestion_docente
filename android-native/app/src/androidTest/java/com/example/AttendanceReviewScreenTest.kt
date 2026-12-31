@@ -146,7 +146,7 @@ class AttendanceReviewScreenTest {
         compose.onNodeWithText("Fecha futura. El registro todavía no está habilitado.").assertIsDisplayed()
         compose.onNodeWithTag("attendance_roster").performScrollToNode(hasText("Estudiante de prueba"))
         compose.onNodeWithText("Estudiante de prueba").assertIsDisplayed()
-        compose.onNodeWithText("Solo se confirma al pulsar", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("La marca inicial es Presente", substring = true).assertDoesNotExist()
         compose.onNodeWithTag("save_attendance_button").assertIsNotEnabled()
         compose.runOnIdle {
             assertEquals(future, viewModel.uiState.value.attendanceDate)

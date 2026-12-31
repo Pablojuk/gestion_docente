@@ -177,14 +177,20 @@ internal fun CalificacionesScreen(
             if (academicData.period?.model == com.example.data.AssessmentModel.COSTA_2027) {
                 val byCourse = academicData.gradeAssignmentsByCourse
                 val courseAssignments = byCourse.getValue(assignment.courseId)
-                Text("Curso", style = MaterialTheme.typography.labelMedium)
-                InstitutionalChipRow(byCourse.keys.toList(), assignment.courseId,
-                    { byCourse.getValue(it).first().courseDisplayName },
-                    { course -> if (course != assignment.courseId) onSelectAssignment(byCourse.getValue(course).first().id) },
-                    keyPrefix = "grade_course")
-                Text("Asignatura", style = MaterialTheme.typography.labelMedium)
-                InstitutionalChipRow(courseAssignments, assignment, { it.subject.fullName },
-                    { onSelectAssignment(it.id) }, keyPrefix = "grade_assign")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Curso", style = MaterialTheme.typography.labelMedium)
+                        InstitutionalChipRow(byCourse.keys.toList(), assignment.courseId,
+                            { byCourse.getValue(it).first().courseDisplayName },
+                            { course -> if (course != assignment.courseId) onSelectAssignment(byCourse.getValue(course).first().id) },
+                            keyPrefix = "grade_course")
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Asignatura", style = MaterialTheme.typography.labelMedium)
+                        InstitutionalChipRow(courseAssignments, assignment, { it.subject.fullName },
+                            { onSelectAssignment(it.id) }, keyPrefix = "grade_assign")
+                    }
+                }
             } else {
                 InstitutionalChipRow(academicData.gradeAssignments, assignment,
                     { "${it.courseShortCode} · ${it.gridCode}" }, { onSelectAssignment(it.id) }, keyPrefix = "grade_assign")

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -322,7 +323,7 @@ fun AsistenciaScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Todos inician como Presente (P). Cambia a Atraso (AT), Falta injustificada (FI) o Falta justificada (FJ) según corresponda. Solo se confirma al pulsar Guardar asistencia.",
+                                        text = "La marca inicial es Presente (P). Ajusta las marcas y guarda la asistencia.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
@@ -551,9 +552,10 @@ fun AsistenciaScreen(
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
+                                FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
                                     text = "Resumen del borrador",
@@ -561,8 +563,8 @@ fun AsistenciaScreen(
                                     color = ac.textSecondary
                                 )
                                 Text(
-                                    text = "$presentCount P · $lateCount AT · $fiCount FI · $fjCount FJ",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        text = "$presentCount P · $lateCount AT · $fiCount FI · $fjCount FJ",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = ac.textPrimary
                                 )
                             }

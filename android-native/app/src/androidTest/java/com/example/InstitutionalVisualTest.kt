@@ -3,9 +3,14 @@ package com.example
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,14 +23,22 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.data.AcademicData
 import com.example.data.AcademicRepository
+import com.example.data.DocumentSignature
+import com.example.data.DocumentSignatures
+import com.example.data.DocumentSigner
+import com.example.data.DocumentType
 import com.example.data.LocalAcademicData
 import com.example.data.todayInEcuador
 import com.example.model.AppScreen
 import com.example.model.AttendanceViewTab
 import com.example.model.NavTab
 import com.example.model.ScheduleViewMode
+import com.example.model.Student
+import com.example.model.SyncMode
 import com.example.ui.AcademicApp
 import com.example.ui.AcademicViewModel
+import com.example.ui.components.AcademicTopBar
+import com.example.ui.screens.DocumentosScreen
 import com.example.ui.screens.TeacherLoginScreen
 import com.example.ui.theme.GestionDocenteTheme
 import com.example.ui.theme.academicColors
@@ -67,6 +80,10 @@ class InstitutionalVisualTest {
                 {"id":"alumna-1","nombre":"Ángela Estudiante Uno","editable":true,"vigencias":[{"desde":"$start"}]},
                 {"id":"alumno-2","nombre":"Bruno Estudiante Dos","editable":true,"vigencias":[{"desde":"$start"}]},
                 {"id":"alumna-3","nombre":"Celia Estudiante Tres","editable":true,"vigencias":[{"desde":"$start"}]}]},
+              "attendance":{"asignacion-visual":[{"id":"sesion-visual","fecha":"$day","hora":1,"trimestre_id":"t1",
+                "marcas_asistencia":[{"matricula_id":"alumna-1","estado":"P"},{"matricula_id":"alumno-2","estado":"AT"},
+                  {"matricula_id":"alumna-3","estado":"FJ"}]
+              }]},
               "sheets":{"asignacion-visual":[{"trimestre_id":"t1","revision":1,
                 "insumos":[{"id":"ap1","titulo":"Lectura guiada","tipo":"aporte"},{"id":"ap2","titulo":"Actividad en clase","tipo":"aporte"},
                    {"id":"ev1","titulo":"Evaluación","tipo":"evaluacion"}],
@@ -80,6 +97,7 @@ class InstitutionalVisualTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val vm = AcademicViewModel(data, AcademicRepository(compose.activity.application), {}, {})
         val login = mutableStateOf(true)
+        val document = mutableStateOf<AppScreen?>(null)
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
         compose.setContent {
             GestionDocenteTheme {
@@ -102,8 +120,12 @@ class InstitutionalVisualTest {
                     }
                 }
                 CompositionLocalProvider(LocalAcademicData provides data) {
-                    if (login.value) TeacherLoginScreen(false, null, { _, _ -> }, onRecover = {}, onBrowserSignIn = {})
-                    else AcademicApp(vm, null)
+                    val sampleDocument = document.value
+                    when {
+                        login.value -> TeacherLoginScreen(false, null, { _, _ -> }, onRecover = {}, onBrowserSignIn = {})
+                        sampleDocument != null -> SyntheticDocumentForm(data, sampleDocument)
+                        else -> AcademicApp(vm, null)
+                    }
                 }
             }
         }
@@ -162,9 +184,55 @@ class InstitutionalVisualTest {
                 AppScreen.MAS to "24-mas",
             )
             screens.forEach { (screen, filename) ->
-                compose.runOnIdle { vm.openScreen(screen) }
+                compose.runOnIdle {
+                    vm.consumeSnackbar()
+                    document.value = screen.takeIf { it in syntheticDocumentScreens }
+                    if (document.value == null) vm.openScreen(screen)
+                }
+                if (screen in syntheticDocumentScreens) {
+                    compose.onNodeWithTag("document_form").assertIsDisplayed()
+                }
                 capture(filename)
             }
+        }
+    }
+}
+
+private val syntheticDocumentScreens = mapOf(
+    AppScreen.BOLETINES_PDF to ("Boletines PDF" to listOf(DocumentType.GRADES, DocumentType.ATTENDANCE, DocumentType.DEVELOPMENT, DocumentType.LEARNING)),
+    AppScreen.CERTIFICADOS to ("Certificados" to listOf(DocumentType.CERTIFICATE, DocumentType.CERTIFICATE_LEARNING)),
+    AppScreen.REPORTE_NOTAS to ("Reporte de notas" to listOf(DocumentType.SUBJECT)),
+    AppScreen.INFORMES_APRENDIZAJE to ("Informes de aprendizaje" to listOf(DocumentType.LEARNING)),
+)
+
+@Composable
+private fun SyntheticDocumentForm(data: AcademicData, screen: AppScreen) {
+    val (title, types) = syntheticDocumentScreens.getValue(screen)
+    val signatures = DocumentSignatures(
+        mapOf(
+            DocumentSignature.TEACHER to "Lcda. Docente de prueba",
+            DocumentSignature.TUTOR to "Mgs. Tutoría de prueba",
+            DocumentSignature.COORDINATOR to "Lic. Coordinación de prueba",
+            DocumentSignature.RECTOR to "Ing. Rectorado de prueba",
+        ),
+        listOf(
+            DocumentSigner("firma-1", JSONObject("""{"titulo":"Mgs.","nombres":"Tutoría","apellidos":"de prueba"}""")),
+            DocumentSigner("firma-2", JSONObject("""{"titulo":"Ing.","nombres":"Rectorado","apellidos":"de prueba"}""")),
+        ),
+    )
+    Scaffold(topBar = {
+        AcademicTopBar(title, data.period?.label.orEmpty(), SyncMode.SYNCED, 0, {}, {})
+    }) { insets ->
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(insets)) {
+            DocumentosScreen(data, types, "asignacion-visual", "alumna-1",
+                loadRoster = { _, _, _ ->
+                    listOf(Student("alumna-1", "Ángela Estudiante Uno"), Student("alumno-2", "Bruno Estudiante Dos"))
+                },
+                loadSnapshot = { error("Fixture visual del formulario") },
+                loadSignatures = { _, _, _ -> signatures },
+                loadParents = { emptyList() },
+                operateLink = { _, _, _ -> error("Fixture visual del formulario") },
+            )
         }
     }
 }
