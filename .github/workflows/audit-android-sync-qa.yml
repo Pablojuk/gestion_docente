@@ -1,0 +1,102 @@
+name: Auditoría Android ↔ QA
+on:
+  push:
+    branches: [audit/android-sync-qa]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 26
+    env:
+      GESTION_SUPABASE_URL: https://fkogpzvwmvgaidgbwgwq.supabase.co
+      GESTION_ANDROID_AUTH_ORIGIN: https://gestion-docente-qa.pinkredwood32.chatgpt.site
+      GESTION_ANDROID_OAUTH_CLIENT_ID: 90d9bacf-f2ed-4027-8483-2cd1ff33f889
+      GESTION_ANDROID_QA_CANDIDATE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis_ps16k;x86_64'
+      - name: Verificar árbol aprobado y compilar auditoría
+        env:
+          GESTION_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.GD_SYNC_AUDIT_PUBLIC }}
+        run: |
+          git diff --exit-code 7717d144e7f05eee83cd3fd12860f1d190489b31 -- android-native/app/src/main android-native/app/build.gradle.kts
+          cd android-native
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+      - name: Prueba real en emulador contra Supabase QA
+        env:
+          QA_FIXTURE: ${{ secrets.GD_SYNC_AUDIT_CASE }}
+          GESTION_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.GD_SYNC_AUDIT_PUBLIC }}
+        run: |
+          set -euo pipefail
+          umask 077
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-gd-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/gd-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name gd-sync --package 'system-images;android-36;google_apis_ps16k;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd gd-sync -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          export ANDROID_SERIAL=emulator-5554
+          boot() { timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'; }
+          boot
+          test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell wm size 1080x2400
+          adb shell wm density 420
+          adb install -r android-native/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r android-native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          package=ec.edu.ueeh.gestiondocente.pruebas
+          runner="$package.test/androidx.test.runner.AndroidJUnitRunner"
+          printf '%s' "$QA_FIXTURE" > "$RUNNER_TEMP/qa-fixture.json"
+          adb shell run-as "$package" mkdir -p files
+          adb exec-in run-as "$package" sh -c "'cat > files/sync-audit.json'" < "$RUNNER_TEMP/qa-fixture.json"
+          mkdir -p evidencia
+          run_live() {
+            local test="$1"
+            adb shell am instrument -w -e class "com.example.SyncSharedQaTest#$test" "$runner" | tee "evidencia/$test.txt"
+            grep -Eq '^OK \(1 test\)' "evidencia/$test.txt"
+          }
+          run_live authenticateAndDownload
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          run_live enqueueOfflineViaApprovedClient
+          adb exec-out run-as "$package" cat files/sync-queued.json > evidencia/cola-sintetica.json
+          adb shell am force-stop "$package"
+          adb reboot
+          boot
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          run_live verifyAfterColdRestartOffline
+          node qa-audit/shared-web-interleave.mjs "$RUNNER_TEMP/qa-fixture.json" evidencia/cola-sintetica.json | tee evidencia/intercalado.txt
+          adb shell am start -n "$package/com.example.MainActivity"
+          adb shell input keyevent 3
+          date -u +%FT%TZ | tee evidencia/reconexion.txt
+          adb shell cmd connectivity airplane-mode disable
+          adb shell svc wifi enable
+          adb shell svc data enable
+          capture_ok=0
+          run_live observeAutomaticDelivery && capture_ok=1 || true
+          adb exec-out run-as "$package" cat files/sync-result.json > evidencia/resultado-sintetico.json || true
+          adb shell run-as "$package" rm -f files/sync-audit.json
+          test "$capture_ok" = 1
+      - name: Evidencia sintética
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-shared-qa
+          path: evidencia/
+          if-no-files-found: warn
