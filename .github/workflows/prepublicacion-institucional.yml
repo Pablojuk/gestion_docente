@@ -29,7 +29,7 @@ jobs:
           sed -i 's/^project_id = .*/project_id = "gd-cierre-fixture"/' "$stack/supabase/config.toml"
           cat >> "$stack/supabase/config.toml" <<'TOML'
 
-          [inbucket]
+          [local_smtp]
           enabled = true
           port = 54324
 

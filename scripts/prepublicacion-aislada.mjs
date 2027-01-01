@@ -131,7 +131,8 @@ try {
   assert.ok(!(await read(web)).ok, 'La foto ya no existe tras borrar desde Android')
   console.log('OK: Storage privado permite cambios propios web/Android y deniega acceso ajeno')
 
-  await json('/auth/v1/recover', { body: { email: rector.credentials.email } })
+  const recovery = await request('/auth/v1/recover', { body: { email: rector.credentials.email } })
+  assert.ok(recovery.ok, `Auth acepta la recuperación: HTTP ${recovery.status}`)
   let recoveryFound = false
   for (let i = 0; i < 24 && !recoveryFound; i += 1) {
     const mail = await fetch('http://127.0.0.1:54324/api/v1/search?query=to%3Acierre-rector%40example.test')
