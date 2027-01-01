@@ -54,7 +54,21 @@ jobs:
           npx --yes supabase@3.5.0 --workdir "$stack" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy,edge-runtime > "$stack/start.log" 2>&1 || { tail -n 22 "$stack/start.log"; exit 1; }
 
           db() { docker exec -i supabase_db_gd-cierre-fixture psql -XAt -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
-          db -c "insert into public.periodos_lectivos(id_periodo,anio_inicio,anio_fin,estado) values('cierre-historico-fixture',2027,2028,'activo')"
+          db <<'SQL'
+          insert into public.periodos_lectivos (id_periodo,anio_inicio,anio_fin,estado)
+          values ('cierre-historico-fixture',2027,2028,'activo');
+          insert into public.trimestres (id_trimestre,periodo_id,numero,nombre)
+          values ('cierre-t1-fixture','cierre-historico-fixture',1,'Trimestre de prueba');
+          insert into public.cursos (id_curso,nombre,nivel)
+          values ('CUR-004','Octavo EGB','EGB') on conflict (id_curso) do nothing;
+          insert into public.asignaturas (id_asignatura,nombre)
+          values ('ASIG-001','Matemática') on conflict (id_asignatura) do nothing;
+          insert into public.paralelos (id_paralelo,nombre) values ('cierre-a-fixture','Paralelo de prueba');
+          insert into public.cuadernos_por_insumos
+            (periodo_id,trimestre_id,curso_id,paralelo_id,asignatura_id,insumos,revision,actualizado_por)
+          values ('cierre-historico-fixture','cierre-t1-fixture','CUR-004','cierre-a-fixture','ASIG-001',
+            '[{"id":"actividad-1","titulo":"Prueba"}]',1,'00000000-0000-4000-8000-000000000001');
+          SQL
           for file in supabase/migrations/*.sql; do
             name=${file##*/}
             if [[ ${name%%_*} -gt 20261210154000 ]]; then
@@ -69,6 +83,18 @@ jobs:
               where id_periodo='cierre-historico-fixture' and modelo_evaluacion='vigente' and estado='activo') then
               raise exception 'La migración modificó el modelo o estado de un período existente';
             end if;
+            if not exists (select 1 from public.cuadernos_por_insumos
+              where periodo_id='cierre-historico-fixture' and revision=1
+                and insumos='[{"id":"actividad-1","titulo":"Prueba"}]'::jsonb) then
+              raise exception 'La migración modificó un cuaderno histórico';
+            end if;
+            begin
+              update public.periodos_lectivos set modelo_evaluacion='costa_2027'
+              where id_periodo='cierre-historico-fixture';
+              raise exception 'Se permitió cambiar el modelo de un período con un cuaderno ordinario';
+            exception when sqlstate '55000' then
+              raise notice 'OK: la protección bloquea el cambio de modelo con un cuaderno ordinario';
+            end;
             if to_regclass('private.periodos_enlace_reporte_qa') is not null
               or to_regclass('private.periodos_certificado_publico_qa') is not null
               or to_regprocedure('public.leer_enlace_informe_qa(text)') is not null then
