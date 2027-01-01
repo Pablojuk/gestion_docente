@@ -27,7 +27,7 @@ val qaOrigin = "https://fkogpzvwmvgaidgbwgwq.supabase.co"
 val qaDocumentRoot = "https://gestion-docente-qa.pinkredwood32.chatgpt.site/costa-2027/"
 val releaseDocumentRoot = "https://pablojuk.github.io/gestion_docente/"
 val qaUpdateBuild = providers.gradleProperty("gestionQaUpdateBuild").orNull
-require(qaUpdateBuild == null || qaUpdateBuild in setOf("13", "14"))
+require(qaUpdateBuild == null || qaUpdateBuild in setOf("13", "14", "15"))
 val qaCandidate = providers.environmentVariable("GESTION_ANDROID_QA_CANDIDATE").orNull == "true"
 val documentRoot = providers.environmentVariable("GESTION_ANDROID_DOCUMENT_ROOT").orElse(
     when (supabaseUrl.get()) {
@@ -64,7 +64,7 @@ android {
         applicationId = "ec.edu.ueeh.gestiondocente"
         minSdk = 26
         targetSdk = 36
-        versionCode = if (qaCandidate && qaUpdateBuild == "14") 16 else 15
+        versionCode = if (qaCandidate) 2 + (qaUpdateBuild ?: "13").toInt() else 15
         versionName = if (qaCandidate) "0.1.${qaUpdateBuild ?: "13"}" else "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DOCUMENT_WEB_ROOT", "\"${documentRoot.get()}\"")
