@@ -21,6 +21,11 @@ class MainActivity : FragmentActivity() {
         updates.start()
     }
 
+    override fun onResume() {
+        super.onResume()
+        updates.check()
+    }
+
     override fun onStop() {
         updates.stop()
         super.onStop()

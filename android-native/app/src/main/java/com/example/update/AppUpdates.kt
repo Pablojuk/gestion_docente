@@ -65,13 +65,16 @@ internal class AppUpdates(application: Application) : AndroidViewModel(applicati
     private var wasOnline = false
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                viewModelScope.launch {
-                    if (!wasOnline) { wasOnline = true; check() }
-                }
+            val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            viewModelScope.launch {
+                val reconnected = validated && !wasOnline
+                wasOnline = validated
+                if (reconnected) check()
             }
         }
-        override fun onLost(network: Network) { viewModelScope.launch { wasOnline = online() } }
+        override fun onLost(network: Network) { viewModelScope.launch {
+            if (!online()) wasOnline = false
+        } }
     }
 
     fun start() {
