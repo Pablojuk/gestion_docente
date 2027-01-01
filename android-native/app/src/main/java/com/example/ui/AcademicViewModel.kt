@@ -97,9 +97,12 @@ internal class AcademicViewModel(
     private var chosenPeriodId: String? = null
     private var pending: List<Pair<String, org.json.JSONObject>> = emptyList()
 
+    private var outboxLoaded = false
+
     private fun refreshOutbox() {
         _uiState.update { state -> state.copy(
             pendingOfflineQueueCount = pending.size,
+            hasLoadedLocalOutbox = outboxLoaded,
             syncMode = when {
                 pending.any { it.first == "conflict" || it.first == "model_review" } -> SyncMode.CONFLICT
                 pending.any { it.first == "error" } -> SyncMode.ERROR
@@ -179,6 +182,10 @@ internal class AcademicViewModel(
     private var academicWindowFocused = true
 
     fun setAcademicWindowFocus(focused: Boolean) { academicWindowFocused = focused }
+
+    fun canOfferApplicationUpdate() = _uiState.value.hasLoadedLocalOutbox && !_uiState.value.hasUnsavedGradeChanges && !attendanceHasEdits(_uiState.value) &&
+        !savingGrade && !savingAnnual.value && _uiState.value.pendingOfflineQueueCount == 0 &&
+        !_uiState.value.showUnsavedGradesDialog && _uiState.value.syncMode != SyncMode.SYNCING
 
     private fun hasLocalEdits() = !academicWindowFocused || _uiState.value.hasUnsavedGradeChanges ||
         attendanceHasEdits(_uiState.value) || savingGrade || savingAnnual.value
@@ -1338,6 +1345,7 @@ internal class AcademicViewModel(
         viewModelScope.launch {
             repository.updates(data.owner).collect { operations ->
                 pending = operations
+                outboxLoaded = true
                 costaQueued.value = operations.mapNotNull { (_, op) ->
                     val target = op.getString("target")
                     if (target.startsWith("costa:")) target to op.getJSONObject("payload") else null

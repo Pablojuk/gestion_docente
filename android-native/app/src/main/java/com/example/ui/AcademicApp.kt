@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.view.ViewTreeObserver
+import com.example.update.AppUpdates
+import com.example.update.UpdateUi
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +118,7 @@ internal fun AcademicApp(
     sessionMessage: String?,
     biometricEnabled: Boolean = false,
     onBiometricChange: ((Boolean) -> Unit)? = null,
+    updates: AppUpdates? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val root = LocalView.current
@@ -130,6 +133,7 @@ internal fun AcademicApp(
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.observeForeground() }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var manualUpdate by remember { mutableStateOf(false) }
     val report by viewModel.gradeReport.collectAsStateWithLifecycle()
     val annual by viewModel.annualGrades.collectAsStateWithLifecycle()
     val annualSaving by viewModel.annualSaving.collectAsStateWithLifecycle()
@@ -529,6 +533,7 @@ internal fun AcademicApp(
                                 prefs = state.personalPreferences,
                                 onUpdatePrefs = viewModel::updatePreferences,
                                 biometricEnabled = biometricEnabled, onBiometricChange = onBiometricChange,
+                                onCheckUpdates = updates?.let { { manualUpdate = true } },
                             )
                         }
                         AppScreen.ACERCA_DE -> AcercaDeScreen()
@@ -546,6 +551,13 @@ internal fun AcademicApp(
                 }
             }
         }
+    }
+
+    if (updates != null) {
+        val updateState by updates.state.collectAsStateWithLifecycle()
+        val safe = viewModel.canOfferApplicationUpdate() &&
+            (state.currentScreen == AppScreen.INICIO || state.currentScreen == AppScreen.CONFIGURACION_PERSONAL)
+        UpdateUi(updates, updateState, manualUpdate, safe) { manualUpdate = false }
     }
 
     if (state.showUnsavedGradesDialog) {

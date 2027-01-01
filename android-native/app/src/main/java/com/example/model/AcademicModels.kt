@@ -311,6 +311,7 @@ data class AcademicUiState(
     val activeNavTab: NavTab = NavTab.INICIO,
     val navBackStack: List<Pair<AppScreen, NavTab>> = emptyList(),
     val isDocumentsExpanded: Boolean = true,
+    val hasLoadedLocalOutbox: Boolean = false,
     val schoolYear: String = "",
     val isPeriodLoading: Boolean = false,
     val selectedWeekIndex: Int = 1,

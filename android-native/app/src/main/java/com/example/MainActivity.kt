@@ -1,6 +1,8 @@
 package com.example
 
 import android.content.Intent
+import androidx.activity.viewModels
+import com.example.update.AppUpdates
 import android.os.Bundle
 import androidx.compose.runtime.mutableStateOf
 import androidx.fragment.app.FragmentActivity
@@ -12,6 +14,18 @@ import com.example.auth.TeacherEntry
 import com.example.ui.theme.GestionDocenteTheme
 
 class MainActivity : FragmentActivity() {
+    private val updates: AppUpdates by viewModels()
+
+    override fun onStart() {
+        super.onStart()
+        updates.start()
+    }
+
+    override fun onStop() {
+        updates.stop()
+        super.onStop()
+    }
+
     private val callback = mutableStateOf<Intent?>(null)
 
     override fun onNewIntent(intent: Intent) {
@@ -36,7 +50,7 @@ class MainActivity : FragmentActivity() {
         )
         setContent {
             GestionDocenteTheme {
-                TeacherEntry(callback.value)
+                TeacherEntry(callback.value, updates = updates)
             }
         }
     }

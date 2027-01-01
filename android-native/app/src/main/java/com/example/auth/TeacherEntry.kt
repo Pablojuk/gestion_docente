@@ -1,6 +1,7 @@
 package com.example.auth
 
 import android.app.Application
+import com.example.update.AppUpdates
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -256,7 +257,7 @@ internal class TeacherEntryModel(application: Application) : AndroidViewModel(ap
 }
 
 @Composable
-internal fun TeacherEntry(callback: Intent? = null, model: TeacherEntryModel = viewModel()) {
+internal fun TeacherEntry(callback: Intent? = null, model: TeacherEntryModel = viewModel(), updates: AppUpdates? = null) {
     LaunchedEffect(callback) {
         if (callback?.action == Intent.ACTION_VIEW) callback.data?.let(model::completeOAuth)
     }
@@ -288,7 +289,7 @@ internal fun TeacherEntry(callback: Intent? = null, model: TeacherEntryModel = v
             val current by academic.academicData.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalAcademicData provides current) {
                 AcademicApp(viewModel = academic, sessionMessage = state.message,
-                    biometricEnabled = state.biometricEnabled,
+                    biometricEnabled = state.biometricEnabled, updates = updates,
                     onBiometricChange = activity?.let { host -> { enabled -> model.setBiometrics(host, enabled) } })
             }
         }

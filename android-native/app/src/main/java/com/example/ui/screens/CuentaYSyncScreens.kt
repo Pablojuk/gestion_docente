@@ -278,6 +278,7 @@ fun ConfiguracionPersonalScreen(
     modifier: Modifier = Modifier,
     biometricEnabled: Boolean = false,
     onBiometricChange: ((Boolean) -> Unit)? = null,
+    onCheckUpdates: (() -> Unit)? = null,
 ) {
     val ac = MaterialTheme.academicColors
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
@@ -306,6 +307,12 @@ fun ConfiguracionPersonalScreen(
                         if (onBiometricChange != null) {
                             HorizontalDivider(color = ac.subtleDivider)
                             PrefRow("Acceso con huella digital", "Desbloquea tu sesión en este dispositivo", biometricEnabled, onBiometricChange)
+                        }
+                        if (onCheckUpdates != null) {
+                            HorizontalDivider(color = ac.subtleDivider)
+                            androidx.compose.material3.TextButton(onClick = onCheckUpdates, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text("Actualizar aplicación")
+                            }
                         }
                     }
                 }

@@ -60,6 +60,8 @@ export function LoginPage() {
           <form className="login-panel" onSubmit={handleSubmit} aria-busy={busy}>
             <div className="login-panel-icon"><LockKeyhole size={21} /></div>
             <span className="eyebrow">BIENVENIDO</span>
+            {import.meta.env.PROD && import.meta.env.VITE_PREPRODUCCION !== 'true' &&
+              <a href="https://github.com/Pablojuk/gestion_docente/releases/latest">Descargar Android institucional</a>}
             <h2>{recoverMode ? 'Recuperar acceso' : 'Iniciar sesión'}</h2>
             <p>{recoverMode ? 'Si es la primera vez que ingresas o necesitas recuperar el acceso, te enviaremos un enlace seguro para crear una contraseña.' : 'Ingresa tus credenciales institucionales para continuar.'}</p>
 

@@ -28,7 +28,7 @@ jobs:
         run: npm run build
 
   deploy:
-    if: ${{ vars.ENABLE_PAGES_DEPLOY == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.ENABLE_PAGES_DEPLOY == 'true' }}
     needs: validate
     runs-on: ubuntu-latest
     permissions:
@@ -53,13 +53,18 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          test -n "$VITE_SUPABASE_URL" || { echo "::error::Missing repository variable VITE_SUPABASE_URL"; exit 1; }
-          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Missing repository variable VITE_SUPABASE_PUBLISHABLE_KEY"; exit 1; }
+          test "$VITE_SUPABASE_URL" = "https://pvfmyvymhwrwaqtzmmho.supabase.co" || { echo "::error::Expected the institutional Supabase origin"; exit 1; }
+          case "$VITE_SUPABASE_PUBLISHABLE_KEY" in
+            sb_publishable_*) ;;
+            *) echo "::error::Expected a Supabase publishable key"; exit 1 ;;
+          esac
       - name: Build site
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
+      - name: Registrar la revisión web
+        run: node -e 'require("fs").writeFileSync("dist/version.json", JSON.stringify({sha:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF_NAME}))'
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
