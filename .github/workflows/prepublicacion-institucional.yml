@@ -95,6 +95,15 @@ jobs:
             exception when sqlstate '55000' then
               raise notice 'OK: la protección bloquea el cambio de modelo con un cuaderno ordinario';
             end;
+            insert into public.periodos_lectivos (id_periodo,anio_inicio,anio_fin,modelo_evaluacion,estado)
+            values ('cierre-costa-fixture',2027,2028,'costa_2027','planificado');
+            if not exists (select 1 from public.periodos_lectivos
+              where id_periodo='cierre-costa-fixture' and modelo_evaluacion='costa_2027' and estado='planificado')
+              or not exists (select 1 from public.periodos_lectivos
+                where id_periodo='cierre-historico-fixture' and modelo_evaluacion='vigente' and estado='activo') then
+              raise exception 'No se pudieron distinguir los dos modelos lectivos';
+            end if;
+            raise notice 'OK: un período Costa planificado puede coexistir con el histórico usando otro identificador';
             if to_regclass('private.periodos_enlace_reporte_qa') is not null
               or to_regclass('private.periodos_certificado_publico_qa') is not null
               or to_regprocedure('public.leer_enlace_informe_qa(text)') is not null then
