@@ -102,6 +102,7 @@ import com.example.ui.screens.MasScreen
 import com.example.ui.screens.MisAsignaturasScreen
 import com.example.ui.screens.MisCursosScreen
 import com.example.ui.screens.PerfilDocenteScreen
+import com.example.ui.screens.ProfilePhoto
 import com.example.ui.theme.academicColors
 
 private fun navIconResFor(tab: NavTab, selected: Boolean): Int = when (tab) {
@@ -534,6 +535,7 @@ internal fun AcademicApp(
                                 onUpdatePrefs = viewModel::updatePreferences,
                                 biometricEnabled = biometricEnabled, onBiometricChange = onBiometricChange,
                                 onCheckUpdates = updates?.let { { manualUpdate = true } },
+                                profilePhoto = { ProfilePhoto(viewModel, academicData.teacherProfile.initials) },
                             )
                         }
                         AppScreen.ACERCA_DE -> AcercaDeScreen()

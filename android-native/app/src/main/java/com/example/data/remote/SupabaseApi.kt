@@ -12,6 +12,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
+internal data class ProfilePhotoResponse(val bytes: ByteArray?, val etag: String?, val unchanged: Boolean = false)
+
 internal class SupabaseFailure(val status: Int, val code: String) : Exception("Supabase HTTP $status ($code)")
 internal fun jsonObject(vararg fields: Pair<String, Any?>) = JSONObject().apply {
     fields.forEach { (name, value) -> put(name, value ?: JSONObject.NULL) }
@@ -73,6 +75,78 @@ internal class SupabaseApi(baseUrl: String, private val key: String) : AcademicS
             }
         } catch (_: java.io.IOException) {
             null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun profilePhoto(owner: String, token: String, etag: String?): ProfilePhotoResponse {
+        require(owner.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")))
+        return photoRequest("GET", "/object/authenticated/fotografias-perfil/$owner/avatar.jpg", token) { connection ->
+            etag?.let { connection.setRequestProperty("If-None-Match", it) }
+            when (val status = connection.responseCode) {
+                200 -> ProfilePhotoResponse(photoBytes(connection), connection.getHeaderField("ETag"))
+                304 -> ProfilePhotoResponse(null, etag, unchanged = true)
+                404 -> ProfilePhotoResponse(null, null)
+                400 -> {
+                    val error = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val code = runCatching { JSONObject(error).optString("statusCode") }.getOrNull()
+                    if (code == "404") ProfilePhotoResponse(null, null) else throw SupabaseFailure(status, "profile_photo")
+                }
+                else -> throw SupabaseFailure(status, "profile_photo")
+            }
+        }
+    }
+
+    suspend fun setProfilePhoto(owner: String, token: String, bytes: ByteArray?) {
+        require(owner.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")))
+        val folder = "/object/fotografias-perfil"
+        val path = "$owner/avatar.jpg"
+        val payload = bytes ?: jsonObject("prefixes" to JSONArray(listOf(path))).toString().toByteArray()
+        require(payload.isNotEmpty() && payload.size <= 256 * 1024)
+        photoRequest(if (bytes == null) "DELETE" else "POST", if (bytes == null) folder else "$folder/$path", token) { connection ->
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", if (bytes == null) "application/json" else "image/jpeg")
+            if (bytes != null) {
+                connection.setRequestProperty("x-upsert", "true")
+                connection.setRequestProperty("Cache-Control", "max-age=0")
+            }
+            connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { it.write(payload) }
+            val status = connection.responseCode
+            if (status !in 200..299) throw SupabaseFailure(status, "profile_photo")
+        }
+    }
+
+    private fun photoBytes(connection: HttpsURLConnection): ByteArray {
+        val limit = 256 * 1024
+        check(connection.contentType?.substringBefore(';') == "image/jpeg" && connection.contentLengthLong <= limit)
+        return connection.inputStream.use { input ->
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                check(bytes.size() + read <= limit)
+                bytes.write(buffer, 0, read)
+            }
+            bytes.toByteArray()
+        }
+    }
+
+    private suspend fun <T> photoRequest(
+        method: String, path: String, token: String, execute: (HttpsURLConnection) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        val connection = URL("$endpoint/storage/v1$path").openConnection() as HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 12_000
+            connection.requestMethod = method
+            connection.setRequestProperty("apikey", key)
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            execute(connection)
         } finally {
             connection.disconnect()
         }

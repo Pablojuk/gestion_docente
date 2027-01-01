@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { useProfilePhoto } from './ProfilePhoto'
 
 const ConfiguracionPage = lazy(() => import('./ConfiguracionPage').then(module => ({ default: module.ConfiguracionPage })))
 const CambioCorreoDocente = lazy(() => import('./CambioCorreoDocente').then(module => ({ default: module.CambioCorreoDocente })))
@@ -47,6 +48,10 @@ const navigation: NavItem[] = [
 
 export default function AppShell({ user, roles, onSignOut }: { user: User; roles: string[]; onSignOut: () => Promise<void> }) {
   const { logos } = useLogos()
+  const profilePhoto = useProfilePhoto(user.id)
+  const displayName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : ''
+  const initials = (displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('') || user.email?.[0] || 'U').toUpperCase()
+  const avatar = profilePhoto.photoUrl ? <img className="personal-avatar-image" src={profilePhoto.photoUrl} alt="" /> : initials
   const [selectedKey, setSelectedKey] = useState<ModuleKey>('inicio')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 900px)').matches)
@@ -239,7 +244,7 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
         <div className="sidebar-bottom">
           <div className="secure-label"><ShieldCheck size={16} /><span>{isAdmin ? 'Administración institucional' : isTeacher ? 'Acceso docente' : 'Acceso institucional'}</span></div><img className="ministry-logo sidebar-ministry-logo" src={logos.mineduc} alt="Ministerio de Educación, Deporte y Cultura" />
           <div className="user-card">
-            <div className="user-avatar">{(user.email?.[0] ?? 'U').toUpperCase()}</div>
+            <div className="user-avatar">{avatar}</div>
             <div className="user-copy"><strong>{user.email ?? 'Usuario'}</strong><span>Cuenta autenticada</span></div>
             <button className="logout-icon" onClick={handleSignOut} disabled={signingOut} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={16} /></button>
           </div>
@@ -258,10 +263,22 @@ export default function AppShell({ user, roles, onSignOut }: { user: User; roles
             <label className="top-search"><Search size={16} /><input aria-label="Buscar módulo" placeholder="Buscar módulo…" value={search} onChange={event => setSearch(event.target.value)} /></label>
             {search && <div className="search-results">{filtered.slice(0, 5).map(item => <button key={item.key} onClick={() => { goTo(item.key); setSearch('') }}>{item.label}<ChevronRight size={14} /></button>)}</div>}
             <details className="top-profile">
-              <summary className="top-user-avatar" aria-label="Mi cuenta">{(user.email?.[0] ?? 'U').toUpperCase()}</summary>
+              <summary className="top-user-avatar" aria-label="Mi cuenta">{avatar}</summary>
               <div className="top-profile-menu">
                 <strong>{user.email ?? 'Usuario'}</strong>
                 <span>{isAdmin ? 'Administración institucional' : isTeacher ? 'Docente' : 'Consulta institucional'}</span>
+                <label className="personal-photo-picker">
+                  {profilePhoto.photoUrl ? 'Cambiar fotografía' : 'Cargar fotografía'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={profilePhoto.busy}
+                    onChange={event => {
+                      const file = event.currentTarget.files?.[0]
+                      event.currentTarget.value = ''
+                      if (file) void profilePhoto.change(file)
+                    }} />
+                </label>
+                {profilePhoto.photoUrl && <button type="button" className="top-profile-logout" disabled={profilePhoto.busy}
+                  onClick={() => void profilePhoto.change(null)}>Eliminar fotografía</button>}
+                {profilePhoto.message && <span role="status">{profilePhoto.message}</span>}
                 <button type="button" className="top-profile-logout" onClick={handleSignOut} disabled={signingOut}>
                   <LogOut size={16} /> Cerrar sesión
                 </button>

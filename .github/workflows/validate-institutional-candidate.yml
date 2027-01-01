@@ -1,7 +1,7 @@
 name: Validación de candidata institucional
 on:
   push:
-    branches: ['release/integracion-institucional-*']
+    branches: ['release/integracion-institucional-*', 'release/perfil-fotografia-qa']
   workflow_dispatch:
 
 permissions:

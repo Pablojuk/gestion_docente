@@ -279,6 +279,7 @@ fun ConfiguracionPersonalScreen(
     biometricEnabled: Boolean = false,
     onBiometricChange: ((Boolean) -> Unit)? = null,
     onCheckUpdates: (() -> Unit)? = null,
+    profilePhoto: (@Composable () -> Unit)? = null,
 ) {
     val ac = MaterialTheme.academicColors
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
@@ -293,6 +294,10 @@ fun ConfiguracionPersonalScreen(
             item {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ac.cardBorder)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        if (profilePhoto != null) {
+                            profilePhoto()
+                            HorizontalDivider(color = ac.subtleDivider)
+                        }
                         PrefRow("Tablas compactas", "Reduce márgenes en cuadrículas de notas y horario", prefs.compactTables) {
                             onUpdatePrefs { p -> p.copy(compactTables = it) }
                         }

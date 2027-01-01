@@ -83,6 +83,10 @@ internal class AcademicViewModel(
     private val onSignOut: () -> Unit,
     private val onAccessLost: (String) -> Unit,
 ) : ViewModel() {
+    suspend fun cachedProfilePhoto() = repository.cachedProfilePhoto(academic.owner)
+    suspend fun profilePhoto(etag: String?) = repository.profilePhoto(academic.owner, etag)
+    suspend fun setProfilePhoto(bytes: ByteArray?) = repository.setProfilePhoto(academic.owner, bytes)
+
     private val activeData = MutableStateFlow(data)
     val academicData = activeData.asStateFlow()
     private val academic get() = activeData.value

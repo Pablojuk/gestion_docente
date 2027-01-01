@@ -2,6 +2,7 @@ package com.example.data
 
 import android.app.Application
 import android.content.Context
+import android.util.AtomicFile
 import androidx.room.withTransaction
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -22,6 +23,7 @@ import com.example.data.local.LocalStorageUnavailable
 import com.example.data.local.PeriodSnapshotRow
 import com.example.data.local.StorageScope
 import com.example.data.local.DeviceVault
+import com.example.data.local.persist
 import com.example.data.local.OutboxRow
 import com.example.data.local.SnapshotRow
 import com.example.data.local.TeacherPreferences
@@ -82,6 +84,35 @@ internal class AcademicRepository(private val context: Application) {
 
     fun preferences(owner: String) = preferences.flow(preferenceKey(owner))
     suspend fun savePreferences(owner: String, values: PersonalPreferences) = preferences.save(preferenceKey(owner), values)
+
+    private fun photoFile(owner: String) = AtomicFile(java.io.File(scope.directory, "perfil-${storageOwner(owner)}"))
+    private val profilePhotoWrites = Mutex()
+
+    suspend fun cachedProfilePhoto(owner: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (auth.savedOwner() != owner) return@withContext null
+        runCatching { vault.openBytes(owner, "fotografia-perfil", photoFile(owner).readFully()) }.getOrNull()
+    }
+
+    suspend fun profilePhoto(owner: String, etag: String?) = profilePhotoWrites.withLock {
+        val access = auth.access(owner) ?: throw AccessDenied("Verifica tu sesión para consultar la fotografía.")
+        api.profilePhoto(owner, access.token, etag).also { result ->
+            if (!result.unchanged) cacheProfilePhoto(owner, result.bytes)
+        }
+    }
+
+    suspend fun setProfilePhoto(owner: String, bytes: ByteArray?) = profilePhotoWrites.withLock {
+        val access = auth.access(owner) ?: throw AccessDenied("Verifica tu sesión para cambiar la fotografía.")
+        api.setProfilePhoto(owner, access.token, bytes)
+        cacheProfilePhoto(owner, bytes)
+    }
+
+    private suspend fun cacheProfilePhoto(owner: String, bytes: ByteArray?) = cacheWrites.withLock {
+        withContext(Dispatchers.IO) {
+            if (auth.savedOwner() != owner) return@withContext
+            val file = photoFile(owner)
+            if (bytes == null) file.delete() else file.persist(vault.sealBytes(owner, "fotografia-perfil", bytes))
+        }
+    }
 
     suspend fun signIn(email: String, password: String): TeacherAccess =
         requireNotNull(changeSession { owner -> auth.signIn(email, password, owner) })
@@ -199,6 +230,7 @@ internal class AcademicRepository(private val context: Application) {
                 store.academic().clearSnapshot(storageOwner(owner))
                 store.academic().clearPeriods(storageOwner(owner))
             }
+            photoFile(owner).delete()
             vault.forgetAccount(owner)
             java.io.File(context.cacheDir, "teacher_pdfs").deleteRecursively()
         }
