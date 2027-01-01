@@ -82,7 +82,8 @@ internal class SupabaseApi(baseUrl: String, private val key: String) : AcademicS
 
     suspend fun profilePhoto(owner: String, token: String, etag: String?): ProfilePhotoResponse {
         require(owner.matches(Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")))
-        return photoRequest("GET", "/object/authenticated/fotografias-perfil/$owner/avatar.jpg", token) { connection ->
+        return photoRequest("GET", "/object/authenticated/fotografias-perfil/$owner/avatar.jpg?v=${System.currentTimeMillis()}", token) { connection ->
+            connection.setRequestProperty("Cache-Control", "no-cache")
             etag?.let { connection.setRequestProperty("If-None-Match", it) }
             when (val status = connection.responseCode) {
                 200 -> ProfilePhotoResponse(photoBytes(connection), connection.getHeaderField("ETag"))

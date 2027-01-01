@@ -10,6 +10,12 @@ async function optimizePhoto(file: File) {
   if (!FORMATS.includes(file.type) || !file.size || file.size > MAX_INPUT) {
     throw new Error('Selecciona una imagen JPEG, PNG o WebP de hasta 12 MB.')
   }
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+  const ascii = (start: number, length: number) => String.fromCharCode(...header.slice(start, start + length))
+  const matchingFormat = file.type === 'image/jpeg' ? header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff
+    : file.type === 'image/png' ? [137, 80, 78, 71, 13, 10, 26, 10].every((b, i) => header[i] === b)
+      : ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP'
+  if (!matchingFormat) throw new Error('El contenido del archivo no coincide con el formato elegido.')
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error('No se pudo leer la imagen elegida.')
   })
@@ -52,22 +58,38 @@ export function useProfilePhoto(owner: string) {
     const refresh = async () => {
       if (document.visibilityState === 'hidden' || changing.current || !supabase) return
       const id = ++request.current
-      const storage = supabase.storage.from(BUCKET)
-      const { data, error } = await storage.info(path)
-      if (id !== request.current) return
-      if (error) {
-        if ('statusCode' in error && ['404', 'NoSuchKey'].includes(String(error.statusCode))) {
-          revision.current = null
-          setPhoto({ owner, blob: null })
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (session?.user.id !== owner || id !== request.current) return
+        const fetchPhoto = (operation: 'info' | 'authenticated') => fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/${operation}/${BUCKET}/${path}?v=${Date.now()}`,
+          { cache: 'no-store', headers: {
+            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${session.access_token}`,
+          } },
+        )
+        const response = await fetchPhoto('info')
+        if (id !== request.current) return
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}))
+          if (id === request.current && (response.status === 404 || String(error.statusCode) === '404')) {
+            revision.current = null
+            setPhoto({ owner, blob: null })
+          }
+          return
         }
-        return
-      }
-      const version = data.etag || data.updatedAt || data.lastModified
-      if (version && version === revision.current) return
-      const image = await storage.download(path)
-      if (id === request.current && image.data?.type === 'image/jpeg' && image.data.size <= MAX_UPLOAD) {
-        revision.current = version ?? null
-        setPhoto({ owner, blob: image.data })
+        const metadata = await response.json()
+        const version = metadata.etag ?? metadata.updated_at ?? metadata.last_modified
+        if (id !== request.current || (version && version === revision.current)) return
+        const image = await fetchPhoto('authenticated')
+        if (!image.ok || Number(image.headers.get('Content-Length')) > MAX_UPLOAD) return
+        const blob = await image.blob()
+        if (id === request.current && blob.type === 'image/jpeg' && blob.size <= MAX_UPLOAD) {
+          revision.current = version ?? null
+          setPhoto({ owner, blob })
+        }
+      } catch {
+        // Retain the last confirmed photograph until connectivity returns.
       }
     }
     void refresh()
