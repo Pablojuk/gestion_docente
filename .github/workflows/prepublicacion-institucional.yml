@@ -1,0 +1,93 @@
+name: Ensayo aislado de prepublicación institucional
+
+on:
+  push:
+    branches: [release/cierre-produccion-1.0.0]
+
+permissions:
+  contents: read
+
+jobs:
+  supabase-aislado:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconciliar la secuencia contra una base ficticia
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN
+          stack="$RUNNER_TEMP/gestion-cierre"
+          mkdir -p "$stack/supabase/migrations"
+          cp supabase/config.toml "$stack/supabase/config.toml"
+          sed -i 's/^project_id = .*/project_id = "gd-cierre-fixture"/' "$stack/supabase/config.toml"
+          cat >> "$stack/supabase/config.toml" <<'TOML'
+
+          [inbucket]
+          enabled = true
+          port = 54324
+
+          [auth.oauth_server]
+          enabled = true
+          authorization_url_path = "/android-consent"
+          allow_dynamic_registration = false
+
+          [auth.hook.custom_access_token]
+          enabled = true
+          uri = "pg-functions://postgres/public/android_access_token_hook"
+          TOML
+          for file in supabase/migrations/*.sql; do
+            name=${file##*/}
+            if [[ ${name%%_*} -le 20261210154000 ]]; then cp "$file" "$stack/supabase/migrations/"; fi
+          done
+          # Los roles y el hook OAuth ya existen en producción. En el ensayo se aprovisionan en loopback.
+          cp android-native/security-lab/android_teacher_oauth.sql "$stack/supabase/migrations/20261220170000_oauth_base_fixture.sql"
+          legacy="$stack/supabase/migrations/20261204231621_numerar_estudiantes_y_eliminar_lista.sql"
+          { printf 'begin;\n'; cat "$legacy"; printf '\ncommit;\n'; } > "$stack/transaction.sql"
+          mv "$stack/transaction.sql" "$legacy"
+          npx --yes supabase@3.5.0 --workdir "$stack" start -x studio,postgres-meta,logflare,vector,realtime,supavisor,imgproxy,edge-runtime > "$stack/start.log" 2>&1 || { tail -n 22 "$stack/start.log"; exit 1; }
+
+          db() { docker exec -i supabase_db_gd-cierre-fixture psql -XAt -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
+          db -c "insert into public.periodos_lectivos(id_periodo,anio_inicio,anio_fin,estado) values('cierre-historico-fixture',2027,2028,'activo')"
+          for file in supabase/migrations/*.sql; do
+            name=${file##*/}
+            if [[ ${name%%_*} -gt 20261210154000 ]]; then
+              echo "Aplicando $name en el stack desechable"
+              db < "$file" > "$stack/migration.log" 2>&1 || { tail -n 28 "$stack/migration.log"; exit 1; }
+            fi
+          done
+          db <<'SQL'
+          do $$
+          begin
+            if not exists (select 1 from public.periodos_lectivos
+              where id_periodo='cierre-historico-fixture' and modelo_evaluacion='vigente' and estado='activo') then
+              raise exception 'La migración modificó el modelo o estado de un período existente';
+            end if;
+            if to_regclass('private.periodos_enlace_reporte_qa') is not null
+              or to_regclass('private.periodos_certificado_publico_qa') is not null
+              or to_regprocedure('public.leer_enlace_informe_qa(text)') is not null then
+              raise exception 'El esquema institucional conserva un mecanismo de compartición solo de QA';
+            end if;
+          end;
+          $$;
+          select pg_notify('pgrst', 'reload schema');
+          SQL
+          for file in tests/regression/prepublicacion-{roles,contratos}.sql; do
+            db -F '|' < "$file" | tee "$stack/controles"
+            if grep -Eq '\|(FALTA|SIN EXECUTE PARA ANDROID|f)$' "$stack/controles"; then exit 1; fi
+          done
+          npx --yes supabase@3.5.0 --workdir "$stack" status -o json > "$stack/status.json"
+          node scripts/prepublicacion-aislada.mjs "$stack/status.json"
+      - name: Limpiar el stack temporal
+        if: always()
+        run: |
+          stack="$RUNNER_TEMP/gestion-cierre"
+          if test -f "$stack/supabase/config.toml"; then
+            npx --yes supabase@3.5.0 --workdir "$stack" stop --no-backup || true
+          fi
