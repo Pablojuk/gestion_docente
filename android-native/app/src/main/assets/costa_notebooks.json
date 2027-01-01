@@ -1,0 +1,1883 @@
+{
+  "gruposHabilidades": [
+    {
+      "id": "cognitivas",
+      "nombre": "Cognitivas",
+      "cupo": 4,
+      "habilidades": [
+        {
+          "id": "autoconocimiento",
+          "titulo": "Autoconocimiento",
+          "obligatoria": true
+        },
+        {
+          "id": "pensamiento_critico",
+          "titulo": "Pensamiento crítico",
+          "obligatoria": true
+        },
+        {
+          "id": "toma_decisiones",
+          "titulo": "Toma de decisiones",
+          "obligatoria": true
+        },
+        {
+          "id": "manejo_problemas",
+          "titulo": "Manejo de problemas"
+        },
+        {
+          "id": "pensamiento_creativo",
+          "titulo": "Pensamiento creativo"
+        }
+      ]
+    },
+    {
+      "id": "sociales",
+      "nombre": "Sociales",
+      "cupo": 4,
+      "habilidades": [
+        {
+          "id": "manejo_conflictos",
+          "titulo": "Manejo de conflictos",
+          "obligatoria": true
+        },
+        {
+          "id": "trabajo_equipo",
+          "titulo": "Trabajo en equipo"
+        },
+        {
+          "id": "conciencia_social",
+          "titulo": "Conciencia social"
+        },
+        {
+          "id": "pensamiento_etico",
+          "titulo": "Pensamiento ético"
+        },
+        {
+          "id": "empatia",
+          "titulo": "Empatía"
+        },
+        {
+          "id": "relaciones_interpersonales",
+          "titulo": "Relaciones interpersonales"
+        },
+        {
+          "id": "comunicacion_efectiva_asertiva",
+          "titulo": "Comunicación efectiva y asertiva"
+        },
+        {
+          "id": "conciencia_global",
+          "titulo": "Ciudadanía global"
+        }
+      ]
+    },
+    {
+      "id": "emocionales",
+      "nombre": "Emocionales",
+      "cupo": 1,
+      "habilidades": [
+        {
+          "id": "manejo_emociones_sentimientos",
+          "titulo": "Manejo de emociones y sentimientos"
+        },
+        {
+          "id": "manejo_estres_tension",
+          "titulo": "Manejo del estrés y las tensiones"
+        }
+      ]
+    }
+  ],
+  "lectura": {
+    "CUR-000": [
+      {
+        "id": "lectura-1",
+        "titulo": "Lee y escucha diversos géneros literarios"
+      },
+      {
+        "id": "lectura-2",
+        "titulo": "Comprende ideas principales y secundarias"
+      },
+      {
+        "id": "lectura-3",
+        "titulo": "Relaciona lo leído con su experiencia y entorno"
+      },
+      {
+        "id": "lectura-4",
+        "titulo": "Usa el contexto para comprender palabras, conceptos y expresiones"
+      },
+      {
+        "id": "lectura-5",
+        "titulo": "Participa activamente en los ejercicios de lectura"
+      },
+      {
+        "id": "lectura-6",
+        "titulo": "Elige textos de su interés y desarrolla su gusto lector"
+      },
+      {
+        "id": "lectura-7",
+        "titulo": "Expresa oralmente su opinión sobre la lectura"
+      },
+      {
+        "id": "lectura-8",
+        "titulo": "Expresa por escrito su opinión sobre la lectura"
+      }
+    ],
+    "CUR-00A": [
+      {
+        "id": "lectura-1",
+        "titulo": "Lee y escucha diversos géneros literarios"
+      },
+      {
+        "id": "lectura-2",
+        "titulo": "Comprende ideas principales y secundarias"
+      },
+      {
+        "id": "lectura-3",
+        "titulo": "Relaciona lo leído con su experiencia y entorno"
+      },
+      {
+        "id": "lectura-4",
+        "titulo": "Usa el contexto para comprender palabras, conceptos y expresiones"
+      },
+      {
+        "id": "lectura-5",
+        "titulo": "Participa activamente en los ejercicios de lectura"
+      },
+      {
+        "id": "lectura-6",
+        "titulo": "Elige textos de su interés y desarrolla su gusto lector"
+      },
+      {
+        "id": "lectura-7",
+        "titulo": "Expresa oralmente su opinión sobre la lectura"
+      },
+      {
+        "id": "lectura-8",
+        "titulo": "Expresa por escrito su opinión sobre la lectura"
+      }
+    ],
+    "CUR-00B": [
+      {
+        "id": "lectura-1",
+        "titulo": "Lee y escucha diversos géneros literarios"
+      },
+      {
+        "id": "lectura-2",
+        "titulo": "Comprende ideas principales y secundarias"
+      },
+      {
+        "id": "lectura-3",
+        "titulo": "Relaciona lo leído con su experiencia y entorno"
+      },
+      {
+        "id": "lectura-4",
+        "titulo": "Usa el contexto para comprender palabras, conceptos y expresiones"
+      },
+      {
+        "id": "lectura-5",
+        "titulo": "Participa activamente en los ejercicios de lectura"
+      },
+      {
+        "id": "lectura-6",
+        "titulo": "Elige textos de su interés y desarrolla su gusto lector"
+      },
+      {
+        "id": "lectura-7",
+        "titulo": "Expresa oralmente su opinión sobre la lectura"
+      },
+      {
+        "id": "lectura-8",
+        "titulo": "Expresa por escrito su opinión sobre la lectura"
+      }
+    ],
+    "CUR-001": [
+      {
+        "id": "lectura-media-1",
+        "titulo": "Muestra seguridad al expresar sus emociones y sentimientos durante actividades lectoras"
+      },
+      {
+        "id": "lectura-media-2",
+        "titulo": "Demuestra empatía y comprensión hacia sus pares"
+      },
+      {
+        "id": "lectura-media-3",
+        "titulo": "Evidencia en comentarios conexión emocional con los textos"
+      },
+      {
+        "id": "lectura-media-4",
+        "titulo": "Lee con fluidez y entonación adecuada"
+      },
+      {
+        "id": "lectura-media-5",
+        "titulo": "Demuestra comprensión y la expresa durante la lectura en voz alta"
+      },
+      {
+        "id": "lectura-media-6",
+        "titulo": "Relaciona el lenguaje verbal y no verbal a través de la lectura"
+      },
+      {
+        "id": "lectura-media-7",
+        "titulo": "Reconoce y expresa su opinión sobre el punto de vista del autor"
+      },
+      {
+        "id": "lectura-media-8",
+        "titulo": "Desarrolla la conciencia narrativa y la capacidad de organizar sucesos"
+      },
+      {
+        "id": "lectura-media-9",
+        "titulo": "Aplica sus conocimientos lingüísticos para comprender el contenido literal"
+      },
+      {
+        "id": "lectura-media-10",
+        "titulo": "Aplica sus conocimientos lingüísticos para generar inferencias"
+      },
+      {
+        "id": "lectura-media-11",
+        "titulo": "Refleja un gusto personal y una selección activa de textos"
+      },
+      {
+        "id": "lectura-media-12",
+        "titulo": "Lee en distintos momentos, lugares y formatos"
+      },
+      {
+        "id": "lectura-media-13",
+        "titulo": "Es capaz de recordar las lecturas que más le gustaron"
+      },
+      {
+        "id": "lectura-media-14",
+        "titulo": "Es capaz de recomendar textos a sus compañeras y compañeros"
+      }
+    ],
+    "CUR-002": [
+      {
+        "id": "lectura-media-1",
+        "titulo": "Muestra seguridad al expresar sus emociones y sentimientos durante actividades lectoras"
+      },
+      {
+        "id": "lectura-media-2",
+        "titulo": "Demuestra empatía y comprensión hacia sus pares"
+      },
+      {
+        "id": "lectura-media-3",
+        "titulo": "Evidencia en comentarios conexión emocional con los textos"
+      },
+      {
+        "id": "lectura-media-4",
+        "titulo": "Lee con fluidez y entonación adecuada"
+      },
+      {
+        "id": "lectura-media-5",
+        "titulo": "Demuestra comprensión y la expresa durante la lectura en voz alta"
+      },
+      {
+        "id": "lectura-media-6",
+        "titulo": "Relaciona el lenguaje verbal y no verbal a través de la lectura"
+      },
+      {
+        "id": "lectura-media-7",
+        "titulo": "Reconoce y expresa su opinión sobre el punto de vista del autor"
+      },
+      {
+        "id": "lectura-media-8",
+        "titulo": "Desarrolla la conciencia narrativa y la capacidad de organizar sucesos"
+      },
+      {
+        "id": "lectura-media-9",
+        "titulo": "Aplica sus conocimientos lingüísticos para comprender el contenido literal"
+      },
+      {
+        "id": "lectura-media-10",
+        "titulo": "Aplica sus conocimientos lingüísticos para generar inferencias"
+      },
+      {
+        "id": "lectura-media-11",
+        "titulo": "Refleja un gusto personal y una selección activa de textos"
+      },
+      {
+        "id": "lectura-media-12",
+        "titulo": "Lee en distintos momentos, lugares y formatos"
+      },
+      {
+        "id": "lectura-media-13",
+        "titulo": "Es capaz de recordar las lecturas que más le gustaron"
+      },
+      {
+        "id": "lectura-media-14",
+        "titulo": "Es capaz de recomendar textos a sus compañeras y compañeros"
+      }
+    ],
+    "CUR-003": [
+      {
+        "id": "lectura-media-1",
+        "titulo": "Muestra seguridad al expresar sus emociones y sentimientos durante actividades lectoras"
+      },
+      {
+        "id": "lectura-media-2",
+        "titulo": "Demuestra empatía y comprensión hacia sus pares"
+      },
+      {
+        "id": "lectura-media-3",
+        "titulo": "Evidencia en comentarios conexión emocional con los textos"
+      },
+      {
+        "id": "lectura-media-4",
+        "titulo": "Lee con fluidez y entonación adecuada"
+      },
+      {
+        "id": "lectura-media-5",
+        "titulo": "Demuestra comprensión y la expresa durante la lectura en voz alta"
+      },
+      {
+        "id": "lectura-media-6",
+        "titulo": "Relaciona el lenguaje verbal y no verbal a través de la lectura"
+      },
+      {
+        "id": "lectura-media-7",
+        "titulo": "Reconoce y expresa su opinión sobre el punto de vista del autor"
+      },
+      {
+        "id": "lectura-media-8",
+        "titulo": "Desarrolla la conciencia narrativa y la capacidad de organizar sucesos"
+      },
+      {
+        "id": "lectura-media-9",
+        "titulo": "Aplica sus conocimientos lingüísticos para comprender el contenido literal"
+      },
+      {
+        "id": "lectura-media-10",
+        "titulo": "Aplica sus conocimientos lingüísticos para generar inferencias"
+      },
+      {
+        "id": "lectura-media-11",
+        "titulo": "Refleja un gusto personal y una selección activa de textos"
+      },
+      {
+        "id": "lectura-media-12",
+        "titulo": "Lee en distintos momentos, lugares y formatos"
+      },
+      {
+        "id": "lectura-media-13",
+        "titulo": "Es capaz de recordar las lecturas que más le gustaron"
+      },
+      {
+        "id": "lectura-media-14",
+        "titulo": "Es capaz de recomendar textos a sus compañeras y compañeros"
+      }
+    ],
+    "CUR-004": [
+      {
+        "id": "lectura-superior-1",
+        "titulo": "Conoce y es capaz de describir sus propias preferencias lectoras"
+      },
+      {
+        "id": "lectura-superior-2",
+        "titulo": "Aplica criterios para seleccionar textos para el ocio"
+      },
+      {
+        "id": "lectura-superior-3",
+        "titulo": "Aplica criterios para seleccionar textos para la investigación"
+      },
+      {
+        "id": "lectura-superior-4",
+        "titulo": "Aplica criterios para seleccionar textos para la reflexión"
+      },
+      {
+        "id": "lectura-superior-5",
+        "titulo": "Utiliza la lectura para conocer cualquier temática de interés"
+      },
+      {
+        "id": "lectura-superior-6",
+        "titulo": "Utiliza la lectura para satisfacer necesidades de conocimiento académico"
+      },
+      {
+        "id": "lectura-superior-7",
+        "titulo": "Demuestra mejora en interpretación literal"
+      },
+      {
+        "id": "lectura-superior-8",
+        "titulo": "Demuestra mejora en interpretación inferencial"
+      },
+      {
+        "id": "lectura-superior-9",
+        "titulo": "Demuestra mejora en el desarrollo de una postura crítica"
+      },
+      {
+        "id": "lectura-superior-10",
+        "titulo": "Participa en escritura creativa para problemáticas personales"
+      },
+      {
+        "id": "lectura-superior-11",
+        "titulo": "Participa en escritura creativa para problemáticas de su comunidad"
+      },
+      {
+        "id": "lectura-superior-12",
+        "titulo": "Participa en expresión oral para problemáticas personales"
+      },
+      {
+        "id": "lectura-superior-13",
+        "titulo": "Participa en expresión oral para problemáticas de su comunidad"
+      },
+      {
+        "id": "lectura-superior-14",
+        "titulo": "Demuestra interés por el texto mediante preguntas o comentarios"
+      },
+      {
+        "id": "lectura-superior-15",
+        "titulo": "Logra una comprensión integral de lo leído"
+      },
+      {
+        "id": "lectura-superior-16",
+        "titulo": "Demuestra el desarrollo de una interpretación personal"
+      },
+      {
+        "id": "lectura-superior-17",
+        "titulo": "Fortalece su frecuencia de lectura"
+      }
+    ],
+    "CUR-005": [
+      {
+        "id": "lectura-superior-1",
+        "titulo": "Conoce y es capaz de describir sus propias preferencias lectoras"
+      },
+      {
+        "id": "lectura-superior-2",
+        "titulo": "Aplica criterios para seleccionar textos para el ocio"
+      },
+      {
+        "id": "lectura-superior-3",
+        "titulo": "Aplica criterios para seleccionar textos para la investigación"
+      },
+      {
+        "id": "lectura-superior-4",
+        "titulo": "Aplica criterios para seleccionar textos para la reflexión"
+      },
+      {
+        "id": "lectura-superior-5",
+        "titulo": "Utiliza la lectura para conocer cualquier temática de interés"
+      },
+      {
+        "id": "lectura-superior-6",
+        "titulo": "Utiliza la lectura para satisfacer necesidades de conocimiento académico"
+      },
+      {
+        "id": "lectura-superior-7",
+        "titulo": "Demuestra mejora en interpretación literal"
+      },
+      {
+        "id": "lectura-superior-8",
+        "titulo": "Demuestra mejora en interpretación inferencial"
+      },
+      {
+        "id": "lectura-superior-9",
+        "titulo": "Demuestra mejora en el desarrollo de una postura crítica"
+      },
+      {
+        "id": "lectura-superior-10",
+        "titulo": "Participa en escritura creativa para problemáticas personales"
+      },
+      {
+        "id": "lectura-superior-11",
+        "titulo": "Participa en escritura creativa para problemáticas de su comunidad"
+      },
+      {
+        "id": "lectura-superior-12",
+        "titulo": "Participa en expresión oral para problemáticas personales"
+      },
+      {
+        "id": "lectura-superior-13",
+        "titulo": "Participa en expresión oral para problemáticas de su comunidad"
+      },
+      {
+        "id": "lectura-superior-14",
+        "titulo": "Demuestra interés por el texto mediante preguntas o comentarios"
+      },
+      {
+        "id": "lectura-superior-15",
+        "titulo": "Logra una comprensión integral de lo leído"
+      },
+      {
+        "id": "lectura-superior-16",
+        "titulo": "Demuestra el desarrollo de una interpretación personal"
+      },
+      {
+        "id": "lectura-superior-17",
+        "titulo": "Fortalece su frecuencia de lectura"
+      }
+    ],
+    "CUR-006": [
+      {
+        "id": "lectura-superior-1",
+        "titulo": "Conoce y es capaz de describir sus propias preferencias lectoras"
+      },
+      {
+        "id": "lectura-superior-2",
+        "titulo": "Aplica criterios para seleccionar textos para el ocio"
+      },
+      {
+        "id": "lectura-superior-3",
+        "titulo": "Aplica criterios para seleccionar textos para la investigación"
+      },
+      {
+        "id": "lectura-superior-4",
+        "titulo": "Aplica criterios para seleccionar textos para la reflexión"
+      },
+      {
+        "id": "lectura-superior-5",
+        "titulo": "Utiliza la lectura para conocer cualquier temática de interés"
+      },
+      {
+        "id": "lectura-superior-6",
+        "titulo": "Utiliza la lectura para satisfacer necesidades de conocimiento académico"
+      },
+      {
+        "id": "lectura-superior-7",
+        "titulo": "Demuestra mejora en interpretación literal"
+      },
+      {
+        "id": "lectura-superior-8",
+        "titulo": "Demuestra mejora en interpretación inferencial"
+      },
+      {
+        "id": "lectura-superior-9",
+        "titulo": "Demuestra mejora en el desarrollo de una postura crítica"
+      },
+      {
+        "id": "lectura-superior-10",
+        "titulo": "Participa en escritura creativa para problemáticas personales"
+      },
+      {
+        "id": "lectura-superior-11",
+        "titulo": "Participa en escritura creativa para problemáticas de su comunidad"
+      },
+      {
+        "id": "lectura-superior-12",
+        "titulo": "Participa en expresión oral para problemáticas personales"
+      },
+      {
+        "id": "lectura-superior-13",
+        "titulo": "Participa en expresión oral para problemáticas de su comunidad"
+      },
+      {
+        "id": "lectura-superior-14",
+        "titulo": "Demuestra interés por el texto mediante preguntas o comentarios"
+      },
+      {
+        "id": "lectura-superior-15",
+        "titulo": "Logra una comprensión integral de lo leído"
+      },
+      {
+        "id": "lectura-superior-16",
+        "titulo": "Demuestra el desarrollo de una interpretación personal"
+      },
+      {
+        "id": "lectura-superior-17",
+        "titulo": "Fortalece su frecuencia de lectura"
+      }
+    ]
+  },
+  "ovp": {
+    "CUR-004": [
+      {
+        "id": "ovp-1",
+        "titulo": "Reconoce sus fortalezas y desafíos"
+      },
+      {
+        "id": "ovp-2",
+        "titulo": "Entiende y habla de sus necesidades y sentimientos"
+      },
+      {
+        "id": "ovp-3",
+        "titulo": "Reconoce las necesidades y sentimientos de otras personas"
+      },
+      {
+        "id": "ovp-4",
+        "titulo": "Se da cuenta de cómo su comportamiento afecta a los demás"
+      },
+      {
+        "id": "ovp-5",
+        "titulo": "Aprende de sus errores y mira posibilidades de crecimiento"
+      }
+    ],
+    "CUR-005": [
+      {
+        "id": "ovp-1",
+        "titulo": "Conoce cómo acceder a información necesaria"
+      },
+      {
+        "id": "ovp-2",
+        "titulo": "Conoce las opciones de estudio, posibles ocupaciones y planes de carrera"
+      },
+      {
+        "id": "ovp-3",
+        "titulo": "Encuentra la solución a problemas tomando en cuenta otros criterios"
+      },
+      {
+        "id": "ovp-4",
+        "titulo": "Comparte y expresa información de diferentes áreas de conocimiento"
+      },
+      {
+        "id": "ovp-5",
+        "titulo": "Explora las posibilidades de sus áreas de interés en los ámbitos personal, académico, social, entre otros"
+      }
+    ],
+    "CUR-006": [
+      {
+        "id": "ovp-1",
+        "titulo": "Expresa motivación para la toma de decisiones con respecto a su plan de vida"
+      },
+      {
+        "id": "ovp-2",
+        "titulo": "Identifica soluciones alternativas"
+      },
+      {
+        "id": "ovp-3",
+        "titulo": "Identifica la decisión que se debe tomar"
+      },
+      {
+        "id": "ovp-4",
+        "titulo": "Revisa los pros y contras cuando debe tomar una decisión"
+      },
+      {
+        "id": "ovp-5",
+        "titulo": "Expresa seguridad y autonomía en la toma de decisiones"
+      }
+    ]
+  },
+  "desarrollo": {
+    "CUR-INI1/CIA": [
+      {
+        "id": "23",
+        "nombre": "2 a 3 años",
+        "ambitos": [
+          {
+            "id": "vinculo",
+            "nombre": "Vinculación emocional y social",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Dice cómo se llama cuando le preguntan"
+              },
+              {
+                "id": "d2",
+                "titulo": "Nombra a las personas de su familia"
+              },
+              {
+                "id": "d3",
+                "titulo": "Participa en su aseo con supervisión"
+              },
+              {
+                "id": "d4",
+                "titulo": "Comunica sus gustos y busca consuelo cuando lo necesita"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Cuenta lo ocurrido con sus propios gestos o palabras"
+              },
+              {
+                "id": "d2",
+                "titulo": "Practica hábitos sencillos de convivencia y cortesía"
+              },
+              {
+                "id": "d3",
+                "titulo": "Cuida materiales y espacios durante el juego grupal"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Descubrimiento del medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Investiga las cualidades de objetos cercanos"
+              },
+              {
+                "id": "d2",
+                "titulo": "Agrupa materiales de uso familiar"
+              },
+              {
+                "id": "d3",
+                "titulo": "Reconoce animales y plantas de su entorno"
+              },
+              {
+                "id": "d4",
+                "titulo": "Cuenta en orden hasta cinco durante el juego"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Manifestación del lenguaje verbal y no verbal",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Se comunica con frases sencillas"
+              },
+              {
+                "id": "d2",
+                "titulo": "Sigue indicaciones breves en una rutina"
+              },
+              {
+                "id": "d3",
+                "titulo": "Nombra personajes u objetos de un cuento ilustrado"
+              },
+              {
+                "id": "d4",
+                "titulo": "Disfruta y acompaña canciones o rimas sencillas"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Exploración del cuerpo y motricidad",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Corre y cambia de dirección con mayor control"
+              },
+              {
+                "id": "d2",
+                "titulo": "Salta con los dos pies"
+              },
+              {
+                "id": "d3",
+                "titulo": "Ensarta piezas grandes y manipula objetos pequeños"
+              },
+              {
+                "id": "d4",
+                "titulo": "Traza marcas con distintos materiales"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "12",
+        "nombre": "1 a 2 años",
+        "ambitos": [
+          {
+            "id": "vinculo",
+            "nombre": "Vinculación emocional y social",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Repite su nombre al oírlo"
+              },
+              {
+                "id": "d2",
+                "titulo": "Identifica a personas cercanas"
+              },
+              {
+                "id": "d3",
+                "titulo": "Intenta asearse con ayuda"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Imita saludos y otras rutinas compartidas"
+              },
+              {
+                "id": "d2",
+                "titulo": "Muestra afecto en juegos con otras personas"
+              },
+              {
+                "id": "d3",
+                "titulo": "Señala o expresa cómo se siente"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Descubrimiento del medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Busca un objeto en su lugar habitual"
+              },
+              {
+                "id": "d2",
+                "titulo": "Experimenta con sonidos y texturas de objetos"
+              },
+              {
+                "id": "d3",
+                "titulo": "Explora elementos de su entorno con acompañamiento"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Manifestación del lenguaje verbal y no verbal",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Combina gestos con palabras para pedir ayuda"
+              },
+              {
+                "id": "d2",
+                "titulo": "Imita vocalizaciones y palabras familiares"
+              },
+              {
+                "id": "d3",
+                "titulo": "Responde a indicaciones de una acción"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Exploración del cuerpo y motricidad",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Da pasos con creciente independencia"
+              },
+              {
+                "id": "d2",
+                "titulo": "Traslada y apila objetos"
+              },
+              {
+                "id": "d3",
+                "titulo": "Toma objetos pequeños usando los dedos"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "612",
+        "nombre": "6 meses a 1 año",
+        "ambitos": [
+          {
+            "id": "vinculo",
+            "nombre": "Vinculación emocional y social",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Reacciona cuando oye su nombre"
+              },
+              {
+                "id": "d2",
+                "titulo": "Distingue a quienes lo cuidan"
+              },
+              {
+                "id": "d3",
+                "titulo": "Busca ayuda o contacto ante una incomodidad"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Comunica necesidades mediante el llanto y otras señales"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Descubrimiento del medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Intenta recuperar un objeto que vio esconder"
+              },
+              {
+                "id": "d2",
+                "titulo": "Agita o golpea un objeto para explorar su sonido"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Manifestación del lenguaje verbal y no verbal",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Balbucea en interacción con otras personas"
+              },
+              {
+                "id": "d2",
+                "titulo": "Responde con gestos al lenguaje familiar"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Exploración del cuerpo y motricidad",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Se sienta con mayor estabilidad"
+              },
+              {
+                "id": "d2",
+                "titulo": "Se desplaza hacia objetos de interés"
+              },
+              {
+                "id": "d3",
+                "titulo": "Pasa juguetes de una mano a otra"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "06",
+        "nombre": "Hasta 6 meses",
+        "ambitos": [
+          {
+            "id": "vinculo",
+            "nombre": "Vinculación emocional y social",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Mira o mueve el cuerpo al escuchar su nombre"
+              },
+              {
+                "id": "d2",
+                "titulo": "Responde a voces y rostros habituales"
+              },
+              {
+                "id": "d3",
+                "titulo": "Expresa comodidad o malestar mediante su cuerpo"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Usa el llanto para comunicar necesidades"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Descubrimiento del medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Sigue con la mirada objetos que se mueven"
+              },
+              {
+                "id": "d2",
+                "titulo": "Explora objetos cercanos con sus sentidos"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Manifestación del lenguaje verbal y no verbal",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Emite sonidos durante el intercambio con una persona adulta"
+              },
+              {
+                "id": "d2",
+                "titulo": "Reacciona a sonidos del entorno cercano"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Exploración del cuerpo y motricidad",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Sostiene la cabeza progresivamente"
+              },
+              {
+                "id": "d2",
+                "titulo": "Intenta alcanzar objetos al mover sus brazos"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "CUR-INI2/CIA": [
+      {
+        "id": "34",
+        "nombre": "3 a 4 años",
+        "ambitos": [
+          {
+            "id": "identidad",
+            "nombre": "Identidad y Autonomía",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Dice su nombre, edad y datos de su familia"
+              },
+              {
+                "id": "d2",
+                "titulo": "Se reconoce por sus rasgos físicos"
+              },
+              {
+                "id": "d3",
+                "titulo": "Manifiesta gustos y emociones con gestos o palabras"
+              },
+              {
+                "id": "d4",
+                "titulo": "Realiza rutinas de aseo con ayuda cuando la necesita"
+              }
+            ]
+          },
+          {
+            "id": "convivencia",
+            "nombre": "Convivencia",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Se integra a juegos con otras niñas y niños"
+              },
+              {
+                "id": "d2",
+                "titulo": "Practica turnos y reglas de convivencia sencillas"
+              },
+              {
+                "id": "d3",
+                "titulo": "Reconoce diferencias y brinda ayuda a otras personas"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Saluda y da las gracias en su vida cotidiana"
+              },
+              {
+                "id": "d2",
+                "titulo": "Nombra emociones y pide apoyo"
+              },
+              {
+                "id": "d3",
+                "titulo": "Cuida los materiales que comparte"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Relaciones con el medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Distingue plantas y animales cercanos"
+              },
+              {
+                "id": "d2",
+                "titulo": "Reconoce alimentos habituales y participa en su cuidado"
+              },
+              {
+                "id": "d3",
+                "titulo": "Colabora en acciones sencillas para cuidar el entorno"
+              }
+            ]
+          },
+          {
+            "id": "matematica",
+            "nombre": "Relaciones lógico-matemáticas",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Agrupa objetos por una característica"
+              },
+              {
+                "id": "d2",
+                "titulo": "Identifica colores y algunas figuras"
+              },
+              {
+                "id": "d3",
+                "titulo": "Cuenta objetos en situaciones de juego"
+              },
+              {
+                "id": "d4",
+                "titulo": "Imita secuencias sencillas"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Comprensión y expresión del lenguaje",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Se expresa con frases comprensibles"
+              },
+              {
+                "id": "d2",
+                "titulo": "Sigue instrucciones de dos acciones"
+              },
+              {
+                "id": "d3",
+                "titulo": "Describe imágenes y relata partes de un cuento"
+              },
+              {
+                "id": "d4",
+                "titulo": "Disfruta rimas, canciones y juegos de palabras"
+              }
+            ]
+          },
+          {
+            "id": "arte",
+            "nombre": "Expresión artística",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Representa situaciones en el juego simbólico"
+              },
+              {
+                "id": "d2",
+                "titulo": "Prueba materiales para crear dibujos o figuras"
+              },
+              {
+                "id": "d3",
+                "titulo": "Se mueve o canta siguiendo ritmos sencillos"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Expresión corporal y motricidad",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Salta, corre y se desplaza con coordinación"
+              },
+              {
+                "id": "d2",
+                "titulo": "Mantiene el equilibrio en recorridos sencillos"
+              },
+              {
+                "id": "d3",
+                "titulo": "Usa manos y dedos para manipular y ensartar materiales"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "45",
+        "nombre": "4 a 5 años",
+        "ambitos": [
+          {
+            "id": "identidad",
+            "nombre": "Identidad y Autonomía",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Comunica sus datos personales y de su familia"
+              },
+              {
+                "id": "d2",
+                "titulo": "Explica lo que siente y por qué"
+              },
+              {
+                "id": "d3",
+                "titulo": "Elige actividades y explica sus preferencias"
+              },
+              {
+                "id": "d4",
+                "titulo": "Se ocupa de su higiene y sus pertenencias con autonomía creciente"
+              }
+            ]
+          },
+          {
+            "id": "convivencia",
+            "nombre": "Convivencia",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Sigue acuerdos y asume roles en juegos grupales"
+              },
+              {
+                "id": "d2",
+                "titulo": "Propone reglas para jugar con otras personas"
+              },
+              {
+                "id": "d3",
+                "titulo": "Reconoce necesidades ajenas y ofrece apoyo"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Propone acuerdos para resolver desacuerdos"
+              },
+              {
+                "id": "d2",
+                "titulo": "Identifica formas respetuosas de expresar emociones"
+              },
+              {
+                "id": "d3",
+                "titulo": "Colabora en el cuidado de recursos compartidos"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Relaciones con el medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Compara características y necesidades de seres vivos"
+              },
+              {
+                "id": "d2",
+                "titulo": "Reconoce manifestaciones culturales locales"
+              },
+              {
+                "id": "d3",
+                "titulo": "Participa en acciones de protección del ambiente"
+              }
+            ]
+          },
+          {
+            "id": "matematica",
+            "nombre": "Relaciones lógico-matemáticas",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Continúa patrones de objetos o figuras"
+              },
+              {
+                "id": "d2",
+                "titulo": "Relaciona cantidades y numerales en el juego"
+              },
+              {
+                "id": "d3",
+                "titulo": "Agrupa y compara objetos por varias propiedades"
+              },
+              {
+                "id": "d4",
+                "titulo": "Usa nociones de tiempo y espacio en sus rutinas"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Comprensión y expresión del lenguaje",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Relata de manera ordenada experiencias y cuentos"
+              },
+              {
+                "id": "d2",
+                "titulo": "Sigue indicaciones de varias acciones"
+              },
+              {
+                "id": "d3",
+                "titulo": "Juega con rimas, sílabas y sonidos iniciales"
+              },
+              {
+                "id": "d4",
+                "titulo": "Comunica ideas mediante dibujos y marcas propias"
+              }
+            ]
+          },
+          {
+            "id": "arte",
+            "nombre": "Expresión artística",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Dramatiza historias con otras personas"
+              },
+              {
+                "id": "d2",
+                "titulo": "Experimenta con técnicas gráficas y plásticas"
+              },
+              {
+                "id": "d3",
+                "titulo": "Acompaña canciones con movimiento, percusión o ritmo"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Expresión corporal y motricidad",
+            "destrezas": [
+              {
+                "id": "d1",
+                "titulo": "Coordina su movimiento en circuitos y juegos"
+              },
+              {
+                "id": "d2",
+                "titulo": "Lanza y recibe objetos con mayor control"
+              },
+              {
+                "id": "d3",
+                "titulo": "Usa su mano con precisión en recortes y trazos"
+              },
+              {
+                "id": "d4",
+                "titulo": "Distingue posiciones y lados durante el movimiento"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "CUR-PREP/CIA": [
+      {
+        "id": "prep",
+        "nombre": "5 a 6 años",
+        "ambitos": [
+          {
+            "id": "identidad",
+            "nombre": "Identidad y Autonomía",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "CS.1.1.7",
+                "titulo": "Adopta hábitos de alimentación e higiene que le ayudan a cuidarse"
+              },
+              {
+                "id": "d2",
+                "codigo": "CS.1.1.8",
+                "titulo": "Participa con iniciativa en actividades cotidianas"
+              },
+              {
+                "id": "d3",
+                "codigo": "CS.1.1.9",
+                "titulo": "Asume responsabilidades en actividades individuales y compartidas"
+              },
+              {
+                "id": "d4",
+                "codigo": "CS.1.1.10",
+                "titulo": "Reconoce situaciones de riesgo en espacios cotidianos"
+              },
+              {
+                "id": "d5",
+                "codigo": "CS.1.1.11",
+                "titulo": "Aplica reglas de seguridad del centro educativo"
+              },
+              {
+                "id": "d6",
+                "codigo": "EFL.1.1.1",
+                "titulo": "Responde en inglés preguntas sencillas sobre sí mismo"
+              }
+            ]
+          },
+          {
+            "id": "convivencia",
+            "nombre": "Convivencia",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "CS.1.2.4",
+                "titulo": "Distingue conductas que favorecen o perjudican la convivencia"
+              },
+              {
+                "id": "d2",
+                "codigo": "CS.1.2.5",
+                "titulo": "Practica acuerdos de respeto en distintos espacios"
+              },
+              {
+                "id": "d3",
+                "codigo": "CS.1.2.6",
+                "titulo": "Reconoce y respeta diferencias entre personas"
+              },
+              {
+                "id": "d4",
+                "codigo": "CS.1.2.7",
+                "titulo": "Reconoce responsabilidades y derechos propios y ajenos"
+              },
+              {
+                "id": "d5",
+                "codigo": "CS.1.2.10",
+                "titulo": "Dialoga para resolver desacuerdos con ayuda cuando la necesita"
+              }
+            ]
+          },
+          {
+            "id": "civica",
+            "nombre": "Cívica y Acompañamiento Integral",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "CAI.1.2.1",
+                "titulo": "Habla de los valores y creencias que conoce en su familia"
+              },
+              {
+                "id": "d2",
+                "codigo": "CAI.1.2.2",
+                "titulo": "Reconoce qué hace bien y lo usa para adaptarse a nuevos retos"
+              },
+              {
+                "id": "d3",
+                "codigo": "CAI.1.2.3",
+                "titulo": "Expresa sus emociones y practica maneras de regularlas durante el día"
+              }
+            ]
+          },
+          {
+            "id": "entorno",
+            "nombre": "Descubrimiento y comprensión del medio natural y cultural",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "CN.1.3.1",
+                "titulo": "Diferencia seres vivos de objetos sin vida"
+              },
+              {
+                "id": "d2",
+                "codigo": "CN.1.3.3",
+                "titulo": "Distingue animales domésticos y silvestres del entorno"
+              },
+              {
+                "id": "d3",
+                "codigo": "CN.1.3.4",
+                "titulo": "Reconoce plantas de su entorno mediante la observación"
+              },
+              {
+                "id": "d4",
+                "codigo": "CN.1.3.5",
+                "titulo": "Propone cuidados para los espacios donde viven plantas y animales"
+              },
+              {
+                "id": "d5",
+                "codigo": "CS.1.3.1",
+                "titulo": "Identifica espacios de su vivienda y escuela"
+              },
+              {
+                "id": "d6",
+                "codigo": "CS.1.3.6",
+                "titulo": "Habla de lugares y tradiciones de la comunidad"
+              }
+            ]
+          },
+          {
+            "id": "matematica",
+            "nombre": "Relaciones lógico-matemáticas",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "M.1.4.1",
+                "titulo": "Distingue los colores primarios"
+              },
+              {
+                "id": "d2",
+                "codigo": "M.1.4.2",
+                "titulo": "Identifica si los objetos están a la derecha o a la izquierda"
+              },
+              {
+                "id": "d3",
+                "codigo": "M.1.4.6",
+                "titulo": "Forma grupos de objetos según características comunes"
+              },
+              {
+                "id": "d4",
+                "codigo": "M.1.4.8",
+                "titulo": "Describe y continúa patrones con materiales del entorno"
+              },
+              {
+                "id": "d5",
+                "codigo": "M.1.4.13",
+                "titulo": "Cuenta colecciones de objetos en situaciones familiares"
+              },
+              {
+                "id": "d6",
+                "codigo": "M.1.4.14",
+                "titulo": "Une cantidades de objetos con el numeral que las representa"
+              },
+              {
+                "id": "d7",
+                "codigo": "M.1.4.21",
+                "titulo": "Identifica figuras en objetos cercanos"
+              },
+              {
+                "id": "d8",
+                "codigo": "M.1.4.36",
+                "titulo": "Resuelve situaciones simples de agregar y quitar"
+              }
+            ]
+          },
+          {
+            "id": "lenguaje",
+            "nombre": "Comprensión y expresión oral y escrita",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "LL.1.5.1",
+                "titulo": "Anticipa de qué trata un texto observando sus pistas visuales"
+              },
+              {
+                "id": "d2",
+                "codigo": "LL.1.5.5",
+                "titulo": "Estructura lo que dice para que otras personas lo comprendan"
+              },
+              {
+                "id": "d3",
+                "codigo": "LL.1.5.6",
+                "titulo": "Ajusta voz, gestos y vocabulario a la situación en que habla"
+              },
+              {
+                "id": "d4",
+                "codigo": "LL.1.5.16",
+                "titulo": "Experimenta con sonidos para formar palabras"
+              },
+              {
+                "id": "d5",
+                "codigo": "LL.1.5.17",
+                "titulo": "Expresa sus ideas mediante sus propios recursos de escritura"
+              },
+              {
+                "id": "d6",
+                "codigo": "LL.1.5.20",
+                "titulo": "Escucha y disfruta textos literarios"
+              },
+              {
+                "id": "d7",
+                "codigo": "LL.1.5.22",
+                "titulo": "Representa escenas de historias escuchadas"
+              }
+            ]
+          },
+          {
+            "id": "arte",
+            "nombre": "Comprensión y expresión artística",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "ECA.1.6.2",
+                "titulo": "Representa experiencias personales con materiales gráficos y plásticos"
+              },
+              {
+                "id": "d2",
+                "codigo": "ECA.1.6.3",
+                "titulo": "Asume personajes en dramatizaciones con sus pares"
+              },
+              {
+                "id": "d3",
+                "codigo": "ECA.1.6.4",
+                "titulo": "Expresa reacciones ante el arte y las tradiciones de su entorno"
+              },
+              {
+                "id": "d4",
+                "codigo": "ECA.1.6.5",
+                "titulo": "Utiliza el canto y la expresión corporal para comunicar"
+              }
+            ]
+          },
+          {
+            "id": "motricidad",
+            "nombre": "Expresión corporal",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "EF.1.7.1",
+                "titulo": "Comunica sensaciones y emociones por medio de movimientos"
+              },
+              {
+                "id": "d2",
+                "codigo": "EF.1.7.2",
+                "titulo": "Combina ritmos, posturas y gestos al expresar una idea"
+              },
+              {
+                "id": "d3",
+                "codigo": "EF.1.7.5",
+                "titulo": "Improvisa mensajes con su cuerpo de forma individual o en grupo"
+              },
+              {
+                "id": "d4",
+                "codigo": "EF.1.7.6",
+                "titulo": "Llega a acuerdos para participar en juegos de expresión corporal"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "CUR-PREP/006": [
+      {
+        "id": "prep",
+        "nombre": "5 a 6 años",
+        "ambitos": [
+          {
+            "id": "arte",
+            "nombre": "Educación Cultural y Artística",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "ECA.1.1.1",
+                "titulo": "Juega con movimientos y expresa cómo se siente"
+              },
+              {
+                "id": "d2",
+                "codigo": "ECA.1.1.5",
+                "titulo": "Explora sabores, texturas, imágenes y sonidos en su entorno"
+              },
+              {
+                "id": "d3",
+                "codigo": "ECA.1.3.2",
+                "titulo": "Comparte ideas y sentimientos sobre expresiones culturales de su comunidad"
+              },
+              {
+                "id": "d4",
+                "codigo": "ECA.1.3.4",
+                "titulo": "Habla del significado de imágenes de su cultura visual"
+              },
+              {
+                "id": "d5",
+                "codigo": "ECA.1.1.2",
+                "titulo": "Representa emociones e identidad al elegir personajes para jugar"
+              },
+              {
+                "id": "d6",
+                "codigo": "ECA.1.1.4",
+                "titulo": "Crea imágenes para expresar experiencias personales"
+              },
+              {
+                "id": "d7",
+                "codigo": "ECA.1.6.7",
+                "titulo": "Crea relatos sobre transporte que ayuda a cuidar el ambiente"
+              },
+              {
+                "id": "d8",
+                "codigo": "ECA.1.2.1",
+                "titulo": "Dramatiza historias e imagina cómo se siente otro personaje"
+              },
+              {
+                "id": "d9",
+                "codigo": "ECA.1.2.5",
+                "titulo": "Participa en construcciones para un espacio compartido"
+              },
+              {
+                "id": "d10",
+                "codigo": "ECA.1.2.7",
+                "titulo": "Reconoce la imagen del grupo mediante juegos de observación"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "CUR-PREP/007": [
+      {
+        "id": "prep",
+        "nombre": "5 a 6 años",
+        "ambitos": [
+          {
+            "id": "fisica",
+            "nombre": "Educación Física",
+            "destrezas": [
+              {
+                "id": "d1",
+                "codigo": "EF.1.1.2",
+                "titulo": "Reconoce reglas y roles y acuerda cómo jugar en grupo"
+              },
+              {
+                "id": "d2",
+                "codigo": "EF.1.1.4",
+                "titulo": "Ajusta sus movimientos a los desafíos de los juegos"
+              },
+              {
+                "id": "d3",
+                "codigo": "EF.1.7.8",
+                "titulo": "Participa en actividades corporales de expresión respetando acuerdos"
+              },
+              {
+                "id": "d4",
+                "codigo": "EF.1.2.1",
+                "titulo": "Nombra las posiciones y posibilidades de movimiento de su cuerpo"
+              },
+              {
+                "id": "d5",
+                "codigo": "EF.1.2.3",
+                "titulo": "Prueba varias maneras de desplazarse y coordinar sus movimientos"
+              },
+              {
+                "id": "d6",
+                "codigo": "EF.1.2.5",
+                "titulo": "Acuerda medidas de cuidado durante las actividades motrices"
+              },
+              {
+                "id": "d7",
+                "codigo": "EF.1.3.1",
+                "titulo": "Expresa sensaciones y emociones usando el cuerpo"
+              },
+              {
+                "id": "d8",
+                "codigo": "EF.1.3.2",
+                "titulo": "Comunica con gestos, posturas y ritmos"
+              },
+              {
+                "id": "d9",
+                "codigo": "EF.1.3.5",
+                "titulo": "Crea e interpreta mensajes corporales propios y de sus pares"
+              },
+              {
+                "id": "d10",
+                "codigo": "EF.1.3.6",
+                "titulo": "Establece acuerdos para participar con bienestar en la expresión corporal"
+              },
+              {
+                "id": "d11",
+                "codigo": "EF.1.5.2",
+                "titulo": "Explica cómo cambia lo que siente al moverse y al descansar"
+              },
+              {
+                "id": "d12",
+                "codigo": "EF.1.5.1",
+                "titulo": "Descubre cómo puede mover distintas partes de su cuerpo"
+              },
+              {
+                "id": "d13",
+                "codigo": "EF.1.6.1",
+                "titulo": "Reconoce cómo cuidar su cuerpo antes, durante y después del ejercicio"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "escalaDesarrollo": [
+    {
+      "id": "A",
+      "nombre": "Alcanzado",
+      "valores": [
+        "A",
+        "A+",
+        "A-",
+        "B+",
+        "B-"
+      ]
+    },
+    {
+      "id": "EP",
+      "nombre": "En proceso",
+      "valores": [
+        "EP",
+        "C+",
+        "C-"
+      ]
+    },
+    {
+      "id": "I",
+      "nombre": "Iniciado",
+      "valores": [
+        "I",
+        "D+",
+        "D-",
+        "E+",
+        "E-"
+      ]
+    },
+    {
+      "id": "NE",
+      "nombre": "No evaluado",
+      "valores": [
+        "NE"
+      ]
+    }
+  ],
+  "frecuencias": [
+    {
+      "id": "N",
+      "nombre": "Nunca",
+      "valor": 100
+    },
+    {
+      "id": "O",
+      "nombre": "Ocasionalmente",
+      "valor": 200
+    },
+    {
+      "id": "F",
+      "nombre": "Frecuentemente",
+      "valor": 300
+    },
+    {
+      "id": "S",
+      "nombre": "Siempre",
+      "valor": 400
+    }
+  ],
+  "civica": [
+    {
+      "minimo": 9,
+      "descripcion": "E-"
+    },
+    {
+      "minimo": 11,
+      "descripcion": "E+"
+    },
+    {
+      "minimo": 13,
+      "descripcion": "D-"
+    },
+    {
+      "minimo": 15,
+      "descripcion": "D+"
+    },
+    {
+      "minimo": 18,
+      "descripcion": "C-"
+    },
+    {
+      "minimo": 20,
+      "descripcion": "C+"
+    },
+    {
+      "minimo": 27,
+      "descripcion": "B-"
+    },
+    {
+      "minimo": 30,
+      "descripcion": "B+"
+    },
+    {
+      "minimo": 33,
+      "descripcion": "A-"
+    },
+    {
+      "minimo": 35,
+      "descripcion": "A+"
+    }
+  ],
+  "comportamiento": [
+    {
+      "minimo": 4,
+      "descripcion": "Requiere acompañamiento comportamental."
+    },
+    {
+      "minimo": 6,
+      "descripcion": "Muestra limitaciones para llegar a acuerdos y asumir compromisos."
+    },
+    {
+      "minimo": 13,
+      "descripcion": "Demuestra habilidades para llegar a acuerdos y asumir compromisos."
+    },
+    {
+      "minimo": 14,
+      "descripcion": "Se involucra y participa en iniciativas que favorecen la convivencia pacífica."
+    },
+    {
+      "minimo": 16,
+      "descripcion": "Transforma los desacuerdos en oportunidades de crecimiento y cooperación."
+    }
+  ]
+}

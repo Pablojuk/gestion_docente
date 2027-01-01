@@ -1,0 +1,12 @@
+{
+  "name": "gd-android-auth-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build-worker-assets.mjs",
+    "test": "node build-worker-assets.mjs && node --test worker.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

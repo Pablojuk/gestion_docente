@@ -1,0 +1,491 @@
+[
+  {
+    "perfil": "elemental",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      }
+    ],
+    "notas": {
+      "a": 600,
+      "b": 801,
+      "c": 900,
+      "p": 755,
+      "e": 849,
+      "f": 1000
+    },
+    "mejoras": {},
+    "peso": null,
+    "result": [
+      700,
+      900,
+      767,
+      null,
+      null,
+      767
+    ]
+  },
+  {
+    "perfil": "elemental",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      }
+    ],
+    "notas": {
+      "a": 850,
+      "c": 1000
+    },
+    "mejoras": {},
+    "peso": null,
+    "result": [
+      850,
+      1000,
+      925,
+      null,
+      null,
+      925
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 600,
+      "b": 801,
+      "c": 900,
+      "p": 755,
+      "e": 849,
+      "f": 1000
+    },
+    "mejoras": {
+      "a": 901,
+      "e": 1000
+    },
+    "peso": 15,
+    "result": [
+      775,
+      900,
+      817,
+      571,
+      255,
+      827
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 600,
+      "b": 801,
+      "c": 900,
+      "p": 755,
+      "e": 849,
+      "f": 1000
+    },
+    "mejoras": {
+      "a": 901,
+      "e": 1000
+    },
+    "peso": 20,
+    "result": [
+      775,
+      900,
+      817,
+      571,
+      246,
+      817
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 600,
+      "b": 801,
+      "c": 900,
+      "p": 755,
+      "e": 849,
+      "f": 1000
+    },
+    "mejoras": {
+      "a": 901,
+      "e": 1000
+    },
+    "peso": null,
+    "proyecto": 802,
+    "result": [
+      775,
+      900,
+      817,
+      571,
+      262,
+      834
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 600,
+      "b": 801,
+      "c": 900,
+      "p": 755,
+      "e": 849,
+      "f": 1000
+    },
+    "mejoras": {
+      "a": 901,
+      "e": 1000
+    },
+    "peso": null,
+    "result": [
+      775,
+      900,
+      817,
+      571,
+      265,
+      837
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 801,
+      "c": 1000,
+      "e": 700,
+      "f": 1000
+    },
+    "mejoras": {
+      "e": 950
+    },
+    "peso": 10,
+    "proyecto": 801,
+    "result": [
+      801,
+      1000,
+      900,
+      null,
+      250,
+      null
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 699,
+      "b": 500,
+      "c": 901,
+      "p": 699,
+      "e": 700,
+      "f": 900
+    },
+    "mejoras": {
+      "a": 998,
+      "p": 900,
+      "e": 800,
+      "f": 950
+    },
+    "peso": 20,
+    "result": [
+      674,
+      901,
+      749,
+      524,
+      220,
+      744
+    ]
+  },
+  {
+    "perfil": "numerico",
+    "columnas": [
+      {
+        "id": "a",
+        "titulo": "Aporte 1",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "b",
+        "titulo": "Aporte 2",
+        "tipo": "aporte",
+        "parcial": 1
+      },
+      {
+        "id": "c",
+        "titulo": "Aporte 3",
+        "tipo": "aporte",
+        "parcial": 2
+      },
+      {
+        "id": "p",
+        "titulo": "Proyecto",
+        "tipo": "proyecto"
+      },
+      {
+        "id": "e",
+        "titulo": "Evaluación",
+        "tipo": "evaluacion"
+      },
+      {
+        "id": "f",
+        "titulo": "Examen",
+        "tipo": "evaluacion"
+      }
+    ],
+    "notas": {
+      "a": 999,
+      "b": 1000,
+      "c": 1000,
+      "p": 1000,
+      "e": 1000,
+      "f": 1000
+    },
+    "mejoras": {},
+    "peso": 30,
+    "result": [
+      999,
+      1000,
+      999,
+      699,
+      300,
+      999
+    ]
+  }
+]

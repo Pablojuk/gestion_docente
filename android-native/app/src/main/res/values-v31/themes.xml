@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MyApplication.Inicio" parent="Theme.MyApplication">
+        <item name="android:windowSplashScreenBackground">@color/ueeh_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/escudo_splash</item>
+    </style>
+</resources>

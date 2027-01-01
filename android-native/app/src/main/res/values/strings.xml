@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Gestión Docente</string>
+    <string name="institution_name">U.E. Emiliano Hinostroza</string>
+    <string name="institution_full_name">Unidad Educativa Emiliano Hinostroza</string>
+    <string name="institution_amie">AMIE 01H01289</string>
+    <string name="institution_location">San Salvador de Cañaribamba, Santa Isabel, Azuay, Ecuador</string>
+    <string name="screen_title_home">Gestión Docente</string>
+    <string name="screen_title_schedule">Horario de clases</string>
+    <string name="screen_title_attendance">Asistencia</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_schedule">Horario</string>
+    <string name="nav_attendance">Asistencia</string>
+    <string name="nav_grades">Calificaciones</string>
+    <string name="nav_more">Más</string>
+    <string name="coming_soon_badge">Próximamente — módulo en diseño</string>
+    <string name="action_back">Volver</string>
+</resources>
